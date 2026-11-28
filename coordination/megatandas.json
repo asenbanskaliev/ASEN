@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Consultar ensayo #166 del nuevo SHA, sin repetir el anterior; reparar checkpoint histórico #163.",
+      "next": "Comprobar CI y revisión exactas #163 y #166. Fallo Windows previo en test M2 (queued vs failed) sin causa demostrada; no modificar M2. S12 bloqueado.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M4-historical-checkpoint-444559f",
-        "team": "E",
-        "generation": 2,
-        "package": "M4-G04-G05",
-        "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
-        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
-        "phase": "compatibilidad-lectura",
-        "files": [
-          "src/runtime/lifecycle/native-integration-review.ts",
-          "tests/asen-c-checkpoint-recovery.test.ts"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4156,8 +4144,8 @@
         },
         "currentCandidate": {
           "pr": 163,
-          "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
-          "state": "tanda-publicada-pendiente-ci-revision"
+          "sha": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
+          "state": "espera-ci-revision"
         }
       },
       {
@@ -4175,8 +4163,8 @@
         },
         "currentCandidate": {
           "pr": 163,
-          "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
-          "state": "tanda-publicada-pendiente-ci-revision"
+          "sha": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
+          "state": "espera-ci-revision"
         }
       },
       {
@@ -5009,6 +4997,14 @@
         "run": 46201843168,
         "reason": "adaptador Proxy rechazado por validatePiHost"
       }
+    },
+    "checkpointHistoricalCorrection": {
+      "pr": 163,
+      "sha": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
+      "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
+      "scope": "Lectura de pendientes antiguos sin attemptStarted con observaciones válidas; las puertas conservan requisito false explícito; pruebas positivas y negativas",
+      "state": "publicado-pendiente-ci-revision",
+      "acceptance": "not-accepted"
     }
   }
 }
