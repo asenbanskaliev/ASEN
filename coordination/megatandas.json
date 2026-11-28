@@ -658,7 +658,7 @@
             "activation": false,
             "commit": "142b61350870e3d54d5366aeae948c9144280225"
           },
-          "managedRuntime": "preflight sintético 7/7 local, revisión independiente sin reserva, no arranca"
+          "managedRuntime": "preflight RED-1 GREEN-8/8 tras negar memoria compartida; revisión independiente"
         },
         "g05Managed": {
           "base": "922de0a4ee2e04ece4b9d114bfd8d8bde6d0eae4",
@@ -678,19 +678,8 @@
         "files": [
           "tests/fixtures/p04-conpty-supervisor.cpp",
           "scripts/test-p04-conpty.mjs",
-          ".github/workflows/p04-conpty-evidence.yml",
-          "src/runtime/managed/managed-verifier-runtime.ts",
-          "tests/managed-verifier-runtime.test.ts"
-        ],
-        "pairedUnit": {
-          "branch": "feat/asen-equipo-E-M4-g2-pi-local-g06-vista-verifier",
-          "base": "142b61350870e3d54d5366aeae948c9144280225",
-          "phase": "T6-G06-S11-rechazar-memoria-compartida",
-          "files": [
-            "src/runtime/managed/managed-verifier-runtime.ts",
-            "tests/managed-verifier-runtime.test.ts"
-          ]
-        }
+          ".github/workflows/p04-conpty-evidence.yml"
+        ]
       }
     }
   },
