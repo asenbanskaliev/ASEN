@@ -1,9 +1,9 @@
-name: S12 Windows ACL evidence
+name: S12 diagnóstico previo de política Windows
 
 on:
   push:
     branches:
-      - evidence/s12-windows-acl
+      - feat/asen-equipo-E-S12-g2-preflight-20261128
     paths:
       - '.github/workflows/s12-windows-acl-evidence.yml'
       - 'tests/fixtures/s12-windows-acl.ps1'
@@ -23,7 +23,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Observe two standard tokens and NTFS permissions
+      - name: Diagnosticar lectura LSA sin crear cuentas ni tareas
         shell: powershell
         run: |
           $head = git rev-parse HEAD
@@ -36,4 +36,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw 'Fixture or workflow differs from checkout'
           }
-          ./tests/fixtures/s12-windows-acl.ps1
+          ./tests/fixtures/s12-windows-acl.ps1 -PolicyDiagnosticOnly
