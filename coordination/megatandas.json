@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "P04 S13 revisa fijación de launcher sin reserva. Falta conectar pantalla al probe nativo y ejecutar sin consentir.",
+        "next": "P04 puente en revisión sin reserva. Desarrollo autorizado; no NVIDIA en GitHub Actions.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -636,7 +636,8 @@
           "consent": "manual",
           "nativeProbe": "bloqueado-oraculo-de-pantalla-y-vinculo-ejecutable",
           "screenOracle": "4-4-sintetico-y-tipos-ESM; revision-estatica; dev-only",
-          "fixedLauncher": "borrador-2-2-estatico-en-revision-no-Msvc"
+          "fixedLauncher": "borrador-2-2-estatico-en-revision-no-Msvc",
+          "screenBridge": "11-11-sinteticas-con-xterm-en-revision; sin ejecucion nativa ni consentimiento"
         },
         "g04Observation": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
@@ -697,21 +698,7 @@
           "commit": "62f80fde8e653d84ff9e3d0741b9bd85d67da153"
         }
       },
-      "lease": {
-        "id": "pi-local-E-M3-g2-p04-S13-screen-bridge-6a320812",
-        "team": "E",
-        "generation": 2,
-        "package": "M3",
-        "base": "6a32081254b5d45578af0fcab3bc9bdab21a67f7",
-        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
-        "phase": "T6-P04-S13-captura-pos-Enter-control-separado-sin-consentir",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "tests/p04-pi-tui-terminal-restart.test.ts",
-          "tests/fixtures/p04-tui-terminal-extension.ts",
-          "tests/p04-conpty-launch-binding.test.ts"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
