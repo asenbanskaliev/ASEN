@@ -7,13 +7,15 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.cpp', import.meta.url));
 const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained job=empty';
+const failedProbeReceipt = 'P04 probe=timeout child=terminated:74 close=returned eof=drained job=empty --probe-failure';
 const deadlineMs = 10_000;
 class WatchdogTimeout extends Error {}
+class ProbeFailure extends Error {}
 
 function supervise(exe, mode, cwd, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, [mode], { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const expected = `${receipt} ${mode}\r\n`;
+    const expected = `${mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
     const deadline = performance.now() + deadlineMs;
     let receiptOnTime = false;
     let stdout = '';
@@ -52,12 +54,15 @@ function supervise(exe, mode, cwd, env) {
         if (!killed || code !== null || signal !== 'SIGKILL') {
           return reject(new Error(`P04 ${mode}: deadline expired without proven watchdog termination`));
         }
-        if (!receiptOnTime || overflow || stdout !== expected || stderr !== '') {
+        if (mode !== '--hang' || !receiptOnTime || overflow || stdout !== expected || stderr !== '') {
           return reject(new Error(`P04 ${mode}: timeout without an exact pre-deadline cleanup receipt`));
         }
         return reject(new WatchdogTimeout(`P04 ${mode}: external timeout (${deadlineMs} ms); supervisor terminated and reaped`));
       }
-      if (code !== 0 || signal !== null || !receiptOnTime || overflow || stdout !== expected || stderr !== '') {
+      if (mode === '--probe-failure' && code === 74 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === '') {
+        return reject(new ProbeFailure('P04 probe timeout; child forcibly terminated; Job empty; supervisor exited:74 (not clean)'));
+      }
+      if (mode !== '--normal' || code !== 0 || signal !== null || !receiptOnTime || overflow || stdout !== expected || stderr !== '') {
         return reject(new Error(`P04 ${mode}: code=${code}, signal=${signal}, stdout=${JSON.stringify(stdout)}, stderr=${JSON.stringify(stderr)}`));
       }
       resolve(receipt);
@@ -84,6 +89,11 @@ async function main() {
     if (build.error) throw build.error;
     assert.equal(build.status, 0, `P04 MSVC failed (signal=${build.signal})`);
     console.log(`${await supervise(exe, '--normal', work, supervisorEnv)} supervisor=exited:0`);
+    await assert.rejects(supervise(exe, '--probe-failure', work, supervisorEnv), (error) => {
+      assert.ok(error instanceof ProbeFailure, String(error));
+      console.log(`${failedProbeReceipt}; ${error.message}; failure expected`);
+      return true;
+    }, 'P04 failed probe must prove forced child cleanup and nonzero supervisor exit');
     await assert.rejects(supervise(exe, '--hang', work, supervisorEnv), (error) => {
       assert.ok(error instanceof WatchdogTimeout, String(error));
       console.log(`${receipt} --hang; ${error.message}; failure expected`);

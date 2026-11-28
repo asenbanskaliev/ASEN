@@ -3,7 +3,7 @@ name: P04 synthetic ConPTY evidence
 on:
   push:
     branches:
-      - feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal
+      - feat/asen-equipo-E-M3-g2-p04-probe-failure-20261128
     paths:
       - '.github/workflows/p04-conpty-evidence.yml'
       - 'scripts/test-p04-conpty.mjs'
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify owned ConPTY and supervisor exit
+      - name: Verificar ConPTY, cierre normal y limpieza tras fallo del probe
         shell: pwsh
         run: |
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
@@ -35,6 +35,8 @@ jobs:
           call "%P04_VSDEV%" -no_logo -arch=x64
           if errorlevel 1 exit /b 1
           where cl.exe
+          if errorlevel 1 exit /b 1
+          node --check scripts/test-p04-conpty.mjs
           if errorlevel 1 exit /b 1
           node scripts/test-p04-conpty.mjs
           exit /b %errorlevel%
