@@ -1,0 +1,202 @@
+#define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0A00
+#include <windows.h>
+
+#include <cstdio>
+#include <string>
+#include <string_view>
+
+namespace {
+constexpr char token[] = "p04-roundtrip-82";
+constexpr char ready[] = "P04-CHILD-READY";
+constexpr char response[] = "P04-CHILD-READ:p04-roundtrip-82!";
+constexpr DWORD childExit = 73;
+
+[[noreturn]] void fail(const char* operation, unsigned long result) {
+    std::fprintf(stderr, "P04 %s: %lu\n", operation, result);
+    std::fflush(stderr);
+    // The private, non-inherited job handle closes even on abrupt process exit.
+    ExitProcess(1);
+}
+
+void check(BOOL ok, const char* operation) {
+    if (!ok) fail(operation, GetLastError());
+}
+
+void consoleWrite(std::string_view text) {
+    const auto size = static_cast<DWORD>(text.size());
+    DWORD written = 0;
+    check(WriteConsoleA(GetStdHandle(STD_OUTPUT_HANDLE), text.data(), size, &written, nullptr),
+          "WriteConsoleA");
+    if (written != size) fail("short console write", written);
+}
+
+std::string readLine(HANDLE input) {
+    char line[64]{};
+    DWORD length = 0;
+    check(ReadConsoleA(input, line, static_cast<DWORD>(sizeof(line)), &length, nullptr),
+          "ReadConsoleA");
+    return std::string(line, length);
+}
+
+int syntheticChild() {
+    const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    check(SetConsoleMode(input, ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT), "SetConsoleMode");
+    consoleWrite(std::string(ready) + "\r\n");
+    const std::string line = readLine(input);
+    if (line != std::string(token) + "\r\n") fail("wrong console input", 0);
+    consoleWrite("P04-CHILD-READ:" + line.substr(0, line.size() - 2) + "!\r\n");
+    // Stay alive until the supervisor has actually observed the response on the PTY.
+    if (readLine(input) != "done\r\n") fail("wrong console acknowledgement", 0);
+    return static_cast<int>(childExit);
+}
+
+struct Output {
+    HANDLE pipe{};
+    HANDLE readyEvent{};
+    HANDLE responseEvent{};
+    DWORD end{};
+    bool overflow{};
+    std::string bytes;
+};
+
+DWORD WINAPI drain(void* context) {
+    auto& out = *static_cast<Output*>(context);
+    char chunk[4096];
+    bool seenReady = false;
+    bool seenResponse = false;
+    for (;;) {
+        DWORD count = 0;
+        if (!ReadFile(out.pipe, chunk, static_cast<DWORD>(sizeof(chunk)), &count, nullptr)) {
+            out.end = GetLastError();
+            return 0;
+        }
+        if (count == 0) continue; // A zero-byte pipe write is not EOF.
+        if (out.bytes.size() + count > 65536) out.overflow = true;
+        if (out.overflow) continue; // Keep draining so ClosePseudoConsole cannot deadlock on output.
+        out.bytes.append(chunk, count);
+        if (!seenReady && out.bytes.find(ready) != std::string::npos) {
+            check(SetEvent(out.readyEvent), "ready event");
+            seenReady = true;
+        }
+        if (!seenResponse && out.bytes.find(response) != std::string::npos) {
+            check(SetEvent(out.responseEvent), "response event");
+            seenResponse = true;
+        }
+    }
+}
+
+void expectEvent(HANDLE event, HANDLE child, const char* operation) {
+    const HANDLE handles[] = {child, event};
+    const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    if (wait != WAIT_OBJECT_0 + 1) fail(operation, wait);
+}
+
+void send(HANDLE pipe, std::string_view text) {
+    const auto size = static_cast<DWORD>(text.size());
+    DWORD written = 0;
+    check(WriteFile(pipe, text.data(), size, &written, nullptr), "WriteFile input");
+    if (written != size) fail("short pipe write", written);
+}
+
+int supervise(bool hang) {
+    const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    check(job != nullptr, "CreateJobObjectW");
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    check(SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
+                                  static_cast<DWORD>(sizeof(limits))), "kill-on-close job");
+
+    HANDLE inputRead{}, inputWrite{}, outputRead{}, outputWrite{};
+    check(CreatePipe(&inputRead, &inputWrite, nullptr, 0), "input pipe");
+    check(CreatePipe(&outputRead, &outputWrite, nullptr, 0), "output pipe");
+    HPCON pseudo{};
+    const HRESULT result = CreatePseudoConsole(COORD{80, 25}, inputRead, outputWrite, 0, &pseudo);
+    if (FAILED(result)) fail("CreatePseudoConsole", static_cast<unsigned long>(result));
+    check(CloseHandle(inputRead), "close local ConPTY input end");
+    check(CloseHandle(outputWrite), "close local ConPTY output end");
+
+    Output out{};
+    out.pipe = outputRead;
+    out.readyEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    check(out.readyEvent != nullptr, "CreateEventW ready");
+    out.responseEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    check(out.responseEvent != nullptr, "CreateEventW response");
+    const HANDLE reader = CreateThread(nullptr, 0, drain, &out, 0, nullptr);
+    check(reader != nullptr, "CreateThread output drain");
+
+    SIZE_T bytes = 0;
+    if (InitializeProcThreadAttributeList(nullptr, 2, 0, &bytes) ||
+        GetLastError() != ERROR_INSUFFICIENT_BUFFER || bytes == 0) {
+        fail("attribute list sizing", GetLastError());
+    }
+    const auto attrs = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(LocalAlloc(LMEM_FIXED, bytes));
+    check(attrs != nullptr, "LocalAlloc attributes");
+    check(InitializeProcThreadAttributeList(attrs, 2, 0, &bytes), "initialize attributes");
+    check(UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, pseudo,
+                                    sizeof(pseudo), nullptr, nullptr), "attach ConPTY");
+    // Assign atomically at CreateProcessW, not in a post-spawn window before resuming.
+    HANDLE jobs[] = {job};
+    check(UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs,
+                                    sizeof(jobs), nullptr, nullptr), "assign private job at creation");
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = static_cast<DWORD>(sizeof(startup));
+    startup.lpAttributeList = attrs;
+    PROCESS_INFORMATION child{};
+    wchar_t exe[32768];
+    const auto capacity = static_cast<DWORD>(sizeof(exe) / sizeof(exe[0]));
+    const DWORD length = GetModuleFileNameW(nullptr, exe, capacity);
+    check(length != 0 && length < capacity, "GetModuleFileNameW");
+    wchar_t command[] = L"p04-conpty-supervisor --child";
+    check(CreateProcessW(exe, command, nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT,
+                         nullptr, nullptr, &startup.StartupInfo, &child), "CreateProcessW child");
+    DeleteProcThreadAttributeList(attrs);
+    LocalFree(attrs);
+    check(CloseHandle(child.hThread), "close child thread handle");
+
+    expectEvent(out.readyEvent, child.hProcess, "wait for console readiness");
+    send(inputWrite, std::string(token) + '\r');
+    expectEvent(out.responseEvent, child.hProcess, "wait for token roundtrip");
+    send(inputWrite, "done\r");
+    const DWORD waited = WaitForSingleObject(child.hProcess, INFINITE);
+    if (waited != WAIT_OBJECT_0) fail("wait for child exit", waited);
+    DWORD exitCode = 0;
+    check(GetExitCodeProcess(child.hProcess, &exitCode), "GetExitCodeProcess");
+    if (exitCode != childExit) fail("unexpected child exit", exitCode);
+    check(CloseHandle(child.hProcess), "close child process handle");
+
+    ClosePseudoConsole(pseudo); // Keep the independent reader running until after this returns.
+    check(CloseHandle(inputWrite), "close host input");
+    const DWORD drained = WaitForSingleObject(reader, INFINITE);
+    if (drained != WAIT_OBJECT_0) fail("wait for output EOF", drained);
+    if (out.end != ERROR_BROKEN_PIPE || out.overflow ||
+        out.bytes.find(response) == std::string::npos) fail("output drain", out.end);
+    check(CloseHandle(reader), "close reader");
+    check(CloseHandle(out.readyEvent), "close ready event");
+    check(CloseHandle(out.responseEvent), "close response event");
+    check(CloseHandle(outputRead), "close host output");
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+    check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
+                                    static_cast<DWORD>(sizeof(accounting)), nullptr), "query job");
+    if (accounting.ActiveProcesses != 0 || accounting.TotalProcesses != 1) {
+        fail("unexpected job accounting", accounting.ActiveProcesses);
+    }
+    check(CloseHandle(job), "close private job");
+    std::printf("P04 token=%s exit=%lu close=returned eof=drained job=empty %s\n",
+                token, exitCode, hang ? "--hang" : "--normal");
+    if (std::fflush(stdout) != 0) fail("flush cleanup receipt", 0);
+    if (hang) {
+        for (;;) Sleep(INFINITE); // Only after the child and PTY cleanup receipt, for the outer watchdog.
+    }
+    return 0;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc == 2) {
+        const std::string_view mode = argv[1];
+        if (mode == "--child") return syntheticChild();
+        if (mode == "--normal" || mode == "--hang") return supervise(mode == "--hang");
+    }
+    fail("invalid fixture mode", 0);
+}

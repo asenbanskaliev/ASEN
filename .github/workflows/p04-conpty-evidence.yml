@@ -1,0 +1,43 @@
+name: P04 synthetic ConPTY evidence
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal
+    paths:
+      - '.github/workflows/p04-conpty-evidence.yml'
+      - 'scripts/test-p04-conpty.mjs'
+      - 'tests/fixtures/p04-conpty-supervisor.cpp'
+
+permissions: {}
+
+jobs:
+  synthetic-conpty:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify owned ConPTY and supervisor exit
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'Preinstalled MSVC not found' }
+          $env:P04_VSDEV = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
+          @'
+          @echo off
+          call "%P04_VSDEV%" -no_logo -arch=x64
+          if errorlevel 1 exit /b 1
+          where cl.exe
+          if errorlevel 1 exit /b 1
+          node scripts/test-p04-conpty.mjs
+          exit /b %errorlevel%
+          '@ | Set-Content -LiteralPath $driver -Encoding ascii
+          & cmd.exe /d /c ('"{0}"' -f $driver)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
