@@ -3,12 +3,13 @@
 param(
     [ValidateSet('coordinator', 'publisher', 'runtime')][string]$Role = 'coordinator',
     [string]$Root,
-    [string]$ExpectedSid
+    [string]$ExpectedSid,
+    [switch]$PolicyDiagnosticOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$branch = 'refs/heads/evidence/s12-windows-acl'
+$branch = 'refs/heads/feat/asen-equipo-E-S12-g2-preflight-20261128'
 $workflowPath = '.github/workflows/s12-windows-acl-evidence.yml'
 $packageText = @'
 param([string]$Dependency)
@@ -29,6 +30,14 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
+
+public sealed class S12PolicyReadException : Win32Exception {
+    public string Operation { get; private set; }
+    public uint NtStatus { get; private set; }
+    public S12PolicyReadException(string operation, uint status, int win32) : base(win32) {
+        Operation = operation; NtStatus = status;
+    }
+}
 
 public static class S12AclNative {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
@@ -84,7 +93,7 @@ public static class S12AclNative {
         attr.Length = Marshal.SizeOf(typeof(ObjectAttributes));
         IntPtr policy;
         uint status = LsaOpenPolicy(IntPtr.Zero, ref attr, 0x0801, out policy);
-        if (status != 0) throw new Win32Exception((int)LsaNtStatusToWinError(status));
+        if (status != 0) throw new S12PolicyReadException("open-policy", status, (int)LsaNtStatusToWinError(status));
         var name = new UnicodeString();
         name.Length = (ushort)(right.Length * 2);
         name.MaximumLength = (ushort)(name.Length + 2);
@@ -93,8 +102,8 @@ public static class S12AclNative {
         try {
             uint count;
             status = LsaEnumerateAccountsWithUserRight(policy, ref name, out buffer, out count);
-            if (status == 0x8000001a || status == 0xc0000034) return new string[0];
-            if (status != 0) throw new Win32Exception((int)LsaNtStatusToWinError(status));
+            if (status == 0x8000001a) return new string[0];
+            if (status != 0) throw new S12PolicyReadException("enumerate-right", status, (int)LsaNtStatusToWinError(status));
             var sids = new string[count];
             for (int i=0; i<sids.Length; i++)
                 sids[i] = new SecurityIdentifier(Marshal.ReadIntPtr(buffer, i*IntPtr.Size)).Value;
@@ -257,10 +266,8 @@ function Invoke-FixtureRole {
     }
 }
 
-if ($Role -cne 'coordinator') {
-    Invoke-FixtureRole
-    exit 0
-}
+# Este corte solo diagnostica. No admite ejecución de roles ni creación de cuentas.
+Require ($Role -ceq 'coordinator' -and $PolicyDiagnosticOnly.IsPresent) 'diagnostic-only-required'
 
 # Refuse ordinary local execution and all other event/ref/runner combinations.
 Require ($env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
@@ -273,9 +280,37 @@ Require ($env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_EVENT_NAME -ceq 'push'
 
 function Get-BatchPolicy {
     [ordered]@{
-        allow = @([S12AclNative]::Assigned('SeBatchLogonRight') | Sort-Object)
-        deny = @([S12AclNative]::Assigned('SeDenyBatchLogonRight') | Sort-Object)
+        allow = @($nativePolicyType::Assigned('SeBatchLogonRight') | Sort-Object)
+        deny = @($nativePolicyType::Assigned('SeDenyBatchLogonRight') | Sort-Object)
     }
+}
+
+function Get-PolicyDecision([string[]]$Allow, [string[]]$Deny) {
+    $grant = $Allow -contains 'S-1-1-0' -or $Allow -contains 'S-1-5-11' -or $Allow -contains 'S-1-5-32-545'
+    [ordered]@{
+        standardAllowPresent = [bool]$grant
+        denyAssignmentPresent = [bool]($Deny.Count -gt 0)
+        ready = [bool]($grant -and $Deny.Count -eq 0)
+    }
+}
+
+# No mensajes libres, nombres, SID de cuentas ni volcado de políticas.
+function Get-PolicyFailure([System.Management.Automation.ErrorRecord]$Record, [string]$Step) {
+    $result = [ordered]@{ step = $Step; category = 'unclassified'; hresult = $Record.Exception.HResult }
+    $exception = $Record.Exception
+    for ($depth = 0; $null -ne $exception -and $depth -lt 8; $depth++) {
+        if ($exception.GetType().FullName -ceq 'S12PolicyReadException') {
+            $result.category = 'native-policy-query-failed'
+            $result.operation = $exception.Operation
+            $result.ntstatus = ('0x{0:X8}' -f $exception.NtStatus)
+            $result.win32 = $exception.NativeErrorCode
+            return $result
+        }
+        $exception = $exception.InnerException
+    }
+    if ($Step -in @('type-binding', 'diagnostic-self-test')) { $result.category = 'fixture-binding-or-test-failed' }
+    elseif ($Record.FullyQualifiedErrorId -ceq 'TypeNotFound') { $result.category = 'fixture-type-not-found' }
+    return $result
 }
 
 function Assert-PolicyUnchanged {
@@ -339,6 +374,8 @@ $ownedRoot = $false
 $initialPolicy = $null
 $coordinator = $null
 $stage = 'host-preflight'
+$policyStep = 'not-started'
+$nativePolicyType = $null
 try {
     $receipt.fixtureSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
     $receipt.workflowSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot "../../$workflowPath") -Algorithm SHA256).Hash
@@ -370,88 +407,56 @@ try {
     [IO.File]::Copy($PSCommandPath, $worker)
     Require ((Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash -ceq $receipt.fixtureSha256) 'worker-copy-mismatch'
     $stage = 's4u-policy-preflight'
-    $initialPolicy = Get-BatchPolicy
-    # Scheduler can automatically grant the batch right to an account missing it.
-    # Require an already applicable allow grant and conservatively refuse any deny assignment.
-    Require (($initialPolicy.allow -contains 'S-1-1-0' -or $initialPolicy.allow -contains 'S-1-5-11' -or
-        $initialPolicy.allow -contains $usersSid.Value) -and $initialPolicy.deny.Length -eq 0) 'host-lacks-preexisting-standard-batch-policy'
-    $receipt.preexistingStandardBatchPolicy = $true
+    $receipt.diagnosticOnly = $true
+    $policyStep = 'type-binding'
+    # Reproducir la compilación original y observar si el tipo está disponible.
+    # Si no lo está, cargar los bytes de la DLL propia sin mantener abierto el archivo.
+    $nativePolicyType = 'S12AclNative' -as [type]
+    $receipt.policyProbe = [ordered]@{ typeAvailableAfterCompile = ($null -ne $nativePolicyType) }
+    if ($null -eq $nativePolicyType) {
+        $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $harness 'native.dll')))
+        $nativePolicyType = $assembly.GetType('S12AclNative', $true)
+    }
+    Require ($null -ne $nativePolicyType -and $null -ne $nativePolicyType.GetMethod('Assigned')) 'native-policy-type-unavailable'
+    $receipt.policyProbe.typeAvailableForQuery = $true
 
-    $stage = 'local-standard-accounts'
-    $accountNames = @{}
-    $accountSids = @{}
-    $existingNames = @((Get-LocalUser).Name)
-    $usersGroup = Get-LocalGroup -SID $usersSid
-    $group = [ADSI]"WinNT://$($env:COMPUTERNAME)/$($usersGroup.Name),group"
-    foreach ($kind in @('publisher', 'runtime')) {
-        $name = "s12$($kind.Substring(0, 1))$($id.Substring(0, 15))"
-        Require ($existingNames -notcontains $name) 'fixture-account-name-collision'
-        $accounts.Add($name)
-        $user = New-LocalUser -Name $name -NoPassword
-        $accountNames[$kind] = "$($env:COMPUTERNAME)\$name"
-        $accountSids[$kind] = $user.SID.Value
-        if (-not $group.psbase.Invoke('IsMember', @("WinNT://$($env:COMPUTERNAME)/$name,user"))) {
-            Add-LocalGroupMember -SID $usersSid -Member $user
-        }
+    $policyStep = 'diagnostic-self-test'
+    foreach ($sid in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545')) {
+        Require ((Get-PolicyDecision -Allow @($sid) -Deny @()).ready) 'diagnostic-allow-case-failed'
     }
-    Require ($accountSids.publisher -cne $accountSids.runtime -and $accountSids.publisher -cne $coordinator.User.Value -and
-        $accountSids.runtime -cne $coordinator.User.Value) 'fixture-identities-not-distinct'
+    Require (-not (Get-PolicyDecision -Allow @() -Deny @()).ready) 'diagnostic-no-allow-case-failed'
+    Require (-not (Get-PolicyDecision -Allow @('S-1-5-32-545') -Deny @('S-1-1-0')).ready) 'diagnostic-deny-case-failed'
+    # La excepción sintética debe conservar ambos códigos sin publicar texto libre.
+    $exceptionType = $nativePolicyType.Assembly.GetType('S12PolicyReadException', $true)
+    try { throw [Activator]::CreateInstance($exceptionType, [object[]]@('open-policy', [uint32]3221225506, [int]5)) }
+    catch {
+        $synthetic = Get-PolicyFailure $_ 'allow-query'
+        Require ($synthetic.category -ceq 'native-policy-query-failed' -and $synthetic.ntstatus -ceq '0xC0000022' -and $synthetic.win32 -eq 5) 'diagnostic-native-error-case-failed'
+    }
+    $receipt.policyProbe.syntheticCasesPassed = 6
 
-    $stage = 'sandbox-acls'
-    $readers = @{}
-    $readers[$accountSids.publisher] = 'ReadAndExecute'
-    $readers[$accountSids.runtime] = 'ReadAndExecute'
-    # Protect mutable and compiler ACLs from the inheritable read rights on the sandbox.
-    Set-FixtureAcl $compiler $true @{}
-    $store = Join-Path $Root 'store'
-    $bundle = Join-Path $store 'bundle'
-    $null = New-Item -ItemType Directory -Path $store
-    $null = New-Item -ItemType Directory -Path $bundle
-    foreach ($kind in @('publisher', 'runtime')) {
-        $state = Join-Path $Root "state-$kind"
-        $null = New-Item -ItemType Directory -Path $state
-        $grants = @{}
-        $grants[$accountSids[$kind]] = 'Modify'
-        Set-FixtureAcl $state $true $grants
+    $policyStep = 'allow-query'
+    $allow = @($nativePolicyType::Assigned('SeBatchLogonRight') | Sort-Object)
+    $receipt.policyProbe.allowQueryCompleted = $true
+    $policyStep = 'deny-query'
+    $deny = @($nativePolicyType::Assigned('SeDenyBatchLogonRight') | Sort-Object)
+    $receipt.policyProbe.denyQueryCompleted = $true
+    $initialPolicy = [ordered]@{ allow = $allow; deny = $deny }
+    $policyStep = 'evaluate'
+    $decision = Get-PolicyDecision -Allow $allow -Deny $deny
+    $receipt.policyProbe.decision = $decision
+    if ($decision.ready) {
+        $receipt.status = 'diagnostic-only'
+        $receipt.reason = 'preexisting-policy-observed-not-acceptance'
+    } else {
+        $receipt.reason = 'host-lacks-preexisting-standard-batch-policy'
     }
-    Set-FixtureAcl $bundle $true @{ $accountSids.publisher = 'Modify' }
-    foreach ($path in @($harness, $store, $Root)) { Set-FixtureAcl $path $true $readers }
-    foreach ($file in @($worker, (Join-Path $harness 'native.dll'))) { Set-FixtureAcl $file $false $readers }
+    # No iniciar tareas, cuentas, ejecución de paquete ni pruebas de ACL en este corte.
 
-    $stage = 'publisher-s4u'
-    $receipt.publisher = Invoke-LimitedTask 'publisher' $accountNames.publisher $accountSids.publisher
-    $receipt.status = 'failed'
-    $stage = 'verify-and-seal'
-    $package = Join-Path $bundle 'inert.ps1'
-    $dependency = Join-Path $bundle 'dependency.txt'
-    $expected = @{ package = Get-TextHash $packageText; dependency = Get-TextHash $dependencyText }
-    Assert-Hashes $receipt.publisher.hashes $expected
-    Assert-Hashes (Get-BundleHashes) $expected
-    Set-FixtureAcl $bundle $true $readers
-    foreach ($file in @($package, $dependency)) { Set-FixtureAcl $file $false $readers }
-    foreach ($path in @($bundle, $package, $dependency)) {
-        $acl = Get-Acl -LiteralPath $path
-        Require ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $coordinator.User.Value -and
-            $acl.AreAccessRulesProtected) 'sealed-owner-or-acl-mismatch'
-    }
-    $receipt.sealedOwner = 'coordinator'
-    $receipt.status = 'blocked'
-    $stage = 'runtime-s4u'
-    $receipt.runtime = Invoke-LimitedTask 'runtime' $accountNames.runtime $accountSids.runtime
-    $receipt.status = 'failed'
-    $stage = 'final-byte-verification'
-    Assert-Hashes $receipt.runtime.hashesBefore $expected
-    Assert-Hashes $receipt.runtime.hashesAfter $expected
-    $receipt.finalHashes = Get-BundleHashes
-    Assert-Hashes $receipt.finalHashes $expected
-    foreach ($kind in @('publisher', 'runtime')) {
-        Require ($receipt[$kind].parentDeleteChildWin32 -eq 5) "missing-sandbox-parent-denial-$kind"
-        Require ([IO.File]::ReadAllText((Join-Path $Root "state-$kind/mutable.txt")) -ceq $stateText) "state-unstable-$kind"
-    }
-    $receipt.status = 'passed'
 } catch {
     $receipt.stage = $stage
     $receipt.hresult = $_.Exception.HResult
+    if ($stage -ceq 's4u-policy-preflight') { $receipt.policyFailure = Get-PolicyFailure $_ $policyStep }
     $receipt.reason = if ($_.Exception -is [InvalidOperationException] -and $_.Exception.Message -cmatch '^[a-zA-Z0-9-]+$') {
         $_.Exception.Message
     } else { 'host-or-fixture-exception' }
@@ -501,4 +506,4 @@ try {
     if ($cleanup.errors.Count -ne 0) { $receipt.status = 'failed' }
     Write-Output ('S12_WINDOWS_ACL_RECEIPT ' + ($receipt | ConvertTo-Json -Depth 12 -Compress))
 }
-if ($receipt.status -cne 'passed') { exit 1 }
+if ($receipt.status -cne 'diagnostic-only') { exit 1 }
