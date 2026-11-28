@@ -4986,11 +4986,20 @@
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 166,
-      "run": 46201843168,
-      "job": 141155624677,
-      "check": null,
-      "ciQuick": null,
-      "review": null,
+      "run": 46202995943,
+      "job": 141159210090,
+      "check": {
+        "status": "in_progress",
+        "conclusion": null
+      },
+      "ciQuick": {
+        "run": 46202999031,
+        "status": "in_progress"
+      },
+      "review": {
+        "request": 7247632143,
+        "status": "requested"
+      },
       "next": "Leer recibo exacto del ensayo; confirmar visibilidad, Job vacío y ausencia de intento. Si falla, reparar causa comprobada sin relanzar SHA. Recuperación real sigue necesitando consentimiento humano y reapertura.",
       "priorFailure": {
         "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
@@ -5009,7 +5018,14 @@
       "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
       "scope": "Lectura de pendientes antiguos sin attemptStarted con observaciones válidas; las puertas conservan requisito false explícito; pruebas positivas y negativas",
       "state": "publicado-pendiente-ci-revision",
-      "acceptance": "not-accepted"
+      "acceptance": "not-accepted",
+      "ci": 46202860795,
+      "releaseGate": 46202860799,
+      "quick": 46202860838,
+      "quickResult": "success",
+      "reviewRequest": 7247631585,
+      "reviewState": "requested",
+      "priorWindowsFailure": "queued vs failed; causa no probada, M2 intacta"
     }
   }
 }
