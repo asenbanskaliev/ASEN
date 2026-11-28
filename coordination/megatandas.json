@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "S12 Windows ACL hospedado aislado; P04 limpieza en fallo en pausa, borradores preservados. Sin NVIDIA.",
+        "next": "S12 Windows en CI sin reserva; P04 queda pendiente. Sin NVIDIA.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -696,21 +696,14 @@
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
           "state": "12-12-local-e-independiente-tipos-ciclos-no-publicado",
           "commit": "62f80fde8e653d84ff9e3d0741b9bd85d67da153"
+        },
+        "s12Windows": {
+          "sha": "2e60351795d023f850ac558a578c02f506b1074b",
+          "run": 46192004219,
+          "status": "intento-Windows-sintetico-sin-aceptacion"
         }
       },
-      "lease": {
-        "id": "pi-local-E-M4-g2-S12-windows-acl-444559ff",
-        "team": "E",
-        "generation": 2,
-        "package": "M4",
-        "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
-        "branch": "evidence/s12-windows-acl",
-        "phase": "T7-S12-evidencia-Windows-ACL-efimera",
-        "files": [
-          ".github/workflows/s12-windows-acl-evidence.yml",
-          "tests/fixtures/s12-windows-acl.ps1"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
