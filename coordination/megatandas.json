@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "S12 Windows en CI sin reserva; P04 queda pendiente. Sin NVIDIA.",
+        "next": "S12 Windows bloqueado antes de identidades; P04 limpieza pendiente. Retomar desde GitHub, sin NVIDIA.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -700,7 +700,10 @@
         "s12Windows": {
           "sha": "2e60351795d023f850ac558a578c02f506b1074b",
           "run": 46192004219,
-          "status": "intento-Windows-sintetico-sin-aceptacion"
+          "status": "blocked-s4u-policy-preflight",
+          "attempt": 1,
+          "exit": 1,
+          "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
       "lease": null
