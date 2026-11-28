@@ -105,6 +105,12 @@ DWORD WINAPI drain(void* context) {
 void expectEvent(HANDLE event, HANDLE child, const char* operation) {
     const HANDLE handles[] = {child, event};
     const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    if (wait == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        check(GetExitCodeProcess(child, &code), "get early child exit");
+        std::fprintf(stderr, "P04 early-child-exit=%lu\n", code);
+        std::fflush(stderr);
+    }
     if (wait != WAIT_OBJECT_0 + 1) fail(operation, wait);
 }
 

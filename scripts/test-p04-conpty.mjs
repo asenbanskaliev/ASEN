@@ -83,6 +83,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const binary = join(repo, 'node_modules', '@earendil-works', 'pi-coding-agent', typeof meta.bin === 'string' ? meta.bin : meta.bin.pi);
   const project = join(work, 'project'), home = join(work, 'home'), probe = join(work, 'probe.ts');
   const blocked = join(work, 'forbidden-dispatch');
+  const witness = join(work, 'startup.json');
   mkdirSync(project); mkdirSync(home); mkdirSync(join(home, '.asen'));
   const env = { ...supervisorEnv, ...allowed(['PATH', 'PATHEXT', 'ComSpec']), HOME:home, USERPROFILE:home,
     APPDATA:home, LOCALAPPDATA:home, PI_CODING_AGENT_DIR:join(home,'pi'), ASEN_NO_SKILL_REGISTRY:'1',
@@ -110,6 +111,9 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     'import {createPiExtension} from '+JSON.stringify(pathToFileURL(join(repo,'extensions','asen.ts')).href)+';',
     'export default function(pi){',
     ' let plan; let invoked=false;',
+    ' const report={extensionLoaded:true,stdinTTY:process.stdin.isTTY===true,stdoutTTY:process.stdout.isTTY===true,stderrTTY:process.stderr.isTTY===true};',
+    ' const record=()=>writeFileSync('+JSON.stringify(witness)+',JSON.stringify(report));',
+    ' record();',
     ' const forbid=()=>{writeFileSync('+JSON.stringify(blocked)+',"blocked");throw Error("P04_NO_MODEL_OR_WORKER");};',
     ' pi.on("before_agent_start",forbid);',
     ' const adapter={};',
@@ -117,14 +121,30 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     ' for(const name of ["on","registerCommand","registerTool","getCommands","getAllTools"]){if(typeof adapter[name]!=="function")throw Error("P04_PUBLIC_API_UNAVAILABLE");}',
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(adapter);',
+    ' report.adapterRegistered=true;record();',
     ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;await plan('+JSON.stringify(JSON.stringify(facts))+',ctx);}});',
-    ' pi.on("session_start",(_event,ctx)=>{if(plan&&ctx.hasUI)ctx.ui.notify("P04-PI-READY","info");});',
+    ' pi.on("session_start",(_event,ctx)=>{report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();if(plan&&ctx.hasUI)ctx.ui.notify("P04-PI-READY","info");});',
+    ' pi.on("session_shutdown",()=>{report.sessionShutdown=true;record();});',
     '}'
   ].join('\n');
   writeFileSync(probe,source);
   const args=[process.execPath,binary,'--no-extensions','--extension',probe,'--no-skills','--no-builtin-tools','--provider','openai','--model','gpt-4o'];
   assert.ok(args.every(a=>!a.includes('"')&&!a.includes('\r')&&!a.includes('\n')));
-  const result=await supervise(exe,'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+  let result;
+  try{
+    result=await supervise(exe,'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+  }finally{
+    // Solo campos acotados de un test descartable; no mostrar salida, rutas ni credenciales.
+    if(existsSync(witness)){
+      const observed=JSON.parse(readFileSync(witness,'utf8'));
+      const safe={};
+      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','adapterRegistered','sessionStarted','hasUI','planRegistered','sessionShutdown']){
+        if(typeof observed[key]==='boolean')safe[key]=observed[key];
+      }
+      if(['tui','rpc','json','print','other'].includes(observed.mode))safe.mode=observed.mode;
+      console.log('P04_STARTUP '+JSON.stringify(safe));
+    }else console.log('P04_STARTUP {"extensionLoaded":false}');
+  }
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
   assert.equal(git('worktree','list','--porcelain'),worktrees);
