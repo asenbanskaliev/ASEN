@@ -634,7 +634,8 @@
           "timeoutInitialSeconds": 75,
           "postConsentExecuted": false,
           "consent": "manual",
-          "nativeProbe": "bloqueado-oraculo-de-pantalla-y-vinculo-ejecutable"
+          "nativeProbe": "bloqueado-oraculo-de-pantalla-y-vinculo-ejecutable",
+          "screenOracle": "S13 autorizado solo desarrollo"
         },
         "g04Observation": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
@@ -691,10 +692,35 @@
         },
         "m5EvidenceAdmission": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
-          "state": "8-8-offline-en-revision-no-mide-ni-autoriza"
+          "state": "8-8-y-tipos; revision-bloquea-entrada-no-acotada-y-transmision-no-ligada"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "pi-local-E-g2-p04-xterm-y-m5-revision",
+        "team": "E",
+        "generation": 2,
+        "package": "M3",
+        "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
+        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
+        "phase": "T6-P04-S13-xterm-headless-solo-desarrollo",
+        "files": [
+          "package.json",
+          "package-lock.json",
+          "tests/fixtures/p04-visible-screen.ts",
+          "tests/p04-visible-screen.test.ts",
+          "src/runtime/agents/m5-evidence-admission.ts",
+          "tests/m5-evidence-admission.test.ts"
+        ],
+        "pairedUnit": {
+          "branch": "feat/asen-equipo-E-M5-g2-pi-local-pares-evidencia",
+          "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
+          "phase": "T4-M5-rechazo-acotado-y-vinculo-transmision",
+          "files": [
+            "src/runtime/agents/m5-evidence-admission.ts",
+            "tests/m5-evidence-admission.test.ts"
+          ]
+        }
+      }
     }
   },
   "packages": {
