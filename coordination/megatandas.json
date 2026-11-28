@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "Conectar P04 ConPTY con prueba SDK manual sin ejecutar diálogos. S12 en revisión sin reserva.",
+        "next": "P04 conectar supervisor con probe SDK fijo, sin consentir; S12 necesita dos identidades efectivas preaprovisionadas, no se cambian privilegios ni instalación.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -685,10 +685,24 @@
         },
         "protectedGeneration": {
           "base": "3b4a75c660c3b71c599b6a07bd2b71f2aad6c593",
-          "state": "reglas-sinteticas-6-6-en-revision-sin-autoridad"
+          "state": "6-6-local-e-independiente-tipos-ciclos-protection-unproven",
+          "commit": "f82e3e708d204d8d2f82a90c2773b2363cf5e260"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "pi-local-E-M3-g2-p04-sdk-native-probe-1dd4b542",
+        "team": "E",
+        "generation": 2,
+        "package": "M3",
+        "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
+        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
+        "phase": "T6-P04-SDK-ConPTY-primer-dialogo-sin-consentir",
+        "files": [
+          "tests/fixtures/p04-conpty-supervisor.cpp",
+          "tests/p04-pi-tui-terminal-restart.test.ts",
+          "tests/fixtures/p04-tui-terminal-extension.ts"
+        ]
+      }
     }
   },
   "packages": {
