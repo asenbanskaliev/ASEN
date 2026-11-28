@@ -674,7 +674,21 @@
           "state": "borrador-sintetico-sin-Msvc-local-en-revision"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "pi-local-E-M3-g2-p04-conpty-ci-61e54922",
+        "team": "E",
+        "generation": 2,
+        "package": "M3",
+        "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
+        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
+        "candidate": "61e54922b61bdee558a92474432da2b6506da257",
+        "phase": "T6-P04-ConPTY-CI-sintetico-exacto-sin-Pi",
+        "files": [
+          ".github/workflows/p04-conpty-evidence.yml",
+          "scripts/test-p04-conpty.mjs",
+          "tests/fixtures/p04-conpty-supervisor.cpp"
+        ]
+      }
     }
   },
   "packages": {
