@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "P04 supervisor ConPTY sintético sigue; G06 sin reserva durante revisión.",
+        "next": "P04 CI sin reserva. S12 aprobado; preparar comprobación aislada de separación protegida G05/G06, sin privilegios ni activación.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -671,22 +671,22 @@
         },
         "p04Conpty": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
-          "state": "borrador-sintetico-sin-Msvc-local-en-revision"
+          "sha": "61e54922b61bdee558a92474432da2b6506da257",
+          "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
+          "state": "publicado-espera-CI-Windows-sin-Pi"
         }
       },
       "lease": {
-        "id": "pi-local-E-M3-g2-p04-conpty-ci-61e54922",
+        "id": "pi-local-E-M4-g2-s12-protected-generation-3b4a75c6",
         "team": "E",
         "generation": 2,
-        "package": "M3",
-        "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
-        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
-        "candidate": "61e54922b61bdee558a92474432da2b6506da257",
-        "phase": "T6-P04-ConPTY-CI-sintetico-exacto-sin-Pi",
+        "package": "M4",
+        "base": "3b4a75c660c3b71c599b6a07bd2b71f2aad6c593",
+        "branch": "feat/asen-equipo-E-M4-g2-pi-local-g06-vista-verifier",
+        "phase": "S12-perfil-protegido-POSIX-sintetico-sin-activacion",
         "files": [
-          ".github/workflows/p04-conpty-evidence.yml",
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
+          "src/runtime/managed/managed-protected-generation.ts",
+          "tests/managed-protected-generation.test.ts"
         ]
       }
     }
