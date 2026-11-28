@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "P04 CI sin reserva. S12 aprobado; preparar comprobación aislada de separación protegida G05/G06, sin privilegios ni activación.",
+        "next": "Conectar P04 ConPTY con prueba SDK manual sin ejecutar diálogos. S12 en revisión sin reserva.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -677,23 +677,18 @@
           "ci": 46169217492,
           "correction": {
             "sha": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
-            "state": "publicada-espera-ci-sintetica"
+            "state": "PASS-ConPTY-sintetico-sin-Pi",
+            "ci": 46169695280,
+            "normalExit": 0,
+            "negativeTimeoutMs": 10000
           }
+        },
+        "protectedGeneration": {
+          "base": "3b4a75c660c3b71c599b6a07bd2b71f2aad6c593",
+          "state": "reglas-sinteticas-6-6-en-revision-sin-autoridad"
         }
       },
-      "lease": {
-        "id": "pi-local-E-M4-g2-s12-protected-generation-3b4a75c6",
-        "team": "E",
-        "generation": 2,
-        "package": "M4",
-        "base": "3b4a75c660c3b71c599b6a07bd2b71f2aad6c593",
-        "branch": "feat/asen-equipo-E-M4-g2-pi-local-g06-vista-verifier",
-        "phase": "S12-perfil-protegido-POSIX-sintetico-sin-activacion",
-        "files": [
-          "src/runtime/managed/managed-protected-generation.ts",
-          "tests/managed-protected-generation.test.ts"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
