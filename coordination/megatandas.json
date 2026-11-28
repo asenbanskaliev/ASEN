@@ -706,7 +706,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-P04-native-adapter-ba447d6",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "ba447d6b64808af133a5830d29b2d30669f198b2",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "phase": "reparacion-adaptador",
+        "files": [
+          "scripts/test-p04-conpty.mjs"
+        ]
+      }
     }
   },
   "packages": {
