@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Comprobar CI y revisión exactas #163 y #166. Fallo Windows previo en test M2 (queued vs failed) sin causa demostrada; no modificar M2. S12 bloqueado.",
+      "next": "Leer diagnóstico de arranque P04 del SHA exacto y revisar #163. No tocar M2 sin reproducir causa. S12 bloqueado. Continuar G03–G07 según evidencias.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-P04-startup-diagnostic-57f98a6",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "57f98a628ebd1bccb4a3dfc35e14c681af94bdb2",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "phase": "diagnostico-arranque-acotado",
-        "files": [
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4991,10 +4979,10 @@
     },
     "p04NativeDialog": {
       "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-      "sha": "57f98a628ebd1bccb4a3dfc35e14c681af94bdb2",
+      "sha": "2ca5a957f8e0b96790753ab57e4c8c245ba5d5ba",
       "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
-      "state": "adaptador-corregido-pendiente-validacion",
+      "state": "diagnostico-arranque-publicado",
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 166,
@@ -5008,6 +4996,11 @@
         "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
         "run": 46201843168,
         "reason": "adaptador Proxy rechazado por validatePiHost"
+      },
+      "previousDiagnosticFailure": {
+        "sha": "57f98a628ebd1bccb4a3dfc35e14c681af94bdb2",
+        "run": 46202757061,
+        "reason": "Pi termina antes de señal READY; salida del supervisor 1, causa no identificada"
       }
     },
     "checkpointHistoricalCorrection": {
