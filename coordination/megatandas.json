@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-P04-startup-diagnostic-57f98a6",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "57f98a628ebd1bccb4a3dfc35e14c681af94bdb2",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "phase": "diagnostico-arranque-acotado",
+        "files": [
+          "scripts/test-p04-conpty.mjs",
+          "tests/fixtures/p04-conpty-supervisor.cpp"
+        ]
+      }
     }
   },
   "packages": {
