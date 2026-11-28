@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.cpp', import.meta.url));
 const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained job=empty';
 const failedProbeReceipt = 'P04 probe=timeout child=terminated:74 close=returned eof=drained job=empty --probe-failure';
+const nativeDialogReceipt = 'P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog';
 const deadlineMs = 10_000;
 class WatchdogTimeout extends Error {}
 class ProbeFailure extends Error {}
@@ -15,8 +16,9 @@ class ProbeFailure extends Error {}
 function supervise(exe, mode, cwd, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, [mode], { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const expected = `${mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
-    const deadline = performance.now() + deadlineMs;
+    const expected = `${mode === '--native-dialog' ? nativeDialogReceipt : mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
+    const budget = mode === '--native-dialog' ? 45_000 : deadlineMs;
+    const deadline = performance.now() + budget;
     let receiptOnTime = false;
     let stdout = '';
     let stderr = '';
@@ -45,7 +47,7 @@ function supervise(exe, mode, cwd, env) {
         child.stderr.destroy();
         reject(new Error(`P04 ${mode}: watchdog did not observe supervisor reaping`));
       }, 5_000);
-    }, deadlineMs);
+    }, budget);
     child.once('close', (code, signal) => {
       clearTimeout(timer);
       clearTimeout(reap);
@@ -59,6 +61,9 @@ function supervise(exe, mode, cwd, env) {
         }
         return reject(new WatchdogTimeout(`P04 ${mode}: external timeout (${deadlineMs} ms); supervisor terminated and reaped`));
       }
+      if (mode === '--native-dialog' && code === 75 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === '') {
+        return resolve(nativeDialogReceipt);
+      }
       if (mode === '--probe-failure' && code === 74 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === '') {
         return reject(new ProbeFailure('P04 probe timeout; child forcibly terminated; Job empty; supervisor exited:74 (not clean)'));
       }
@@ -68,6 +73,61 @@ function supervise(exe, mode, cwd, env) {
       resolve(receipt);
     });
   });
+}
+
+
+async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
+  const repo = fileURLToPath(new URL('../', import.meta.url));
+  const meta = JSON.parse(readFileSync(join(repo, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json'), 'utf8'));
+  assert.equal(meta.version, '1.6.0', 'Se requiere Pi nativo 1.6.0');
+  const binary = join(repo, 'node_modules', '@earendil-works', 'pi-coding-agent', typeof meta.bin === 'string' ? meta.bin : meta.bin.pi);
+  const project = join(work, 'project'), home = join(work, 'home'), probe = join(work, 'probe.ts');
+  const blocked = join(work, 'forbidden-dispatch');
+  mkdirSync(project); mkdirSync(home); mkdirSync(join(home, '.asen'));
+  const env = { ...supervisorEnv, ...allowed(['PATH', 'PATHEXT', 'ComSpec']), HOME:home, USERPROFILE:home,
+    APPDATA:home, LOCALAPPDATA:home, PI_CODING_AGENT_DIR:join(home,'pi'), ASEN_NO_SKILL_REGISTRY:'1',
+    PI_TELEMETRY:'0', TERM:'xterm-256color', GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:join(home,'empty.gitconfig'),
+    GIT_TERMINAL_PROMPT:'0' };
+  writeFileSync(env.GIT_CONFIG_GLOBAL,'');
+  const git = (...args) => execFileSync('git',['-C',project,...args],{encoding:'utf8',env,stdio:['ignore','pipe','pipe']}).trim();
+  git('init','-q','-b','p04-fixture');git('config','user.name','P04 fixture');git('config','user.email','p04@example.invalid');
+  for(const name of ['a.txt','b.txt','c.txt'])writeFileSync(join(project,name),'original\n');
+  writeFileSync(join(project,'.git','info','exclude'),'/.asen/skill-registry.md\n/.asen/skill-registry.cache.json\n');
+  git('add','--','a.txt','b.txt','c.txt');git('commit','-qm','base aislada');
+  const baseline=git('rev-parse','HEAD'),worktrees=git('worktree','list','--porcelain');
+  const profilesFile=join(home,'.asen','profiles.json');
+  writeFileSync(profilesFile,JSON.stringify({schema:'asen.runtime-profiles/v1',active:'ensayo',profiles:[{name:'ensayo',mode:'full-delegation',routes:{worker:{model:'openai/gpt-4o'}}}]}));
+  const facts={instruction:'Completar dos archivos y después la integración',intent:'implementation',
+    scope:{kind:'known',expectedPaths:['a.txt','b.txt','c.txt']},
+    writes:['a.txt','b.txt','c.txt'].map(path=>({path,changeKind:'documentation'})),
+    riskOperations:[],session:{estimatedMinutes:120,continuation:false},testing:{kind:'required'},
+    review:{kind:'none',estimatedMinutes:0},unresolvedDecisions:[],taskUnits:[
+      {id:'a',objective:'Preparar A',estimatedMinutes:40,dependsOn:[],writePaths:['a.txt']},
+      {id:'b',objective:'Preparar B',estimatedMinutes:40,dependsOn:[],writePaths:['b.txt']},
+      {id:'c',objective:'Integración',estimatedMinutes:40,dependsOn:['a','b'],writePaths:['c.txt']} ]};
+  const source=[
+    'import {writeFileSync} from "node:fs";',
+    'import {createPiExtension} from '+JSON.stringify(pathToFileURL(join(repo,'extensions','asen.ts')).href)+';',
+    'export default function(pi){',
+    ' let plan; let invoked=false;',
+    ' const forbid=()=>{writeFileSync('+JSON.stringify(blocked)+',"blocked");throw Error("P04_NO_MODEL_OR_WORKER");};',
+    ' pi.on("before_agent_start",forbid);',
+    ' const proxy=new Proxy(pi,{get(target,key){if(key==="registerCommand")return (name,command)=>{if(name==="asen-plan")plan=command.handler;return target.registerCommand(name,command);};const v=Reflect.get(target,key,target);return typeof v==="function"?v.bind(target):v;}});',
+    ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(proxy);',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;await plan('+JSON.stringify(JSON.stringify(facts))+',ctx);}});',
+    ' pi.on("session_start",(_event,ctx)=>{if(plan&&ctx.hasUI)ctx.ui.notify("P04-PI-READY","info");});',
+    '}'
+  ].join('\n');
+  writeFileSync(probe,source);
+  const args=[process.execPath,binary,'--no-extensions','--extension',probe,'--no-skills','--no-builtin-tools','--provider','openai','--model','gpt-4o'];
+  assert.ok(args.every(a=>!a.includes('"')&&!a.includes('\r')&&!a.includes('\n')));
+  const result=await supervise(exe,'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+  assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
+  assert.equal(git('rev-parse','HEAD'),baseline);
+  assert.equal(git('worktree','list','--porcelain'),worktrees);
+  assert.equal(git('status','--porcelain'),'');
+  for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
+  console.log(result+' supervisor=exited:75 forced=true humanConsent=false modelOrWorkerAttempt=false projectUnchanged=true');
 }
 
 async function main() {
@@ -88,6 +148,10 @@ async function main() {
     });
     if (build.error) throw build.error;
     assert.equal(build.status, 0, `P04 MSVC failed (signal=${build.signal})`);
+    if (process.env.P04_NATIVE_DIALOG === '1') {
+      await observeNativeDialog(exe, work, supervisorEnv, allowed);
+      return;
+    }
     console.log(`${await supervise(exe, '--normal', work, supervisorEnv)} supervisor=exited:0`);
     await assert.rejects(supervise(exe, '--probe-failure', work, supervisorEnv), (error) => {
       assert.ok(error instanceof ProbeFailure, String(error));

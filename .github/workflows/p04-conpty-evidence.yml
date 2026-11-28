@@ -1,9 +1,9 @@
-name: P04 synthetic ConPTY evidence
+name: P04 diálogo Pi nativo sin consentimiento
 
 on:
   push:
     branches:
-      - feat/asen-equipo-E-M3-g2-p04-probe-failure-20261128
+      - feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129
     paths:
       - '.github/workflows/p04-conpty-evidence.yml'
       - 'scripts/test-p04-conpty.mjs'
@@ -12,16 +12,22 @@ on:
 permissions: {}
 
 jobs:
-  synthetic-conpty:
+  native-dialog:
     runs-on: windows-latest
     permissions:
       contents: read
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verificar ConPTY, cierre normal y limpieza tras fallo del probe
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0
+        with:
+          node-version: "22.19.0"
+      - name: Instalar dependencias exactas sin scripts de instalación
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Observar primer diálogo nativo y verificar limpieza forzada sin responder
         shell: pwsh
         run: |
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
@@ -38,6 +44,7 @@ jobs:
           if errorlevel 1 exit /b 1
           node --check scripts/test-p04-conpty.mjs
           if errorlevel 1 exit /b 1
+          set P04_NATIVE_DIALOG=1
           node scripts/test-p04-conpty.mjs
           exit /b %errorlevel%
           '@ | Set-Content -LiteralPath $driver -Encoding ascii
