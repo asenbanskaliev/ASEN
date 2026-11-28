@@ -112,8 +112,11 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     ' let plan; let invoked=false;',
     ' const forbid=()=>{writeFileSync('+JSON.stringify(blocked)+',"blocked");throw Error("P04_NO_MODEL_OR_WORKER");};',
     ' pi.on("before_agent_start",forbid);',
-    ' const proxy=new Proxy(pi,{get(target,key){if(key==="registerCommand")return (name,command)=>{if(name==="asen-plan")plan=command.handler;return target.registerCommand(name,command);};const v=Reflect.get(target,key,target);return typeof v==="function"?v.bind(target):v;}});',
-    ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(proxy);',
+    ' const adapter={};',
+    ' for(const [name,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(pi))){if("value" in descriptor&&typeof descriptor.value==="function"){Object.defineProperty(adapter,name,{value:descriptor.value.bind(pi),enumerable:true,configurable:true,writable:true});}}',
+    ' for(const name of ["on","registerCommand","registerTool","getCommands","getAllTools"]){if(typeof adapter[name]!=="function")throw Error("P04_PUBLIC_API_UNAVAILABLE");}',
+    ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
+    ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(adapter);',
     ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;await plan('+JSON.stringify(JSON.stringify(facts))+',ctx);}});',
     ' pi.on("session_start",(_event,ctx)=>{if(plan&&ctx.hasUI)ctx.ui.notify("P04-PI-READY","info");});',
     '}'
