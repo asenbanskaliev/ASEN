@@ -137,7 +137,7 @@
       "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726"
     },
     "E": {
-      "state": "P04-probe-fallo-publicado-espera-evidencia",
+      "state": "S12-bloqueado-host-P04-sintetico-verificado",
       "package": "E1",
       "scope": "Coordinación, auditoría de código, corrección compartida e integración exclusiva",
       "base": "815786af4d7b1f91cdc33c579ef78775b09761bf",
@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Validar exacto fallo controlado P04: hijo vivo, terminación explícita, vaciado Job, EOF y salida no cero; no confundir con recuperación real Pi. S12 bloqueado por política no aplicable en runner.",
+      "next": "Revisar resultado CodeRabbit #165. S12 requiere runner ya preparado sin modificar política. P04 siguiente corte TUI real sin contestar diálogo; mantener las otras carencias del traspaso, no fusionar.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -4872,6 +4872,17 @@
         "smoke": "skipped",
         "result": "success",
         "review": "hilo de firma pendiente de confirmación"
+      },
+      "verifiedCandidate": {
+        "pr": 163,
+        "sha": "444559ff9abf2951c32e392c96c50c8f972653e0",
+        "base": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
+        "ci": 46154061897,
+        "ciResult": "failure",
+        "releaseGate": 46154061846,
+        "releaseGateResult": "success",
+        "reviewCheck": "success",
+        "openThreads": 1
       }
     },
     "lastImplementationBatch": {
@@ -4929,16 +4940,40 @@
         }
       },
       "reviewRequest": 7246193139,
-      "next": "Runner Windows previamente preparado con política aplicable. No cambiar política ni repetir SHA."
+      "next": "Runner Windows previamente preparado con política aplicable. No cambiar política ni repetir SHA.",
+      "review": {
+        "pr": 164,
+        "check": 141127381254,
+        "conclusion": "success",
+        "openThreads": 0,
+        "ciQuick": 46192799854,
+        "ciQuickResult": "success",
+        "scope": "Revisión del diagnóstico, no aceptación del paquete"
+      }
     },
     "p04ProbeFailure": {
       "branch": "feat/asen-equipo-E-M3-g2-p04-probe-failure-20261128",
       "sha": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
       "scope": "ConPTY sintético: caso normal, fallo de probe con hijo vivo y terminación explícita del Job (74), watchdog del supervisor separado. Sin Pi, sin consentimiento automatizado.",
-      "state": "publicado-pendiente-ci-revision",
+      "state": "prueba-sintetica-windows-correcta-revision-pendiente",
       "acceptance": "not-accepted",
-      "globalFull": false
+      "globalFull": false,
+      "pr": 165,
+      "run": 46193032874,
+      "job": 141127939585,
+      "result": "success",
+      "evidence": {
+        "normal": "exit 73 del hijo; supervisor 0; ConPTY cerrado, EOF y Job vacío",
+        "failedProbe": "timeout controlado con hijo vivo; terminación explícita 74; Job vacío; EOF; supervisor 74; no cierre limpio",
+        "watchdog": "tras recibo de limpieza, supervisor terminado y recogido a los 10000 ms; no éxito natural"
+      },
+      "review": {
+        "request": 7246234848,
+        "state": "in-progress",
+        "openThreads": 0
+      },
+      "next": "Completar revisión y ensayo TUI nativo sin contestar el primer diálogo. Recuperación real posterior exige consentimiento humano, caída, reapertura y prueba de no redespacho."
     }
   }
 }
