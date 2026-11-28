@@ -137,7 +137,7 @@
       "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726"
     },
     "E": {
-      "state": "S12-bloqueado-host-P04-sintetico-verificado",
+      "state": "P04-dialogo-nativo-publicado-espera-evidencia",
       "package": "E1",
       "scope": "Coordinación, auditoría de código, corrección compartida e integración exclusiva",
       "base": "815786af4d7b1f91cdc33c579ef78775b09761bf",
@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Revisar resultado CodeRabbit #165. S12 requiere runner ya preparado sin modificar política. P04 siguiente corte TUI real sin contestar diálogo; mantener las otras carencias del traspaso, no fusionar.",
+      "next": "Validar diálogo nativo Pi 1.6.0 exacto, sin respuestas ni permisos, terminación forzada del Job y checkout intacto. Si falla, diagnosticar sin repetir SHA. S12 sigue bloqueado.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,20 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-P04-native-dialog-01a3132",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "phase": "dialogo-nativo-sin-consentimiento",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "scripts/test-p04-conpty.mjs",
-          ".github/workflows/p04-conpty-evidence.yml"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4989,6 +4976,15 @@
         "ciQuickResult": "success"
       },
       "next": "Completar revisión y ensayo TUI nativo sin contestar el primer diálogo. Recuperación real posterior exige consentimiento humano, caída, reapertura y prueba de no redespacho."
+    },
+    "p04NativeDialog": {
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+      "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
+      "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
+      "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
+      "state": "publicado-pendiente-ci-revision",
+      "acceptance": "not-accepted",
+      "globalFull": false
     }
   }
 }
