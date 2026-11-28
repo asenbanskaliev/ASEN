@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Consultar #166 y sus checks exactos; revisar recibo nativo y CodeRabbit antes de aceptar alcance; S12 bloqueado. No modificar M1/M2.",
+      "next": "Consultar ensayo #166 del nuevo SHA, sin repetir el anterior; reparar checkpoint histórico #163.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,18 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-P04-native-adapter-ba447d6",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "ba447d6b64808af133a5830d29b2d30669f198b2",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "phase": "reparacion-adaptador",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4990,30 +4979,24 @@
     },
     "p04NativeDialog": {
       "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-      "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
+      "sha": "57f98a628ebd1bccb4a3dfc35e14c681af94bdb2",
       "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
-      "state": "publicado-pendiente-ci-revision",
+      "state": "adaptador-corregido-pendiente-validacion",
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 166,
       "run": 46201843168,
       "job": 141155624677,
-      "check": {
-        "status": "in_progress",
-        "conclusion": null
-      },
-      "ciQuick": {
-        "run": 46201887382,
-        "status": "in_progress",
-        "conclusion": null
-      },
-      "review": {
-        "request": 7247473791,
-        "status": "in_progress",
-        "conclusion": null
-      },
-      "next": "Leer recibo exacto del ensayo; confirmar visibilidad, Job vacío y ausencia de intento. Si falla, reparar causa comprobada sin relanzar SHA. Recuperación real sigue necesitando consentimiento humano y reapertura."
+      "check": null,
+      "ciQuick": null,
+      "review": null,
+      "next": "Leer recibo exacto del ensayo; confirmar visibilidad, Job vacío y ausencia de intento. Si falla, reparar causa comprobada sin relanzar SHA. Recuperación real sigue necesitando consentimiento humano y reapertura.",
+      "priorFailure": {
+        "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
+        "run": 46201843168,
+        "reason": "adaptador Proxy rechazado por validatePiHost"
+      }
     }
   }
 }
