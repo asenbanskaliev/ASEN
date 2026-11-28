@@ -49,3 +49,13 @@ test("G04 exige dos jueces distintos y estados coherentes con sus dictámenes",(
  assert.throws(()=>assertNativeReviewCheckpointProgress(findings as any),/inválido/u);
  assert.throws(()=>assertNativeReviewCheckpointProgress({...findings,phase:"dual-reviewed",findingsCount:1} as any),/inválido/u);
 });
+
+
+test("G04 admite pendientes históricos solo para inspección, sin inventar dictámenes",()=>{
+ for(const judges of [[],[judge],[judge,{...judge,route:"nvidia/judge-b"}]]){
+  assert.doesNotThrow(()=>assertNativeReviewCheckpointProgress({...base,phase:"dual-pending",judges} as any));
+ }
+ assert.throws(()=>assertNativeReviewCheckpointProgress({...base,phase:"dual-pending",judges:[{...judge,verdict:undefined}]} as any),/incompleto|inválido/u);
+ assert.throws(()=>assertNativeReviewCheckpointProgress({...base,phase:"dual-pending",attemptStarted:null,judges:[]} as any),/incompleto|inválido/u);
+ assert.throws(()=>assertNativeReviewCheckpointProgress({...base,phase:"dual-pending",judges:[judge,judge]} as any),/inválido/u);
+});

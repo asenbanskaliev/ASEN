@@ -237,7 +237,9 @@ export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void
   // dictámenes antes de guardar el estado terminal. Es recuperable solo para
   // diagnóstico y bloqueo: nunca habilita un nuevo intento.
   if(data.attemptStarted===false&&judges.length===0)return;
-  if(data.attemptStarted===true&&judges.length<=2&&judges.every(judge=>judge.verdict!==undefined))return;
+  // Los pendientes históricos sin marca explícita son legibles, pero inciertos.
+  // Las puertas de reanudación siguen exigiendo attemptStarted === false.
+  if((data.attemptStarted===true||data.attemptStarted===undefined)&&judges.length<=2&&judges.every(judge=>judge.verdict!==undefined))return;
   throw Error("Checkpoint de revisión incompleto o inválido");
  }
  // Las terminales históricas no incluían attemptStarted. Se leen de forma
