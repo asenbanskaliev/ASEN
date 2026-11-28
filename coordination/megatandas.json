@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Validar diálogo nativo Pi 1.6.0 exacto, sin respuestas ni permisos, terminación forzada del Job y checkout intacto. Si falla, diagnosticar sin repetir SHA. S12 sigue bloqueado.",
+      "next": "Consultar #166 y sus checks exactos; revisar recibo nativo y CodeRabbit antes de aceptar alcance; S12 bloqueado. No modificar M1/M2.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -4984,7 +4984,25 @@
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
       "state": "publicado-pendiente-ci-revision",
       "acceptance": "not-accepted",
-      "globalFull": false
+      "globalFull": false,
+      "pr": 166,
+      "run": 46201843168,
+      "job": 141155624677,
+      "check": {
+        "status": "in_progress",
+        "conclusion": null
+      },
+      "ciQuick": {
+        "run": 46201887382,
+        "status": "in_progress",
+        "conclusion": null
+      },
+      "review": {
+        "request": 7247473791,
+        "status": "in_progress",
+        "conclusion": null
+      },
+      "next": "Leer recibo exacto del ensayo; confirmar visibilidad, Job vacío y ausencia de intento. Si falla, reparar causa comprobada sin relanzar SHA. Recuperación real sigue necesitando consentimiento humano y reapertura."
     }
   }
 }
