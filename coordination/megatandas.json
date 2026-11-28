@@ -674,7 +674,11 @@
           "sha": "61e54922b61bdee558a92474432da2b6506da257",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
           "state": "CI-falla-SetConsoleMode-ERROR_INVALID_HANDLE",
-          "ci": 46169217492
+          "ci": 46169217492,
+          "correction": {
+            "sha": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
+            "state": "publicada-espera-ci-sintetica"
+          }
         }
       },
       "lease": {
@@ -687,18 +691,8 @@
         "phase": "S12-perfil-protegido-POSIX-sintetico-sin-activacion",
         "files": [
           "src/runtime/managed/managed-protected-generation.ts",
-          "tests/managed-protected-generation.test.ts",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "pairedUnit": {
-          "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
-          "base": "61e54922b61bdee558a92474432da2b6506da257",
-          "candidate": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
-          "phase": "T6-P04-ConPTY-descriptores-CI-exacto",
-          "files": [
-            "tests/fixtures/p04-conpty-supervisor.cpp"
-          ]
-        }
+          "tests/managed-protected-generation.test.ts"
+        ]
       }
     }
   },
