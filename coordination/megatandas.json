@@ -700,8 +700,19 @@
         "files": [
           "tests/fixtures/p04-conpty-supervisor.cpp",
           "tests/p04-pi-tui-terminal-restart.test.ts",
-          "tests/fixtures/p04-tui-terminal-extension.ts"
-        ]
+          "tests/fixtures/p04-tui-terminal-extension.ts",
+          "src/runtime/agents/m5-evidence-admission.ts",
+          "tests/m5-evidence-admission.test.ts"
+        ],
+        "pairedUnit": {
+          "branch": "feat/asen-equipo-E-M5-g2-pi-local-pares-evidencia",
+          "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
+          "phase": "T4-M5-P05-CTX-validador-sintetico-sin-proveedores",
+          "files": [
+            "src/runtime/agents/m5-evidence-admission.ts",
+            "tests/m5-evidence-admission.test.ts"
+          ]
+        }
       }
     }
   },
