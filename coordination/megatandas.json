@@ -137,7 +137,7 @@
       "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726"
     },
     "E": {
-      "state": "S12-diagnostico-publicado-espera-evidencia",
+      "state": "P04-probe-fallo-publicado-espera-evidencia",
       "package": "E1",
       "scope": "Coordinación, auditoría de código, corrección compartida e integración exclusiva",
       "base": "815786af4d7b1f91cdc33c579ef78775b09761bf",
@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Comprobar diagnóstico S12 exacto, distinguir enlace de tipo y errores LSA; solicitar revisión independiente, sin ejecutar paquete ni activar G05/G06. Si no disponible, P04 separado.",
+      "next": "Validar exacto fallo controlado P04: hijo vivo, terminación explícita, vaciado Job, EOF y salida no cero; no confundir con recuperación real Pi. S12 bloqueado por política no aplicable en runner.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,20 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-P04-g2-probe-failure-1dd4b54",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-probe-failure-20261128",
-        "phase": "evidencia-fallo-controlado",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "scripts/test-p04-conpty.mjs",
-          ".github/workflows/p04-conpty-evidence.yml"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4943,6 +4930,15 @@
       },
       "reviewRequest": 7246193139,
       "next": "Runner Windows previamente preparado con política aplicable. No cambiar política ni repetir SHA."
+    },
+    "p04ProbeFailure": {
+      "branch": "feat/asen-equipo-E-M3-g2-p04-probe-failure-20261128",
+      "sha": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
+      "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
+      "scope": "ConPTY sintético: caso normal, fallo de probe con hijo vivo y terminación explícita del Job (74), watchdog del supervisor separado. Sin Pi, sin consentimiento automatizado.",
+      "state": "publicado-pendiente-ci-revision",
+      "acceptance": "not-accepted",
+      "globalFull": false
     }
   }
 }
