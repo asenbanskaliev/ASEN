@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "P04 oráculo en revisión sin reserva; falta pin del supervisor y enlace. M5 estructural local, medición sin autorización.",
+        "next": "P04 S13 revisa fijación de launcher sin reserva. Falta conectar pantalla al probe nativo y ejecutar sin consentir.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -635,7 +635,8 @@
           "postConsentExecuted": false,
           "consent": "manual",
           "nativeProbe": "bloqueado-oraculo-de-pantalla-y-vinculo-ejecutable",
-          "screenOracle": "4-4-local-en-revision-dev-only; sin enlace TTY"
+          "screenOracle": "4-4-sintetico-y-tipos-ESM; revision-estatica; dev-only",
+          "fixedLauncher": "borrador-2-2-estatico-en-revision-no-Msvc"
         },
         "g04Observation": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
@@ -696,20 +697,7 @@
           "commit": "62f80fde8e653d84ff9e3d0741b9bd85d67da153"
         }
       },
-      "lease": {
-        "id": "pi-local-E-M3-g2-p04-S13-fixed-launch-1dd4b542",
-        "team": "E",
-        "generation": 2,
-        "package": "M3",
-        "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
-        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
-        "phase": "T6-P04-S13-lanzador-fijo-fixture-sin-ejecucion",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "tests/p04-pi-tui-terminal-restart.test.ts",
-          "tests/p04-conpty-launch-binding.test.ts"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
