@@ -706,7 +706,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-P04-native-dialog-01a3132",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "phase": "dialogo-nativo-sin-consentimiento",
+        "files": [
+          "tests/fixtures/p04-conpty-supervisor.cpp",
+          "scripts/test-p04-conpty.mjs",
+          ".github/workflows/p04-conpty-evidence.yml"
+        ]
+      }
     }
   },
   "packages": {
@@ -4956,7 +4969,7 @@
       "sha": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
       "scope": "ConPTY sintético: caso normal, fallo de probe con hijo vivo y terminación explícita del Job (74), watchdog del supervisor separado. Sin Pi, sin consentimiento automatizado.",
-      "state": "prueba-sintetica-windows-correcta-revision-pendiente",
+      "state": "prueba-sintetica-windows-correcta-revisada",
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 165,
@@ -4970,8 +4983,10 @@
       },
       "review": {
         "request": 7246234848,
-        "state": "in-progress",
-        "openThreads": 0
+        "state": "success",
+        "openThreads": 0,
+        "ciQuick": 46193092189,
+        "ciQuickResult": "success"
       },
       "next": "Completar revisión y ensayo TUI nativo sin contestar el primer diálogo. Recuperación real posterior exige consentimiento humano, caída, reapertura y prueba de no redespacho."
     }
