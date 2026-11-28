@@ -11,6 +11,7 @@ constexpr char token[] = "p04-roundtrip-82";
 constexpr char ready[] = "P04-CHILD-READY";
 constexpr char response[] = "P04-CHILD-READ:p04-roundtrip-82!";
 constexpr DWORD childExit = 73;
+constexpr DWORD probeFailureExit = 74;
 
 [[noreturn]] void fail(const char* operation, unsigned long result) {
     std::fprintf(stderr, "P04 %s: %lu\n", operation, result);
@@ -112,7 +113,7 @@ void send(HANDLE pipe, std::string_view text) {
     if (written != size) fail("short pipe write", written);
 }
 
-int supervise(bool hang) {
+int supervise(bool hang, bool probeFailure) {
     const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     check(job != nullptr, "CreateJobObjectW");
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -168,22 +169,42 @@ int supervise(bool hang) {
     check(CloseHandle(child.hThread), "close child thread handle");
 
     expectEvent(out.readyEvent, child.hProcess, "wait for console readiness");
-    send(inputWrite, std::string(token) + '\r');
-    expectEvent(out.responseEvent, child.hProcess, "wait for token roundtrip");
-    send(inputWrite, "done\r");
-    const DWORD waited = WaitForSingleObject(child.hProcess, INFINITE);
+    if (probeFailure) {
+        // Fallo deliberado: esperar una respuesta que no puede llegar porque no
+        // se ha enviado el token. El hijo debe seguir vivo dentro del Job.
+        const HANDLE probes[] = {child.hProcess, out.responseEvent};
+        const DWORD failedProbe = WaitForMultipleObjects(2, probes, FALSE, 250);
+        if (failedProbe != WAIT_TIMEOUT) fail("expected controlled probe timeout", failedProbe);
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION before{};
+        check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &before,
+              static_cast<DWORD>(sizeof(before)), nullptr), "query job before failed probe cleanup");
+        if (before.ActiveProcesses != 1 || before.TotalProcesses != 1 ||
+            WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) {
+            fail("failed probe did not leave live child in job", before.ActiveProcesses);
+        }
+        // Terminar explícitamente el Job y observar el hijo antes de cerrar
+        // la consola. Esto es limpieza forzada, no un cierre limpio de Pi.
+        check(TerminateJobObject(job, probeFailureExit), "terminate job after failed probe");
+    } else {
+        send(inputWrite, std::string(token) + '\r');
+        expectEvent(out.responseEvent, child.hProcess, "wait for token roundtrip");
+        send(inputWrite, "done\r");
+    }
+    const DWORD waited = WaitForSingleObject(child.hProcess, probeFailure ? 5000 : INFINITE);
     if (waited != WAIT_OBJECT_0) fail("wait for child exit", waited);
     DWORD exitCode = 0;
     check(GetExitCodeProcess(child.hProcess, &exitCode), "GetExitCodeProcess");
-    if (exitCode != childExit) fail("unexpected child exit", exitCode);
+    if (exitCode != (probeFailure ? probeFailureExit : childExit)) fail("unexpected child exit", exitCode);
     check(CloseHandle(child.hProcess), "close child process handle");
 
     ClosePseudoConsole(pseudo); // Keep the independent reader running until after this returns.
     check(CloseHandle(inputWrite), "close host input");
     const DWORD drained = WaitForSingleObject(reader, INFINITE);
     if (drained != WAIT_OBJECT_0) fail("wait for output EOF", drained);
+    const bool responseSeen = out.bytes.find(response) != std::string::npos;
     if (out.end != ERROR_BROKEN_PIPE || out.overflow ||
-        out.bytes.find(response) == std::string::npos) fail("output drain", out.end);
+        out.bytes.find(ready) == std::string::npos ||
+        responseSeen == probeFailure) fail("output drain", out.end);
     check(CloseHandle(reader), "close reader");
     check(CloseHandle(out.readyEvent), "close ready event");
     check(CloseHandle(out.responseEvent), "close response event");
@@ -195,6 +216,11 @@ int supervise(bool hang) {
         fail("unexpected job accounting", accounting.ActiveProcesses);
     }
     check(CloseHandle(job), "close private job");
+    if (probeFailure) {
+        std::printf("P04 probe=timeout child=terminated:%lu close=returned eof=drained job=empty --probe-failure\n", exitCode);
+        if (std::fflush(stdout) != 0) fail("flush failed probe cleanup receipt", 0);
+        return static_cast<int>(probeFailureExit);
+    }
     std::printf("P04 token=%s exit=%lu close=returned eof=drained job=empty %s\n",
                 token, exitCode, hang ? "--hang" : "--normal");
     if (std::fflush(stdout) != 0) fail("flush cleanup receipt", 0);
@@ -209,7 +235,9 @@ int main(int argc, char** argv) {
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
-        if (mode == "--normal" || mode == "--hang") return supervise(mode == "--hang");
+        if (mode == "--normal" || mode == "--hang" || mode == "--probe-failure") {
+            return supervise(mode == "--hang", mode == "--probe-failure");
+        }
     }
     fail("invalid fixture mode", 0);
 }
