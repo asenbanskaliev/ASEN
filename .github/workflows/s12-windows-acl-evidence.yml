@@ -1,0 +1,39 @@
+name: S12 Windows ACL evidence
+
+on:
+  push:
+    branches:
+      - evidence/s12-windows-acl
+    paths:
+      - '.github/workflows/s12-windows-acl-evidence.yml'
+      - 'tests/fixtures/s12-windows-acl.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  s12-windows-acl:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      # Same checkout SHA/version as acceptance-exact-sha.yml and the assertion
+      # in tests/pi-runtime-evidence-workflow.test.ts at base
+      # 444559ff9abf2951c32e392c96c50c8f972653e0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Observe two standard tokens and NTFS permissions
+        shell: powershell
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) {
+            throw 'Checkout SHA mismatch'
+          }
+          $workflow = '.github/workflows/s12-windows-acl-evidence.yml'
+          $fixture = 'tests/fixtures/s12-windows-acl.ps1'
+          git diff --quiet HEAD -- $workflow $fixture
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Fixture or workflow differs from checkout'
+          }
+          ./tests/fixtures/s12-windows-acl.ps1
