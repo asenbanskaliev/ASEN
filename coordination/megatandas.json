@@ -706,7 +706,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-P04-g2-probe-failure-1dd4b54",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-probe-failure-20261128",
+        "phase": "evidencia-fallo-controlado",
+        "files": [
+          "tests/fixtures/p04-conpty-supervisor.cpp",
+          "scripts/test-p04-conpty.mjs",
+          ".github/workflows/p04-conpty-evidence.yml"
+        ]
+      }
     }
   },
   "packages": {
@@ -4906,9 +4919,30 @@
       "base": "2e60351795d023f850ac558a578c02f506b1074b",
       "priorRun": 46192004219,
       "scope": "diagnóstico LSA previo sin crear cuentas ni tareas; seis casos sintéticos; observación de disponibilidad del tipo y consulta separada de permitir/denegar; solo códigos acotados",
-      "state": "publicado-pendiente-ci-revision",
+      "state": "diagnostico-real-host-bloqueado",
       "acceptance": "not-accepted",
-      "globalFull": false
+      "globalFull": false,
+      "pr": 164,
+      "run": 46192719812,
+      "job": 141126963891,
+      "evidence": {
+        "typeAvailableAfterCompile": false,
+        "typeAvailableForQuery": true,
+        "syntheticCasesPassed": 6,
+        "allowQueryCompleted": true,
+        "denyQueryCompleted": true,
+        "standardAllowPresent": false,
+        "denyAssignmentPresent": false,
+        "batchPolicyUnchanged": true,
+        "cleanup": {
+          "taskAbsenceVerified": 0,
+          "accountAbsenceVerified": 0,
+          "sandboxAbsent": true,
+          "errors": []
+        }
+      },
+      "reviewRequest": 7246193139,
+      "next": "Runner Windows previamente preparado con política aplicable. No cambiar política ni repetir SHA."
     }
   }
 }
