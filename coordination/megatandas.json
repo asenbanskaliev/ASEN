@@ -137,7 +137,7 @@
       "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726"
     },
     "E": {
-      "state": "M3-M4-tanda-pi-publicada-espera-CI-revision",
+      "state": "S12-diagnostico-publicado-espera-evidencia",
       "package": "E1",
       "scope": "Coordinación, auditoría de código, corrección compartida e integración exclusiva",
       "base": "815786af4d7b1f91cdc33c579ef78775b09761bf",
@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Traspaso Pi local: leer guía y registro vigente, verificar #163, CI exacta correcta, revisión independiente pendiente, completar M3/M4 y continuar M5/M6. No repetir M1/M2.",
+      "next": "Comprobar diagnóstico S12 exacto, distinguir enlace de tipo y errores LSA; solicitar revisión independiente, sin ejecutar paquete ni activar G05/G06. Si no disponible, P04 separado.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-S12-g2-preflight-2e60351",
-        "team": "E",
-        "generation": 2,
-        "package": "S12",
-        "base": "2e60351795d023f850ac558a578c02f506b1074b",
-        "branch": "feat/asen-equipo-E-S12-g2-preflight-20261128",
-        "phase": "diagnostico-acotado",
-        "files": [
-          "tests/fixtures/s12-windows-acl.ps1",
-          ".github/workflows/s12-windows-acl-evidence.yml"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4861,10 +4849,10 @@
       "globalFull": false
     },
     "manualExecution": {
-      "state": "traspaso-hibrido-pi-local-preparado",
+      "state": "continuacion-desde-github",
       "date": "2026-11-28",
       "owner": "E",
-      "executor": "Pi Agent local C:\\ASEN",
+      "executor": "ChatGPT GitHub",
       "supervisor": "ChatGPT",
       "candidate": {
         "pr": 163,
@@ -4872,7 +4860,7 @@
         "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128"
       },
       "guide": "coordination/continuacion-local-pi.md",
-      "rule": "Cinco tareas pausadas. Pi local único ejecutor coordinado; ChatGPT supervisa/audita sin escribir mientras Pi tenga reserva. No reactivar tareas. Reservar antes de editar; no hay reserva activa de ejecución hasta que Pi la reclame.",
+      "rule": "Reservar ámbitos contra HEAD exacto. Sin NVIDIA en Actions, sin activar G05/G06, sin modificar M1/M2 ni main.",
       "globalFull": false,
       "ci": {
         "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -4910,6 +4898,16 @@
         "globalFull": false
       },
       "scope": "G03 detener Writer ante auto_retry_start y prueba de turno abierto/cierre prematuro; G05 prevenir doble guardado Fix y prueba concurrente; G06 adaptar prueba al rechazo anticipado. G04 ya tiene contratos proporcionales y ensayo de escalada en runtime simulado; falta comprobar restantes consumidores y evidencia real. Sin consumo NVIDIA.",
+      "globalFull": false
+    },
+    "s12Diagnostic": {
+      "branch": "feat/asen-equipo-E-S12-g2-preflight-20261128",
+      "sha": "d859ee8206380e56e112b1c2e93dfd3c0e36e788",
+      "base": "2e60351795d023f850ac558a578c02f506b1074b",
+      "priorRun": 46192004219,
+      "scope": "diagnóstico LSA previo sin crear cuentas ni tareas; seis casos sintéticos; observación de disponibilidad del tipo y consulta separada de permitir/denegar; solo códigos acotados",
+      "state": "publicado-pendiente-ci-revision",
+      "acceptance": "not-accepted",
       "globalFull": false
     }
   }
