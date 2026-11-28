@@ -362,7 +362,7 @@
           "result": "G03/P04 parcial: padre Pi RPC reiniciado, Writer simulado sin proveedor; 4 pruebas correctas, 1 POSIX omitida, línea de base sin publicar",
           "branch": "feat/asen-equipo-E-M3-g2-pi-local-writer-restart"
         },
-        "next": "M5 revisión offline sin reserva; P04 analiza corrección sin reproducir ni consentir.",
+        "next": "P04 oráculo en revisión sin reserva; falta pin del supervisor y enlace. M5 estructural local, medición sin autorización.",
         "globalFull": false,
         "m4": {
           "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -635,7 +635,7 @@
           "postConsentExecuted": false,
           "consent": "manual",
           "nativeProbe": "bloqueado-oraculo-de-pantalla-y-vinculo-ejecutable",
-          "screenOracle": "S13 autorizado solo desarrollo"
+          "screenOracle": "4-4-local-en-revision-dev-only; sin enlace TTY"
         },
         "g04Observation": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
@@ -692,24 +692,11 @@
         },
         "m5EvidenceAdmission": {
           "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
-          "state": "correccion-RED-2-GREEN-12-12-en-revision"
+          "state": "12-12-local-e-independiente-tipos-ciclos-no-publicado",
+          "commit": "62f80fde8e653d84ff9e3d0741b9bd85d67da153"
         }
       },
-      "lease": {
-        "id": "pi-local-E-g2-p04-xterm-y-m5-revision",
-        "team": "E",
-        "generation": 2,
-        "package": "M3",
-        "base": "1dd4b54258558b90edae22f83c2c9ac311ecf307",
-        "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
-        "phase": "T6-P04-S13-xterm-headless-solo-desarrollo",
-        "files": [
-          "package.json",
-          "package-lock.json",
-          "tests/fixtures/p04-visible-screen.ts",
-          "tests/p04-visible-screen.test.ts"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
