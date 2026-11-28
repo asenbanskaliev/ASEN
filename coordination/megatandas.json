@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M4-historical-checkpoint-444559f",
+        "team": "E",
+        "generation": 2,
+        "package": "M4-G04-G05",
+        "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
+        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
+        "phase": "compatibilidad-lectura",
+        "files": [
+          "src/runtime/lifecycle/native-integration-review.ts",
+          "tests/asen-c-checkpoint-recovery.test.ts"
+        ]
+      }
     }
   },
   "packages": {
