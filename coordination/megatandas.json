@@ -687,17 +687,8 @@
         "phase": "S12-perfil-protegido-POSIX-sintetico-sin-activacion",
         "files": [
           "src/runtime/managed/managed-protected-generation.ts",
-          "tests/managed-protected-generation.test.ts",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "pairedUnit": {
-          "branch": "feat/asen-equipo-E-M3-g2-pi-local-p04-tui-terminal",
-          "base": "61e54922b61bdee558a92474432da2b6506da257",
-          "phase": "T6-P04-validar-descriptores-propia-ConPTY",
-          "files": [
-            "tests/fixtures/p04-conpty-supervisor.cpp"
-          ]
-        }
+          "tests/managed-protected-generation.test.ts"
+        ]
       }
     }
   },
