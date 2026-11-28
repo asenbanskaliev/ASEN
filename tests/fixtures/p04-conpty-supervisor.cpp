@@ -23,11 +23,19 @@ void check(BOOL ok, const char* operation) {
     if (!ok) fail(operation, GetLastError());
 }
 
-void consoleWrite(std::string_view text) {
+HANDLE openConsoleDevice(const wchar_t* device, const char* operation) {
+    const HANDLE handle = CreateFileW(device, GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    check(handle != INVALID_HANDLE_VALUE, operation);
+    DWORD mode = 0;
+    check(GetConsoleMode(handle, &mode), operation);
+    return handle;
+}
+
+void consoleWrite(HANDLE output, std::string_view text) {
     const auto size = static_cast<DWORD>(text.size());
     DWORD written = 0;
-    check(WriteConsoleA(GetStdHandle(STD_OUTPUT_HANDLE), text.data(), size, &written, nullptr),
-          "WriteConsoleA");
+    check(WriteConsoleA(output, text.data(), size, &written, nullptr), "WriteConsoleA");
     if (written != size) fail("short console write", written);
 }
 
@@ -40,14 +48,19 @@ std::string readLine(HANDLE input) {
 }
 
 int syntheticChild() {
-    const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    // Standard streams may be redirected by the CI host. Use the console
+    // attached at process creation, never a redirected pipe or another console.
+    const HANDLE input = openConsoleDevice(L"CONIN$", "open attached console input");
+    const HANDLE output = openConsoleDevice(L"CONOUT$", "open attached console output");
     check(SetConsoleMode(input, ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT), "SetConsoleMode");
-    consoleWrite(std::string(ready) + "\r\n");
+    consoleWrite(output, std::string(ready) + "\r\n");
     const std::string line = readLine(input);
     if (line != std::string(token) + "\r\n") fail("wrong console input", 0);
-    consoleWrite("P04-CHILD-READ:" + line.substr(0, line.size() - 2) + "!\r\n");
+    consoleWrite(output, "P04-CHILD-READ:" + line.substr(0, line.size() - 2) + "!\r\n");
     // Stay alive until the supervisor has actually observed the response on the PTY.
     if (readLine(input) != "done\r\n") fail("wrong console acknowledgement", 0);
+    check(CloseHandle(output), "close child console output");
+    check(CloseHandle(input), "close child console input");
     return static_cast<int>(childExit);
 }
 
