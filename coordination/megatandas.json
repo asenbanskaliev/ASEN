@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-S12-g2-preflight-2e60351",
+        "team": "E",
+        "generation": 2,
+        "package": "S12",
+        "base": "2e60351795d023f850ac558a578c02f506b1074b",
+        "branch": "feat/asen-equipo-E-S12-g2-preflight-20261128",
+        "phase": "diagnostico-acotado",
+        "files": [
+          "tests/fixtures/s12-windows-acl.ps1",
+          ".github/workflows/s12-windows-acl-evidence.yml"
+        ]
+      }
     }
   },
   "packages": {
