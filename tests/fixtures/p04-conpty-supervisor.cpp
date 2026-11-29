@@ -65,12 +65,60 @@ int syntheticChild() {
     return static_cast<int>(childExit);
 }
 
+int nativeConsoleChild() {
+    const HANDLE input = openConsoleDevice(L"CONIN$", "native console input");
+    const HANDLE output = openConsoleDevice(L"CONOUT$", "native console output");
+    check(SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT), "inherit console input");
+    check(SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT), "inherit console output");
+    wchar_t app[32768]{}, command[32768]{};
+    const DWORD capacity = 32768;
+    const DWORD appLength = GetEnvironmentVariableW(L"P04_NATIVE_EXE", app, capacity);
+    const DWORD commandLength = GetEnvironmentVariableW(L"P04_NATIVE_COMMAND", command, capacity);
+    if (!appLength || appLength >= capacity || !commandLength || commandLength >= capacity)
+        fail("native fixture command missing or oversized", 0);
+    check(SetEnvironmentVariableW(L"P04_NATIVE_EXE", nullptr), "remove native app environment");
+    check(SetEnvironmentVariableW(L"P04_NATIVE_COMMAND", nullptr), "remove native command environment");
+    SIZE_T bytes = 0;
+    if (InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes) ||
+        GetLastError() != ERROR_INSUFFICIENT_BUFFER || bytes == 0)
+        fail("native child attribute sizing", GetLastError());
+    const auto attrs = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(LocalAlloc(LMEM_FIXED, bytes));
+    check(attrs != nullptr, "allocate native child attributes");
+    check(InitializeProcThreadAttributeList(attrs, 1, 0, &bytes), "initialize native child attributes");
+    HANDLE handles[] = {input, output};
+    check(UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
+                                    sizeof(handles), nullptr, nullptr), "restrict inherited console handles");
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = static_cast<DWORD>(sizeof(startup));
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input;
+    startup.StartupInfo.hStdOutput = output;
+    startup.StartupInfo.hStdError = output;
+    startup.lpAttributeList = attrs;
+    PROCESS_INFORMATION child{};
+    // Sin CREATE_BREAKAWAY_FROM_JOB: Pi hereda el Job y la consola del puente.
+    check(CreateProcessW(app, command, nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT,
+                         nullptr, nullptr, &startup.StartupInfo, &child), "launch Pi with console handles");
+    DeleteProcThreadAttributeList(attrs);
+    LocalFree(attrs);
+    check(CloseHandle(child.hThread), "close native thread");
+    check(CloseHandle(input), "close bridge input");
+    check(CloseHandle(output), "close bridge output");
+    if (WaitForSingleObject(child.hProcess, INFINITE) != WAIT_OBJECT_0) fail("wait native Pi", GetLastError());
+    DWORD code = 0;
+    check(GetExitCodeProcess(child.hProcess, &code), "native Pi exit");
+    check(CloseHandle(child.hProcess), "close native Pi process");
+    ExitProcess(code);
+}
+
 struct Output {
     HANDLE pipe{};
     HANDLE readyEvent{};
     HANDLE responseEvent{};
     DWORD end{};
     bool overflow{};
+    const char* readyMarker = ready;
+    const char* responseMarker = response;
     std::string bytes;
 };
 
@@ -89,20 +137,32 @@ DWORD WINAPI drain(void* context) {
         if (out.bytes.size() + count > 65536) out.overflow = true;
         if (out.overflow) continue; // Keep draining so ClosePseudoConsole cannot deadlock on output.
         out.bytes.append(chunk, count);
-        if (!seenReady && out.bytes.find(ready) != std::string::npos) {
+        if (!seenReady && out.bytes.find(out.readyMarker) != std::string::npos) {
             check(SetEvent(out.readyEvent), "ready event");
             seenReady = true;
         }
-        if (!seenResponse && out.bytes.find(response) != std::string::npos) {
+        if (!seenResponse && out.bytes.find(out.responseMarker) != std::string::npos) {
             check(SetEvent(out.responseEvent), "response event");
             seenResponse = true;
         }
     }
 }
 
+// Hitos acotados del supervisor, nunca contenido de la terminal.
+void nativeStage(const char* stage) {
+    std::fprintf(stderr, "P04_STAGE %s\n", stage);
+    if (std::fflush(stderr) != 0) fail("flush native stage", 0);
+}
+
 void expectEvent(HANDLE event, HANDLE child, const char* operation) {
     const HANDLE handles[] = {child, event};
     const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    if (wait == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        check(GetExitCodeProcess(child, &code), "get early child exit");
+        std::fprintf(stderr, "P04 early-child-exit=%lu\n", code);
+        std::fflush(stderr);
+    }
     if (wait != WAIT_OBJECT_0 + 1) fail(operation, wait);
 }
 
@@ -113,7 +173,7 @@ void send(HANDLE pipe, std::string_view text) {
     if (written != size) fail("short pipe write", written);
 }
 
-int supervise(bool hang, bool probeFailure) {
+int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false) {
     const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     check(job != nullptr, "CreateJobObjectW");
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -125,13 +185,17 @@ int supervise(bool hang, bool probeFailure) {
     check(CreatePipe(&inputRead, &inputWrite, nullptr, 0), "input pipe");
     check(CreatePipe(&outputRead, &outputWrite, nullptr, 0), "output pipe");
     HPCON pseudo{};
-    const HRESULT result = CreatePseudoConsole(COORD{80, 25}, inputRead, outputWrite, 0, &pseudo);
+    const HRESULT result = CreatePseudoConsole(COORD{120, 40}, inputRead, outputWrite, 0, &pseudo);
     if (FAILED(result)) fail("CreatePseudoConsole", static_cast<unsigned long>(result));
     check(CloseHandle(inputRead), "close local ConPTY input end");
     check(CloseHandle(outputWrite), "close local ConPTY output end");
 
     Output out{};
     out.pipe = outputRead;
+    if (nativeDialog) {
+        out.readyMarker = nativeReopen ? "P04-REOPEN-VERIFIED" : "P04-PI-READY";
+        out.responseMarker = nativeReopen ? out.readyMarker : "Preparar dos carpetas Git aisladas?";
+    }
     out.readyEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     check(out.readyEvent != nullptr, "CreateEventW ready");
     out.responseEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -161,7 +225,14 @@ int supervise(bool hang, bool probeFailure) {
     const auto capacity = static_cast<DWORD>(sizeof(exe) / sizeof(exe[0]));
     const DWORD length = GetModuleFileNameW(nullptr, exe, capacity);
     check(length != 0 && length < capacity, "GetModuleFileNameW");
-    wchar_t command[] = L"p04-conpty-supervisor --child";
+    wchar_t command[32768] = L"p04-conpty-supervisor --child";
+    if (nativeDialog) {
+        // El puente ya nace asociado al ConPTY y al Job privado. Abre los
+        // dispositivos de su consola, no los pipes del supervisor.
+        const wchar_t bridge[] = L"p04-conpty-supervisor --native-child";
+        static_assert(sizeof(bridge) <= sizeof(command));
+        CopyMemory(command, bridge, sizeof(bridge));
+    }
     check(CreateProcessW(exe, command, nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT,
                          nullptr, nullptr, &startup.StartupInfo, &child), "CreateProcessW child");
     DeleteProcThreadAttributeList(attrs);
@@ -169,7 +240,24 @@ int supervise(bool hang, bool probeFailure) {
     check(CloseHandle(child.hThread), "close child thread handle");
 
     expectEvent(out.readyEvent, child.hProcess, "wait for console readiness");
-    if (probeFailure) {
+    if (nativeReopen) {
+        // La reapertura verifica el estado en session_start; no se envía ninguna tecla.
+        nativeStage("reopen-verified");
+        if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("reopened child not live", 0);
+        check(TerminateJobObject(job, 76), "terminate reopened job");
+        nativeStage("job-terminated");
+    } else if (nativeDialog) {
+        nativeStage("ready");
+        // Solo una orden de apertura. No enviar Enter, y/n, Escape ni otra
+        // respuesta después de que aparezca el diálogo de consentimiento.
+        send(inputWrite, "/p04-observe\r");
+        nativeStage("command-sent");
+        expectEvent(out.responseEvent, child.hProcess, "wait for native ASEN consent dialog");
+        nativeStage("dialog-visible");
+        if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("native dialog child not live", 0);
+        check(TerminateJobObject(job, 75), "terminate unapproved native dialog job");
+        nativeStage("job-terminated");
+    } else if (probeFailure) {
         // Fallo deliberado: esperar una respuesta que no puede llegar porque no
         // se ha enviado el token. El hijo debe seguir vivo dentro del Job.
         const HANDLE probes[] = {child.hProcess, out.responseEvent};
@@ -190,21 +278,24 @@ int supervise(bool hang, bool probeFailure) {
         expectEvent(out.responseEvent, child.hProcess, "wait for token roundtrip");
         send(inputWrite, "done\r");
     }
-    const DWORD waited = WaitForSingleObject(child.hProcess, probeFailure ? 5000 : INFINITE);
+    const DWORD waited = WaitForSingleObject(child.hProcess, (probeFailure || nativeDialog) ? 5000 : INFINITE);
     if (waited != WAIT_OBJECT_0) fail("wait for child exit", waited);
     DWORD exitCode = 0;
     check(GetExitCodeProcess(child.hProcess, &exitCode), "GetExitCodeProcess");
-    if (exitCode != (probeFailure ? probeFailureExit : childExit)) fail("unexpected child exit", exitCode);
+    if (exitCode != (nativeReopen ? 76u : (nativeDialog ? 75u : (probeFailure ? probeFailureExit : childExit)))) fail("unexpected child exit", exitCode);
     check(CloseHandle(child.hProcess), "close child process handle");
+    if (nativeDialog) nativeStage("child-exited");
 
     ClosePseudoConsole(pseudo); // Keep the independent reader running until after this returns.
+    if (nativeDialog) nativeStage("conpty-closed");
     check(CloseHandle(inputWrite), "close host input");
     const DWORD drained = WaitForSingleObject(reader, INFINITE);
     if (drained != WAIT_OBJECT_0) fail("wait for output EOF", drained);
-    const bool responseSeen = out.bytes.find(response) != std::string::npos;
+    const bool responseSeen = out.bytes.find(out.responseMarker) != std::string::npos;
     if (out.end != ERROR_BROKEN_PIPE || out.overflow ||
-        out.bytes.find(ready) == std::string::npos ||
+        out.bytes.find(out.readyMarker) == std::string::npos ||
         responseSeen == probeFailure) fail("output drain", out.end);
+    if (nativeDialog) nativeStage("eof-drained");
     check(CloseHandle(reader), "close reader");
     check(CloseHandle(out.readyEvent), "close ready event");
     check(CloseHandle(out.responseEvent), "close response event");
@@ -212,10 +303,21 @@ int supervise(bool hang, bool probeFailure) {
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
     check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
                                     static_cast<DWORD>(sizeof(accounting)), nullptr), "query job");
-    if (accounting.ActiveProcesses != 0 || accounting.TotalProcesses != 1) {
+    if (accounting.ActiveProcesses != 0 || (nativeDialog ? accounting.TotalProcesses < 2 : accounting.TotalProcesses != 1)) {
         fail("unexpected job accounting", accounting.ActiveProcesses);
     }
     check(CloseHandle(job), "close private job");
+    if (nativeDialog) {
+        nativeStage("job-empty");
+        if (nativeReopen) {
+            std::printf("P04 native-reopen=verified input=none child=terminated:76 close=returned eof=drained job=empty --native-reopen\n");
+            if (std::fflush(stdout) != 0) fail("flush native reopen cleanup receipt", 0);
+            return 76;
+        }
+        std::printf("P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog\n");
+        if (std::fflush(stdout) != 0) fail("flush native dialog cleanup receipt", 0);
+        return 75;
+    }
     if (probeFailure) {
         std::printf("P04 probe=timeout child=terminated:%lu close=returned eof=drained job=empty --probe-failure\n", exitCode);
         if (std::fflush(stdout) != 0) fail("flush failed probe cleanup receipt", 0);
@@ -235,6 +337,9 @@ int main(int argc, char** argv) {
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
+        if (mode == "--native-child") return nativeConsoleChild();
+        if (mode == "--native-dialog") return supervise(false, false, true);
+        if (mode == "--native-reopen") return supervise(false, false, true, true);
         if (mode == "--normal" || mode == "--hang" || mode == "--probe-failure") {
             return supervise(mode == "--hang", mode == "--probe-failure");
         }
