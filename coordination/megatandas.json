@@ -706,7 +706,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-interrupcion-todo-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Canonicalizar rutas nativas según revisión; probar recuperación de Todo sintético running en Pi TUI real, sin lanzar Writer"
+      }
     }
   },
   "packages": {
@@ -1527,7 +1538,16 @@
       "resultSha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-interrupcion-todo-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5090,9 +5110,11 @@
       "reopenTrial": {
         "sha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
         "pr": 166,
-        "state": "publicado-pendiente-prueba",
-        "acceptance": "not-accepted",
-        "limitation": "Fallo anterior antes de reapertura; no se acredita recuperación de sesión ni Writer real."
+        "state": "prueba-real-correcta",
+        "acceptance": "partial-no-consent",
+        "limitation": "Plan persistido sin permiso; no acredita ejecución Writer ni recuperación de agente activo.",
+        "run": 46248718673,
+        "job": 141301747305
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5141,19 +5163,20 @@
         },
         {
           "id": "P04-3",
-          "state": "diagnostico-publicado-pendiente-prueba",
+          "state": "prueba-real-correcta",
           "scope": "Persistir sesión sintética real Pi; cierre ante diálogo sin consentimiento; dos reaperturas exactas sin entrada, comparar tres tareas/eventos/dependencias, sesión ajena oculta, Git intacto y Job vacío.",
           "pr": 166,
           "sha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
-          "run": 46248195880,
-          "job": 141300064437,
-          "reason": "Separar aserciones sin divulgar rutas; exigir mismo destino físico Windows, sesión exacta, candidato exacto, estado inicial y snapshot íntegro. Causa individual del fallo aún no acreditada.",
+          "run": 46248718673,
+          "job": 141301747305,
+          "reason": "Dos reaperturas exactas correctas; todas las condiciones de persistencia true salvo grafía cruda de ruta Windows. Se acredita el destino físico idéntico.",
           "previousFailure": {
             "sha": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
             "run": 46248195880,
             "job": 141300064437,
             "reason": "Tres tareas persistidas; aserción compuesta de rol, candidato, evento y propietario falló. Causa individual aún no acreditada."
-          }
+          },
+          "review": "Un hilo de canonicalización pendiente"
         },
         {
           "id": "P04-4",
