@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-diagnostico-hitos-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "8fd72a858f5bfd97c9be563acc4452f27df3b6a9",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs",
+          "tests/fixtures/p04-conpty-supervisor.cpp"
+        ],
+        "phase": "Diagnóstico de hitos y marcador persistente; sin responder diálogo ni usar modelos"
+      }
     }
   },
   "packages": {
@@ -1469,7 +1481,17 @@
       "finishedAt": "2026-11-27T16:13:26Z"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-diagnostico-hitos-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs",
+        "tests/fixtures/p04-conpty-supervisor.cpp"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
