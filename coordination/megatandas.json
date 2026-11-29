@@ -706,7 +706,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-vinculo-interrumpido-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Ensayo de registro de agente Writer sintético interrumpido con vínculo durable, sin admisión ni lanzamiento"
+      }
     }
   },
   "packages": {
@@ -1555,7 +1566,16 @@
       "resultSha": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-vinculo-interrumpido-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5127,9 +5147,11 @@
       "interruptedTodoTrial": {
         "sha": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb",
         "pr": 166,
-        "state": "publicado-pendiente-prueba",
-        "acceptance": "not-accepted",
-        "limitation": "Estado y edición sintéticos, no ejecución Writer real."
+        "state": "prueba-real-correcta",
+        "acceptance": "partial-synthetic-no-agent",
+        "limitation": "Estado y edición sintéticos, no ejecución Writer real.",
+        "run": 46249678234,
+        "job": 141304821505
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5191,17 +5213,17 @@
             "job": 141300064437,
             "reason": "Tres tareas persistidas; aserción compuesta de rol, candidato, evento y propietario falló. Causa individual aún no acreditada."
           },
-          "review": "Un hilo de canonicalización pendiente"
+          "review": "CodeRabbit correcto, cero hilos abiertos en 0e96d54"
         },
         {
           "id": "P04-4",
-          "state": "oraculo-corregido-pendiente-prueba",
+          "state": "parcial-todo-sin-vinculo-acreditado",
           "scope": "Caída de Pi TUI real con estado running y bytes parciales sintéticos; verificar bloqueo, un evento de recuperación, dos reaperturas, rechazo de sucesora y cero despachos. No se lanza Writer real; consentimiento humano pendiente.",
           "pr": 166,
           "sha": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb",
-          "run": 46249047034,
-          "job": 141302793399,
-          "reason": "Exigir motivo exacto de reconciliador sin vínculo durable, marcas de estado/motivo/bytes/sucesora y diagnóstico ante timeout. Causa aún pendiente de ensayo.",
+          "run": 46249678234,
+          "job": 141304821505,
+          "reason": "Dos recuperaciones reales: estado bloqueado por ausencia de vínculo, bytes conservados, un evento de recuperación, sucesora rechazada, cero despachos. Writer real pendiente.",
           "previousFailure": {
             "sha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70",
             "run": 46249047034,
