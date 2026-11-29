@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "M3 P04: comprobar ejecución exacta del nuevo diagnóstico #166, hitos y señal persistente; no repetir SHA ni declarar recuperación real.",
+      "next": "P04: seguir plan quirúrgico p04SurgicalPlan, validar nuevo SHA #166; no repetir prueba fallida ni dar recuperación real por acreditada.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,18 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-contrato-plan-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "b4a4b70afd8448ebaa2ee6f263e49319600b090a",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Corrección contrato de entrada y preflight 2+1 sin permisos, sin proveedores"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1493,18 +1482,23 @@
       "phase": "Diagnóstico de hitos y marcador persistente; sin responder diálogo ni usar modelos",
       "status": "liberada-tras-publicar",
       "resultSha": "b4a4b70afd8448ebaa2ee6f263e49319600b090a"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-contrato-plan-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-contrato-plan-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "b4a4b70afd8448ebaa2ee6f263e49319600b090a",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/test-p04-conpty.mjs"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Corrección contrato de entrada y preflight 2+1 sin permisos, sin proveedores",
+      "status": "liberada-tras-publicar",
+      "resultSha": "adbe965d06b27cef6666929dd34e8b98423bdb09"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5014,10 +5008,10 @@
     },
     "p04NativeDialog": {
       "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-      "sha": "b4a4b70afd8448ebaa2ee6f263e49319600b090a",
+      "sha": "adbe965d06b27cef6666929dd34e8b98423bdb09",
       "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
-      "state": "diagnostico-publicado-pendiente-ci",
+      "state": "correccion-contrato-publicada-espera-ci",
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 166,
@@ -5026,7 +5020,7 @@
       "check": null,
       "ciQuick": null,
       "review": null,
-      "next": "Comprobar hitos acotados, comando real y recibo exacto sin consentimiento. Revisión independiente requerida.",
+      "next": "Validar preflight negativo sin taskIdentity, positivo 2+1, comando y diálogo real sin responder, limpieza Job y revisión independiente.",
       "priorFailure": {
         "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
         "run": 46201843168,
@@ -5054,6 +5048,14 @@
         "result": "failure",
         "startup": "TTY stdin/stdout/stderr, modo tui, hasUI true, adaptador y plan registrados",
         "limitation": "timeout sin recibo; etapa desconocida"
+      },
+      "diagnosticFailure": {
+        "sha": "b4a4b70afd8448ebaa2ee6f263e49319600b090a",
+        "run": 46245063765,
+        "job": 141290249313,
+        "result": "failure",
+        "startup": "TTY real; modo tui; comando entró y falló; hitos ready,command-sent",
+        "sourceFinding": "El JSON directo de /asen-plan omitía taskIdentity obligatorio; el tool natural lo añade. Contrato comprobado en route-command.ts."
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5073,6 +5075,44 @@
       "ciResult": "success",
       "releaseGateResult": "success",
       "openThreads": 0
+    },
+    "p04SurgicalPlan": {
+      "objective": "Recuperación segura de partición nativa tras interrupción, sin duplicar ni heredar autoridad",
+      "rules": [
+        "Preservar M1/M2, main y datos históricos",
+        "Cero modelos/Writer en ensayos sin consentimiento",
+        "No inferir aceptación real por simulación ni por CI omitida"
+      ],
+      "steps": [
+        {
+          "id": "P04-1",
+          "state": "publicado-pendiente-prueba",
+          "scope": "Contrato exacto del comando público; preflight positivo 2+1 y negativo identidad ausente",
+          "pr": 166,
+          "sha": "adbe965d06b27cef6666929dd34e8b98423bdb09"
+        },
+        {
+          "id": "P04-2",
+          "state": "pendiente-evidencia",
+          "scope": "Observar primer diálogo TUI real; no responder; terminar Job; verificar EOF y cero procesos; no escritura/dispatch"
+        },
+        {
+          "id": "P04-3",
+          "state": "pendiente",
+          "scope": "Reabrir misma sesión Pi y mismo proyecto; verificar IDs, tareas persistidas y ausencia de permiso heredado o duplicación; pruebas sin proveedor primero"
+        },
+        {
+          "id": "P04-4",
+          "state": "pendiente-consentimiento-humano",
+          "scope": "Recorrido con consentimiento real para preparación/Writer, caída en puntos de persistencia y resultado parcial, reapertura e idempotencia. Sin llamada a proveedor no autorizada"
+        },
+        {
+          "id": "P04-5",
+          "state": "pendiente",
+          "scope": "Pruebas concurrentes y negativas de sesión/proyecto ajenos, HEAD modificado, diario incierto, sucesora bloqueada, revisión independiente y CI exacta; consolidación por E sin fusión main"
+        }
+      ],
+      "globalFull": false
     }
   }
 }
