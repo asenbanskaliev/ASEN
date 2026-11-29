@@ -6,6 +6,7 @@ import {execFileSync,spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync} from "node:fs";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
+import {classifyWriterFailure,writerExitReceipt} from "./p04-writer-diagnostics.mjs";
 import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -101,7 +102,7 @@ const live=(pid:number)=>{try{return !execFileSync("ps",["-o","stat=","-p",Strin
 const groupLive=(pgid:number)=>execFileSync("ps",["-eo","pgid=,stat="],{encoding:"utf8"}).trim().split("\n").some(line=>{const [group,stat]=line.trim().split(/\s+/u);return Number(group)===pgid&&!stat?.startsWith("Z");});
 async function supervise(){
  const reportPath=process.env.ASEN_P04_REPORT;assert.ok(reportPath);
- const report={schema:"asen.p04.real-writer/v1",sha:expected,model,authorization:"TEST_FIXTURE_ONLY_NOT_HUMAN_TUI",status:"BLOCKED",stage:"fixture",modelObserved:false,nativeWrite:false,ownerKilled:false,childGroupStopped:false,partialBytesPreserved:false,agentInterrupted:false,todoBlocked:false,linkPreserved:false,successorRejected:false,noReplay:false,repeatStable:false,globalFull:false,autoRetry:false};
+ const report={schema:"asen.p04.real-writer/v1",sha:expected,model,authorization:"TEST_FIXTURE_ONLY_NOT_HUMAN_TUI",status:"BLOCKED",stage:"fixture",failure:null as string|null,workerExit:null as ReturnType<typeof writerExitReceipt>|{event:"spawn-error";code:null;signal:null}|null,modelObserved:false,nativeWrite:false,ownerKilled:false,childGroupStopped:false,partialBytesPreserved:false,agentInterrupted:false,todoBlocked:false,linkPreserved:false,successorRejected:false,noReplay:false,repeatStable:false,globalFull:false,autoRetry:false};
  mkdirSync(dirname(resolve(reportPath)),{recursive:true,mode:0o700});
  const fixture=createT06ReadOnlyGitFixture({skillRoot:root,skillPaths:skills});
  const privateDir=realpathSync(mkdtempSync(join(tmpdir(),"asen-p04-real-")));
@@ -111,9 +112,11 @@ async function supervise(){
  try{
   verifyFixture(f);report.stage="dispatch";
   host=spawn(process.execPath,["--import","tsx",fileURLToPath(import.meta.url),"worker",config],{cwd:root,env:process.env,stdio:"ignore"});
-  closed=new Promise(resolve=>{host!.once("exit",()=>{hostExited=true;resolve(true);});host!.once("error",()=>{hostExited=true;resolve(false);});});
+  closed=new Promise(resolve=>{host!.once("exit",(code,signal)=>{report.workerExit=writerExitReceipt(code,signal);hostExited=true;resolve(true);});host!.once("error",()=>{report.workerExit={event:"spawn-error",code:null,signal:null};hostExited=true;resolve(false);});});
   const deadline=performance.now()+220000;
   while(performance.now()<deadline&&!existsSync(p.checkpoint)&&!hostExited)await pause(50);
+  if(hostExited)report.failure="worker-exited-before-checkpoint";
+  else if(!existsSync(p.checkpoint))report.failure="checkpoint-timeout";
   assert.ok(existsSync(p.checkpoint)&&!hostExited,"No se observó escritura real antes de finalizar el propietario");
   const cp=read(p.checkpoint),processInfo=read(p.pid);childPid=cp.pid;
   assert.equal(cp.owner,host.pid);assert.deepEqual(processInfo,{pid:childPid,owner:host.pid});
@@ -164,7 +167,7 @@ async function supervise(){
   const once=await reopen();report.agentInterrupted=true;report.todoBlocked=true;report.linkPreserved=true;report.successorRejected=true;report.partialBytesPreserved=true;
   const twice=await reopen();assert.deepEqual(twice,once);report.noReplay=attempts===0;report.repeatStable=true;
   report.stage="complete";report.status="PASS_REAL_WRITER_RECOVERY_TEST_ONLY";
- }catch{report.status="BLOCKED";}
+ }catch(error){report.status="BLOCKED";report.failure??=classifyWriterFailure(error);}
  finally{
   if(!verifiedGroup&&host&&!hostExited&&existsSync(p.pid)){
    const info=read(p.pid);
@@ -175,7 +178,7 @@ async function supervise(){
   }
   if(host&&!hostExited){host.kill("SIGKILL");await closed;}
   if(verifiedGroup&&groupLive(childPid)){try{process.kill(-childPid,"SIGKILL");}catch{}for(let i=0;i<100&&groupLive(childPid);i++)await pause(50);}
-  if(verifiedGroup&&groupLive(childPid))report.status="BLOCKED";
+  if(verifiedGroup&&groupLive(childPid)){report.status="BLOCKED";report.failure??="child-group-not-stopped";}
   // No borrar estado ni archivos parciales: el runner desechable se elimina al cerrar el job.
   save(reportPath,report);console.log(JSON.stringify(report));
  }
