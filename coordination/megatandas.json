@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-4 bloqueado por operador TUI; P04-5 Gate correcto. CI 46274019278: esperar estado final y diagnosticar T11 Windows sin ocultar fallo; repetir solo trabajo fallido una vez si procede, sin modelo. No fusionar.",
+      "next": "P04: comprobar ensayo remoto del SHA 6c5b4bf61737dce977725c3df1b5345c70a74fc3; no relanzar proveedor sin autorización. CI/Gate y CodeRabbit deben superar preflight antes de cualquier inferencia. Consentimiento TUI humano pendiente.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-writer-real-github-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "57c30145487351ac974e42f6a6a2d21d7df5846d",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/p04-writer-real-github.ts",
-          ".github/workflows/p04-writer-real-github.yml"
-        ],
-        "phase": "Ensayo remoto solicitado expresamente por propietario, Writer real de ámbito sintético; sin autoaprobar UI ni modificar permisos productivos"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1640,19 +1628,24 @@
       "phase": "Corregir revisión del protocolo y validar grafo 2+1 sin permiso antes de entrar a Pi; inspección de diario durante diálogo",
       "status": "liberada-tras-publicar",
       "resultSha": "57c30145487351ac974e42f6a6a2d21d7df5846d"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-writer-real-github-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-writer-real-github-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "57c30145487351ac974e42f6a6a2d21d7df5846d",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/p04-writer-real-github.ts",
         ".github/workflows/p04-writer-real-github.yml"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Ensayo remoto solicitado expresamente por propietario, Writer real de ámbito sintético; sin autoaprobar UI ni modificar permisos productivos",
+      "status": "liberada-tras-publicar",
+      "resultSha": "6c5b4bf61737dce977725c3df1b5345c70a74fc3"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5379,9 +5372,15 @@
             "next": "Abrir sesión Pi interactiva en proyecto aislado, validar diario durante diálogo y autorizar personalmente cada permiso. Sin inferencia automática."
           },
           "remoteTrial": {
-            "state": "preparacion",
+            "state": "publicado-pendiente-autorizacion-exacta-y-validacion",
             "authorization": "Solicitud directa del propietario de ensayo en GitHub, excepción manual acotada a restricción de tareas automáticas; no consentimiento TUI humano",
-            "model": "nvidia/nemotron-3.5-lightning-30b-a3b"
+            "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "sha": "6c5b4bf61737dce977725c3df1b5345c70a74fc3",
+            "pr": 166,
+            "workflow": ".github/workflows/p04-writer-real-github.yml",
+            "scope": "Un Writer real NVIDIA, archivo sintético a.txt aislado; interrupción forzada tras escritura nativa observada y recuperación de almacenes dos veces. Sin reintentos, fallback, fusión ni consentimiento TUI simulado.",
+            "acceptance": "not-accepted",
+            "limitations": "Ensayo de Dispatcher/Pi hijo y diarios reales; no sustituye consentimiento interactivo ni acredita partición 2+1 real simultánea."
           }
         },
         {
