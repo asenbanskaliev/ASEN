@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-etiqueta-real-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "6c5b4bf61737dce977725c3df1b5345c70a74fc3",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/p04-writer-real-github.ts",
+          ".github/workflows/p04-writer-real-github.yml"
+        ],
+        "phase": "Ajustar etiqueta de GitHub a 45 caracteres y comprobación de grupo de proceso antes de finalizar propietario"
+      }
     }
   },
   "packages": {
@@ -1645,7 +1657,17 @@
       "resultSha": "6c5b4bf61737dce977725c3df1b5345c70a74fc3"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-etiqueta-real-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/p04-writer-real-github.ts",
+        ".github/workflows/p04-writer-real-github.yml"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
