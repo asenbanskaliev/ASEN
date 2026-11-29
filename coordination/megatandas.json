@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-4 requiere operador Pi interactivo con presupuesto confirmado y permisos nativos; no repetir pruebas sintéticas ni simular consentimiento. P04-5: consultar CI 46274019278; Release Gate 46274019102 correcto en los tres SO.",
+      "next": "P04-4 bloqueado por operador TUI; P04-5 Gate correcto. CI 46274019278: esperar estado final y diagnosticar T11 Windows sin ocultar fallo; repetir solo trabajo fallido una vez si procede, sin modelo. No fusionar.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -5359,7 +5359,7 @@
         },
         {
           "id": "P04-5",
-          "state": "gate-y-matriz-correctos-ci-integral-en-ejecucion",
+          "state": "release-gate-correcto-ci-integral-con-fallo-t11",
           "scope": "Siete suites existentes de recuperación, concurrencia, aislamiento, cambio HEAD, diario incierto, sucesoras y partición en Windows y Linux; ejecución enfocada sin credenciales de proveedor. CI completa/Gate y consolidación pendientes.",
           "pr": 166,
           "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
@@ -5431,6 +5431,31 @@
             "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
             "run": 46274019278,
             "state": "in_progress"
+          },
+          "integralValidation": {
+            "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
+            "releaseGate": {
+              "run": 46274019102,
+              "conclusion": "success",
+              "platforms": [
+                "Linux",
+                "Windows",
+                "macOS"
+              ]
+            },
+            "ci": {
+              "run": 46274019278,
+              "status": "in_progress",
+              "conclusion": null,
+              "attempt": 1,
+              "failure": {
+                "job": 141381068343,
+                "test": "T11: Pi real verifica 140 y seis tamaños, sin invadir el editor",
+                "stage": "inicio",
+                "reason": "Dos arranques ASEN TUI sin marcador ready; sin mediciones; cierre confirmado de baseline, asen y asen-retry",
+                "classification": "causa-no-demostrada; no fallo de recuperación P04 observado"
+              }
+            }
           }
         }
       ],
