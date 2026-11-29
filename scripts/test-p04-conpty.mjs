@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.cpp', import.meta.url));
@@ -10,16 +10,19 @@ const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained j
 const failedProbeReceipt = 'P04 probe=timeout child=terminated:74 close=returned eof=drained job=empty --probe-failure';
 const nativeDialogReceipt = 'P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog';
 const nativeReopenReceipt = 'P04 native-reopen=verified input=none child=terminated:76 close=returned eof=drained job=empty --native-reopen';
+const nativeApprovedReceipt = 'P04 native-approved=fixture-three-dialogs two-roots=active child=terminated:77 close=returned eof=drained job=empty --native-approved';
 const deadlineMs = 10_000;
 const nativeStages = ['ready', 'command-sent', 'dialog-visible', 'job-terminated', 'child-exited', 'conpty-closed', 'eof-drained', 'job-empty'];
 const nativeStageLine = (stage) => `P04_STAGE ${stage}\r\n`;
 const nativeStageReceipt = nativeStages.map(nativeStageLine).join('');
 const reopenStages = ['reopen-verified', ...nativeStages.slice(3)];
+const approvedStages = [...nativeStages.slice(0,3),'second-consent-visible','writer-consent-visible','two-roots-active',...nativeStages.slice(3)];
+const approvedStageReceipt=approvedStages.map(nativeStageLine).join('');
 const reopenStageReceipt = reopenStages.map(nativeStageLine).join('');
 function observedNativeStages(stderr) {
   // No mostrar texto libre ni bytes de la terminal; solo hitos conocidos.
   const lines = stderr.split('\r\n');
-  return [...new Set([...nativeStages, ...reopenStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
+  return [...new Set([...nativeStages, ...reopenStages, ...approvedStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
 }
 // Windows puede devolver nombres cortos o distinta capitalización. Exigir que ambos existan y resuelvan al mismo destino físico.
 const samePhysicalPath = (left,right) => typeof left === 'string' && typeof right === 'string' && realpathSync.native(left).toLowerCase() === realpathSync.native(right).toLowerCase();
@@ -41,8 +44,8 @@ class ProbeFailure extends Error {}
 function supervise(exe, mode, cwd, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, [mode], { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const expected = `${mode === '--native-reopen' ? nativeReopenReceipt : mode === '--native-dialog' ? nativeDialogReceipt : mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
-    const budget = mode.startsWith('--native-') ? 45_000 : deadlineMs;
+    const expected = `${mode === '--native-approved' ? nativeApprovedReceipt : mode === '--native-reopen' ? nativeReopenReceipt : mode === '--native-dialog' ? nativeDialogReceipt : mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
+    const budget = mode === '--native-approved' ? 120_000 : mode.startsWith('--native-') ? 45_000 : deadlineMs;
     const deadline = performance.now() + budget;
     let receiptOnTime = false;
     let stdout = '';
@@ -86,6 +89,7 @@ function supervise(exe, mode, cwd, env) {
         }
         return reject(new WatchdogTimeout(`P04 ${mode}: external timeout (${deadlineMs} ms); supervisor terminated and reaped`));
       }
+      if (mode === '--native-approved' && code === 77 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === approvedStageReceipt) return resolve(nativeApprovedReceipt);
       if (mode === '--native-dialog' && code === 75 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === nativeStageReceipt) {
         return resolve(nativeDialogReceipt);
       }
@@ -104,7 +108,7 @@ function supervise(exe, mode, cwd, env) {
 }
 
 
-async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
+async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=false) {
   const repo = fileURLToPath(new URL('../', import.meta.url));
   const meta = JSON.parse(readFileSync(join(repo, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json'), 'utf8'));
   assert.equal(meta.version, '1.6.0', 'Se requiere Pi nativo 1.6.0');
@@ -123,13 +127,20 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const env = { ...supervisorEnv, ...allowed(['PATH', 'PATHEXT', 'ComSpec']), HOME:home, USERPROFILE:home,
     APPDATA:home, LOCALAPPDATA:home, PI_CODING_AGENT_DIR:join(home,'pi'), ASEN_NO_SKILL_REGISTRY:'1',
     PI_TELEMETRY:'0', TERM:'xterm-256color', GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:join(home,'empty.gitconfig'),
-    GIT_TERMINAL_PROMPT:'0' };
+    GIT_TERMINAL_PROMPT:'0', ASEN_MAX_AGENTS:'2' };
   writeFileSync(env.GIT_CONFIG_GLOBAL,'');
   const git = (...args) => execFileSync('git',['-C',project,...args],{encoding:'utf8',env,stdio:['ignore','pipe','pipe']}).trim();
   git('init','-q','-b','p04-fixture');git('config','user.name','P04 fixture');git('config','user.email','p04@example.invalid');
   for(const name of ['a.txt','b.txt','c.txt'])writeFileSync(join(project,name),'original\n');
   writeFileSync(join(project,'.git','info','exclude'),'/.asen/skill-registry.md\n/.asen/skill-registry.cache.json\n');
-  git('add','--','a.txt','b.txt','c.txt');git('commit','-qm','base aislada');
+  if(approved){
+    const {selectSkills}=await import('../src/skills/registry.ts');
+    for(const skill of selectSkills({selectionProfile:'organic',phase:'apply',risk:'low',defect:false,codeChange:false,behaviorChange:false,filesTouched:1})){
+      const target=join(project,skill.path);mkdirSync(dirname(target),{recursive:true});copyFileSync(join(repo,skill.path),target);
+    }
+    git('config','core.autocrlf','false');git('add','.');
+  }else git('add','--','a.txt','b.txt','c.txt');
+  git('commit','-qm','base aislada');if(approved)git('branch','main');
   const baseline=git('rev-parse','HEAD'),worktrees=git('worktree','list','--porcelain');
   const profilesFile=join(home,'.asen','profiles.json');
   writeFileSync(profilesFile,JSON.stringify({schema:'asen.runtime-profiles/v1',active:'ensayo',profiles:[{name:'ensayo',mode:'full-delegation',routes:{worker:{model:'openai/gpt-4o'}}}]}));
@@ -144,6 +155,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const source=[
     'import {writeFileSync,readFileSync,realpathSync,existsSync} from "node:fs";',
     'import {join} from "node:path";',
+    'import {execFileSync} from "node:child_process";',
     'import {SessionTodoStore,todoProjectStorageFile} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','todo-store.ts')).href)+';',
     'import {PersistentAgentStore,parseAgentStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','agent-store.ts')).href)+';',
     'import {TaskAgentLinkStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','task-agent-link-store.ts')).href)+';',
@@ -153,6 +165,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     'import {createPiExtension} from '+JSON.stringify(pathToFileURL(join(repo,'extensions','asen.ts')).href)+';',
     'export default function(pi){',
     ' let plan; let invoked=false;const reopening=process.env.P04_REOPEN==="1",fixturePhase=process.env.P04_INTERRUPTED_FIXTURE??"";',
+    ' const approved='+JSON.stringify(approved)+'; const active=new Set();let bothActive;const activeBarrier=new Promise(resolve=>{bothActive=resolve;});',
     ' const report={extensionLoaded:true,stdinTTY:process.stdin.isTTY===true,stdoutTTY:process.stdout.isTTY===true,stderrTTY:process.stderr.isTTY===true};',
     ' const record=()=>writeFileSync('+JSON.stringify(witness)+',JSON.stringify(report));',
     ' record();',
@@ -178,9 +191,25 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     ' for(const [name,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(pi))){if("value" in descriptor&&typeof descriptor.value==="function"){Object.defineProperty(adapter,name,{value:descriptor.value.bind(pi),enumerable:true,configurable:true,writable:true});}}',
     ' for(const name of ["on","registerCommand","registerTool","getCommands","getAllTools"]){if(typeof adapter[name]!=="function")throw Error("P04_PUBLIC_API_UNAVAILABLE");}',
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
-    ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(adapter);',
+    ' const fixtureRunner={run:async request=>{',
+    '  if(!approved||reopening)return forbid();',
+    '  const names=request.writeSurfaces;assert.equal(request.role,"worker");assert.equal(names?.length,1);const name=names[0];',
+    '  assert.ok(["a.txt","b.txt"].includes(name)&&!active.has(name));assert.equal(request.model,"openai/gpt-4o");',
+    '  const privateDir='+JSON.stringify(join(home,'.asen'))+';',
+    '  const batches=JSON.parse(readFileSync(join(privateDir,"parallel-todo-worktrees.json"),"utf8")).records;assert.equal(batches.length,1);const batch=batches[0];',
+    '  assert.equal(batch.state,"prepared");assert.equal(batch.sourceHead,'+JSON.stringify(baseline)+');',
+    '  const unit=batch.tasks.find(t=>t.writeSurfaces.length===1&&t.writeSurfaces[0]===name);assert.ok(unit);',
+    '  const canonical=value=>realpathSync.native(value).toLowerCase();assert.equal(canonical(request.repository),canonical(unit.worktreeRoot));assert.notEqual(canonical(request.repository),canonical(project));',
+    '  const sessions=JSON.parse(readFileSync(join(privateDir,"parallel-worktree-sessions.json"),"utf8")).links;assert.equal(sessions.length,2);',
+    '  const linked=sessions.find(t=>t.sourceTodoId===unit.taskId);assert.ok(linked&&linked.childSessionId===request.isolationKey&&canonical(linked.childProjectId)===canonical(request.repository));',
+    '  assert.equal(request.candidate?.revision,batch.sourceHead);assert.equal(execFileSync("git",["-C",request.repository,"rev-parse","HEAD"],{encoding:"utf8"}).trim(),batch.sourceHead);',
+    '  assert.equal(readFileSync(join(request.repository,name),"utf8"),"original\\n");',
+    '  writeFileSync(join(request.repository,name),"P04 fixture partial "+name+"\\n");active.add(name);if(active.size===2)bothActive();',
+    '  return new Promise(()=>{});',
+    ' }};',
+    ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;if(approved){await activeBarrier;assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
@@ -201,6 +230,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     '    assert.ok(existsSync(file)&&existsSync(original.sessionFile)&&realpathSync.native(file).toLowerCase()===realpathSync.native(original.sessionFile).toLowerCase());',
     '    assert.ok(sameWorkspaceIdentityPath(todoPath,original.todoPath));report.reopenIdentityChecked=true;record();',
     '    assert.ok(ctx.sessionManager.getEntries().some(e=>e.type==="message"&&e.message.role==="user"&&Array.isArray(e.message.content)&&e.message.content.some(p=>p.type==="text"&&p.text==="P04_SYNTHETIC_SESSION_NO_MODEL_TURN")));',
+    '    if(approved){report.recoveryChecked=true;record();ctx.ui.setWidget("p04-reopen",["P04-REOPEN-VERIFIED"]);return;}',
     '    const store=await SessionTodoStore.openProjectScoped(todoRoot,'+JSON.stringify(join(home,'.asen','todos.json'))+');',
     '    const rows=await store.list(scope);assert.equal(rows.length,3);report.reopenRowsChecked=true;record();',
     '    const previous=JSON.parse(readFileSync('+JSON.stringify(snapshotFile)+',"utf8"));',
@@ -284,7 +314,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   assert.ok(args.every(a=>!a.includes('"')&&!a.includes('\r')&&!a.includes('\n')));
   let result;
   try{
-    result=await supervise(exe,'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+    result=await supervise(exe,approved?'--native-approved':'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
   }finally{
     // Solo campos acotados de un test descartable; no mostrar salida, rutas ni credenciales.
     console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
@@ -293,6 +323,68 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
   assert.equal(startup.mode,'tui');assert.equal(startup.hasUI,true);assert.equal(startup.planRegistered,true);
   assert.equal(startup.contractChecked,true);assert.equal(startup.readyWidgetSet,true);assert.equal(startup.commandEntered,true);
+  if(approved){
+    assert.equal(startup.commandReturned,true);assert.equal(startup.twoFixtureRunnersActive,true);
+    assert.notEqual(startup.commandFailed,true);assert.equal(existsSync(blocked),false);
+    const {todoProjectStorageFile,parseTodoFile}=await import('../src/runtime/lifecycle/todo-store.ts');
+    const {parseAgentStore}=await import('../src/runtime/agents/agent-store.ts');
+    const {SessionManager}=await import('@earendil-works/pi-coding-agent');
+    const original=JSON.parse(readFileSync(identityFile,'utf8'));
+    const privateDir=join(home,'.asen');
+    const readJson=path=>JSON.parse(readFileSync(path,'utf8'));
+    const batchPath=join(privateDir,'parallel-todo-worktrees.json');
+    const sessionPath=join(privateDir,'parallel-worktree-sessions.json');
+    const prepared=readJson(batchPath),sessions=readJson(sessionPath);
+    assert.equal(prepared.records.length,1);const batch=prepared.records[0];
+    assert.equal(batch.state,'prepared');assert.equal(batch.sourceHead,baseline);assert.equal(batch.grantsAuthority,false);
+    assert.equal(batch.sessionId,original.scope.sessionId);assert.ok(samePhysicalPath(batch.projectId,project));
+    assert.deepEqual(batch.tasks.map(t=>t.writeSurfaces[0]).sort(),['a.txt','b.txt']);
+    assert.equal(sessions.links.length,2);assert.equal(new Set(sessions.links.map(t=>t.childSessionId)).size,2);
+    const childSnapshot=()=>{
+      assert.deepEqual(readJson(batchPath),prepared);assert.deepEqual(readJson(sessionPath),sessions);
+      const agents=parseAgentStore(readFileSync(agentFile,'utf8')).entries;
+      const links=readJson(linkFile).links;assert.equal(agents.length,2);assert.equal(links.length,2);
+      const parent=parseTodoFile(readFileSync(original.todoPath,'utf8')).items;
+      assert.equal(parent.length,3);const successor=parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt');
+      assert.equal(successor.events.at(-1).state,'planned');assert.equal(successor.dependsOn.length,2);
+      assert.equal(git('rev-parse','HEAD'),baseline);assert.equal(git('status','--porcelain'),'');
+      for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
+      const children=batch.tasks.map(unit=>{
+        const name=unit.writeSurfaces[0];const link=sessions.links.find(t=>t.sourceTodoId===unit.taskId);
+        assert.ok(link&&samePhysicalPath(link.childProjectId,unit.worktreeRoot));assert.equal(link.authority,'none');
+        assert.ok(link.nativeSessionFile&&existsSync(link.nativeSessionFile));assert.equal(SessionManager.open(link.nativeSessionFile).getSessionId(),link.childSessionId);
+        const scope={sessionId:link.childSessionId,projectId:link.childProjectId};
+        const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
+        assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
+        const entry=agents.find(e=>e.record.sessionId===scope.sessionId);assert.ok(entry&&samePhysicalPath(entry.record.projectId,scope.projectId));
+        assert.equal(entry.result,undefined);assert.ok(links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id));
+        assert.equal(execFileSync('git',['-C',scope.projectId,'rev-parse','HEAD'],{encoding:'utf8',env}).trim(),baseline);
+        assert.equal(execFileSync('git',['-C',scope.projectId,'status','--porcelain'],{encoding:'utf8',env}).trim(),'M '+name);
+        assert.equal(readFileSync(join(scope.projectId,name),'utf8'),'P04 fixture partial '+name+'\n');
+        return {row,entry};
+      });
+      return {children,links,parent,worktrees:git('worktree','list','--porcelain')};
+    };
+    const before=childSnapshot();for(const child of before.children){assert.equal(child.entry.record.state,'running');assert.equal(child.row.events.at(-1).state,'running');}
+    let first;
+    for(let attempt=1;attempt<=2;attempt++){
+      rmSync(witness);
+      const receipt=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+      const observed=readJson(witness);assert.equal(observed.recoveryChecked,true);assert.equal(existsSync(blocked),false);
+      const after=childSnapshot();assert.equal(after.worktrees,before.worktrees);assert.deepEqual(after.links,before.links);
+      for(let i=0;i<2;i++){
+        const prior=before.children[i],current=after.children[i];
+        assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);
+        assert.deepEqual(current.entry.events.slice(0,-1),prior.entry.events);assert.equal(current.entry.events.length,prior.entry.events.length+1);
+        assert.equal(current.row.taskId,prior.row.taskId);assert.equal(current.row.events.at(-1).state,'blocked');
+        assert.deepEqual(current.row.events.slice(0,-1),prior.row.events);assert.equal(current.row.events.length,prior.row.events.length+1);
+      }
+      if(attempt===1)first=after;else assert.deepEqual(after,first,'La segunda reapertura no debe repetir tareas ni eventos');
+      console.log(receipt+' approvedFixture=true attempt='+attempt+' interrupted=2 partialBytesPreserved=true noReplay=true');
+    }
+    console.log(result+' TEST_KEYBOARD_CONSENT_ONLY=true actualWriter=false providerCalls=0 humanConsent=false globalFull=false');
+    return;
+  }
   assert.notEqual(startup.commandReturned,true);assert.notEqual(startup.commandFailed,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
@@ -405,6 +497,9 @@ async function main() {
     });
     if (build.error) throw build.error;
     assert.equal(build.status, 0, `P04 MSVC failed (signal=${build.signal})`);
+    if(process.env.P04_NATIVE_APPROVED === '1'){
+      await observeNativeDialog(exe,work,supervisorEnv,allowed,true);return;
+    }
     if (process.env.P04_NATIVE_DIALOG === '1') {
       await observeNativeDialog(exe, work, supervisorEnv, allowed);
       return;
