@@ -21,6 +21,8 @@ function observedNativeStages(stderr) {
   const lines = stderr.split('\r\n');
   return [...new Set([...nativeStages, ...reopenStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
 }
+// Windows puede devolver nombres cortos o distinta capitalización. Exigir que ambos existan y resuelvan al mismo destino físico.
+const samePhysicalPath = (left,right) => typeof left === 'string' && typeof right === 'string' && realpathSync.native(left).toLowerCase() === realpathSync.native(right).toLowerCase();
 class WatchdogTimeout extends Error {}
 class ProbeFailure extends Error {}
 
@@ -125,6 +127,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const source=[
     'import {writeFileSync,readFileSync,realpathSync,existsSync} from "node:fs";',
     'import {SessionTodoStore,todoProjectStorageFile} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','todo-store.ts')).href)+';',
+    'import {sameWorkspaceIdentityPath} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','workspace-store.ts')).href)+';',
     'import assert from "node:assert/strict";',
     'import {controlledInstructionPlanCommand} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','route-command.ts')).href)+';',
     'import {createPiExtension} from '+JSON.stringify(pathToFileURL(join(repo,'extensions','asen.ts')).href)+';',
@@ -174,12 +177,14 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     '    ctx.ui.setWidget("p04-ready",["P04-PI-READY"]);report.readyWidgetSet=true;record();',
     '   }else{',
     '    const original=JSON.parse(readFileSync('+JSON.stringify(identityFile)+',"utf8"));',
-    '    assert.deepEqual(scope,original.scope);assert.equal(realpathSync(file),original.sessionFile);assert.equal(todoPath,original.todoPath);',
+    '    assert.equal(scope.sessionId,original.scope.sessionId);assert.ok(sameWorkspaceIdentityPath(scope.projectId,original.scope.projectId));',
+    '    assert.ok(existsSync(file)&&existsSync(original.sessionFile)&&realpathSync.native(file).toLowerCase()===realpathSync.native(original.sessionFile).toLowerCase());',
+    '    assert.ok(sameWorkspaceIdentityPath(todoPath,original.todoPath));report.reopenIdentityChecked=true;record();',
     '    assert.ok(ctx.sessionManager.getEntries().some(e=>e.type==="message"&&e.message.role==="user"&&Array.isArray(e.message.content)&&e.message.content.some(p=>p.type==="text"&&p.text==="P04_SYNTHETIC_SESSION_NO_MODEL_TURN")));',
     '    const store=await SessionTodoStore.openProjectScoped(todoRoot,'+JSON.stringify(join(home,'.asen','todos.json'))+');',
-    '    const rows=await store.list(scope);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.current.state==="planned"));',
+    '    const rows=await store.list(scope);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.current.state==="planned"));report.reopenRowsChecked=true;record();',
     '    const previous=JSON.parse(readFileSync('+JSON.stringify(snapshotFile)+',"utf8"));',
-    '    const items=rows.map(({current,...item})=>item);assert.deepEqual(items,previous);',
+    '    const items=rows.map(({current,...item})=>item);assert.deepEqual(items,previous);report.reopenHistoryChecked=true;record();',
     '    assert.equal((await store.list({...scope,sessionId:scope.sessionId+"-foreign"})).length,0);',
     '    assert.equal((await store.archived(scope)).length,0);',
     '    report.recoveryChecked=true;record();ctx.ui.setWidget("p04-reopen",["P04-REOPEN-VERIFIED"]);',
@@ -219,12 +224,25 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
   console.log(result+' supervisor=exited:75 forced=true humanConsent=false modelOrWorkerAttempt=false projectUnchanged=true');
   const original=JSON.parse(readFileSync(identityFile,'utf8'));
-  assert.equal(original.sessionFile,realpathSync(sessionFile));
+  assert.ok(samePhysicalPath(original.sessionFile,sessionFile),'Archivo de sesión original distinto');
   const persisted=JSON.parse(readFileSync(original.todoPath,'utf8'));
   assert.equal(persisted.schema,'asen.todo/v1');assert.equal(persisted.items.length,3);
   const items=persisted.items;
   assert.equal(new Set(items.map(t=>t.taskId)).size,3);
-  assert.ok(items.every(t=>t.plan.role==='worker'&&t.plan.candidate.revision===baseline&&t.events.length===1&&t.events[0].state==='planned'&&t.events[0].sessionId===original.scope.sessionId&&t.events[0].projectId===original.scope.projectId));
+  const checks = {
+    workerRoles:items.every(t=>t.plan?.role==='worker'),
+    exactCandidate:items.every(t=>t.plan?.candidate?.revision===baseline),
+    candidateProject:items.every(t=>samePhysicalPath(t.plan?.candidate?.repository,project)),
+    oneEvent:items.every(t=>t.events?.length===1),
+    initialState:items.every(t=>t.events?.[0]?.state==='planned'&&t.events[0].revision===1),
+    exactSession:items.every(t=>t.events?.[0]?.sessionId===original.scope.sessionId),
+    exactProject:items.every(t=>samePhysicalPath(t.events?.[0]?.projectId,original.scope.projectId)),
+    rawProjectSpelling:items.every(t=>t.events?.[0]?.projectId===original.scope.projectId)
+  };
+  console.log('P04_PERSISTED '+JSON.stringify(checks));
+  // La grafía de la ruta es diagnóstica; el destino físico debe coincidir.
+  const {rawProjectSpelling,...requiredChecks}=checks;
+  for(const [key,ok] of Object.entries(requiredChecks))assert.equal(ok,true,'P04 persistencia: '+key);
   const roots=items.filter(t=>!t.dependsOn?.length);
   assert.equal(roots.length,2);
   assert.deepEqual(roots.map(t=>t.plan.writeSurfaces.join(',')).sort(),['a.txt','b.txt']);
@@ -233,7 +251,9 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   writeFileSync(snapshotFile,JSON.stringify(items));
   for(let attempt=1;attempt<=2;attempt++){
     rmSync(witness);
-    const recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+    let recovered;
+    try{recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});}
+    finally{if(existsSync(witness)){const report=JSON.parse(readFileSync(witness,'utf8'));const safe={};for(const key of ['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','recoveryChecked','recoveryFailed'])if(typeof report[key]==='boolean')safe[key]=report[key];console.log('P04_REOPEN '+JSON.stringify(safe));}}
     const observed=JSON.parse(readFileSync(witness,'utf8'));
     assert.equal(observed.recoveryChecked,true);assert.notEqual(observed.recoveryFailed,true);
     assert.equal(observed.mode,'tui');assert.equal(observed.hasUI,true);
