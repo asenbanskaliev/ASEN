@@ -706,7 +706,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-lanzador-humano-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "25e13b544bc4db78cfbd96f818d265ef0055d685",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/p04-ensayo-humano.mjs",
+          "odd/tasks/p04-aceptacion-nativa.md",
+          ".github/workflows/p04-conpty-evidence.yml"
+        ],
+        "phase": "Preparar lanzador de Pi interactivo con credencial NVIDIA local, sin autoaprobación ni inferencia en CI; operador humano imprescindible"
+      }
     }
   },
   "packages": {
@@ -1599,7 +1612,18 @@
       "resultSha": "25e13b544bc4db78cfbd96f818d265ef0055d685"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-lanzador-humano-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/p04-ensayo-humano.mjs",
+        "odd/tasks/p04-aceptacion-nativa.md",
+        ".github/workflows/p04-conpty-evidence.yml"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5315,7 +5339,7 @@
           "humanProtocol": {
             "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
             "path": "odd/tasks/p04-aceptacion-nativa.md",
-            "state": "preparado-no-ejecutado"
+            "state": "operador-humano-pendiente-lanzador-en-preparacion"
           }
         },
         {
