@@ -103,6 +103,9 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const identityFile = join(work, 'identity.json'), snapshotFile = join(work, 'before-reopen.json');
   const sessionFile = join(work, 'p04-session.jsonl');
   const interruptedFile = join(work,'interrupted-fixture.json');
+  const linkedSnapshot=join(work,'linked-before.json'),linkedFixture=join(work,'linked-fixture.json');
+  const agentFile=join(home,'.asen','agents.json'),linkFile=join(home,'.asen','task-agent-links.json');
+  const linkedId='p04-synthetic-linked-worker';
   const partialBytes = 'P04 synthetic partial edit, no Writer launched\n';
   mkdirSync(project); mkdirSync(home); mkdirSync(join(home, '.asen'));
   const env = { ...supervisorEnv, ...allowed(['PATH', 'PATHEXT', 'ComSpec']), HOME:home, USERPROFILE:home,
@@ -130,6 +133,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     'import {writeFileSync,readFileSync,realpathSync,existsSync} from "node:fs";',
     'import {join} from "node:path";',
     'import {SessionTodoStore,todoProjectStorageFile} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','todo-store.ts')).href)+';',
+    'import {PersistentAgentStore,parseAgentStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','agent-store.ts')).href)+';',
+    'import {TaskAgentLinkStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','task-agent-link-store.ts')).href)+';',
     'import {sameWorkspaceIdentityPath} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','workspace-store.ts')).href)+';',
     'import assert from "node:assert/strict";',
     'import {controlledInstructionPlanCommand} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','route-command.ts')).href)+';',
@@ -189,7 +194,45 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     '    const previous=JSON.parse(readFileSync('+JSON.stringify(snapshotFile)+',"utf8"));',
     '    const items=rows.map(({current,...item})=>item);',
     '    const root=rows.find(r=>r.plan?.writeSurfaces?.length===1&&r.plan.writeSurfaces[0]==="a.txt");assert.ok(root);',
-    '    if(fixturePhase==="recover"){',
+    '    if(fixturePhase==="linked-seed"||fixturePhase==="linked-recover"){',
+    '     const before=JSON.parse(readFileSync('+JSON.stringify(linkedSnapshot)+',"utf8"));',
+    '     const other=rows.find(r=>r.plan?.writeSurfaces?.[0]==="b.txt");assert.ok(other);',
+    '     const links=new TaskAgentLinkStore('+JSON.stringify(linkFile)+');',
+    '     const agentId='+JSON.stringify(linkedId)+';',
+    '     const agentPath='+JSON.stringify(agentFile)+';',
+    '     if(fixturePhase==="linked-seed"){',
+    '      assert.deepEqual(items,before);assert.equal(other.current.state,"planned");',
+    '      const {store:agents,quarantined}=await PersistentAgentStore.open(agentPath);assert.equal(quarantined,undefined);',
+    '      assert.equal((await agents.list(scope.sessionId,scope.projectId)).length,0);',
+    '      // Solo diario de ciclo de vida: queued no concede autoridad ni conserva solicitud ejecutable.',
+    '      await agents.queued({id:agentId,role:"worker",owner:{kind:"user",id:"pi:"+scope.sessionId},sessionId:scope.sessionId,projectId:scope.projectId,createdAt:new Date().toISOString()});',
+    '      await links.bind({taskId:other.taskId,agentId,...scope,createdAt:new Date().toISOString()});',
+    '      await agents.running(agentId);',
+    '      const running=await store.update(other.taskId,scope,1,"running","P04 synthetic linked lifecycle; no agent dispatched");',
+    '      const entry=await agents.get(agentId,scope.sessionId,scope.projectId);assert.ok(entry);assert.equal(entry.record.state,"running");',
+    '      assert.equal(entry.request.prompt,"Queued task payload unavailable");assert.equal(entry.result,undefined);',
+    '      writeFileSync('+JSON.stringify(linkedFixture)+',JSON.stringify({todo:running,agent:entry,links:await links.list(scope)}));',
+    '      report.linkedSeeded=true;record();',
+    '     }else{',
+    '      const prior=JSON.parse(readFileSync('+JSON.stringify(linkedFixture)+',"utf8"));',
+    '      // Leer el diario ya recuperado por ASEN; abrir otro store aquí ocultaría un fallo del arranque.',
+    '      const entries=parseAgentStore(readFileSync(agentPath,"utf8")).entries;assert.equal(entries.length,1);',
+    '      const entry=entries[0];assert.equal(entry.record.id,agentId);assert.equal(entry.record.state,"interrupted");',
+    '      assert.equal(entry.record.role,"worker");assert.equal(entry.record.sessionId,scope.sessionId);assert.ok(sameWorkspaceIdentityPath(entry.record.projectId,scope.projectId));',
+    '      assert.deepEqual(entry.request,prior.agent.request);assert.equal(entry.result,undefined);',
+    '      assert.deepEqual(entry.events.slice(0,2),prior.agent.events);assert.deepEqual(entry.events.map(e=>e.state),["queued","running","interrupted"]);',
+    '      report.linkedAgentInterrupted=true;record();',
+    '      assert.deepEqual(await links.list(scope),prior.links);assert.equal((await links.list({...scope,sessionId:scope.sessionId+"-foreign"})).length,0);',
+    '      assert.equal((await links.list({...scope,projectId:realpathSync.native('+JSON.stringify(home)+')})).length,0);',
+    '      assert.equal(other.taskId,prior.todo.taskId);assert.equal(other.current.state,"blocked");assert.equal(other.current.revision,3);',
+    '      assert.deepEqual(other.events.slice(0,2),prior.todo.events);assert.equal(other.current.reason,"Linked agent was interrupted before completion; explicit review is required before continuing");',
+    '      assert.deepEqual(items.filter(t=>t.taskId!==other.taskId),before.filter(t=>t.taskId!==other.taskId));',
+    '      const successor=rows.find(r=>r.plan?.writeSurfaces?.[0]==="c.txt");assert.ok(successor);',
+    '      let launched=false;await assert.rejects(()=>store.withAgentLaunch(successor.taskId,scope,async()=>{launched=true;},()=>{launched=true;}),/dependenc/i);',
+    '      await assert.rejects(()=>store.withAgentLaunch(other.taskId,scope,async()=>{launched=true;},()=>{launched=true;}),/remain active/u);assert.equal(launched,false);',
+    '      report.linkedRecovered=true;record();',
+    '     }',
+    '    }else if(fixturePhase==="recover"){',
     '     const prior=JSON.parse(readFileSync('+JSON.stringify(interruptedFile)+',"utf8"));',
     '     assert.equal(prior.taskId,root.taskId);assert.equal(root.current.state,"blocked");assert.equal(root.current.revision,3);',
     '     assert.equal(root.events.length,3);assert.deepEqual(root.events.slice(0,2),prior.events);',
@@ -306,14 +349,14 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
       // Mostrar únicamente marcas booleanas del fixture, incluso si el Job termina por timeout.
       if(existsSync(witness)){
         const report=JSON.parse(readFileSync(witness,'utf8')),safe={};
-        for(const key of ['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','interruptedSeeded','interruptedStateChecked','interruptedReasonChecked','interruptedBytesChecked','successorRejected','interruptedBlocked','recoveryChecked','recoveryFailed'])
+        for(const key of ['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','interruptedSeeded','interruptedStateChecked','interruptedReasonChecked','interruptedBytesChecked','successorRejected','interruptedBlocked','linkedSeeded','linkedAgentInterrupted','linkedRecovered','recoveryChecked','recoveryFailed'])
           if(typeof report[key]==='boolean')safe[key]=report[key];
         console.log('P04_INTERRUPTED '+phase+' '+JSON.stringify(safe));
       }
     }
     const report=JSON.parse(readFileSync(witness,'utf8'));
     assert.equal(report.recoveryChecked,true);assert.notEqual(report.recoveryFailed,true);
-    assert.equal(report[phase==='seed'?'interruptedSeeded':'interruptedBlocked'],true);
+    assert.equal(report[phase==='linked-seed'?'linkedSeeded':phase==='linked-recover'?'linkedRecovered':phase==='seed'?'interruptedSeeded':'interruptedBlocked'],true);
     assert.notEqual(report.commandEntered,true);assert.equal(existsSync(blocked),false);
     assert.equal(git('rev-parse','HEAD'),baseline);assert.equal(git('worktree','list','--porcelain'),worktrees);
     assert.equal(git('status','--porcelain'),'M a.txt');
@@ -332,6 +375,17 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const twice=await interruptedPhase('recover');
   assert.deepEqual(twice,once,'La segunda recuperación no añade eventos ni duplica tareas');
   console.log('P04 synthetic-interruption=verified restartEventCount=1 successorDispatch=false noReplay=true actualWriter=false');
+  writeFileSync(linkedSnapshot,JSON.stringify(twice));
+  const linkedSeed=await interruptedPhase('linked-seed');
+  assert.equal(linkedSeed.find(t=>t.plan.writeSurfaces[0]==='b.txt').events.at(-1).state,'running');
+  const linkedOnce=await interruptedPhase('linked-recover');
+  const agentAfter=JSON.parse(readFileSync(agentFile,'utf8')).entries;
+  const linksAfter=JSON.parse(readFileSync(linkFile,'utf8'));
+  assert.equal(linkedOnce.find(t=>t.plan.writeSurfaces[0]==='b.txt').events.at(-1).state,'blocked');
+  const linkedTwice=await interruptedPhase('linked-recover');
+  assert.deepEqual(linkedTwice,linkedOnce);assert.deepEqual(JSON.parse(readFileSync(agentFile,'utf8')).entries,agentAfter);
+  assert.deepEqual(JSON.parse(readFileSync(linkFile,'utf8')),linksAfter);
+  console.log('P04 synthetic-linked-interruption=verified agent=interrupted todo=blocked link=preserved noReplay=true actualWriter=false');
 }
 
 async function main() {
