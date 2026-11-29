@@ -4,10 +4,6 @@ on:
   push:
     branches:
       - feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129
-    paths:
-      - '.github/workflows/p04-conpty-evidence.yml'
-      - 'scripts/test-p04-conpty.mjs'
-      - 'tests/fixtures/p04-conpty-supervisor.cpp'
 
 permissions: {}
 
@@ -27,7 +23,7 @@ jobs:
       - name: Instalar dependencias exactas sin scripts de instalación
         shell: pwsh
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Observar primer diálogo nativo y verificar limpieza forzada sin responder
+      - name: Preparar MSVC y verificar supervisión sintética ConPTY
         shell: pwsh
         run: |
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
@@ -35,6 +31,7 @@ jobs:
           $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'Preinstalled MSVC not found' }
           $env:P04_VSDEV = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
+          "P04_VSDEV=$env:P04_VSDEV" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
           @'
           @echo off
@@ -44,10 +41,18 @@ jobs:
           if errorlevel 1 exit /b 1
           node --check scripts/test-p04-conpty.mjs
           if errorlevel 1 exit /b 1
-          set P04_NATIVE_DIALOG=1
           node scripts/test-p04-conpty.mjs
           exit /b %errorlevel%
           '@ | Set-Content -LiteralPath $driver -Encoding ascii
+          $env:P04_NATIVE_DIALOG = '0'
+          & cmd.exe /d /c ('"{0}"' -f $driver)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Observar diálogo y recuperar Pi nativo sin responder
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
+          $env:P04_NATIVE_DIALOG = '1'
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
           & cmd.exe /d /c ('"{0}"' -f $driver)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   negative-recovery:

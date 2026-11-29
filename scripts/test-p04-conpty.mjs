@@ -23,6 +23,18 @@ function observedNativeStages(stderr) {
 }
 // Windows puede devolver nombres cortos o distinta capitalización. Exigir que ambos existan y resuelvan al mismo destino físico.
 const samePhysicalPath = (left,right) => typeof left === 'string' && typeof right === 'string' && realpathSync.native(left).toLowerCase() === realpathSync.native(right).toLowerCase();
+// Los diagnósticos pueden quedar truncados por TerminateJobObject.
+// No sustituir el error del supervisor ni mostrar contenido libre del diario.
+function diagnosticWitness(file,keys,includeMode=false){
+  try{
+    const report=JSON.parse(readFileSync(file,'utf8'));
+    if(!report||typeof report!=='object'||Array.isArray(report))return {witnessReadable:false};
+    const safe={witnessReadable:true};
+    for(const key of keys)if(typeof report[key]==='boolean')safe[key]=report[key];
+    if(includeMode&&['tui','rpc','json','print','other'].includes(report.mode))safe.mode=report.mode;
+    return safe;
+  }catch{return {witnessReadable:false};}
+}
 class WatchdogTimeout extends Error {}
 class ProbeFailure extends Error {}
 
@@ -275,15 +287,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     result=await supervise(exe,'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
   }finally{
     // Solo campos acotados de un test descartable; no mostrar salida, rutas ni credenciales.
-    if(existsSync(witness)){
-      const observed=JSON.parse(readFileSync(witness,'utf8'));
-      const safe={};
-      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','recoveryChecked','recoveryFailed','sessionShutdown']){
-        if(typeof observed[key]==='boolean')safe[key]=observed[key];
-      }
-      if(['tui','rpc','json','print','other'].includes(observed.mode))safe.mode=observed.mode;
-      console.log('P04_STARTUP '+JSON.stringify(safe));
-    }else console.log('P04_STARTUP {"extensionLoaded":false}');
+    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
   }
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
@@ -326,7 +330,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     rmSync(witness);
     let recovered;
     try{recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});}
-    finally{if(existsSync(witness)){const report=JSON.parse(readFileSync(witness,'utf8'));const safe={};for(const key of ['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','recoveryChecked','recoveryFailed'])if(typeof report[key]==='boolean')safe[key]=report[key];console.log('P04_REOPEN '+JSON.stringify(safe));}}
+    finally{console.log('P04_REOPEN '+JSON.stringify(diagnosticWitness(witness,['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','recoveryChecked','recoveryFailed'])));}
     const observed=JSON.parse(readFileSync(witness,'utf8'));
     assert.equal(observed.recoveryChecked,true);assert.notEqual(observed.recoveryFailed,true);
     assert.equal(observed.mode,'tui');assert.equal(observed.hasUI,true);
@@ -347,12 +351,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     try{recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_INTERRUPTED_FIXTURE:phase,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});}
     finally{
       // Mostrar únicamente marcas booleanas del fixture, incluso si el Job termina por timeout.
-      if(existsSync(witness)){
-        const report=JSON.parse(readFileSync(witness,'utf8')),safe={};
-        for(const key of ['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','interruptedSeeded','interruptedStateChecked','interruptedReasonChecked','interruptedBytesChecked','successorRejected','interruptedBlocked','linkedSeeded','linkedAgentInterrupted','linkedRecovered','recoveryChecked','recoveryFailed'])
-          if(typeof report[key]==='boolean')safe[key]=report[key];
-        console.log('P04_INTERRUPTED '+phase+' '+JSON.stringify(safe));
-      }
+      console.log('P04_INTERRUPTED '+phase+' '+JSON.stringify(diagnosticWitness(witness,['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','interruptedSeeded','interruptedStateChecked','interruptedReasonChecked','interruptedBytesChecked','successorRejected','interruptedBlocked','linkedSeeded','linkedAgentInterrupted','linkedRecovered','recoveryChecked','recoveryFailed'])));
     }
     const report=JSON.parse(readFileSync(witness,'utf8'));
     assert.equal(report.recoveryChecked,true);assert.notEqual(report.recoveryFailed,true);
@@ -410,6 +409,16 @@ async function main() {
       await observeNativeDialog(exe, work, supervisorEnv, allowed);
       return;
     }
+    const diagnosticFile=join(work,'diagnostic-witness.json');
+    const allowedFields=['sessionStarted'];
+    assert.deepEqual(diagnosticWitness(diagnosticFile,allowedFields,true),{witnessReadable:false});
+    for(const malformed of ['', '{', 'null', '[]']){
+      writeFileSync(diagnosticFile,malformed);
+      assert.deepEqual(diagnosticWitness(diagnosticFile,allowedFields,true),{witnessReadable:false});
+    }
+    writeFileSync(diagnosticFile,JSON.stringify({sessionStarted:true,mode:'tui',privateField:'synthetic-not-for-logs'}));
+    assert.deepEqual(diagnosticWitness(diagnosticFile,allowedFields,true),{witnessReadable:true,sessionStarted:true,mode:'tui'});
+    console.log('P04 diagnostic-witness=verified malformed=4 missing=1 bounded=true');
     console.log(`${await supervise(exe, '--normal', work, supervisorEnv)} supervisor=exited:0`);
     await assert.rejects(supervise(exe, '--probe-failure', work, supervisorEnv), (error) => {
       assert.ok(error instanceof ProbeFailure, String(error));
