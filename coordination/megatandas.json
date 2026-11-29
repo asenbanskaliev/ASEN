@@ -706,7 +706,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-reconciliacion-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "ee533e8767b9ec2ce559952eb61bd482f4a46d70",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Corregir oráculo de reconciliación sin vínculo durable y añadir diagnóstico acotado"
+      }
     }
   },
   "packages": {
@@ -1541,7 +1552,16 @@
       "resultSha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-reconciliacion-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5181,10 +5201,13 @@
         },
         {
           "id": "P04-4",
-          "state": "parcial-ensayo-todo-sintetico-publicado",
+          "state": "ensayo-parcial-fallido-en-recuperacion",
           "scope": "Caída de Pi TUI real con estado running y bytes parciales sintéticos; verificar bloqueo, un evento de recuperación, dos reaperturas, rechazo de sucesora y cero despachos. No se lanza Writer real; consentimiento humano pendiente.",
           "pr": 166,
-          "sha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70"
+          "sha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70",
+          "run": 46249047034,
+          "job": 141302793399,
+          "reason": "Diálogo, dos reaperturas, identidad canónica y preparación sintética running correctos; primera recuperación sin marcador. Reconciliador bloquea sin vínculo durable antes de recover; el fixture esperaba motivo de recover genérico. Hipótesis de código pendiente de ensayo."
         },
         {
           "id": "P04-5",
