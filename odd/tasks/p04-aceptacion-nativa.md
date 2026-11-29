@@ -16,7 +16,7 @@ El flujo P04 ejecuta en Windows y Linux las pruebas existentes de recuperación 
 Condiciones previas obligatorias:
 
 - Candidato exacto revisado, limpio, con Pi 1.6.0 y dependencias fijadas. Usar un proyecto Git desechable fuera del árbol de ASEN y un directorio privado de prueba independiente, no el estado de un usuario existente.
-- Preparar únicamente a.txt, b.txt y c.txt como archivos iniciales; guardar HEAD, estado Git y bytes antes de empezar. No usar main, rutas de producción ni datos personales.
+- Confirmar a.txt, b.txt y c.txt y las habilidades necesarias en un commit inicial con estado Git limpio. Después, guardar HEAD, estado Git y bytes. No usar la rama main de ASEN, rutas de producción ni datos personales.
 - Modelo elegido por el propietario, autenticación válida y presupuesto explícito antes de cualquier llamada. No copiar credenciales OAuth, incluir secretos en informes, asumir gratuidad ni habilitar reintentos automáticos. Si no hay un modelo autorizado, detenerse antes del Writer.
 - El operador humano responde personalmente a cada diálogo nativo. Ningún script, prueba, comentario de GitHub o autorización anterior se considera respuesta al diálogo.
 
@@ -30,12 +30,12 @@ node --import tsx scripts/p04-ensayo-humano.mjs preparar (git rev-parse HEAD) nv
 
 Sustituir el modelo si el propietario elige otro NVIDIA disponible en Pi. La preparación crea una carpeta temporal aislada, repositorio, configuración Pi sin reintentos y orden `/asen-plan`; no ejecuta agentes. Revisar modelo y presupuesto. Configurar `NVIDIA_API_KEY` localmente en la terminal, sin copiar OAuth ni enviar credenciales al chat. Usar las órdenes **abrir** y **reabrir** que imprime el lanzador; requieren una terminal interactiva y confirmación explícita del presupuesto. El marcador inicial de sesión es de preparación, no una inferencia ni permiso. El lanzador no mata procesos ni contesta diálogos. El operador debe controlar y verificar el árbol del ensayo antes de interrumpirlo y antes de cada reapertura.
 
-La CI solo ejecuta `verificar-preparacion` sin proveedor ni Pi interactivo. No es el ensayo real.
+La preparación valida con el planificador real el grafo de dos raíces y una sucesora y guarda `preview.json`, sin persistir tareas ni dar permisos. La CI ejecuta `verificar-preparacion` sin proveedor ni Pi interactivo y comprueba cuatro grafos inválidos. No es el ensayo real.
 
 ### Secuencia
 
 1. Abrir Pi TUI real con ASEN desde el proyecto desechable. Conservar la ruta del archivo de sesión mediante la API pública o el estado visible de Pi.
-2. Usar el comando público `/asen-plan` con los siguientes hechos exactos (en una sola línea JSON). El identificador es obligatorio para el comando directo. Verificar que produce dos raíces independientes y una sucesora dependiente de ambas:
+2. Revisar `preview.json` antes de introducir `/asen-plan` con los siguientes hechos exactos (en una sola línea JSON). El identificador es obligatorio. Durante el primer diálogo de preparación, sin responder todavía, usar la orden `inspeccionar` impresa por el lanzador desde una segunda terminal. Lee el diario persistido sin modificarlo y exige dos raíces independientes y una sucesora dependiente de ambas, con las tres tareas todavía planificadas. Si falla, denegar el diálogo. `/asen-task-agents` permite inspeccionar la sesión cuando Pi no está ocupado; el resultado final de `/asen-plan` llega después de las confirmaciones y no debe utilizarse como comprobación previa:
 
 ```json
 {
