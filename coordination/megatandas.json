@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04: comprobar ensayo remoto del SHA 6c5b4bf61737dce977725c3df1b5345c70a74fc3; no relanzar proveedor sin autorización. CI/Gate y CodeRabbit deben superar preflight antes de cualquier inferencia. Consentimiento TUI humano pendiente.",
+      "next": "P04 remoto: verificar ejecución única autorizada del SHA 1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7; no repetir proveedor. Consentimiento TUI humano sigue pendiente.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-etiqueta-real-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "6c5b4bf61737dce977725c3df1b5345c70a74fc3",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/p04-writer-real-github.ts",
-          ".github/workflows/p04-writer-real-github.yml"
-        ],
-        "phase": "Ajustar etiqueta de GitHub a 45 caracteres y comprobación de grupo de proceso antes de finalizar propietario"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1655,19 +1643,24 @@
       "phase": "Ensayo remoto solicitado expresamente por propietario, Writer real de ámbito sintético; sin autoaprobar UI ni modificar permisos productivos",
       "status": "liberada-tras-publicar",
       "resultSha": "6c5b4bf61737dce977725c3df1b5345c70a74fc3"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-etiqueta-real-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-etiqueta-real-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "6c5b4bf61737dce977725c3df1b5345c70a74fc3",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/p04-writer-real-github.ts",
         ".github/workflows/p04-writer-real-github.yml"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Ajustar etiqueta de GitHub a 45 caracteres y comprobación de grupo de proceso antes de finalizar propietario",
+      "status": "liberada-tras-publicar",
+      "resultSha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5394,15 +5387,16 @@
             "next": "Abrir sesión Pi interactiva en proyecto aislado, validar diario durante diálogo y autorizar personalmente cada permiso. Sin inferencia automática."
           },
           "remoteTrial": {
-            "state": "publicado-pendiente-autorizacion-exacta-y-validacion",
+            "state": "publicado-pendiente-ejecucion-autorizada",
             "authorization": "Solicitud directa del propietario de ensayo en GitHub, excepción manual acotada a restricción de tareas automáticas; no consentimiento TUI humano",
             "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
-            "sha": "6c5b4bf61737dce977725c3df1b5345c70a74fc3",
+            "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
             "pr": 166,
             "workflow": ".github/workflows/p04-writer-real-github.yml",
             "scope": "Un Writer real NVIDIA, archivo sintético a.txt aislado; interrupción forzada tras escritura nativa observada y recuperación de almacenes dos veces. Sin reintentos, fallback, fusión ni consentimiento TUI simulado.",
             "acceptance": "not-accepted",
-            "limitations": "Ensayo de Dispatcher/Pi hijo y diarios reales; no sustituye consentimiento interactivo ni acredita partición 2+1 real simultánea."
+            "limitations": "Ensayo de Dispatcher/Pi hijo y diarios reales; no sustituye consentimiento interactivo ni acredita partición 2+1 real simultánea.",
+            "label": "p04w-1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7"
           }
         },
         {
