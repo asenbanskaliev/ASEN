@@ -148,6 +148,12 @@ DWORD WINAPI drain(void* context) {
     }
 }
 
+// Hitos acotados del supervisor, nunca contenido de la terminal.
+void nativeStage(const char* stage) {
+    std::fprintf(stderr, "P04_STAGE %s\n", stage);
+    if (std::fflush(stderr) != 0) fail("flush native stage", 0);
+}
+
 void expectEvent(HANDLE event, HANDLE child, const char* operation) {
     const HANDLE handles[] = {child, event};
     const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
@@ -235,12 +241,16 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
 
     expectEvent(out.readyEvent, child.hProcess, "wait for console readiness");
     if (nativeDialog) {
+        nativeStage("ready");
         // Solo una orden de apertura. No enviar Enter, y/n, Escape ni otra
         // respuesta después de que aparezca el diálogo de consentimiento.
         send(inputWrite, "/p04-observe\r");
+        nativeStage("command-sent");
         expectEvent(out.responseEvent, child.hProcess, "wait for native ASEN consent dialog");
+        nativeStage("dialog-visible");
         if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("native dialog child not live", 0);
         check(TerminateJobObject(job, 75), "terminate unapproved native dialog job");
+        nativeStage("job-terminated");
     } else if (probeFailure) {
         // Fallo deliberado: esperar una respuesta que no puede llegar porque no
         // se ha enviado el token. El hijo debe seguir vivo dentro del Job.
@@ -268,8 +278,10 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     check(GetExitCodeProcess(child.hProcess, &exitCode), "GetExitCodeProcess");
     if (exitCode != (nativeDialog ? 75u : (probeFailure ? probeFailureExit : childExit))) fail("unexpected child exit", exitCode);
     check(CloseHandle(child.hProcess), "close child process handle");
+    if (nativeDialog) nativeStage("child-exited");
 
     ClosePseudoConsole(pseudo); // Keep the independent reader running until after this returns.
+    if (nativeDialog) nativeStage("conpty-closed");
     check(CloseHandle(inputWrite), "close host input");
     const DWORD drained = WaitForSingleObject(reader, INFINITE);
     if (drained != WAIT_OBJECT_0) fail("wait for output EOF", drained);
@@ -277,6 +289,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     if (out.end != ERROR_BROKEN_PIPE || out.overflow ||
         out.bytes.find(out.readyMarker) == std::string::npos ||
         responseSeen == probeFailure) fail("output drain", out.end);
+    if (nativeDialog) nativeStage("eof-drained");
     check(CloseHandle(reader), "close reader");
     check(CloseHandle(out.readyEvent), "close ready event");
     check(CloseHandle(out.responseEvent), "close response event");
@@ -289,6 +302,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     }
     check(CloseHandle(job), "close private job");
     if (nativeDialog) {
+        nativeStage("job-empty");
         std::printf("P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog\n");
         if (std::fflush(stdout) != 0) fail("flush native dialog cleanup receipt", 0);
         return 75;

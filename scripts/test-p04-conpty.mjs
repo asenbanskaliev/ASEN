@@ -10,6 +10,14 @@ const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained j
 const failedProbeReceipt = 'P04 probe=timeout child=terminated:74 close=returned eof=drained job=empty --probe-failure';
 const nativeDialogReceipt = 'P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog';
 const deadlineMs = 10_000;
+const nativeStages = ['ready', 'command-sent', 'dialog-visible', 'job-terminated', 'child-exited', 'conpty-closed', 'eof-drained', 'job-empty'];
+const nativeStageLine = (stage) => `P04_STAGE ${stage}\r\n`;
+const nativeStageReceipt = nativeStages.map(nativeStageLine).join('');
+function observedNativeStages(stderr) {
+  // No mostrar texto libre ni bytes de la terminal; solo hitos conocidos.
+  const lines = stderr.split('\r\n');
+  return nativeStages.filter(stage => lines.includes(`P04_STAGE ${stage}`));
+}
 class WatchdogTimeout extends Error {}
 class ProbeFailure extends Error {}
 
@@ -57,11 +65,11 @@ function supervise(exe, mode, cwd, env) {
           return reject(new Error(`P04 ${mode}: deadline expired without proven watchdog termination`));
         }
         if (mode !== '--hang' || !receiptOnTime || overflow || stdout !== expected || stderr !== '') {
-          return reject(new Error(`P04 ${mode}: timeout without an exact pre-deadline cleanup receipt`));
+          return reject(new Error(`P04 ${mode}: timeout without an exact pre-deadline cleanup receipt${mode === '--native-dialog' ? '; stages=' + observedNativeStages(stderr).join(',') : ''}`));
         }
         return reject(new WatchdogTimeout(`P04 ${mode}: external timeout (${deadlineMs} ms); supervisor terminated and reaped`));
       }
-      if (mode === '--native-dialog' && code === 75 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === '') {
+      if (mode === '--native-dialog' && code === 75 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === nativeStageReceipt) {
         return resolve(nativeDialogReceipt);
       }
       if (mode === '--probe-failure' && code === 74 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === '') {
@@ -122,8 +130,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;await plan('+JSON.stringify(JSON.stringify(facts))+',ctx);}});',
-    ' pi.on("session_start",(_event,ctx)=>{report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();if(plan&&ctx.hasUI)ctx.ui.notify("P04-PI-READY","info");});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan('+JSON.stringify(JSON.stringify(facts))+',ctx);report.commandReturned=true;}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
+    ' pi.on("session_start",(_event,ctx)=>{report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();if(plan&&ctx.hasUI){if(typeof ctx.ui.setWidget!=="function")throw Error("P04_READY_WIDGET_UNAVAILABLE");ctx.ui.setWidget("p04-ready",["P04-PI-READY"]);report.readyWidgetSet=true;record();}});',
     ' pi.on("session_shutdown",()=>{report.sessionShutdown=true;record();});',
     '}'
   ].join('\n');
@@ -138,7 +146,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     if(existsSync(witness)){
       const observed=JSON.parse(readFileSync(witness,'utf8'));
       const safe={};
-      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','adapterRegistered','sessionStarted','hasUI','planRegistered','sessionShutdown']){
+      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','sessionShutdown']){
         if(typeof observed[key]==='boolean')safe[key]=observed[key];
       }
       if(['tui','rpc','json','print','other'].includes(observed.mode))safe.mode=observed.mode;
@@ -148,6 +156,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
   assert.equal(startup.mode,'tui');assert.equal(startup.hasUI,true);assert.equal(startup.planRegistered,true);
+  assert.equal(startup.readyWidgetSet,true);assert.equal(startup.commandEntered,true);
+  assert.notEqual(startup.commandReturned,true);assert.notEqual(startup.commandFailed,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
   assert.equal(git('worktree','list','--porcelain'),worktrees);
