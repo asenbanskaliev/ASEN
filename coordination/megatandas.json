@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-4: revisar P04_INTERRUPTED del SHA 0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb; si pasa, no sustituye consentimiento humano ni Writer real.",
+      "next": "P04-4: comprobar ensayo del registro vinculado en 04c1bd574193cfebd7f7457c410598a300347387; no declarar Writer real ni aceptación integral. Preparar ejecución humana aislada posterior.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,18 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-vinculo-interrumpido-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Ensayo de registro de agente Writer sintético interrumpido con vínculo durable, sin admisión ni lanzamiento"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1564,18 +1553,23 @@
       "phase": "Corregir oráculo de reconciliación sin vínculo durable y añadir diagnóstico acotado",
       "status": "liberada-tras-publicar",
       "resultSha": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-vinculo-interrumpido-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-vinculo-interrumpido-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/test-p04-conpty.mjs"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Ensayo de registro de agente Writer sintético interrumpido con vínculo durable, sin admisión ni lanzamiento",
+      "status": "liberada-tras-publicar",
+      "resultSha": "04c1bd574193cfebd7f7457c410598a300347387"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5152,6 +5146,13 @@
         "limitation": "Estado y edición sintéticos, no ejecución Writer real.",
         "run": 46249678234,
         "job": 141304821505
+      },
+      "linkedInterruptionTrial": {
+        "sha": "04c1bd574193cfebd7f7457c410598a300347387",
+        "pr": 166,
+        "state": "publicado-pendiente-prueba",
+        "acceptance": "not-accepted",
+        "limitation": "Registro de agente sintético sin ejecución real; no acredita consentimiento humano ni Writer real."
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5229,6 +5230,12 @@
             "run": 46249047034,
             "job": 141302793399,
             "reason": "Diálogo, dos reaperturas, identidad canónica y preparación sintética running correctos; primera recuperación sin marcador. Reconciliador bloquea sin vínculo durable antes de recover; el fixture esperaba motivo de recover genérico. Hipótesis de código pendiente de ensayo."
+          },
+          "linkedTrial": {
+            "sha": "04c1bd574193cfebd7f7457c410598a300347387",
+            "pr": 166,
+            "state": "publicado-pendiente-prueba",
+            "scope": "Segundo Todo con registro Writer de ciclo de vida sintético, vínculo durable, sin solicitud ejecutable ni autoridad. Dos reinicios TUI reales; comprobar agente interrupted, Todo blocked, vínculo, eventos exactos, rechazo de raíz y sucesora, cero despachos."
           }
         },
         {
