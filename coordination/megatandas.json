@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-4: comprobar ensayo del registro vinculado en 04c1bd574193cfebd7f7457c410598a300347387; no declarar Writer real ni aceptación integral. Preparar ejecución humana aislada posterior.",
+      "next": "P04-5: verificar matriz negativa y revisión exacta cf71547165185cea92098320ae3e707e28fea7ea; P04-4 humano pendiente según odd/tasks/p04-aceptacion-nativa.md; no fusionar ni inferir consentimiento.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-matriz-negativa-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "04c1bd574193cfebd7f7457c410598a300347387",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          ".github/workflows/p04-conpty-evidence.yml",
-          "odd/tasks/p04-aceptacion-nativa.md"
-        ],
-        "phase": "Matriz exacta de negativos/concurrencia y protocolo humano sin automatizar consentimiento"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1579,19 +1567,24 @@
       "phase": "Ensayo de registro de agente Writer sintético interrumpido con vínculo durable, sin admisión ni lanzamiento",
       "status": "liberada-tras-publicar",
       "resultSha": "04c1bd574193cfebd7f7457c410598a300347387"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-matriz-negativa-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-matriz-negativa-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "04c1bd574193cfebd7f7457c410598a300347387",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         ".github/workflows/p04-conpty-evidence.yml",
         "odd/tasks/p04-aceptacion-nativa.md"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Matriz exacta de negativos/concurrencia y protocolo humano sin automatizar consentimiento",
+      "status": "liberada-tras-publicar",
+      "resultSha": "cf71547165185cea92098320ae3e707e28fea7ea"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5177,6 +5170,17 @@
         "limitation": "Registro de agente sintético sin ejecución real; no acredita consentimiento humano ni Writer real.",
         "run": 46262484444,
         "job": 141345073863
+      },
+      "negativeMatrix": {
+        "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
+        "pr": 166,
+        "state": "publicado-pendiente-prueba",
+        "acceptance": "not-accepted",
+        "platforms": [
+          "windows-latest",
+          "ubuntu-latest"
+        ],
+        "suiteCount": 7
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5242,7 +5246,7 @@
         },
         {
           "id": "P04-4",
-          "state": "parcial-todo-sin-vinculo-acreditado",
+          "state": "parcial-sin-vinculo-y-vinculado-acreditados",
           "scope": "Caída de Pi TUI real con estado running y bytes parciales sintéticos; verificar bloqueo, un evento de recuperación, dos reaperturas, rechazo de sucesora y cero despachos. No se lanza Writer real; consentimiento humano pendiente.",
           "pr": 166,
           "sha": "0e96d54cd385cc5e36bbc055ca7c436bd3bc20eb",
@@ -5264,12 +5268,19 @@
             "job": 141345073863,
             "review": "CodeRabbit success, cero hilos abiertos",
             "result": "Agente sintético interrumpido, Todo bloqueado, vínculo e historial conservados, dos reinicios y cero despachos."
+          },
+          "humanProtocol": {
+            "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
+            "path": "odd/tasks/p04-aceptacion-nativa.md",
+            "state": "preparado-no-ejecutado"
           }
         },
         {
           "id": "P04-5",
-          "state": "pendiente",
-          "scope": "Pruebas concurrentes y negativas de sesión/proyecto ajenos, HEAD modificado, diario incierto, sucesora bloqueada, revisión independiente y CI exacta; consolidación por E sin fusión main"
+          "state": "matriz-publicada-pendiente-prueba",
+          "scope": "Siete suites existentes de recuperación, concurrencia, aislamiento, cambio HEAD, diario incierto, sucesoras y partición en Windows y Linux; ejecución enfocada sin credenciales de proveedor. CI completa/Gate y consolidación pendientes.",
+          "pr": 166,
+          "sha": "cf71547165185cea92098320ae3e707e28fea7ea"
         }
       ],
       "globalFull": false
