@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-revision-matriz-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "cf71547165185cea92098320ae3e707e28fea7ea",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          ".github/workflows/p04-conpty-evidence.yml",
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Resolver tres observaciones de CodeRabbit: activación por SHA, ConPTY sintético, diagnóstico no enmascara error"
+      }
     }
   },
   "packages": {
@@ -1584,7 +1596,17 @@
       "resultSha": "cf71547165185cea92098320ae3e707e28fea7ea"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-revision-matriz-20261129": {
+      "team": "E",
+      "files": [
+        ".github/workflows/p04-conpty-evidence.yml",
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5174,13 +5196,41 @@
       "negativeMatrix": {
         "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
         "pr": 166,
-        "state": "publicado-pendiente-prueba",
-        "acceptance": "not-accepted",
+        "state": "matriz-correcta-revision-pendiente",
+        "acceptance": "partial",
         "platforms": [
           "windows-latest",
           "ubuntu-latest"
         ],
-        "suiteCount": 7
+        "suiteCount": 7,
+        "matrix": {
+          "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
+          "run": 46263580458,
+          "linux": {
+            "job": 141348447898,
+            "tests": 62,
+            "pass": 62,
+            "fail": 0,
+            "skipped": 0
+          },
+          "windows": {
+            "job": 141348448063,
+            "tests": 62,
+            "pass": 59,
+            "fail": 0,
+            "skipped": 3,
+            "skipReasons": [
+              "Carrera reproducible POSIX",
+              "Enlaces requieren permisos externos Windows",
+              "FIFO POSIX"
+            ]
+          },
+          "native": {
+            "job": 141348448090,
+            "result": "success"
+          },
+          "review": "Tres observaciones abiertas; CI completa y Gate no acreditados"
+        }
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5277,10 +5327,38 @@
         },
         {
           "id": "P04-5",
-          "state": "matriz-publicada-pendiente-prueba",
+          "state": "matriz-correcta-revision-pendiente",
           "scope": "Siete suites existentes de recuperación, concurrencia, aislamiento, cambio HEAD, diario incierto, sucesoras y partición en Windows y Linux; ejecución enfocada sin credenciales de proveedor. CI completa/Gate y consolidación pendientes.",
           "pr": 166,
-          "sha": "cf71547165185cea92098320ae3e707e28fea7ea"
+          "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
+          "matrix": {
+            "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
+            "run": 46263580458,
+            "linux": {
+              "job": 141348447898,
+              "tests": 62,
+              "pass": 62,
+              "fail": 0,
+              "skipped": 0
+            },
+            "windows": {
+              "job": 141348448063,
+              "tests": 62,
+              "pass": 59,
+              "fail": 0,
+              "skipped": 3,
+              "skipReasons": [
+                "Carrera reproducible POSIX",
+                "Enlaces requieren permisos externos Windows",
+                "FIFO POSIX"
+              ]
+            },
+            "native": {
+              "job": 141348448090,
+              "result": "success"
+            },
+            "review": "Tres observaciones abiertas; CI completa y Gate no acreditados"
+          }
         }
       ],
       "globalFull": false
