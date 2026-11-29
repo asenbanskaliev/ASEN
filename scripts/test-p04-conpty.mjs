@@ -193,23 +193,29 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
     ' const fixtureRunner={run:async request=>{',
     '  if(!approved||reopening)return forbid();',
+    '  report.runnerEntered=true;record();try{',
     '  const names=request.writeSurfaces;assert.equal(request.role,"worker");assert.equal(names?.length,1);const name=names[0];',
     '  assert.ok(["a.txt","b.txt"].includes(name)&&!active.has(name));assert.equal(request.model,"openai/gpt-4o");',
+    '  report.runnerScopeChecked=true;record();',
     '  const privateDir='+JSON.stringify(join(home,'.asen'))+';',
     '  const batches=JSON.parse(readFileSync(join(privateDir,"parallel-todo-worktrees.json"),"utf8")).records;assert.equal(batches.length,1);const batch=batches[0];',
     '  assert.equal(batch.state,"prepared");assert.equal(batch.sourceHead,'+JSON.stringify(baseline)+');',
     '  const unit=batch.tasks.find(t=>t.writeSurfaces.length===1&&t.writeSurfaces[0]===name);assert.ok(unit);',
     '  const canonical=value=>realpathSync.native(value).toLowerCase();assert.equal(canonical(request.repository),canonical(unit.worktreeRoot));assert.notEqual(canonical(request.repository),canonical(project));',
+    '  report.runnerWorktreeChecked=true;record();',
     '  const sessions=JSON.parse(readFileSync(join(privateDir,"parallel-worktree-sessions.json"),"utf8")).links;assert.equal(sessions.length,2);',
     '  const linked=sessions.find(t=>t.sourceTodoId===unit.taskId);assert.ok(linked&&linked.childSessionId===request.isolationKey&&canonical(linked.childProjectId)===canonical(request.repository));',
     '  assert.equal(request.candidate?.revision,batch.sourceHead);assert.equal(execFileSync("git",["-C",request.repository,"rev-parse","HEAD"],{encoding:"utf8"}).trim(),batch.sourceHead);',
+    '  report.runnerSessionChecked=true;record();',
     '  assert.equal(readFileSync(join(request.repository,name),"utf8"),"original\\n");',
     '  writeFileSync(join(request.repository,name),"P04 fixture partial "+name+"\\n");active.add(name);if(active.size===2)bothActive();',
+    '  report[name==="a.txt"?"rootAActive":"rootBActive"]=true;record();',
     '  return new Promise(()=>{});',
+    '  }catch(error){report.runnerFailed=true;record();throw error;}',
     ' }};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;if(approved){await activeBarrier;assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{const raw=await plan(planArgs,ctx);report.commandReturned=true;record();if(approved){const result=JSON.parse(raw);report.preparationPassed=result.worktreePreparation?.status==="prepared";report.childrenPrepared=result.childPreparation?.status==="prepared";report.batchStarted=result.supervisedLaunch?.status==="started";report.twoAdmitted=result.supervisedLaunch?.started?.length===2;record();assert.ok(report.preparationPassed&&report.childrenPrepared&&report.batchStarted&&report.twoAdmitted,"P04 fixture batch not admitted");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
@@ -317,7 +323,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     result=await supervise(exe,approved?'--native-approved':'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
   }finally{
     // Solo campos acotados de un test descartable; no mostrar salida, rutas ni credenciales.
-    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
+    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','preparationPassed','childrenPrepared','batchStarted','twoAdmitted','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
   }
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
