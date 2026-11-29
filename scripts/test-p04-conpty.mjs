@@ -106,7 +106,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const baseline=git('rev-parse','HEAD'),worktrees=git('worktree','list','--porcelain');
   const profilesFile=join(home,'.asen','profiles.json');
   writeFileSync(profilesFile,JSON.stringify({schema:'asen.runtime-profiles/v1',active:'ensayo',profiles:[{name:'ensayo',mode:'full-delegation',routes:{worker:{model:'openai/gpt-4o'}}}]}));
-  const facts={instruction:'Completar dos archivos y después la integración',intent:'implementation',
+  const facts={taskIdentity:'p04-native-dialog-2-plus-1',instruction:'Completar dos archivos y después la integración',intent:'implementation',
     scope:{kind:'known',expectedPaths:['a.txt','b.txt','c.txt']},
     writes:['a.txt','b.txt','c.txt'].map(path=>({path,changeKind:'documentation'})),
     riskOperations:[],session:{estimatedMinutes:120,continuation:false},testing:{kind:'required'},
@@ -115,13 +115,31 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
       {id:'b',objective:'Preparar B',estimatedMinutes:40,dependsOn:[],writePaths:['b.txt']},
       {id:'c',objective:'Integración',estimatedMinutes:40,dependsOn:['a','b'],writePaths:['c.txt']} ]};
   const source=[
-    'import {writeFileSync} from "node:fs";',
+    'import {writeFileSync,readFileSync,realpathSync} from "node:fs";',
+    'import assert from "node:assert/strict";',
+    'import {controlledInstructionPlanCommand} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','route-command.ts')).href)+';',
     'import {createPiExtension} from '+JSON.stringify(pathToFileURL(join(repo,'extensions','asen.ts')).href)+';',
     'export default function(pi){',
     ' let plan; let invoked=false;',
     ' const report={extensionLoaded:true,stdinTTY:process.stdin.isTTY===true,stdoutTTY:process.stdout.isTTY===true,stderrTTY:process.stderr.isTTY===true};',
     ' const record=()=>writeFileSync('+JSON.stringify(witness)+',JSON.stringify(report));',
     ' record();',
+    // Probar el contrato puro antes de enviar cualquier entrada a Pi.
+    ' const planArgs='+JSON.stringify(JSON.stringify(facts))+';',
+    ' const input=JSON.parse(planArgs), incomplete={...input};delete incomplete.taskIdentity;',
+    ' const project=realpathSync('+JSON.stringify(project)+');',
+    ' const candidate={id:"p04-preflight",repository:project,revision:'+JSON.stringify(baseline)+',createdAt:"2026-11-29T00:00:00.000Z"};',
+    ' const profiles={global:JSON.parse(readFileSync('+JSON.stringify(profilesFile)+',"utf8"))};',
+    ' const preview=value=>JSON.parse(controlledInstructionPlanCommand(JSON.stringify(value),project,candidate,profiles));',
+    ' assert.throws(()=>preview(incomplete),/ASEN plan input must contain exactly/);',
+    ' const expected=preview(input);assert.equal(expected.partitionExecution,"supervised-worktrees-required");',
+    ' assert.deepEqual(expected.execution,{started:false,authorized:false});',
+    ' const tasks=expected.executablePlan.tasks;assert.equal(tasks.length,3);',
+    ' const roots=tasks.filter(t=>t.role==="worker"&&t.dependsOn.length===0&&t.status==="ready");',
+    ' assert.equal(roots.length,2);assert.deepEqual(roots.map(t=>t.writeSurfaces.join(",")).sort(),["a.txt","b.txt"]);',
+    ' const successor=tasks.find(t=>t.role==="worker"&&t.status==="waiting"&&t.dependsOn.length===2);',
+    ' assert.ok(successor);assert.deepEqual([...successor.dependsOn].sort(),roots.map(t=>t.id).sort());assert.deepEqual(successor.writeSurfaces,["c.txt"]);',
+    ' report.contractChecked=true;record();',
     ' const forbid=()=>{writeFileSync('+JSON.stringify(blocked)+',"blocked");throw Error("P04_NO_MODEL_OR_WORKER");};',
     ' pi.on("before_agent_start",forbid);',
     ' const adapter={};',
@@ -130,7 +148,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan('+JSON.stringify(JSON.stringify(facts))+',ctx);report.commandReturned=true;}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
     ' pi.on("session_start",(_event,ctx)=>{report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();if(plan&&ctx.hasUI){if(typeof ctx.ui.setWidget!=="function")throw Error("P04_READY_WIDGET_UNAVAILABLE");ctx.ui.setWidget("p04-ready",["P04-PI-READY"]);report.readyWidgetSet=true;record();}});',
     ' pi.on("session_shutdown",()=>{report.sessionShutdown=true;record();});',
     '}'
@@ -146,7 +164,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     if(existsSync(witness)){
       const observed=JSON.parse(readFileSync(witness,'utf8'));
       const safe={};
-      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','sessionShutdown']){
+      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','sessionShutdown']){
         if(typeof observed[key]==='boolean')safe[key]=observed[key];
       }
       if(['tui','rpc','json','print','other'].includes(observed.mode))safe.mode=observed.mode;
@@ -156,7 +174,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
   assert.equal(startup.mode,'tui');assert.equal(startup.hasUI,true);assert.equal(startup.planRegistered,true);
-  assert.equal(startup.readyWidgetSet,true);assert.equal(startup.commandEntered,true);
+  assert.equal(startup.contractChecked,true);assert.equal(startup.readyWidgetSet,true);assert.equal(startup.commandEntered,true);
   assert.notEqual(startup.commandReturned,true);assert.notEqual(startup.commandFailed,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
