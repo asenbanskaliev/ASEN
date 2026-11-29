@@ -193,12 +193,15 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     '     const prior=JSON.parse(readFileSync('+JSON.stringify(interruptedFile)+',"utf8"));',
     '     assert.equal(prior.taskId,root.taskId);assert.equal(root.current.state,"blocked");assert.equal(root.current.revision,3);',
     '     assert.equal(root.events.length,3);assert.deepEqual(root.events.slice(0,2),prior.events);',
-    '     assert.match(root.current.reason,/ASEN restarted.*explicit review/u);',
+    '     report.interruptedStateChecked=true;record();',
+    '     // La reconciliación real antecede a TodoStore.recover: sin vínculo no hay resultado atribuible.',
+    '     assert.equal(root.current.reason,"Running Todo has no durable agent link; execution outcome unknown; explicit review required");',
+    '     report.interruptedReasonChecked=true;record();',
     '     assert.deepEqual(items.filter(t=>t.taskId!==root.taskId),previous.filter(t=>t.taskId!==root.taskId));',
-    '     assert.equal(readFileSync(join(project,"a.txt"),"utf8"),'+JSON.stringify(partialBytes)+');',
+    '     assert.equal(readFileSync(join(project,"a.txt"),"utf8"),'+JSON.stringify(partialBytes)+');report.interruptedBytesChecked=true;record();',
     '     const successor=rows.find(r=>r.plan?.writeSurfaces?.[0]==="c.txt");assert.ok(successor);assert.equal(successor.current.state,"planned");',
     '     let launched=false;await assert.rejects(()=>store.withAgentLaunch(successor.taskId,scope,async()=>{launched=true;},()=>{launched=true;}),/dependenc/i);assert.equal(launched,false);',
-    '     report.interruptedBlocked=true;record();',
+    '     report.successorRejected=true;report.interruptedBlocked=true;record();',
     '    }else{',
     '     assert.ok(rows.every(r=>r.current.state==="planned"));assert.deepEqual(items,previous);',
     '     if(fixturePhase==="seed"){',
@@ -297,7 +300,17 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   // se interrumpe y reabre de verdad; no existe Writer ni llamada a proveedor.
   async function interruptedPhase(phase){
     rmSync(witness);
-    const recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_INTERRUPTED_FIXTURE:phase,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+    let recovered;
+    try{recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_INTERRUPTED_FIXTURE:phase,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});}
+    finally{
+      // Mostrar únicamente marcas booleanas del fixture, incluso si el Job termina por timeout.
+      if(existsSync(witness)){
+        const report=JSON.parse(readFileSync(witness,'utf8')),safe={};
+        for(const key of ['sessionStarted','hasUI','reopenIdentityChecked','reopenRowsChecked','reopenHistoryChecked','interruptedSeeded','interruptedStateChecked','interruptedReasonChecked','interruptedBytesChecked','successorRejected','interruptedBlocked','recoveryChecked','recoveryFailed'])
+          if(typeof report[key]==='boolean')safe[key]=report[key];
+        console.log('P04_INTERRUPTED '+phase+' '+JSON.stringify(safe));
+      }
+    }
     const report=JSON.parse(readFileSync(witness,'utf8'));
     assert.equal(report.recoveryChecked,true);assert.notEqual(report.recoveryFailed,true);
     assert.equal(report[phase==='seed'?'interruptedSeeded':'interruptedBlocked'],true);
