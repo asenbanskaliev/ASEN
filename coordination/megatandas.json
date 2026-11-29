@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "Ensayo remoto P04 46291082389: compilación superada, espera CI 46291082254 y CodeRabbit. No modificar SHA, no duplicar ejecución ni lanzar proveedor adicional. Gate 46291082250 correcto.",
+      "next": "P04: ensayo Writer real del SHA 1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7 superado (46291082389, artefacto 15322437682). Autorización consumida y etiqueta retirada. Validar solo sin proveedor las correcciones del banco en 7cea01ea4bcce9a305ea923a7813977acdb9ea5c; no repetir NVIDIA ni heredar aceptación exacta; consentimiento TUI sigue pendiente.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,22 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-cierre-ensayo-real-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/p04-writer-real-github.ts",
-          "scripts/p04-atomic-receipt.mjs",
-          "tests/p04-atomic-receipt.test.mjs",
-          ".github/workflows/p04-writer-real-github.yml",
-          ".github/workflows/p04-conpty-evidence.yml"
-        ],
-        "phase": "Conservar evidencia real consumida; reparar deduplicación multiintento y publicación atómica sin repetir NVIDIA"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1673,11 +1658,14 @@
       "phase": "Ajustar etiqueta de GitHub a 45 caracteres y comprobación de grupo de proceso antes de finalizar propietario",
       "status": "liberada-tras-publicar",
       "resultSha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-cierre-ensayo-real-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-cierre-ensayo-real-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/p04-writer-real-github.ts",
         "scripts/p04-atomic-receipt.mjs",
@@ -1685,10 +1673,12 @@
         ".github/workflows/p04-writer-real-github.yml",
         ".github/workflows/p04-conpty-evidence.yml"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Conservar evidencia real consumida; reparar deduplicación multiintento y publicación atómica sin repetir NVIDIA",
+      "status": "liberada-tras-publicar",
+      "resultSha": "7cea01ea4bcce9a305ea923a7813977acdb9ea5c"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5415,7 +5405,7 @@
             "next": "Abrir sesión Pi interactiva en proyecto aislado, validar diario durante diálogo y autorizar personalmente cada permiso. Sin inferencia automática."
           },
           "remoteTrial": {
-            "state": "ensayo-real-superado-revision-pendiente",
+            "state": "ensayo-real-superado-correcciones-harness-publicadas",
             "authorization": "Solicitud directa del propietario de ensayo en GitHub, excepción manual acotada a restricción de tareas automáticas; no consentimiento TUI humano",
             "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
             "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
@@ -5436,7 +5426,7 @@
               "state": "success"
             },
             "providerCall": "nativeWriteVerified",
-            "review": "Dos hallazgos menores abiertos; no repetir inferencia",
+            "review": "Dos observaciones corregidas en el banco de pruebas; validación independiente pendiente. Recibo real inmutable del SHA anterior.",
             "artifact": 15322437682,
             "observations": {
               "modelObserved": true,
@@ -5451,15 +5441,21 @@
               "noReplay": true,
               "repeatStable": true
             },
-            "consumed": true
+            "consumed": true,
+            "reviewFixSha": "7cea01ea4bcce9a305ea923a7813977acdb9ea5c",
+            "authorizationLabelRemoved": true,
+            "reviewFixes": [
+              "Inventario de todos los intentos, incluso reejecuciones omitidas",
+              "Publicación atómica del recibo completo sin sobrescritura mediante enlace duro"
+            ]
           }
         },
         {
           "id": "P04-5",
-          "state": "ci-gate-y-ensayo-real-correctos-revision-pendiente",
+          "state": "correcciones-del-ensayo-publicadas-validacion-sin-proveedor-pendiente",
           "scope": "Siete suites existentes de recuperación, concurrencia, aislamiento, cambio HEAD, diario incierto, sucesoras y partición en Windows y Linux; ejecución enfocada sin credenciales de proveedor. CI completa/Gate y consolidación pendientes.",
           "pr": 166,
-          "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
+          "sha": "7cea01ea4bcce9a305ea923a7813977acdb9ea5c",
           "matrix": {
             "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
             "run": 46263580458,
@@ -5489,9 +5485,8 @@
             "review": "Tres observaciones abiertas; CI completa y Gate no acreditados"
           },
           "reviewFixes": [
-            "Activar evidencia en cada push a rama exacta",
-            "Restituir ensayo ConPTY sintético separado de nativo",
-            "Diagnósticos tolerantes a diario truncado; validación estricta tras éxito; prueba de cuatro formatos inválidos y archivo ausente"
+            "filter=all",
+            "recibo atómico y pruebas de no sobrescritura/limpieza"
           ],
           "matrixLatest": {
             "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
@@ -5557,7 +5552,8 @@
               141434468489
             ],
             "state": "success"
-          }
+          },
+          "previousVerifiedSha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7"
         }
       ],
       "globalFull": false
