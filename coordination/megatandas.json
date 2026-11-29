@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-reapertura-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "adbe965d06b27cef6666929dd34e8b98423bdb09",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs",
+          "tests/fixtures/p04-conpty-supervisor.cpp"
+        ],
+        "phase": "Reabrir dos veces la misma sesión TUI y verificar plan persistido sin consentimiento ni agentes"
+      }
     }
   },
   "packages": {
@@ -1498,7 +1510,17 @@
       "resultSha": "adbe965d06b27cef6666929dd34e8b98423bdb09"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-reapertura-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs",
+        "tests/fixtures/p04-conpty-supervisor.cpp"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5011,16 +5033,16 @@
       "sha": "adbe965d06b27cef6666929dd34e8b98423bdb09",
       "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
-      "state": "correccion-contrato-publicada-espera-ci",
-      "acceptance": "not-accepted",
+      "state": "dialogo-nativo-acreditado",
+      "acceptance": "partial-no-consent",
       "globalFull": false,
       "pr": 166,
-      "run": 46202995943,
-      "job": 141159210090,
+      "run": 46246356087,
+      "job": 141294281243,
       "check": null,
       "ciQuick": null,
-      "review": null,
-      "next": "Validar preflight negativo sin taskIdentity, positivo 2+1, comando y diálogo real sin responder, limpieza Job y revisión independiente.",
+      "review": "CodeRabbit success; hilo Proxy histórico pendiente de resolución",
+      "next": "P04-3: reapertura exacta de sesión y plan, dos veces, sin entrada ni modelos.",
       "priorFailure": {
         "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
         "run": 46201843168,
@@ -5056,7 +5078,8 @@
         "result": "failure",
         "startup": "TTY real; modo tui; comando entró y falló; hitos ready,command-sent",
         "sourceFinding": "El JSON directo de /asen-plan omitía taskIdentity obligatorio; el tool natural lo añade. Contrato comprobado en route-command.ts."
-      }
+      },
+      "result": "success"
     },
     "checkpointHistoricalCorrection": {
       "pr": 163,
@@ -5086,15 +5109,21 @@
       "steps": [
         {
           "id": "P04-1",
-          "state": "publicado-pendiente-prueba",
+          "state": "prueba-real-correcta",
           "scope": "Contrato exacto del comando público; preflight positivo 2+1 y negativo identidad ausente",
           "pr": 166,
-          "sha": "adbe965d06b27cef6666929dd34e8b98423bdb09"
+          "sha": "adbe965d06b27cef6666929dd34e8b98423bdb09",
+          "run": 46246356087,
+          "job": 141294281243
         },
         {
           "id": "P04-2",
-          "state": "pendiente-evidencia",
-          "scope": "Observar primer diálogo TUI real; no responder; terminar Job; verificar EOF y cero procesos; no escritura/dispatch"
+          "state": "prueba-real-correcta",
+          "scope": "Observar primer diálogo TUI real; no responder; terminar Job; verificar EOF y cero procesos; no escritura/dispatch",
+          "sha": "adbe965d06b27cef6666929dd34e8b98423bdb09",
+          "run": 46246356087,
+          "job": 141294281243,
+          "limitation": "Cierre forzado sin responder ni lanzar agentes; no recuperación de Writer"
         },
         {
           "id": "P04-3",
