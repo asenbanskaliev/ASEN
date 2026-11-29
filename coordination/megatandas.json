@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "M3 P04: retomar #166 en HEAD vigente; comprobar consola TTY real, diálogo sin respuesta, Job vacío y cero agentes. Reparar solo fallo reproducible; recuperación real requiere consentimiento humano.",
+      "next": "M3 P04: comprobar ejecución exacta del nuevo diagnóstico #166, hitos y señal persistente; no repetir SHA ni declarar recuperación real.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-diagnostico-hitos-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "8fd72a858f5bfd97c9be563acc4452f27df3b6a9",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "phase": "Diagnóstico de hitos y marcador persistente; sin responder diálogo ni usar modelos"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1479,19 +1467,24 @@
       "status": "liberada-tras-publicar",
       "resultSha": "f2f84653f58a4a697c857da295332b61f99b0109",
       "finishedAt": "2026-11-27T16:13:26Z"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-diagnostico-hitos-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-diagnostico-hitos-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "8fd72a858f5bfd97c9be563acc4452f27df3b6a9",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/test-p04-conpty.mjs",
         "tests/fixtures/p04-conpty-supervisor.cpp"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Diagnóstico de hitos y marcador persistente; sin responder diálogo ni usar modelos",
+      "status": "liberada-tras-publicar",
+      "resultSha": "b4a4b70afd8448ebaa2ee6f263e49319600b090a"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5001,10 +4994,10 @@
     },
     "p04NativeDialog": {
       "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-      "sha": "8fd72a858f5bfd97c9be563acc4452f27df3b6a9",
+      "sha": "b4a4b70afd8448ebaa2ee6f263e49319600b090a",
       "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
-      "state": "puente-consola-publicado-pendiente-ci",
+      "state": "diagnostico-publicado-pendiente-ci",
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 166,
@@ -5013,7 +5006,7 @@
       "check": null,
       "ciQuick": null,
       "review": null,
-      "next": "Leer recibo exacto del ensayo; confirmar visibilidad, Job vacío y ausencia de intento. Si falla, reparar causa comprobada sin relanzar SHA. Recuperación real sigue necesitando consentimiento humano y reapertura.",
+      "next": "Comprobar hitos acotados, comando real y recibo exacto sin consentimiento. Revisión independiente requerida.",
       "priorFailure": {
         "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
         "run": 46201843168,
@@ -5033,6 +5026,14 @@
         "mode": "print",
         "hasUI": false,
         "exit": 0
+      },
+      "previousExactFailure": {
+        "sha": "8fd72a858f5bfd97c9be563acc4452f27df3b6a9",
+        "run": 46205333426,
+        "job": 141166597608,
+        "result": "failure",
+        "startup": "TTY stdin/stdout/stderr, modo tui, hasUI true, adaptador y plan registrados",
+        "limitation": "timeout sin recibo; etapa desconocida"
       }
     },
     "checkpointHistoricalCorrection": {
