@@ -16,7 +16,7 @@ jobs:
       github.event.pull_request.number == 166 &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129' &&
-      github.event.label.name == format('p04-writer-real-{0}', github.event.pull_request.head.sha) &&
+      github.event.label.name == format('p04w-{0}', github.event.pull_request.head.sha) &&
       github.actor == 'asenbanskaliev' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -46,7 +46,7 @@ jobs:
           LABEL: ${{ github.event.label.name }}
         run: |
           set -euo pipefail
-          test "$LABEL" = "p04-writer-real-$ASEN_EXPECTED_SHA"
+          test "$LABEL" = "p04w-$ASEN_EXPECTED_SHA"
           test "$(gh api repos/asenbanskaliev/ASEN/pulls/166 --jq .head.sha)" = "$ASEN_EXPECTED_SHA"
           previous=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/runs?head_sha=$ASEN_EXPECTED_SHA&per_page=100" --jq ".workflow_runs[] | select(.name == \"P04 Writer real y recuperación NVIDIA (ensayo aislado)\" and .id < $RUN_ID) | [.id,.status] | @tsv")
           while IFS=$'\t' read -r run status; do
@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api repos/asenbanskaliev/ASEN/pulls/166 --jq .head.sha)" = "$ASEN_EXPECTED_SHA"
-          test "$(gh api repos/asenbanskaliev/ASEN/pulls/166 --jq '.labels[].name' | grep -Fx "p04-writer-real-$ASEN_EXPECTED_SHA")" = "p04-writer-real-$ASEN_EXPECTED_SHA"
+          test "$(gh api repos/asenbanskaliev/ASEN/pulls/166 --jq '.labels[].name' | grep -Fx "p04w-$ASEN_EXPECTED_SHA")" = "p04w-$ASEN_EXPECTED_SHA"
           node scripts/await-exact-validation.mjs 0
           unset GH_TOKEN
           test -n "$NVIDIA_API_KEY"

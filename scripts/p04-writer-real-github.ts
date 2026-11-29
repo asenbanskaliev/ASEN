@@ -165,14 +165,14 @@ async function supervise(){
   report.stage="complete";report.status="PASS_REAL_WRITER_RECOVERY_TEST_ONLY";
  }catch{report.status="BLOCKED";}
  finally{
-  if(host&&!hostExited){host.kill("SIGKILL");await closed;}
-  if(!verifiedGroup&&existsSync(p.pid)){
+  if(!verifiedGroup&&host&&!hostExited&&existsSync(p.pid)){
    const info=read(p.pid);
    if(info.owner===host?.pid&&Number.isSafeInteger(info.pid)&&info.pid>1){
     // Solo matar el grupo previamente creado por el hijo de prueba.
     try{const [parent,group]=execFileSync("ps",["-o","ppid=,pgid=","-p",String(info.pid)],{encoding:"utf8"}).trim().split(/\s+/u).map(Number);if(parent===host?.pid&&group===info.pid){childPid=info.pid;verifiedGroup=true;}}catch{/* No atribuir una identidad incierta. */}
    }
   }
+  if(host&&!hostExited){host.kill("SIGKILL");await closed;}
   if(verifiedGroup&&groupLive(childPid)){try{process.kill(-childPid,"SIGKILL");}catch{}for(let i=0;i<100&&groupLive(childPid);i++)await pause(50);}
   if(verifiedGroup&&groupLive(childPid))report.status="BLOCKED";
   // No borrar estado ni archivos parciales: el runner desechable se elimina al cerrar el job.
