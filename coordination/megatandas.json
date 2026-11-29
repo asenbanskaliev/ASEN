@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-P04-console-2ca5a95",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "2ca5a957f8e0b96790753ab57e4c8c245ba5d5ba",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "phase": "terminal-nativa",
+        "files": [
+          "tests/fixtures/p04-conpty-supervisor.cpp",
+          "scripts/test-p04-conpty.mjs"
+        ]
+      }
     }
   },
   "packages": {
@@ -5017,15 +5029,18 @@
       "sha": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "base": "444559ff9abf2951c32e392c96c50c8f972653e0",
       "scope": "Lectura de pendientes antiguos sin attemptStarted con observaciones válidas; las puertas conservan requisito false explícito; pruebas positivas y negativas",
-      "state": "publicado-pendiente-ci-revision",
-      "acceptance": "not-accepted",
+      "state": "ci-release-gate-revision-correctos",
+      "acceptance": "correction-verified-not-phase-accepted",
       "ci": 46202860795,
       "releaseGate": 46202860799,
       "quick": 46202860838,
       "quickResult": "success",
       "reviewRequest": 7247631585,
-      "reviewState": "requested",
-      "priorWindowsFailure": "queued vs failed; causa no probada, M2 intacta"
+      "reviewState": "success",
+      "priorWindowsFailure": "queued vs failed; causa no probada, M2 intacta",
+      "ciResult": "success",
+      "releaseGateResult": "success",
+      "openThreads": 0
     }
   }
 }
