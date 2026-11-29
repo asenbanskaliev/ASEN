@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-3: comprobar ensayo y revisión exactos de #166 6aa6cff1b64531711725b49cc4a01a5141a7a546; no reejecutar SHA anterior. P04-4 sigue pendiente de consentimiento humano.",
+      "next": "P04-3: comprobar diagnóstico P04_PERSISTED y P04_REOPEN del SHA f112ddd2e2f48aa64116d6422d661d8e40cf3d68; no repetir sin causa. P04-4 requiere consentimiento humano.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,18 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-reapertura-identidad-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Separar aserciones de tareas y verificar identidad física Windows antes de reapertura"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1522,18 +1511,23 @@
       "phase": "Reabrir dos veces la misma sesión TUI y verificar plan persistido sin consentimiento ni agentes",
       "status": "liberada-tras-publicar",
       "resultSha": "6aa6cff1b64531711725b49cc4a01a5141a7a546"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-reapertura-identidad-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-reapertura-identidad-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/test-p04-conpty.mjs"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Separar aserciones de tareas y verificar identidad física Windows antes de reapertura",
+      "status": "liberada-tras-publicar",
+      "resultSha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5094,11 +5088,11 @@
       },
       "result": "success",
       "reopenTrial": {
-        "sha": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
+        "sha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
         "pr": 166,
         "state": "publicado-pendiente-prueba",
         "acceptance": "not-accepted",
-        "limitation": "Sin Writer real ni autorización humana; no equivale a recuperación de ejecución parcial."
+        "limitation": "Fallo anterior antes de reapertura; no se acredita recuperación de sesión ni Writer real."
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5147,13 +5141,19 @@
         },
         {
           "id": "P04-3",
-          "state": "ensayo-fallido-antes-de-reapertura",
+          "state": "diagnostico-publicado-pendiente-prueba",
           "scope": "Persistir sesión sintética real Pi; cierre ante diálogo sin consentimiento; dos reaperturas exactas sin entrada, comparar tres tareas/eventos/dependencias, sesión ajena oculta, Git intacto y Job vacío.",
           "pr": 166,
-          "sha": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
+          "sha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
           "run": 46248195880,
           "job": 141300064437,
-          "reason": "Tres tareas persistidas; aserción compuesta de rol, candidato, evento y propietario falló. Causa individual aún no acreditada."
+          "reason": "Separar aserciones sin divulgar rutas; exigir mismo destino físico Windows, sesión exacta, candidato exacto, estado inicial y snapshot íntegro. Causa individual del fallo aún no acreditada.",
+          "previousFailure": {
+            "sha": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
+            "run": 46248195880,
+            "job": 141300064437,
+            "reason": "Tres tareas persistidas; aserción compuesta de rol, candidato, evento y propietario falló. Causa individual aún no acreditada."
+          }
         },
         {
           "id": "P04-4",
