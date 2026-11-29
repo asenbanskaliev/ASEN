@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-3: comprobar diagnóstico P04_PERSISTED y P04_REOPEN del SHA f112ddd2e2f48aa64116d6422d661d8e40cf3d68; no repetir sin causa. P04-4 requiere consentimiento humano.",
+      "next": "P04-4: verificar ensayo de Todo interrumpido y revisión exacta del SHA ee533e8767b9ec2ce559952eb61bd482f4a46d70; el Writer real sigue pendiente de consentimiento humano.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,18 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-interrupcion-todo-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Canonicalizar rutas nativas según revisión; probar recuperación de Todo sintético running en Pi TUI real, sin lanzar Writer"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1536,18 +1525,23 @@
       "phase": "Separar aserciones de tareas y verificar identidad física Windows antes de reapertura",
       "status": "liberada-tras-publicar",
       "resultSha": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-interrupcion-todo-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-interrupcion-todo-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "f112ddd2e2f48aa64116d6422d661d8e40cf3d68",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/test-p04-conpty.mjs"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Canonicalizar rutas nativas según revisión; probar recuperación de Todo sintético running en Pi TUI real, sin lanzar Writer",
+      "status": "liberada-tras-publicar",
+      "resultSha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5115,6 +5109,13 @@
         "limitation": "Plan persistido sin permiso; no acredita ejecución Writer ni recuperación de agente activo.",
         "run": 46248718673,
         "job": 141301747305
+      },
+      "interruptedTodoTrial": {
+        "sha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70",
+        "pr": 166,
+        "state": "publicado-pendiente-prueba",
+        "acceptance": "not-accepted",
+        "limitation": "Estado y edición sintéticos, no ejecución Writer real. Canonicalización nativa de rutas según revisión."
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5180,8 +5181,10 @@
         },
         {
           "id": "P04-4",
-          "state": "pendiente-consentimiento-humano",
-          "scope": "Recorrido con consentimiento real para preparación/Writer, caída en puntos de persistencia y resultado parcial, reapertura e idempotencia. Sin llamada a proveedor no autorizada"
+          "state": "parcial-ensayo-todo-sintetico-publicado",
+          "scope": "Caída de Pi TUI real con estado running y bytes parciales sintéticos; verificar bloqueo, un evento de recuperación, dos reaperturas, rechazo de sucesora y cero despachos. No se lanza Writer real; consentimiento humano pendiente.",
+          "pr": 166,
+          "sha": "ee533e8767b9ec2ce559952eb61bd482f4a46d70"
         },
         {
           "id": "P04-5",
