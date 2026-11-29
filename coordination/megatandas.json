@@ -706,7 +706,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-contrato-plan-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "b4a4b70afd8448ebaa2ee6f263e49319600b090a",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Corrección contrato de entrada y preflight 2+1 sin permisos, sin proveedores"
+      }
     }
   },
   "packages": {
@@ -1484,7 +1495,16 @@
       "resultSha": "b4a4b70afd8448ebaa2ee6f263e49319600b090a"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-contrato-plan-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
