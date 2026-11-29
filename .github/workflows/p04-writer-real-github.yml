@@ -52,7 +52,7 @@ jobs:
           while IFS=$'\t' read -r run status; do
             test -z "$run" && continue
             test "$status" = completed || exit 1
-            count=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "ensayo-real" and .conclusion != "skipped") | .id' | wc -l)
+            count=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/runs/$run/jobs?per_page=100&filter=all" --jq '.jobs[] | select(.name == "ensayo-real" and .conclusion != "skipped") | .id' | wc -l)
             test "$count" = 0 || exit 1
           done <<< "$previous"
           node scripts/await-exact-validation.mjs 1500

@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import {execFileSync,spawn} from "node:child_process";
 import {createHash} from "node:crypto";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync} from "node:fs";
+import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -33,7 +34,7 @@ const root=realpathSync(process.cwd()),expected=process.env.ASEN_EXPECTED_SHA;
 const hash=(value:Buffer|string)=>createHash("sha256").update(value).digest("hex");
 const git=(cwd:string,...args:string[])=>execFileSync("git",["-C",cwd,...args],{encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"],timeout:10000}).trim();
 const read=(file:string)=>JSON.parse(readFileSync(file,"utf8"));
-const save=(file:string,data:unknown)=>writeFileSync(file,JSON.stringify(data)+"\n",{mode:0o600,flag:"wx"});
+const save=publishReceipt;
 const skills=selectSkills(selection).map(s=>s.path);
 assert.equal(process.platform,"linux");
 assert.ok(expected&&/^[a-f0-9]{40}$/u.test(expected));
