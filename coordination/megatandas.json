@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-5: comprobar matriz y ConPTY sintético/nativo del SHA 25e13b544bc4db78cfbd96f818d265ef0055d685 y tres hilos CodeRabbit; P04-4 humano pendiente, no inferir consentimiento.",
+      "next": "P04-4: comprobar preparación local del SHA fda65439630bd5a72c52ef79328bcf75f7846b87; operador humano debe abrir Pi, confirmar cada permiso e interrumpir Writer real. Sin inferir aceptación.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,20 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-lanzador-humano-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "25e13b544bc4db78cfbd96f818d265ef0055d685",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/p04-ensayo-humano.mjs",
-          "odd/tasks/p04-aceptacion-nativa.md",
-          ".github/workflows/p04-conpty-evidence.yml"
-        ],
-        "phase": "Preparar lanzador de Pi interactivo con credencial NVIDIA local, sin autoaprobación ni inferencia en CI; operador humano imprescindible"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1610,20 +1597,25 @@
       "phase": "Resolver tres observaciones de CodeRabbit: activación por SHA, ConPTY sintético, diagnóstico no enmascara error",
       "status": "liberada-tras-publicar",
       "resultSha": "25e13b544bc4db78cfbd96f818d265ef0055d685"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-lanzador-humano-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-lanzador-humano-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "25e13b544bc4db78cfbd96f818d265ef0055d685",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/p04-ensayo-humano.mjs",
         "odd/tasks/p04-aceptacion-nativa.md",
         ".github/workflows/p04-conpty-evidence.yml"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Preparar lanzador de Pi interactivo con credencial NVIDIA local, sin autoaprobación ni inferencia en CI; operador humano imprescindible",
+      "status": "liberada-tras-publicar",
+      "resultSha": "fda65439630bd5a72c52ef79328bcf75f7846b87"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5337,9 +5329,11 @@
             "result": "Agente sintético interrumpido, Todo bloqueado, vínculo e historial conservados, dos reinicios y cero despachos."
           },
           "humanProtocol": {
-            "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
+            "sha": "fda65439630bd5a72c52ef79328bcf75f7846b87",
             "path": "odd/tasks/p04-aceptacion-nativa.md",
-            "state": "operador-humano-pendiente-lanzador-en-preparacion"
+            "state": "lanzador-publicado-pendiente-validacion-y-operador",
+            "launcher": "scripts/p04-ensayo-humano.mjs",
+            "limitation": "No hay operador de Pi TUI accesible desde GitHub ni sesión NVIDIA autorizada interactiva. La petición del propietario habilita preparar el ensayo, no sustituye los diálogos nativos ni la aprobación de presupuesto."
           }
         },
         {
