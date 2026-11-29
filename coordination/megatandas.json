@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-writer-real-github-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "57c30145487351ac974e42f6a6a2d21d7df5846d",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/p04-writer-real-github.ts",
+          ".github/workflows/p04-writer-real-github.yml"
+        ],
+        "phase": "Ensayo remoto solicitado expresamente por propietario, Writer real de ámbito sintético; sin autoaprobar UI ni modificar permisos productivos"
+      }
     }
   },
   "packages": {
@@ -1630,7 +1642,17 @@
       "resultSha": "57c30145487351ac974e42f6a6a2d21d7df5846d"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-writer-real-github-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/p04-writer-real-github.ts",
+        ".github/workflows/p04-writer-real-github.yml"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5355,11 +5377,16 @@
             "linuxJob": 141373353427,
             "review": "CodeRabbit success, cero hilos abiertos",
             "next": "Abrir sesión Pi interactiva en proyecto aislado, validar diario durante diálogo y autorizar personalmente cada permiso. Sin inferencia automática."
+          },
+          "remoteTrial": {
+            "state": "preparacion",
+            "authorization": "Solicitud directa del propietario de ensayo en GitHub, excepción manual acotada a restricción de tareas automáticas; no consentimiento TUI humano",
+            "model": "nvidia/nemotron-3.5-lightning-30b-a3b"
           }
         },
         {
           "id": "P04-5",
-          "state": "release-gate-correcto-ci-integral-con-fallo-t11",
+          "state": "ci-integral-fallida-arranque-pi-windows",
           "scope": "Siete suites existentes de recuperación, concurrencia, aislamiento, cambio HEAD, diario incierto, sucesoras y partición en Windows y Linux; ejecución enfocada sin credenciales de proveedor. CI completa/Gate y consolidación pendientes.",
           "pr": 166,
           "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
@@ -5430,7 +5457,9 @@
           "ci": {
             "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
             "run": 46274019278,
-            "state": "in_progress"
+            "state": "failure",
+            "job": 141381068343,
+            "reason": "T11 rail Pi real: asen-retry inicio no observado, sin modelos; no acreditar CI"
           },
           "integralValidation": {
             "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
