@@ -706,7 +706,22 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-cierre-ensayo-real-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/p04-writer-real-github.ts",
+          "scripts/p04-atomic-receipt.mjs",
+          "tests/p04-atomic-receipt.test.mjs",
+          ".github/workflows/p04-writer-real-github.yml",
+          ".github/workflows/p04-conpty-evidence.yml"
+        ],
+        "phase": "Conservar evidencia real consumida; reparar deduplicación multiintento y publicación atómica sin repetir NVIDIA"
+      }
     }
   },
   "packages": {
@@ -1660,7 +1675,20 @@
       "resultSha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-cierre-ensayo-real-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/p04-writer-real-github.ts",
+        "scripts/p04-atomic-receipt.mjs",
+        "tests/p04-atomic-receipt.test.mjs",
+        ".github/workflows/p04-writer-real-github.yml",
+        ".github/workflows/p04-conpty-evidence.yml"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5387,41 +5415,51 @@
             "next": "Abrir sesión Pi interactiva en proyecto aislado, validar diario durante diálogo y autorizar personalmente cada permiso. Sin inferencia automática."
           },
           "remoteTrial": {
-            "state": "preflight-compilado-esperando-ci-y-revision",
+            "state": "ensayo-real-superado-revision-pendiente",
             "authorization": "Solicitud directa del propietario de ensayo en GitHub, excepción manual acotada a restricción de tareas automáticas; no consentimiento TUI humano",
             "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
             "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
             "pr": 166,
             "workflow": ".github/workflows/p04-writer-real-github.yml",
             "scope": "Un Writer real NVIDIA, archivo sintético a.txt aislado; interrupción forzada tras escritura nativa observada y recuperación de almacenes dos veces. Sin reintentos, fallback, fusión ni consentimiento TUI simulado.",
-            "acceptance": "not-accepted",
+            "acceptance": "PASS_REAL_WRITER_RECOVERY_TEST_ONLY",
             "limitations": "Ensayo de Dispatcher/Pi hijo y diarios reales; no sustituye consentimiento interactivo ni acredita partición 2+1 real simultánea.",
             "label": "p04w-1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
             "run": 46291082389,
             "job": 141434612184,
             "ci": {
               "run": 46291082254,
-              "state": "in_progress"
+              "state": "success"
             },
             "releaseGate": {
               "run": 46291082250,
-              "state": "success",
-              "jobs": [
-                141434611211,
-                141434611423,
-                141434611432
-              ]
+              "state": "success"
             },
-            "providerCall": "not-started",
-            "review": "in_progress"
+            "providerCall": "nativeWriteVerified",
+            "review": "Dos hallazgos menores abiertos; no repetir inferencia",
+            "artifact": 15322437682,
+            "observations": {
+              "modelObserved": true,
+              "nativeWrite": true,
+              "ownerKilled": true,
+              "childGroupStopped": true,
+              "partialBytesPreserved": true,
+              "agentInterrupted": true,
+              "todoBlocked": true,
+              "linkPreserved": true,
+              "successorRejected": true,
+              "noReplay": true,
+              "repeatStable": true
+            },
+            "consumed": true
           }
         },
         {
           "id": "P04-5",
-          "state": "ci-integral-fallida-arranque-pi-windows",
+          "state": "ci-gate-y-ensayo-real-correctos-revision-pendiente",
           "scope": "Siete suites existentes de recuperación, concurrencia, aislamiento, cambio HEAD, diario incierto, sucesoras y partición en Windows y Linux; ejecución enfocada sin credenciales de proveedor. CI completa/Gate y consolidación pendientes.",
           "pr": 166,
-          "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
+          "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
           "matrix": {
             "sha": "cf71547165185cea92098320ae3e707e28fea7ea",
             "run": 46263580458,
@@ -5477,21 +5515,14 @@
             "review": "CodeRabbit y CI rápida correctos; cero hilos abiertos"
           },
           "releaseGate": {
-            "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
-            "run": 46274019102,
-            "state": "success",
-            "jobs": [
-              141381066784,
-              141381066997,
-              141381067014
-            ]
+            "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
+            "run": 46291082250,
+            "state": "success"
           },
           "ci": {
-            "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
-            "run": 46274019278,
-            "state": "failure",
-            "job": 141381068343,
-            "reason": "T11 rail Pi real: asen-retry inicio no observado, sin modelos; no acreditar CI"
+            "sha": "1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7",
+            "run": 46291082254,
+            "state": "success"
           },
           "integralValidation": {
             "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
@@ -5517,6 +5548,15 @@
                 "classification": "causa-no-demostrada; no fallo de recuperación P04 observado"
               }
             }
+          },
+          "nativeMatrix": {
+            "run": 46291035637,
+            "jobs": [
+              141434468293,
+              141434468488,
+              141434468489
+            ],
+            "state": "success"
           }
         }
       ],
