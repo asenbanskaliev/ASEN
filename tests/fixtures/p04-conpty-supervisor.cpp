@@ -65,6 +65,52 @@ int syntheticChild() {
     return static_cast<int>(childExit);
 }
 
+int nativeConsoleChild() {
+    const HANDLE input = openConsoleDevice(L"CONIN$", "native console input");
+    const HANDLE output = openConsoleDevice(L"CONOUT$", "native console output");
+    check(SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT), "inherit console input");
+    check(SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT), "inherit console output");
+    wchar_t app[32768]{}, command[32768]{};
+    const DWORD capacity = 32768;
+    const DWORD appLength = GetEnvironmentVariableW(L"P04_NATIVE_EXE", app, capacity);
+    const DWORD commandLength = GetEnvironmentVariableW(L"P04_NATIVE_COMMAND", command, capacity);
+    if (!appLength || appLength >= capacity || !commandLength || commandLength >= capacity)
+        fail("native fixture command missing or oversized", 0);
+    check(SetEnvironmentVariableW(L"P04_NATIVE_EXE", nullptr), "remove native app environment");
+    check(SetEnvironmentVariableW(L"P04_NATIVE_COMMAND", nullptr), "remove native command environment");
+    SIZE_T bytes = 0;
+    if (InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes) ||
+        GetLastError() != ERROR_INSUFFICIENT_BUFFER || bytes == 0)
+        fail("native child attribute sizing", GetLastError());
+    const auto attrs = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(LocalAlloc(LMEM_FIXED, bytes));
+    check(attrs != nullptr, "allocate native child attributes");
+    check(InitializeProcThreadAttributeList(attrs, 1, 0, &bytes), "initialize native child attributes");
+    HANDLE handles[] = {input, output};
+    check(UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
+                                    sizeof(handles), nullptr, nullptr), "restrict inherited console handles");
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = static_cast<DWORD>(sizeof(startup));
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input;
+    startup.StartupInfo.hStdOutput = output;
+    startup.StartupInfo.hStdError = output;
+    startup.lpAttributeList = attrs;
+    PROCESS_INFORMATION child{};
+    // Sin CREATE_BREAKAWAY_FROM_JOB: Pi hereda el Job y la consola del puente.
+    check(CreateProcessW(app, command, nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT,
+                         nullptr, nullptr, &startup.StartupInfo, &child), "launch Pi with console handles");
+    DeleteProcThreadAttributeList(attrs);
+    LocalFree(attrs);
+    check(CloseHandle(child.hThread), "close native thread");
+    check(CloseHandle(input), "close bridge input");
+    check(CloseHandle(output), "close bridge output");
+    if (WaitForSingleObject(child.hProcess, INFINITE) != WAIT_OBJECT_0) fail("wait native Pi", GetLastError());
+    DWORD code = 0;
+    check(GetExitCodeProcess(child.hProcess, &code), "native Pi exit");
+    check(CloseHandle(child.hProcess), "close native Pi process");
+    ExitProcess(code);
+}
+
 struct Output {
     HANDLE pipe{};
     HANDLE readyEvent{};
@@ -175,14 +221,11 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     check(length != 0 && length < capacity, "GetModuleFileNameW");
     wchar_t command[32768] = L"p04-conpty-supervisor --child";
     if (nativeDialog) {
-        const DWORD appLength = GetEnvironmentVariableW(L"P04_NATIVE_EXE", exe, capacity);
-        const DWORD commandLength = GetEnvironmentVariableW(L"P04_NATIVE_COMMAND", command, capacity);
-        if (!appLength || appLength >= capacity || !commandLength || commandLength >= capacity) {
-            fail("native fixture command missing or oversized", 0);
-        }
-        // Do not pass the fixture launch command through the child environment.
-        check(SetEnvironmentVariableW(L"P04_NATIVE_EXE", nullptr), "remove native app environment");
-        check(SetEnvironmentVariableW(L"P04_NATIVE_COMMAND", nullptr), "remove native command environment");
+        // El puente ya nace asociado al ConPTY y al Job privado. Abre los
+        // dispositivos de su consola, no los pipes del supervisor.
+        const wchar_t bridge[] = L"p04-conpty-supervisor --native-child";
+        static_assert(sizeof(bridge) <= sizeof(command));
+        CopyMemory(command, bridge, sizeof(bridge));
     }
     check(CreateProcessW(exe, command, nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT,
                          nullptr, nullptr, &startup.StartupInfo, &child), "CreateProcessW child");
@@ -241,7 +284,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
     check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
                                     static_cast<DWORD>(sizeof(accounting)), nullptr), "query job");
-    if (accounting.ActiveProcesses != 0 || (nativeDialog ? accounting.TotalProcesses < 1 : accounting.TotalProcesses != 1)) {
+    if (accounting.ActiveProcesses != 0 || (nativeDialog ? accounting.TotalProcesses < 2 : accounting.TotalProcesses != 1)) {
         fail("unexpected job accounting", accounting.ActiveProcesses);
     }
     check(CloseHandle(job), "close private job");
@@ -269,6 +312,7 @@ int main(int argc, char** argv) {
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
+        if (mode == "--native-child") return nativeConsoleChild();
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--normal" || mode == "--hang" || mode == "--probe-failure") {
             return supervise(mode == "--hang", mode == "--probe-failure");

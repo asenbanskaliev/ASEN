@@ -145,6 +145,9 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
       console.log('P04_STARTUP '+JSON.stringify(safe));
     }else console.log('P04_STARTUP {"extensionLoaded":false}');
   }
+  const startup=JSON.parse(readFileSync(witness,'utf8'));
+  assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
+  assert.equal(startup.mode,'tui');assert.equal(startup.hasUI,true);assert.equal(startup.planRegistered,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
   assert.equal(git('worktree','list','--porcelain'),worktrees);
