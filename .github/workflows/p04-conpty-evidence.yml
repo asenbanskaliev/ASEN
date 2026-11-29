@@ -50,3 +50,40 @@ jobs:
           '@ | Set-Content -LiteralPath $driver -Encoding ascii
           & cmd.exe /d /c ('"{0}"' -f $driver)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  negative-recovery:
+    name: P04 recuperación y negativos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0
+        with:
+          node-version: "22.19.0"
+      - name: Verificar candidato e instalar dependencias
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validar recuperación, concurrencia y aislamiento sin proveedor
+        shell: bash
+        env:
+          PI_TELEMETRY: "0"
+        run: |
+          set -euo pipefail
+          node --import tsx --test \
+            tests/parallel-parent-supervisor-recovery-negative.test.ts \
+            tests/parallel-parent-supervisor-claims.test.ts \
+            tests/task-agent-recovery-chain.test.ts \
+            tests/parallel-worktree-command.test.ts \
+            tests/parallel-worktree-reconciliation.test.ts \
+            tests/parallel-worktree-change-inspection.test.ts \
+            tests/native-partition-flow.test.ts
