@@ -706,7 +706,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-reapertura-identidad-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Separar aserciones de tareas y verificar identidad física Windows antes de reapertura"
+      }
     }
   },
   "packages": {
@@ -1513,7 +1524,16 @@
       "resultSha": "6aa6cff1b64531711725b49cc4a01a5141a7a546"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-reapertura-identidad-20261129": {
+      "team": "E",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5127,10 +5147,13 @@
         },
         {
           "id": "P04-3",
-          "state": "publicado-pendiente-prueba",
+          "state": "ensayo-fallido-antes-de-reapertura",
           "scope": "Persistir sesión sintética real Pi; cierre ante diálogo sin consentimiento; dos reaperturas exactas sin entrada, comparar tres tareas/eventos/dependencias, sesión ajena oculta, Git intacto y Job vacío.",
           "pr": 166,
-          "sha": "6aa6cff1b64531711725b49cc4a01a5141a7a546"
+          "sha": "6aa6cff1b64531711725b49cc4a01a5141a7a546",
+          "run": 46248195880,
+          "job": 141300064437,
+          "reason": "Tres tareas persistidas; aserción compuesta de rol, candidato, evento y propietario falló. Causa individual aún no acreditada."
         },
         {
           "id": "P04-4",
