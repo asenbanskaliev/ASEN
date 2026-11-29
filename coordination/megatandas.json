@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04-4: comprobar preparación local del SHA fda65439630bd5a72c52ef79328bcf75f7846b87; operador humano debe abrir Pi, confirmar cada permiso e interrumpir Writer real. Sin inferir aceptación.",
+      "next": "P04-4: verificar preflight en SHA 57c30145487351ac974e42f6a6a2d21d7df5846d y revisar CodeRabbit. Ensayo humano con Writer real pendiente; no sustituir consentimiento.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M3-P04-166-preflight-humano-20261129",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "fda65439630bd5a72c52ef79328bcf75f7846b87",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "files": [
-          "scripts/p04-ensayo-humano.mjs",
-          "odd/tasks/p04-aceptacion-nativa.md"
-        ],
-        "phase": "Corregir revisión del protocolo y validar grafo 2+1 sin permiso antes de entrar a Pi; inspección de diario durante diálogo"
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -1625,19 +1613,24 @@
       "phase": "Preparar lanzador de Pi interactivo con credencial NVIDIA local, sin autoaprobación ni inferencia en CI; operador humano imprescindible",
       "status": "liberada-tras-publicar",
       "resultSha": "fda65439630bd5a72c52ef79328bcf75f7846b87"
-    }
-  ],
-  "temporaryOwnership": {
-    "manual-E-M3-P04-166-preflight-humano-20261129": {
+    },
+    {
+      "id": "manual-E-M3-P04-166-preflight-humano-20261129",
       "team": "E",
+      "generation": 2,
+      "package": "M3-P04",
+      "base": "fda65439630bd5a72c52ef79328bcf75f7846b87",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
       "files": [
         "scripts/p04-ensayo-humano.mjs",
         "odd/tasks/p04-aceptacion-nativa.md"
       ],
-      "scope": "P04 #166",
-      "generation": 2
+      "phase": "Corregir revisión del protocolo y validar grafo 2+1 sin permiso antes de entrar a Pi; inspección de diario durante diálogo",
+      "status": "liberada-tras-publicar",
+      "resultSha": "57c30145487351ac974e42f6a6a2d21d7df5846d"
     }
-  },
+  ],
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5351,15 +5344,16 @@
             "result": "Agente sintético interrumpido, Todo bloqueado, vínculo e historial conservados, dos reinicios y cero despachos."
           },
           "humanProtocol": {
-            "sha": "fda65439630bd5a72c52ef79328bcf75f7846b87",
+            "sha": "57c30145487351ac974e42f6a6a2d21d7df5846d",
             "path": "odd/tasks/p04-aceptacion-nativa.md",
-            "state": "preparacion-ci-correcta-operador-pendiente",
+            "state": "preflight-y-inspeccion-publicados-pendientes-validacion",
             "launcher": "scripts/p04-ensayo-humano.mjs",
             "limitation": "No hay operador de Pi TUI accesible desde GitHub ni sesión NVIDIA autorizada interactiva. La petición del propietario habilita preparar el ensayo, no sustituye los diálogos nativos ni la aprobación de presupuesto.",
             "run": 46266347727,
             "windowsJob": 141357062845,
             "linuxJob": 141357062809,
-            "review": "Dos observaciones menores pendientes"
+            "review": "Dos observaciones atendidas en código y documentación; revisión pendiente",
+            "next": "Comprobar grafo previsto y diario antes de consentimiento; operador humano pendiente"
           }
         },
         {
