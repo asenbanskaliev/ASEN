@@ -20,6 +20,18 @@ Condiciones previas obligatorias:
 - Modelo elegido por el propietario, autenticación válida y presupuesto explícito antes de cualquier llamada. No copiar credenciales OAuth, incluir secretos en informes, asumir gratuidad ni habilitar reintentos automáticos. Si no hay un modelo autorizado, detenerse antes del Writer.
 - El operador humano responde personalmente a cada diálogo nativo. Ningún script, prueba, comentario de GitHub o autorización anterior se considera respuesta al diálogo.
 
+### Lanzador local (sin inferencia automática)
+
+En una copia limpia del candidato exacto, instalar con `npm ci --ignore-scripts --no-audit --no-fund`. Ejecutar:
+
+```powershell
+node --import tsx scripts/p04-ensayo-humano.mjs preparar (git rev-parse HEAD) nvidia/nemotron-3.5-lightning-30b-a3b
+```
+
+Sustituir el modelo si el propietario elige otro NVIDIA disponible en Pi. La preparación crea una carpeta temporal aislada, repositorio, configuración Pi sin reintentos y orden `/asen-plan`; no ejecuta agentes. Revisar modelo y presupuesto. Configurar `NVIDIA_API_KEY` localmente en la terminal, sin copiar OAuth ni enviar credenciales al chat. Usar las órdenes **abrir** y **reabrir** que imprime el lanzador; requieren una terminal interactiva y confirmación explícita del presupuesto. El marcador inicial de sesión es de preparación, no una inferencia ni permiso. El lanzador no mata procesos ni contesta diálogos. El operador debe controlar y verificar el árbol del ensayo antes de interrumpirlo y antes de cada reapertura.
+
+La CI solo ejecuta `verificar-preparacion` sin proveedor ni Pi interactivo. No es el ensayo real.
+
 ### Secuencia
 
 1. Abrir Pi TUI real con ASEN desde el proyecto desechable. Conservar la ruta del archivo de sesión mediante la API pública o el estado visible de Pi.

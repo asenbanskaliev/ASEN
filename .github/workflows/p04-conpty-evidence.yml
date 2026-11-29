@@ -78,6 +78,12 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verificar preparación aislada del ensayo humano sin proveedor
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check scripts/p04-ensayo-humano.mjs
+          node --import tsx scripts/p04-ensayo-humano.mjs verificar-preparacion "$GITHUB_SHA"
       - name: Validar recuperación, concurrencia y aislamiento sin proveedor
         shell: bash
         env:
