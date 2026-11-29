@@ -706,7 +706,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "manual-E-M3-P04-166-matriz-negativa-20261129",
+        "team": "E",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "04c1bd574193cfebd7f7457c410598a300347387",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
+        "files": [
+          ".github/workflows/p04-conpty-evidence.yml",
+          "odd/tasks/p04-aceptacion-nativa.md"
+        ],
+        "phase": "Matriz exacta de negativos/concurrencia y protocolo humano sin automatizar consentimiento"
+      }
     }
   },
   "packages": {
@@ -1569,7 +1581,17 @@
       "resultSha": "04c1bd574193cfebd7f7457c410598a300347387"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-E-M3-P04-166-matriz-negativa-20261129": {
+      "team": "E",
+      "files": [
+        ".github/workflows/p04-conpty-evidence.yml",
+        "odd/tasks/p04-aceptacion-nativa.md"
+      ],
+      "scope": "P04 #166",
+      "generation": 2
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5150,9 +5172,11 @@
       "linkedInterruptionTrial": {
         "sha": "04c1bd574193cfebd7f7457c410598a300347387",
         "pr": 166,
-        "state": "publicado-pendiente-prueba",
-        "acceptance": "not-accepted",
-        "limitation": "Registro de agente sintético sin ejecución real; no acredita consentimiento humano ni Writer real."
+        "state": "prueba-real-correcta",
+        "acceptance": "partial-synthetic-linked-agent",
+        "limitation": "Registro de agente sintético sin ejecución real; no acredita consentimiento humano ni Writer real.",
+        "run": 46262484444,
+        "job": 141345073863
       }
     },
     "checkpointHistoricalCorrection": {
@@ -5234,8 +5258,12 @@
           "linkedTrial": {
             "sha": "04c1bd574193cfebd7f7457c410598a300347387",
             "pr": 166,
-            "state": "publicado-pendiente-prueba",
-            "scope": "Segundo Todo con registro Writer de ciclo de vida sintético, vínculo durable, sin solicitud ejecutable ni autoridad. Dos reinicios TUI reales; comprobar agente interrupted, Todo blocked, vínculo, eventos exactos, rechazo de raíz y sucesora, cero despachos."
+            "state": "prueba-real-correcta",
+            "scope": "Segundo Todo con registro Writer de ciclo de vida sintético, vínculo durable, sin solicitud ejecutable ni autoridad. Dos reinicios TUI reales; comprobar agente interrupted, Todo blocked, vínculo, eventos exactos, rechazo de raíz y sucesora, cero despachos.",
+            "run": 46262484444,
+            "job": 141345073863,
+            "review": "CodeRabbit success, cero hilos abiertos",
+            "result": "Agente sintético interrumpido, Todo bloqueado, vínculo e historial conservados, dos reinicios y cero despachos."
           }
         },
         {
