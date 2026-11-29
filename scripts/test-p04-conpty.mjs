@@ -9,14 +9,17 @@ const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.c
 const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained job=empty';
 const failedProbeReceipt = 'P04 probe=timeout child=terminated:74 close=returned eof=drained job=empty --probe-failure';
 const nativeDialogReceipt = 'P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog';
+const nativeReopenReceipt = 'P04 native-reopen=verified input=none child=terminated:76 close=returned eof=drained job=empty --native-reopen';
 const deadlineMs = 10_000;
 const nativeStages = ['ready', 'command-sent', 'dialog-visible', 'job-terminated', 'child-exited', 'conpty-closed', 'eof-drained', 'job-empty'];
 const nativeStageLine = (stage) => `P04_STAGE ${stage}\r\n`;
 const nativeStageReceipt = nativeStages.map(nativeStageLine).join('');
+const reopenStages = ['reopen-verified', ...nativeStages.slice(3)];
+const reopenStageReceipt = reopenStages.map(nativeStageLine).join('');
 function observedNativeStages(stderr) {
   // No mostrar texto libre ni bytes de la terminal; solo hitos conocidos.
   const lines = stderr.split('\r\n');
-  return nativeStages.filter(stage => lines.includes(`P04_STAGE ${stage}`));
+  return [...new Set([...nativeStages, ...reopenStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
 }
 class WatchdogTimeout extends Error {}
 class ProbeFailure extends Error {}
@@ -24,8 +27,8 @@ class ProbeFailure extends Error {}
 function supervise(exe, mode, cwd, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, [mode], { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const expected = `${mode === '--native-dialog' ? nativeDialogReceipt : mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
-    const budget = mode === '--native-dialog' ? 45_000 : deadlineMs;
+    const expected = `${mode === '--native-reopen' ? nativeReopenReceipt : mode === '--native-dialog' ? nativeDialogReceipt : mode === '--probe-failure' ? failedProbeReceipt : `${receipt} ${mode}`}\r\n`;
+    const budget = mode.startsWith('--native-') ? 45_000 : deadlineMs;
     const deadline = performance.now() + budget;
     let receiptOnTime = false;
     let stdout = '';
@@ -65,12 +68,15 @@ function supervise(exe, mode, cwd, env) {
           return reject(new Error(`P04 ${mode}: deadline expired without proven watchdog termination`));
         }
         if (mode !== '--hang' || !receiptOnTime || overflow || stdout !== expected || stderr !== '') {
-          return reject(new Error(`P04 ${mode}: timeout without an exact pre-deadline cleanup receipt${mode === '--native-dialog' ? '; stages=' + observedNativeStages(stderr).join(',') : ''}`));
+          return reject(new Error(`P04 ${mode}: timeout without an exact pre-deadline cleanup receipt${mode.startsWith('--native-') ? '; stages=' + observedNativeStages(stderr).join(',') : ''}`));
         }
         return reject(new WatchdogTimeout(`P04 ${mode}: external timeout (${deadlineMs} ms); supervisor terminated and reaped`));
       }
       if (mode === '--native-dialog' && code === 75 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === nativeStageReceipt) {
         return resolve(nativeDialogReceipt);
+      }
+      if (mode === '--native-reopen' && code === 76 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === reopenStageReceipt) {
+        return resolve(nativeReopenReceipt);
       }
       if (mode === '--probe-failure' && code === 74 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === '') {
         return reject(new ProbeFailure('P04 probe timeout; child forcibly terminated; Job empty; supervisor exited:74 (not clean)'));
@@ -92,6 +98,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   const project = join(work, 'project'), home = join(work, 'home'), probe = join(work, 'probe.ts');
   const blocked = join(work, 'forbidden-dispatch');
   const witness = join(work, 'startup.json');
+  const identityFile = join(work, 'identity.json'), snapshotFile = join(work, 'before-reopen.json');
+  const sessionFile = join(work, 'p04-session.jsonl');
   mkdirSync(project); mkdirSync(home); mkdirSync(join(home, '.asen'));
   const env = { ...supervisorEnv, ...allowed(['PATH', 'PATHEXT', 'ComSpec']), HOME:home, USERPROFILE:home,
     APPDATA:home, LOCALAPPDATA:home, PI_CODING_AGENT_DIR:join(home,'pi'), ASEN_NO_SKILL_REGISTRY:'1',
@@ -115,12 +123,13 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
       {id:'b',objective:'Preparar B',estimatedMinutes:40,dependsOn:[],writePaths:['b.txt']},
       {id:'c',objective:'Integración',estimatedMinutes:40,dependsOn:['a','b'],writePaths:['c.txt']} ]};
   const source=[
-    'import {writeFileSync,readFileSync,realpathSync} from "node:fs";',
+    'import {writeFileSync,readFileSync,realpathSync,existsSync} from "node:fs";',
+    'import {SessionTodoStore,todoProjectStorageFile} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','todo-store.ts')).href)+';',
     'import assert from "node:assert/strict";',
     'import {controlledInstructionPlanCommand} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','route-command.ts')).href)+';',
     'import {createPiExtension} from '+JSON.stringify(pathToFileURL(join(repo,'extensions','asen.ts')).href)+';',
     'export default function(pi){',
-    ' let plan; let invoked=false;',
+    ' let plan; let invoked=false;const reopening=process.env.P04_REOPEN==="1";',
     ' const report={extensionLoaded:true,stdinTTY:process.stdin.isTTY===true,stdoutTTY:process.stdout.isTTY===true,stderrTTY:process.stderr.isTTY===true};',
     ' const record=()=>writeFileSync('+JSON.stringify(witness)+',JSON.stringify(report));',
     ' record();',
@@ -148,13 +157,40 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentRunner:{run:async()=>forbid()}})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
-    ' pi.on("session_start",(_event,ctx)=>{report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();if(plan&&ctx.hasUI){if(typeof ctx.ui.setWidget!=="function")throw Error("P04_READY_WIDGET_UNAVAILABLE");ctx.ui.setWidget("p04-ready",["P04-PI-READY"]);report.readyWidgetSet=true;record();}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
+    ' pi.on("session_start",async(_event,ctx)=>{',
+    '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
+    '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
+    '   const scope={sessionId:ctx.sessionManager.getSessionId(),projectId:realpathSync(ctx.cwd)};',
+    '   assert.ok(scope.sessionId);assert.equal(scope.projectId,project);',
+    '   const file=ctx.sessionManager.getSessionFile();assert.ok(file);',
+    '   const todoRoot='+JSON.stringify(join(home,'.asen','todos'))+';',
+    '   const todoPath=todoProjectStorageFile(todoRoot,scope.projectId);',
+    '   if(!reopening){',
+    '    assert.equal(typeof ctx.sessionManager.appendMessage,"function");',
+    '    ctx.sessionManager.appendMessage({role:"user",content:[{type:"text",text:"P04_SYNTHETIC_SESSION_NO_MODEL_TURN"}],timestamp:Date.now()});',
+    '    assert.ok(existsSync(file));',
+    '    writeFileSync('+JSON.stringify(identityFile)+',JSON.stringify({scope,sessionFile:realpathSync(file),todoPath}));',
+    '    ctx.ui.setWidget("p04-ready",["P04-PI-READY"]);report.readyWidgetSet=true;record();',
+    '   }else{',
+    '    const original=JSON.parse(readFileSync('+JSON.stringify(identityFile)+',"utf8"));',
+    '    assert.deepEqual(scope,original.scope);assert.equal(realpathSync(file),original.sessionFile);assert.equal(todoPath,original.todoPath);',
+    '    assert.ok(ctx.sessionManager.getEntries().some(e=>e.type==="message"&&e.message.role==="user"&&Array.isArray(e.message.content)&&e.message.content.some(p=>p.type==="text"&&p.text==="P04_SYNTHETIC_SESSION_NO_MODEL_TURN")));',
+    '    const store=await SessionTodoStore.openProjectScoped(todoRoot,'+JSON.stringify(join(home,'.asen','todos.json'))+');',
+    '    const rows=await store.list(scope);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.current.state==="planned"));',
+    '    const previous=JSON.parse(readFileSync('+JSON.stringify(snapshotFile)+',"utf8"));',
+    '    const items=rows.map(({current,...item})=>item);assert.deepEqual(items,previous);',
+    '    assert.equal((await store.list({...scope,sessionId:scope.sessionId+"-foreign"})).length,0);',
+    '    assert.equal((await store.archived(scope)).length,0);',
+    '    report.recoveryChecked=true;record();ctx.ui.setWidget("p04-reopen",["P04-REOPEN-VERIFIED"]);',
+    '   }',
+    '  }catch(error){report.recoveryFailed=true;record();throw error;}',
+    ' });',
     ' pi.on("session_shutdown",()=>{report.sessionShutdown=true;record();});',
     '}'
   ].join('\n');
   writeFileSync(probe,source);
-  const args=[process.execPath,binary,'--no-extensions','--extension',probe,'--no-skills','--no-builtin-tools','--provider','openai','--model','gpt-4o'];
+  const args=[process.execPath,binary,'--no-extensions','--extension',probe,'--no-skills','--no-builtin-tools','--provider','openai','--model','gpt-4o','--session',sessionFile];
   assert.ok(args.every(a=>!a.includes('"')&&!a.includes('\r')&&!a.includes('\n')));
   let result;
   try{
@@ -164,7 +200,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
     if(existsSync(witness)){
       const observed=JSON.parse(readFileSync(witness,'utf8'));
       const safe={};
-      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','sessionShutdown']){
+      for(const key of ['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','recoveryChecked','recoveryFailed','sessionShutdown']){
         if(typeof observed[key]==='boolean')safe[key]=observed[key];
       }
       if(['tui','rpc','json','print','other'].includes(observed.mode))safe.mode=observed.mode;
@@ -182,6 +218,33 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed) {
   assert.equal(git('status','--porcelain'),'');
   for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
   console.log(result+' supervisor=exited:75 forced=true humanConsent=false modelOrWorkerAttempt=false projectUnchanged=true');
+  const original=JSON.parse(readFileSync(identityFile,'utf8'));
+  assert.equal(original.sessionFile,realpathSync(sessionFile));
+  const persisted=JSON.parse(readFileSync(original.todoPath,'utf8'));
+  assert.equal(persisted.schema,'asen.todo/v1');assert.equal(persisted.items.length,3);
+  const items=persisted.items;
+  assert.equal(new Set(items.map(t=>t.taskId)).size,3);
+  assert.ok(items.every(t=>t.plan.role==='worker'&&t.plan.candidate.revision===baseline&&t.events.length===1&&t.events[0].state==='planned'&&t.events[0].sessionId===original.scope.sessionId&&t.events[0].projectId===original.scope.projectId));
+  const roots=items.filter(t=>!t.dependsOn?.length);
+  assert.equal(roots.length,2);
+  assert.deepEqual(roots.map(t=>t.plan.writeSurfaces.join(',')).sort(),['a.txt','b.txt']);
+  const successor=items.find(t=>t.dependsOn?.length===2);
+  assert.ok(successor);assert.deepEqual([...successor.dependsOn].sort(),roots.map(t=>t.taskId).sort());assert.deepEqual(successor.plan.writeSurfaces,['c.txt']);
+  writeFileSync(snapshotFile,JSON.stringify(items));
+  for(let attempt=1;attempt<=2;attempt++){
+    rmSync(witness);
+    const recovered=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+    const observed=JSON.parse(readFileSync(witness,'utf8'));
+    assert.equal(observed.recoveryChecked,true);assert.notEqual(observed.recoveryFailed,true);
+    assert.equal(observed.mode,'tui');assert.equal(observed.hasUI,true);
+    assert.equal(observed.stdinTTY,true);assert.equal(observed.stdoutTTY,true);
+    assert.notEqual(observed.commandEntered,true);
+    assert.deepEqual(JSON.parse(readFileSync(original.todoPath,'utf8')).items,items);
+    assert.equal(existsSync(blocked),false);assert.equal(git('rev-parse','HEAD'),baseline);
+    assert.equal(git('worktree','list','--porcelain'),worktrees);assert.equal(git('status','--porcelain'),'');
+    for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
+    console.log(recovered+' attempt='+attempt+' sameSession=true sameTasks=true foreignSessionHidden=true noReplay=true projectUnchanged=true');
+  }
 }
 
 async function main() {

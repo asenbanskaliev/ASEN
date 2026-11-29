@@ -173,7 +173,7 @@ void send(HANDLE pipe, std::string_view text) {
     if (written != size) fail("short pipe write", written);
 }
 
-int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
+int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false) {
     const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     check(job != nullptr, "CreateJobObjectW");
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -193,8 +193,8 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     Output out{};
     out.pipe = outputRead;
     if (nativeDialog) {
-        out.readyMarker = "P04-PI-READY";
-        out.responseMarker = "Preparar dos carpetas Git aisladas?";
+        out.readyMarker = nativeReopen ? "P04-REOPEN-VERIFIED" : "P04-PI-READY";
+        out.responseMarker = nativeReopen ? out.readyMarker : "Preparar dos carpetas Git aisladas?";
     }
     out.readyEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     check(out.readyEvent != nullptr, "CreateEventW ready");
@@ -240,7 +240,13 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     check(CloseHandle(child.hThread), "close child thread handle");
 
     expectEvent(out.readyEvent, child.hProcess, "wait for console readiness");
-    if (nativeDialog) {
+    if (nativeReopen) {
+        // La reapertura verifica el estado en session_start; no se envía ninguna tecla.
+        nativeStage("reopen-verified");
+        if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("reopened child not live", 0);
+        check(TerminateJobObject(job, 76), "terminate reopened job");
+        nativeStage("job-terminated");
+    } else if (nativeDialog) {
         nativeStage("ready");
         // Solo una orden de apertura. No enviar Enter, y/n, Escape ni otra
         // respuesta después de que aparezca el diálogo de consentimiento.
@@ -276,7 +282,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     if (waited != WAIT_OBJECT_0) fail("wait for child exit", waited);
     DWORD exitCode = 0;
     check(GetExitCodeProcess(child.hProcess, &exitCode), "GetExitCodeProcess");
-    if (exitCode != (nativeDialog ? 75u : (probeFailure ? probeFailureExit : childExit))) fail("unexpected child exit", exitCode);
+    if (exitCode != (nativeReopen ? 76u : (nativeDialog ? 75u : (probeFailure ? probeFailureExit : childExit)))) fail("unexpected child exit", exitCode);
     check(CloseHandle(child.hProcess), "close child process handle");
     if (nativeDialog) nativeStage("child-exited");
 
@@ -303,6 +309,11 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false) {
     check(CloseHandle(job), "close private job");
     if (nativeDialog) {
         nativeStage("job-empty");
+        if (nativeReopen) {
+            std::printf("P04 native-reopen=verified input=none child=terminated:76 close=returned eof=drained job=empty --native-reopen\n");
+            if (std::fflush(stdout) != 0) fail("flush native reopen cleanup receipt", 0);
+            return 76;
+        }
         std::printf("P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog\n");
         if (std::fflush(stdout) != 0) fail("flush native dialog cleanup receipt", 0);
         return 75;
@@ -328,6 +339,7 @@ int main(int argc, char** argv) {
         if (mode == "--child") return syntheticChild();
         if (mode == "--native-child") return nativeConsoleChild();
         if (mode == "--native-dialog") return supervise(false, false, true);
+        if (mode == "--native-reopen") return supervise(false, false, true, true);
         if (mode == "--normal" || mode == "--hang" || mode == "--probe-failure") {
             return supervise(mode == "--hang", mode == "--probe-failure");
         }
