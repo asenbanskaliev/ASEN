@@ -7,12 +7,12 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "listo-revision",
+      "state": "asignado-continuacion-M3-M6",
       "lease": null,
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "M3: comprobar hallazgo #154 de recuperación de partición raíz cerrada cuando HEAD cambia después. Mantener recibos, raíces y snapshot; evitar relanzar. Coordinar con Work.",
+      "next": "M3 P04: retomar #166 en HEAD vigente; comprobar consola TTY real, diálogo sin respuesta, Job vacío y cero agentes. Reparar solo fallo reproducible; recuperación real requiere consentimiento humano.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -32,13 +32,13 @@
       "candidateSha": "ef3a91053b553f01e22e8d396ac3173a10357caf"
     },
     "B": {
-      "state": "espera-ci-y-revision",
+      "state": "asignado-continuacion-M3-M6",
       "lease": null,
       "package": "B1",
       "scope": "Selección de modelos, alternativas e independencia",
       "pr": 153,
       "sha": "6a71abdbbccbe1479f6238da9d9712c78d88bdd8",
-      "next": "Auditar de forma independiente consentimiento, identidad y ámbito en PR 161; no editar archivos reservados, preparar prueba de reinicio real de perfil sin modelos externos.",
+      "next": "M3 G03: auditar continuidad del turno, correlación de intento y recuperación segura sin redespacho; pruebas focalizadas sin llamadas de modelos ni credenciales.",
       "files": [
         "src/runtime/lifecycle/todo-store.ts",
         "src/runtime/lifecycle/plan-dispatcher.ts",
@@ -85,13 +85,13 @@
       }
     },
     "C": {
-      "state": "espera-candidato",
+      "state": "asignado-continuacion-M3-M6",
       "lease": null,
       "package": "C1",
       "scope": "Revisión, recibos, jueces, Fix y aceptación final",
       "pr": 132,
       "sha": "23bc4ce17c5716df38dde3119e7653ed55125aee",
-      "next": "V6: auditoría independiente M2 del SHA actual y M4 G04–G06/P01/P06 de #156; separar revisión de desarrollo, registrar carencias exactas, sin autoaprobar; sin modelos.",
+      "next": "M4 G04–G06/P01/P06: correlación de intento terminal, persistencia privada de dictámenes y rondas, autorización ligada a candidato; código aislado/inactivo, pruebas negativas y revisión independiente. S12 es dependencia bloqueada, no activar.",
       "files": [
         "src/runtime/lifecycle/native-integration-review.ts",
         "tests/native-partition-flow.test.ts"
@@ -113,13 +113,13 @@
       }
     },
     "D": {
-      "state": "espera-candidato",
+      "state": "asignado-continuacion-M3-M6",
       "lease": null,
       "package": "D1",
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
       "sha": "69a0e16d751fdb2fbb41ce079088fd9b3b8b255b",
-      "next": "Verificar #149 indicador G02, mantener métricas separadas; no duplicar cálculo.",
+      "next": "M5 G02/G07/CTX/P05 y preparación M6: atribución de métricas, protocolo pareado y validación offline, matriz exacta de aceptación. No mediciones reales ni duplicar evidencia.",
       "files": [
         "src/runtime/agents/flow-metrics.ts",
         "tests/asen-d-flow-usage.test.ts"
@@ -137,7 +137,7 @@
       "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726"
     },
     "E": {
-      "state": "P04-dialogo-nativo-publicado-espera-evidencia",
+      "state": "asignado-continuacion-M3-M6",
       "package": "E1",
       "scope": "Coordinación, auditoría de código, corrección compartida e integración exclusiva",
       "base": "815786af4d7b1f91cdc33c579ef78775b09761bf",
@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Leer diagnóstico de arranque P04 del SHA exacto y revisar #163. No tocar M2 sin reproducir causa. S12 bloqueado. Continuar G03–G07 según evidencias.",
+      "next": "Coordinar A–D, comprobar #163 y #166, S12 sin cambios de política, resolver reservas y revisiones, consolidar evidencias y mantener traspaso #163. Sin fusionar por inferencia.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -706,19 +706,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-P04-console-2ca5a95",
-        "team": "E",
-        "generation": 2,
-        "package": "M3-P04",
-        "base": "2ca5a957f8e0b96790753ab57e4c8c245ba5d5ba",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-        "phase": "terminal-nativa",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "scripts/test-p04-conpty.mjs"
-        ]
-      }
+      "lease": null
     }
   },
   "packages": {
@@ -4861,10 +4849,10 @@
       "globalFull": false
     },
     "manualExecution": {
-      "state": "continuacion-desde-github",
+      "state": "coordinacion-automatizada-autorizada",
       "date": "2026-11-28",
       "owner": "E",
-      "executor": "ChatGPT GitHub",
+      "executor": "Cinco tareas ChatGPT A–E",
       "supervisor": "ChatGPT",
       "candidate": {
         "pr": 163,
@@ -4872,7 +4860,7 @@
         "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128"
       },
       "guide": "coordination/continuacion-local-pi.md",
-      "rule": "Reservar ámbitos contra HEAD exacto. Sin NVIDIA en Actions, sin activar G05/G06, sin modificar M1/M2 ni main.",
+      "rule": "Cinco tareas existentes reconfiguradas para M3–M6; máximo dos reservas de escritura A–D, E exclusivo de integración y registro rector. Sin fusiones por inferencia, sin NVIDIA en Actions, sin secretos, sin responder diálogos ni activar G05/G06. Preservar M1/M2/main.",
       "globalFull": false,
       "ci": {
         "sha": "7b8c727bd7db21f80596a514a7ea5bc25f6ec3ee",
@@ -4991,27 +4979,18 @@
     },
     "p04NativeDialog": {
       "branch": "feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129",
-      "sha": "2ca5a957f8e0b96790753ab57e4c8c245ba5d5ba",
+      "sha": "8fd72a858f5bfd97c9be563acc4452f27df3b6a9",
       "base": "01a3132b9fe30c2666634fe6be6428ce71e7897d",
       "scope": "Pi nativo 1.6.0 con plan sintético 2+1, comando real ASEN, observar primer diálogo; no respuesta; abortar Job (75) y verificar árbol, worktrees y cero intentos de Writer/modelo. No cierre limpio ni recuperación real.",
-      "state": "diagnostico-arranque-publicado",
+      "state": "puente-consola-publicado-pendiente-ci",
       "acceptance": "not-accepted",
       "globalFull": false,
       "pr": 166,
       "run": 46202995943,
       "job": 141159210090,
-      "check": {
-        "status": "in_progress",
-        "conclusion": null
-      },
-      "ciQuick": {
-        "run": 46202999031,
-        "status": "in_progress"
-      },
-      "review": {
-        "request": 7247632143,
-        "status": "requested"
-      },
+      "check": null,
+      "ciQuick": null,
+      "review": null,
       "next": "Leer recibo exacto del ensayo; confirmar visibilidad, Job vacío y ausencia de intento. Si falla, reparar causa comprobada sin relanzar SHA. Recuperación real sigue necesitando consentimiento humano y reapertura.",
       "priorFailure": {
         "sha": "ba447d6b64808af133a5830d29b2d30669f198b2",
@@ -5022,6 +5001,16 @@
         "sha": "57f98a628ebd1bccb4a3dfc35e14c681af94bdb2",
         "run": 46202757061,
         "reason": "Pi termina antes de señal READY; salida del supervisor 1, causa no identificada"
+      },
+      "priorStartup": {
+        "sha": "2ca5a957f8e0b96790753ab57e4c8c245ba5d5ba",
+        "run": 46202995943,
+        "stdinTTY": false,
+        "stdoutTTY": false,
+        "stderrTTY": false,
+        "mode": "print",
+        "hasUI": false,
+        "exit": 0
       }
     },
     "checkpointHistoricalCorrection": {
