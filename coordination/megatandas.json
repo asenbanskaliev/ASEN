@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04: ensayo Writer real del SHA 1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7 superado (46291082389, artefacto 15322437682). Autorización consumida y etiqueta retirada. Validar solo sin proveedor las correcciones del banco en 7cea01ea4bcce9a305ea923a7813977acdb9ea5c; no repetir NVIDIA ni heredar aceptación exacta; consentimiento TUI sigue pendiente.",
+      "next": "P04: ensayo Writer real histórico 1ca6f8a6d13ddf7276b7383feda7d0231f52dbb7 superado (46291082389, artefacto 15322437682; autorización consumida). Candidato #166 d94a268b8c72e6e274e160ceb01cb056b3a511da: matriz P04 Windows/Linux y diálogo nativo sin consentimiento 46310053805 superada; CI rápida y arquitectura correctas; CI 46310375358 y Release Gate 46310375280 en curso; revisión independiente solicitada, tres hilos sin cerrar. Próximo: verificar CI/Gate y revisión exactas; ensayo humano mediante lanzador local, sin heredar el consentimiento ni repetir NVIDIA.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
