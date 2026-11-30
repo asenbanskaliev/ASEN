@@ -16,3 +16,9 @@ test("P04 conserva los lanzadores históricos cerrados",()=>{
  assert.match(single,/function exigirEnsayoNoRetirado\(\):void\{throw Error\(/u);
  assert.ok(single.indexOf("exigirEnsayoNoRetirado();")<single.indexOf("const model="));
 });
+
+test("P04 no carga una extensión desde un directorio temporal con credenciales",()=>{
+ const manual=read("scripts/p04-ensayo-humano.mjs");
+ assert.doesNotMatch(manual,/\bspawn\s*\(|process\.env\.NVIDIA_API_KEY/u);
+ assert.match(manual,/action==='abrir'\|\|action==='reabrir'\)throw Error/u);
+});

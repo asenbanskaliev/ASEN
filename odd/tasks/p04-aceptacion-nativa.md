@@ -11,7 +11,9 @@ Estado: aceptación técnica del alcance P04 acreditada; consolidación y valida
 
 El flujo P04 ejecuta en Windows y Linux las pruebas existentes de recuperación negativa, supervisores concurrentes, reservas exactas, cadena de intentos, preparación de worktrees, reconciliación, inspección Git y partición 2+1. Ninguna credencial de proveedor es requerida ni se concede consentimiento real. Registrar SHA, ejecución, trabajo, totales y omisiones justificadas por plataforma. No tomar estos resultados como prueba de inferencia real.
 
-## P04-4: protocolo humano opcional (no ejecutado, no bloqueante)
+## P04-4: protocolo humano histórico (no ejecutado, no bloqueante)
+
+**Lanzamiento retirado.** El procedimiento de abajo se conserva exclusivamente como antecedente. El lanzador actual permite preparar e inspeccionar sin inferencia, pero rechaza `abrir` y `reabrir`; no carga extensiones temporales con credenciales. Cualquier futuro ensayo requerirá un diseño revisado y autorización nueva. No ejecutar el procedimiento histórico.
 
 Condiciones previas obligatorias:
 
@@ -28,7 +30,7 @@ En una copia limpia del candidato exacto, instalar con `npm ci --ignore-scripts 
 node --import tsx scripts/p04-ensayo-humano.mjs preparar (git rev-parse HEAD) nvidia/nemotron-3.5-lightning-30b-a3b
 ```
 
-Sustituir el modelo si el propietario elige otro NVIDIA disponible en Pi. La preparación crea una carpeta temporal aislada, repositorio, configuración Pi sin reintentos y orden `/asen-plan`; no ejecuta agentes. Revisar modelo y presupuesto. Configurar `NVIDIA_API_KEY` localmente en la terminal, sin copiar OAuth ni enviar credenciales al chat. Usar las órdenes **abrir** y **reabrir** que imprime el lanzador; requieren una terminal interactiva y confirmación explícita del presupuesto. El marcador inicial de sesión es de preparación, no una inferencia ni permiso. El lanzador no mata procesos ni contesta diálogos. El operador debe controlar y verificar el árbol del ensayo antes de interrumpirlo y antes de cada reapertura.
+Sustituir el modelo si el propietario elige otro NVIDIA disponible en Pi. La preparación crea una carpeta temporal aislada, repositorio, configuración Pi sin reintentos y orden `/asen-plan`; no ejecuta agentes. Revisar modelo y presupuesto. Las antiguas órdenes `abrir` y `reabrir` quedan retiradas. No configurar credenciales para este lanzador. El marcador inicial de sesión es de preparación, no una inferencia ni permiso. El lanzador no mata procesos ni contesta diálogos. El operador debe controlar y verificar el árbol del ensayo antes de interrumpirlo y antes de cada reapertura.
 
 La preparación valida con el planificador real el grafo de dos raíces y una sucesora y guarda `preview.json`, sin persistir tareas ni dar permisos. La CI ejecuta `verificar-preparacion` sin proveedor ni Pi interactivo y comprueba cuatro grafos inválidos. No es el ensayo real.
 

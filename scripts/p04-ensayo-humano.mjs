@@ -2,7 +2,7 @@
  * Usar node --import tsx scripts/p04-ensayo-humano.mjs ...
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -118,8 +118,7 @@ async function prepare(expected,model,verifyOnly=false){
     assert.throws(()=>assertGraph(preview.map(t=>({...t,dependsOn:[]})),model,baseline));
     if(verifyOnly){console.log('P04 preparación local=correcta proyecto-aislado=true grafo-2+1=verificado negativos=4 reintentos=false modelo-invocado=false');return;}
     console.log('Proyecto de ensayo creado: '+root);
-    console.log('Abrir: node --import tsx scripts/p04-ensayo-humano.mjs abrir "'+root+'" presupuesto-confirmado');
-    console.log('Reabrir: node --import tsx scripts/p04-ensayo-humano.mjs reabrir "'+root+'" presupuesto-confirmado');
+    console.log('Lanzamiento de proveedor retirado; preparación sin inferencia.');
     console.log('Inspeccionar durante el primer diálogo (otra terminal): node --import tsx scripts/p04-ensayo-humano.mjs inspeccionar "'+root+'"');
     console.log('Grafo previo sin autoridad: dos raíces a.txt/b.txt, sucesora c.txt. Consultar preview.json.');
     console.log('Orden para copiar en Pi (también guardada en plan.txt):\n'+command);
@@ -154,34 +153,12 @@ function inspect(dir){
   assertGraph(graph,manifest.model,manifest.baseline);
   console.log(JSON.stringify({status:'plan-guardado-verificado',tareas:graph.map(t=>({archivo:t.writeSurfaces[0],dependencias:t.dependsOn.length,estado:'planned'})),modelo:manifest.model,autorizacion:'no-acreditada',ejecucion:'no-acreditada'},null,2));
 }
-async function open(mode,dir,budget){
-  const root=preparedRoot(dir);
-  const manifest=readJson(join(root,'manifest.json'));
-  assert.equal(manifest.schema,'asen.p04.humano/v1');assert.ok(modelName(manifest.model));
-  const binary=actualSource(manifest.sourceSha),env=envFor(root),project=join(root,'project'),session=join(root,'parent.jsonl');
-  assert.equal(git(project,env,'rev-parse','HEAD'),manifest.baseline,'HEAD de origen distinto: revisar sin ejecutar');
-  previewGraph(realpathSync.native(project),manifest.baseline,readJson(join(env.HOME,'.asen','profiles.json')),manifest.model);
-  assert.equal(readJson(join(env.PI_CODING_AGENT_DIR,'settings.json')).retry.enabled,false);
-  assert.equal(readJson(join(env.PI_CODING_AGENT_DIR,'settings.json')).retry.maxRetries,0);
-  assert.equal(readJson(join(env.PI_CODING_AGENT_DIR,'settings.json')).retry.provider.maxRetries,0);
-  assert.equal(budget,'presupuesto-confirmado','Confirmar antes el modelo, el coste y los límites con el proveedor');
-  assert.ok(process.stdin.isTTY&&process.stdout.isTTY,'Se requiere una terminal interactiva real');
-  assert.ok(process.env.NVIDIA_API_KEY,'Configurar NVIDIA_API_KEY localmente sin compartirla');
-  const marker=join(root,'parent-identity.json');
-  if(mode==='abrir'){assert.equal(existsSync(marker),false,'Sesión existente: usar reabrir');}
-  else{assert.ok(existsSync(marker)&&existsSync(session),'No hay una sesión persistida para recuperar');}
-  const child=spawn(process.execPath,[binary,'--no-extensions','--extension',join(root,'operator.ts'),'--no-skills','--provider','nvidia','--model',manifest.model.slice('nvidia/'.length),'--session',session],{cwd:project,env:{...env,NVIDIA_API_KEY:process.env.NVIDIA_API_KEY,ASEN_AGENT_PROVIDER_CREDENTIAL:'NVIDIA_API_KEY'},stdio:'inherit',shell:false});
-  console.log('PID de Pi del ensayo: '+child.pid+'. No detener otros procesos. Conservar esta carpeta: '+root);
-  console.log(mode==='abrir'?'Introducir manualmente la orden guardada en plan.txt y revisar cada diálogo.':'Inspeccionar la recuperación sin emitir una orden nueva.');
-  const result=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));});
-  console.log('Pi cerrado. El estado de prueba se conserva. Revisar los diarios y los procesos antes de reabrir.');
-  if(result.code!==0)process.exitCode=result.code??1;
-}
+
 try{
   assert.equal(extra.length,0,'Argumentos adicionales no admitidos');
   if(action==='preparar')await prepare(arg,choice);
   else if(action==='verificar-preparacion'){assert.equal(choice,undefined);await prepare(arg,'nvidia/nemotron-3.5-lightning-30b-a3b',true);}
-  else if(action==='abrir'||action==='reabrir')await open(action,arg,choice);
+  else if(action==='abrir'||action==='reabrir')throw Error('P04: lanzamiento de proveedor retirado; solo preparación e inspección sin inferencia');
   else if(action==='inspeccionar'){assert.equal(choice,undefined);inspect(arg);}
-  else throw Error('Uso: preparar SHA modelo-nvidia | abrir carpeta presupuesto-confirmado | reabrir carpeta presupuesto-confirmado | inspeccionar carpeta');
+  else throw Error('Uso: preparar SHA modelo-nvidia | inspeccionar carpeta');
 }catch(error){console.error('P04: '+(error instanceof Error?error.message:'Error de preparación'));process.exitCode=1;}

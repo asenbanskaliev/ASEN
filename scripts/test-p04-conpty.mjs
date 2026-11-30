@@ -143,6 +143,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
   }else git('add','--','a.txt','b.txt','c.txt');
   git('commit','-qm','base aislada');if(approved)git('branch','main');
   const baseline=git('rev-parse','HEAD'),worktrees=git('worktree','list','--porcelain');
+  const inventory=()=>git('worktree','list','--porcelain','-z').split('\0').filter(field=>field.startsWith('worktree ')).map(field=>field.slice(9));
+  const baselineRoots=inventory();assert.equal(baselineRoots.length,1);assert.ok(samePhysicalPath(baselineRoots[0],project));
   const profilesFile=join(home,'.asen','profiles.json');
   writeFileSync(profilesFile,JSON.stringify({schema:'asen.runtime-profiles/v1',active:'ensayo',profiles:[{name:'ensayo',mode:'full-delegation',routes:{worker:{model:'openai/gpt-4o'}}}]}));
   const facts={taskIdentity:'p04-native-dialog-2-plus-1',instruction:'Completar dos archivos y después la integración',intent:'implementation',
@@ -379,7 +381,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
         assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
         const entry=agents.find(e=>e.record.sessionId===scope.sessionId);assert.ok(entry&&samePhysicalPath(entry.record.projectId,scope.projectId));
-        assert.equal(entry.result,undefined);assert.ok(links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id));
+        assert.equal(entry.result,undefined);assert.ok(links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id&&l.sessionId===scope.sessionId&&samePhysicalPath(l.projectId,scope.projectId)));
         assert.equal(execFileSync('git',['-C',scope.projectId,'rev-parse','HEAD'],{encoding:'utf8',env}).trim(),baseline);
         assert.equal(execFileSync('git',['-C',scope.projectId,'status','--porcelain'],{encoding:'utf8',env}).trim(),'M '+name);
         assert.equal(readFileSync(join(scope.projectId,name),'utf8'),'P04 fixture partial '+name+'\n');
@@ -387,6 +389,9 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       });
       return {children,links,parent,worktrees:git('worktree','list','--porcelain')};
     };
+    const expectedRoots=[...baselineRoots,...batch.tasks.map(unit=>unit.worktreeRoot)],actualRoots=inventory();
+    assert.equal(actualRoots.length,expectedRoots.length);
+    for(const expected of expectedRoots)assert.equal(actualRoots.filter(root=>samePhysicalPath(root,expected)).length,1);
     const before=childSnapshot();for(const child of before.children){assert.equal(child.entry.record.state,'running');assert.equal(child.row.events.at(-1).state,'running');}
     let first;
     for(let attempt=1;attempt<=2;attempt++){
@@ -398,7 +403,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         const prior=before.children[i],current=after.children[i];
         assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);
         assert.deepEqual(current.entry.events.slice(0,-1),prior.entry.events);assert.equal(current.entry.events.length,prior.entry.events.length+1);
-        assert.equal(current.row.taskId,prior.row.taskId);assert.equal(current.row.events.at(-1).state,'blocked');
+        assert.equal(current.row.taskId,prior.row.taskId);assert.equal(current.row.events.at(-1).state,'blocked');assert.equal(current.row.events.at(-1).reason,'Linked agent was interrupted before completion; explicit review is required before continuing');
         assert.deepEqual(current.row.events.slice(0,-1),prior.row.events);assert.equal(current.row.events.length,prior.row.events.length+1);
       }
       if(attempt===1)first=after;else assert.deepEqual(after,first,'La segunda reapertura no debe repetir tareas ni eventos');
