@@ -86,7 +86,22 @@
     },
     "C": {
       "state": "asignado-continuacion-M3-M6",
-      "lease": null,
+      "lease": {
+        "id": "manual-C-M4-3-cortes-20261130",
+        "team": "C",
+        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+        "files": [
+          "src/review/review-risk.ts",
+          "tests/review-risk.test.ts",
+          "src/review/pi-model-reviewer.ts",
+          "tests/pi-model-reviewer.test.ts",
+          "src/runtime/lifecycle/native-integration-review.ts",
+          "tests/asen-c-checkpoint-recovery.test.ts",
+          "src/review/dual-rejudgment.ts",
+          "tests/dual-rejudgment-two-rounds-negative.test.ts"
+        ],
+        "phase": "Tres cortes independientes en una tanda, integración y CI única"
+      },
       "package": "C1",
       "scope": "Revisión, recibos, jueces, Fix y aceptación final",
       "pr": 132,
@@ -1678,7 +1693,22 @@
       "resultSha": "7cea01ea4bcce9a305ea923a7813977acdb9ea5c"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-C-M4-3-cortes-20261130": {
+      "team": "C",
+      "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+      "files": [
+        "src/review/review-risk.ts",
+        "tests/review-risk.test.ts",
+        "src/review/pi-model-reviewer.ts",
+        "tests/pi-model-reviewer.test.ts",
+        "src/runtime/lifecycle/native-integration-review.ts",
+        "tests/asen-c-checkpoint-recovery.test.ts",
+        "src/review/dual-rejudgment.ts",
+        "tests/dual-rejudgment-two-rounds-negative.test.ts"
+      ]
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5574,21 +5604,35 @@
           "scope": "G04 + P01",
           "owner": "B",
           "target": "Revisión proporcional e independencia de modelos",
-          "state": "auditoria"
+          "state": "reservado-corte-inicial",
+          "files": [
+            "src/review/review-risk.ts",
+            "tests/review-risk.test.ts",
+            "src/review/pi-model-reviewer.ts",
+            "tests/pi-model-reviewer.test.ts"
+          ]
         },
         {
           "id": "M4-B",
           "scope": "G05",
           "owner": "C",
           "target": "Dictámenes auténticos, correlación y registro",
-          "state": "auditoria"
+          "state": "reservado-corte-inicial",
+          "files": [
+            "src/runtime/lifecycle/native-integration-review.ts",
+            "tests/asen-c-checkpoint-recovery.test.ts"
+          ]
         },
         {
           "id": "M4-C",
           "scope": "G06 + P06",
           "owner": "D",
           "target": "Fix y límite durable de rondas",
-          "state": "auditoria"
+          "state": "reservado-corte-inicial",
+          "files": [
+            "src/review/dual-rejudgment.ts",
+            "tests/dual-rejudgment-two-rounds-negative.test.ts"
+          ]
         },
         {
           "id": "M4-D",
