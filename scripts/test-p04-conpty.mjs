@@ -372,7 +372,10 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const parent=parseTodoFile(readFileSync(original.todoPath,'utf8')).items;
       assert.equal(parent.length,3);const successor=parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt');
       assert.equal(successor.events.at(-1).state,'planned');
-       assert.deepEqual([...successor.dependsOn].sort(),parent.filter(t=>!t.dependsOn?.length).map(t=>t.taskId).sort());
+      const rootIds=batch.tasks.map(unit=>unit.taskId).sort();
+      assert.equal(new Set(rootIds).size,2);
+      assert.deepEqual([...successor.dependsOn].sort(),rootIds);
+      for(const unit of batch.tasks){const root=parent.find(t=>t.taskId===unit.taskId);assert.ok(root);assert.deepEqual(root.plan?.writeSurfaces,unit.writeSurfaces);assert.equal(root.dependsOn?.length??0,0);}
       assert.equal(git('rev-parse','HEAD'),baseline);assert.equal(git('status','--porcelain'),'');
       for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
       const children=batch.tasks.map(unit=>{
@@ -401,7 +404,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const receipt=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
       const observed=readJson(witness);assert.equal(observed.recoveryChecked,true);assert.equal(existsSync(blocked),false);
       const after=childSnapshot();assert.equal(after.worktrees,before.worktrees);assert.deepEqual(after.links,before.links);
-      assert.deepEqual(after.parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt'),before.parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt'));
+      assert.deepEqual(after.parent,before.parent,'La recuperación de los hijos no debe alterar las tareas ni el historial del padre');
       for(let i=0;i<2;i++){
         const prior=before.children[i],current=after.children[i];
         assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);
