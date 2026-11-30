@@ -61,19 +61,19 @@ function supervise(exe, mode, cwd, env) {
       overflow = true;
       return buffer;
     }
-    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    child.on('error', (error) => { failure ??= error; });
+    child.stdout?.setEncoding('utf8').on('data', (chunk) => {
       stdout = collect(stdout, chunk);
       if (!timedOut && !overflow && stdout === expected && performance.now() < deadline) receiptOnTime = true;
     });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr = collect(stderr, chunk); });
-    child.on('error', (error) => { failure = error; });
+    child.stderr?.setEncoding('utf8').on('data', (chunk) => { stderr = collect(stderr, chunk); });
     const timer = setTimeout(() => {
       timedOut = true;
       killed = child.kill('SIGKILL'); // On Windows, terminates this exact process handle.
       reap = setTimeout(() => {
         child.unref();
-        child.stdout.destroy();
-        child.stderr.destroy();
+        child.stdout?.destroy();
+        child.stderr?.destroy();
         reject(new Error(`P04 ${mode}: watchdog did not observe supervisor reaping`));
       }, 5_000);
     }, budget);
@@ -371,7 +371,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const links=readJson(linkFile).links;assert.equal(agents.length,2);assert.equal(links.length,2);
       const parent=parseTodoFile(readFileSync(original.todoPath,'utf8')).items;
       assert.equal(parent.length,3);const successor=parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt');
-      assert.equal(successor.events.at(-1).state,'planned');assert.equal(successor.dependsOn.length,2);
+      assert.equal(successor.events.at(-1).state,'planned');
+       assert.deepEqual([...successor.dependsOn].sort(),parent.filter(t=>!t.dependsOn?.length).map(t=>t.taskId).sort());
       assert.equal(git('rev-parse','HEAD'),baseline);assert.equal(git('status','--porcelain'),'');
       for(const name of ['a.txt','b.txt','c.txt'])assert.equal(readFileSync(join(project,name),'utf8'),'original\n');
       const children=batch.tasks.map(unit=>{
