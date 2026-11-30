@@ -1,5 +1,6 @@
 import {execFile} from "node:child_process";
-import {lstatSync} from "node:fs";
+import {lstatSync,realpathSync} from "node:fs";
+import {basename,dirname,join} from "node:path";
 /** Solo para el banco de pruebas P04: conservar propiedad de limpieza aunque falle el acuse. */
 export function registerP04Child(verified,acknowledged,path,receipt,publish){
  if(verified.has(path)||acknowledged.has(path))throw Error("P04 registro duplicado");
@@ -40,4 +41,21 @@ export function boundedP04Probe(args,timeout=3000,execute=execFile){
    if(!settled)timer=setTimeout(()=>{finish(undefined);try{child.kill("SIGKILL");}catch{}child.stdout?.destroy();child.stderr?.destroy();child.unref();},timeout);
   }catch{finish(undefined);}
  });
+}
+
+/** Los recibos no pueden compartir destino a través de un directorio enlazado. */
+export function assertDistinctP04Receipts(report,ready){
+ const canonical=path=>join(realpathSync(dirname(path)),basename(path));
+ if(canonical(report)===canonical(ready))throw Error("P04: los recibos deben tener destinos distintos");
+ assertUnusedP04Report(ready);
+}
+
+/** Un error de señal no demuestra la salida de un proceso ya iniciado. */
+export function observeP04HostExit(host){
+ let exited=false,signal=null,error;
+ const closed=new Promise(resolve=>{
+  host.once("exit",(_code,actualSignal)=>{signal=actualSignal;exited=true;resolve();});
+  host.on("error",cause=>{error??=cause;if(host.pid===undefined){exited=true;resolve();}});
+ });
+ return {closed,get exited(){return exited;},get signal(){return signal;},get error(){return error;}};
 }
