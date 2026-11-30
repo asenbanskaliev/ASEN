@@ -30,3 +30,5 @@
 - Planes de memoria, instalación, seguridad o tareas específicas conservan sus requisitos; no declarar completados por aparecer en el índice.
 
 **Regla para no sobrecargar contexto:** empieza por este índice y abre solo el plan relacionado con la tarea. No cargues todos los archivos de `odd/tasks/`, `docs/audit/` ni `odd/archive/` automáticamente.
+
+- [P04 — recuperación y aceptación técnica](p04-ensayo-dos-writers.md): evidencia real, consumo retirado y alcance de cierre; [protocolo TUI opcional](p04-aceptacion-nativa.md).

@@ -1,17 +1,17 @@
 # P04 — Aceptación nativa de recuperación
 
-Estado: parcial. Este protocolo complementa el registro vigente `coordination/megatandas.json` de la rama de coordinación; no sustituye la prueba ni concede autoridad.
+Estado: aceptación técnica del alcance P04 acreditada; consolidación y validación del candidato conjunto pendientes. Decisión expresa del propietario de 2026-11-30: la prueba humana adicional deja de ser requisito de cierre. No se afirma consentimiento humano ni se modifican los permisos de producción. Este protocolo complementa `coordination/megatandas.json`.
 
 ## Evidencias ya obtenidas
 
 - PR #166, SHA `04c1bd574193cfebd7f7457c410598a300347387`, ejecución 46262484444, trabajo 141345073863: Pi 1.6.0 TUI Windows, primer diálogo sin responder, cierre forzado y Job vacío; dos reaperturas del mismo plan 2+1; tarea sintética interrumpida con bytes conservados; registro de Writer sintético vinculado, agente interrumpido y tarea bloqueada; sin resultado inventado, sin redespacho, sin consentimiento humano.
-- CI rápida y CodeRabbit correctos para ese SHA; cero hilos abiertos. CI completa y Release Gate omitidos en la PR borrador. No declarar P04 completo.
+- CI rápida y CodeRabbit correctos para ese SHA; cero hilos abiertos. CI completa y Release Gate omitidos en la PR borrador. Este antecedente no acredita por sí solo el cierre.
 
 ## P04-5: matriz de regresión
 
 El flujo P04 ejecuta en Windows y Linux las pruebas existentes de recuperación negativa, supervisores concurrentes, reservas exactas, cadena de intentos, preparación de worktrees, reconciliación, inspección Git y partición 2+1. Ninguna credencial de proveedor es requerida ni se concede consentimiento real. Registrar SHA, ejecución, trabajo, totales y omisiones justificadas por plataforma. No tomar estos resultados como prueba de inferencia real.
 
-## P04-4: ensayo humano pendiente (no ejecutado)
+## P04-4: protocolo humano opcional (no ejecutado, no bloqueante)
 
 Condiciones previas obligatorias:
 
@@ -123,4 +123,4 @@ La preparación valida con el planificador real el grafo de dos raíces y una su
 
 Registrar candidato SHA, versiones, identidad del proyecto/sesión, modelos realmente observados y límites autorizados, estados de tareas/agentes antes y después, hashes de archivos parciales y de resultados terminados, enlaces/recibos, observación de procesos, decisiones humanas y ausencia de redespacho. Los datos compartidos deben excluir rutas privadas, credenciales y mensajes sensibles. Separar el ensayo de Writer real de cualquier preparación sintética; una captura o un informe sin vínculo a la ejecución no basta.
 
-P04 sigue parcial hasta verificar el ensayo humano y la matriz del candidato exacto, revisión independiente sin hallazgos pendientes, CI completa y Release Gate aplicables. No fusionar main por inferencia; la consolidación exige coordinación y autorización correspondiente.
+La aceptación de alcance P04 usa la evidencia real #168 y la TUI instrumentada #167, sin exigir el protocolo humano opcional. Para cerrar la integración se requiere matriz sin proveedor, revisión independiente, CI y Release Gate del nuevo candidato exacto. Los permisos de Pi siguen siendo obligatorios en producción. No fusionar main.
