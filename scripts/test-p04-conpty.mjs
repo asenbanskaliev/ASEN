@@ -503,6 +503,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
 async function main() {
   assert.equal(process.platform, 'win32', 'P04 requires Windows ConPTY');
   const work = mkdtempSync(join(tmpdir(), 'asen-p04-conpty-'));
+  let harnessFailed=false,harnessError;
   try {
     const exe = join(work, 'supervisor.exe');
     const allowed = (keys) => Object.fromEntries(keys.flatMap((key) => {
@@ -546,8 +547,10 @@ async function main() {
       console.log(`${receipt} --hang; ${error.message}; failure expected`);
       return true;
     }, 'P04 hang must fail under the external watchdog');
-  } finally {
-    rmSync(work, { recursive: true });
+  } catch(error){harnessFailed=true;harnessError=error;throw error;}
+  finally {
+    try{rmSync(work,{recursive:true,maxRetries:3,retryDelay:100});}
+    catch(cleanup){if(harnessFailed)throw new AggregateError([harnessError,cleanup],"P04 fallo de prueba y limpieza");throw cleanup;}
   }
 }
 

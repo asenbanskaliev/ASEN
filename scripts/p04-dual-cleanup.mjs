@@ -15,8 +15,9 @@ export async function waitP04GroupsGone(groups,deadline,probe,now=()=>performanc
  while(now()<deadline){
   let gone=true;
   for(const pid of groups){const remaining=Math.floor(deadline-now());if(remaining<=0)return false;
-   if(possiblyLiveGroup(pid,id=>probe(id,Math.min(remaining,3000))))gone=false;
+   try{if(await probe(pid,Math.min(remaining,3000))!==false)gone=false;}catch{gone=false;}
   }
+  if(now()>=deadline)return false;
   if(gone)return true;
   const remaining=deadline-now();if(remaining<=0)return false;await sleep(Math.min(50,remaining));
  }

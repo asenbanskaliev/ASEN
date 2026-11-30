@@ -17,9 +17,15 @@ test("P04 una consulta fallida no confirma cierre ni interrumpe el inventario",(
 });
 
 test("P04 limpieza observa también grupos no admitidos y respeta el tiempo común",async()=>{
- let time=0;const seen=[];const groups=new Set([123,124]);
- assert.equal(await waitP04GroupsGone(groups,100,(pid,ms)=>{seen.push(pid);assert.ok(ms<=100-time);return pid===124;},()=>time,async ms=>{time+=ms;}),false);
+ let time=0;const seen=[],budgets=[];const groups=new Set([123,124]);
+ assert.equal(await waitP04GroupsGone(groups,100,async(pid,ms)=>{seen.push(pid);budgets.push({ms,remaining:100-time});return pid===124;},()=>time,async ms=>{time+=ms;}),false);
  assert.deepEqual(seen,[123,124,123,124]);
+ assert.ok(budgets.every(({ms,remaining})=>ms>0&&ms<=remaining));
  assert.equal(await waitP04GroupsGone(groups,200,()=>false,()=>time),true);
  assert.equal(await waitP04GroupsGone(groups,100,()=>{throw Error("no debe consultar");},()=>time),false);
+});
+
+test("P04 una consulta asíncrona rechazada no acredita ausencia",async()=>{
+ let time=0;
+ assert.equal(await waitP04GroupsGone([123],50,async()=>{throw Error("probe");},()=>time,async ms=>{time+=ms;}),false);
 });

@@ -2,9 +2,9 @@
  * La variante sin proveedor usa procesos instrumentados y un recibo DISTINTO.
  * Host de diálogo de prueba; no equivale a consentimiento humano ni a la TUI Windows. */
 import assert from "node:assert/strict";
-import {spawn,execFileSync} from "node:child_process";
+import {spawn,execFileSync,execFile} from "node:child_process";
 import {createHash} from "node:crypto";
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,writeFileSync} from "node:fs";
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -55,6 +55,7 @@ const cli=join(packageDir,typeof meta.bin==="string"?meta.bin:meta.bin.pi);
 assert.ok(existsSync(cli));
 function setup(){
  const base=realpathSync(mkdtempSync(join(tmpdir(),"asen-p04-dual-"))),project=join(base,"repo"),home=join(base,"home"),privateDir=join(home,".asen"),piDir=join(home,"pi");
+ try{
  mkdirSync(project);mkdirSync(privateDir,{recursive:true,mode:0o700});mkdirSync(piDir,{mode:0o700});
  writeFileSync(join(piDir,"settings.json"),JSON.stringify({retry:{enabled:false,maxRetries:0,provider:{maxRetries:0}},compaction:{enabled:false},cacheWarming:"off"}),{mode:0o600});
  writeFileSync(join(piDir,"tools.json"),JSON.stringify({remove:["read","edit"]}),{mode:0o600});
@@ -66,6 +67,7 @@ function setup(){
  writeFileSync(join(privateDir,"profiles.json"),JSON.stringify({schema:"asen.runtime-profiles/v1",active:"ensayo",profiles:[{name:"ensayo",mode:"full-delegation",routes:{worker:{model,thinking:"minimal"}}}]}),{mode:0o600});
  const f={base,project,home,privateDir,piDir,head:git(project,"rev-parse","HEAD")};
  publishReceipt(join(base,"fixture.json"),f);return f;
+ }catch(error){try{rmSync(base,{recursive:true,force:true,maxRetries:3,retryDelay:50});}catch(cleanup){throw new AggregateError([error,cleanup],"P04 setup y limpieza fallidos");}throw error;}
 }
 async function worker(f){
  assert.equal(process.env.PI_CODING_AGENT_DIR,f.piDir);
@@ -145,7 +147,17 @@ function processInfo(pid){
  const [parent,group,state]=text.split(/\s+/u);return {parent:Number(parent),group:Number(group),state};}catch{return undefined;}
 }
 function groupLive(pid,timeout=3000){
- return execFileSync("ps",["-eo","pgid=,stat="],{encoding:"utf8",timeout}).trim().split("\n").some(line=>{const [group,state]=line.trim().split(/\s+/u);return Number(group)===pid&&!state?.startsWith("Z");});
+ return new Promise(resolve=>{
+  let settled=false,timer,child;
+  const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value);};
+  try{
+   child=execFile("ps",["-eo","pgid=,stat="],{encoding:"utf8",maxBuffer:1024*1024},(error,stdout)=>{
+    if(error){finish(true);return;}
+    finish(stdout.trim().split("\n").some(line=>{const [group,state]=line.trim().split(/\s+/u);return Number(group)===pid&&!state?.startsWith("Z");}));
+   });
+   timer=setTimeout(()=>{finish(true);try{child.kill("SIGKILL");}catch{}child.stdout?.destroy();child.stderr?.destroy();child.unref();},timeout);
+  }catch{finish(true);}
+ });
 }
 async function supervise(){
  assert.ok(reportPath&&resolve(reportPath)===reportPath);
@@ -282,6 +294,8 @@ async function supervise(){
   try{const stopped=await stop();if(!stopped){report.status="BLOCKED";report.failure??="group-not-stopped";}else if(termination){report.ownerKilled=exitSignal==="SIGKILL";report.groupsStopped=true;}}catch{report.status="BLOCKED";report.failure??="cleanup-unverified";}
   if(termination){report.status="BLOCKED";report.failure="supervisor-terminated";report.terminationSignal=termination;}
   for(const [signal,handler] of handlers)process.removeListener(signal,handler);
+  // Conservar el fixture completo para diagnóstico: el runner desechable lo elimina al cerrar.
+  // En ejecución local, solo el operador elimina su carpeta temporal tras verificar el cierre.
   publishReceipt(reportPath,report);console.log(JSON.stringify(report));
  }
  if(!report.status.startsWith("PASS_"))process.exitCode=1;

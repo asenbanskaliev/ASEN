@@ -28,6 +28,8 @@ test("P04 un fallo del testigo no cambia confirmación ni notificación",async()
  const ui={async confirm(){return true;},notify(){return 42;}};
  const restore=observeP04Ui(ui,()=>{throw Error("disco");});
  assert.equal(await ui.confirm("Autorizar las dos escrituras ODD exactas de este lote?"),true);
- assert.equal(ui.notify(JSON.stringify({status:"started",started:[],blockers:[]})),42);
  assert.throws(()=>restore.assertRecorded(),/observation failed/);restore();
+ const notifyObserver=observeP04Ui(ui,()=>{throw Error("disco");});
+ assert.equal(ui.notify(JSON.stringify({status:"started",started:[],blockers:[]})),42);
+ assert.throws(()=>notifyObserver.assertRecorded(),/observation failed/);notifyObserver();
 });
