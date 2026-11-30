@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {assertNativeReviewCheckpointProgress} from "../src/runtime/lifecycle/native-integration-review.js";
+import {assertNativeReviewCheckpointProgress,readNativeReviewMetrics} from "../src/runtime/lifecycle/native-integration-review.js";
+import {loadReceiptSigningKey} from "../src/evidence/review-receipt.js";
+import {createHash,createHmac} from "node:crypto";
+import {mkdtemp,rm,writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 
 const hash="a".repeat(64);
 const base={schema:"asen.native-review/v1",key:"candidate",policyHash:hash,receiptSignature:hash} as const;
@@ -69,4 +74,34 @@ test("G05 rechaza identidades equivalentes y métricas imposibles en dictámenes
  assert.doesNotThrow(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,usage,elapsedMs:0}]} as any));
  for(const bad of [{...usage,input:-1},{...usage,output:"4"},{...usage,total:Infinity},{...usage,costUsd:-1},{...usage,billingVerified:true}])assert.throws(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,usage:bad}]} as any),/inválido/u);
  assert.throws(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,elapsedMs:-1}]} as any),/inválido/u);
+});
+
+test("G05 conserva diagnóstico de registros v1 firmados incompatibles, sin tratarlos como dictámenes válidos",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"asen-g05-checkpoint-")),projectId=join(dir,"project"),sessionId="sesion";
+ try{
+  const signingKey=await loadReceiptSigningKey(dir),commit="a".repeat(40),tree="b".repeat(40);
+  async function save(batchId:string,session:string,judges:readonly unknown[],validMac=true){
+   const key=JSON.stringify([batchId,projectId,commit,tree,session]);
+   const body=JSON.stringify({...base,key,phase:"dual-reviewed",attemptStarted:true,findingsCount:0,judges});
+   const mac=validMac?createHmac("sha256",signingKey).update("asen.native-review/v1\0"+body).digest("hex"):"0".repeat(64);
+   const name="native-review-"+createHash("sha256").update(key).digest("hex")+".json";
+   await writeFile(join(dir,name),JSON.stringify({body,mac}),{mode:0o600});
+  }
+  const equivalent=[judge,{...judge,route:"nvidia/nvidia/judge-a"}];
+  await save("duplicado",sessionId,equivalent);
+  await save("consumo",sessionId,[judge,{...judge,route:"nvidia/judge-b",usage:{input:1,output:2,total:3,costUsd:0,billingVerified:true}}]);
+  await save("valido",sessionId,[judge,{...judge,route:"nvidia/judge-b"}]);
+  await save("otra-sesion","otra",equivalent);
+  await save("firma-invalida",sessionId,equivalent,false);
+  const metrics=await readNativeReviewMetrics(dir,{projectId,sessionId});
+  assert.deepEqual(metrics.reviews.map(row=>row.batchId),["valido"]);
+  assert.equal(metrics.unavailable,3);
+  assert.equal(metrics.billingVerified,false);
+  assert.deepEqual(metrics.blockedHistorical.map(row=>row.batchId).sort(),["consumo","duplicado"]);
+  for(const row of metrics.blockedHistorical){
+   assert.equal(row.reason,"incompatible-v1");assert.equal(row.acceptance,"not-accepted");
+   assert.equal(row.autoRetry,false);assert.equal(row.autoMerge,false);
+   assert.equal("judges" in row,false);assert.equal("usage" in row,false);
+  }
+ }finally{await rm(dir,{recursive:true,force:true});}
 });
