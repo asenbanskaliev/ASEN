@@ -320,6 +320,11 @@ async function writeCheckpoint(input:CheckpointInput,data:ReviewCheckpoint){
  const body=JSON.stringify(data),mac=checkpointMac(await loadReceiptSigningKey(input.storageDir),body);
  await atomicWriteText(checkpointFile(input),JSON.stringify({body,mac})+"\n");
 }
+/** Comprobar la compatibilidad del registro firmado sin exigir raíces todavía planificadas. */
+export async function hasIncompatibleNativeReviewCheckpoint(input:CheckpointInput):Promise<boolean>{
+ try{await readCheckpoint(input);return false;}
+ catch(error){if(error instanceof IncompatibleNativeReviewCheckpoint)return true;throw error;}
+}
 export async function nativeReviewCheckpointStatus(input:CheckpointInput){
  const saved=await readCheckpoint(input).catch(error=>{if(error instanceof IncompatibleNativeReviewCheckpoint)return "incompatible-v1" as const;throw error;});
  if(saved==="incompatible-v1")return saved;
