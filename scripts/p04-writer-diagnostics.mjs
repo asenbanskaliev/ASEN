@@ -7,7 +7,10 @@ const signals=new Set(["SIGKILL","SIGTERM","SIGINT","SIGHUP","SIGABRT","SIGSEGV"
 export function classifyWriterFailure(error){
  if(error instanceof AssertionError)return "assertion-failed";
  if(error instanceof SyntaxError)return "invalid-json";
- if(error instanceof Error && typeof error.code==="string" && codes.has(error.code))return "system-"+error.code;
+ if(error instanceof Error){
+  try{const code=error.code;if(typeof code==="string"&&codes.has(code))return "system-"+code;}
+  catch{return "unexpected-error";}
+ }
  return "unexpected-error";
 }
 
