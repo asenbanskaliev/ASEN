@@ -274,14 +274,13 @@ async function readSignedCheckpointEnvelope(file:string,storageDir:string):Promi
  assertLegacyReviewCheckpointProgress(data);
  return data;
 }
-async function readSignedCheckpoint(file:string,storageDir:string):Promise<ReviewCheckpoint|undefined>{
- const data=await readSignedCheckpointEnvelope(file,storageDir);
- if(data)assertNativeReviewCheckpointProgress(data);
- return data;
+class IncompatibleNativeReviewCheckpoint extends Error{
+ constructor(){super("Checkpoint v1 incompatible: conservar la evidencia, no repetir la revisión de este candidato. Preparar y verificar un candidato distinto si procede.");}
 }
 async function readCheckpoint(input:CheckpointInput){
- const data=await readSignedCheckpoint(checkpointFile(input),input.storageDir);
+ const data=await readSignedCheckpointEnvelope(checkpointFile(input),input.storageDir);
  if(data&&data.key!==integrationKey(input.candidate,input.sessionId))throw Error("Checkpoint de otro candidato o sesión");
+ if(data)try{assertNativeReviewCheckpointProgress(data);}catch{throw new IncompatibleNativeReviewCheckpoint();}
  return data;
 }
 /** Solo lectura informativa: no depende de que las raíces sigan planificadas ni reconstruye permisos. */
@@ -322,7 +321,8 @@ async function writeCheckpoint(input:CheckpointInput,data:ReviewCheckpoint){
  await atomicWriteText(checkpointFile(input),JSON.stringify({body,mac})+"\n");
 }
 export async function nativeReviewCheckpointStatus(input:CheckpointInput){
- const saved=await readCheckpoint(input);
+ const saved=await readCheckpoint(input).catch(error=>{if(error instanceof IncompatibleNativeReviewCheckpoint)return "incompatible-v1" as const;throw error;});
+ if(saved==="incompatible-v1")return saved;
  if(!saved)return "absent" as const;
  if(saved.policyHash!==await checkpointPolicy(input))throw Error("Cambió la política ODD de la revisión pendiente");
  return saved.phase;
@@ -438,6 +438,7 @@ async function verifyCheckpoint(input:CheckpointInput,expected?:string){
 }
 export async function restoreNativeIntegrationReview(input:CheckpointInput):Promise<RecoveredIntegrationReview|undefined>{
  const status=await nativeReviewCheckpointStatus(input);
+ if(status==="incompatible-v1")throw new IncompatibleNativeReviewCheckpoint();
  if(status==="absent"||status==="dual-pending"||status==="dual-findings")return;
  const {data}=await verifyCheckpoint(input);
  const report:RecoveredIntegrationReview=Object.freeze({status:"recovered-integration-review",
