@@ -36,7 +36,7 @@ test("B: solo el enlace Pi exacto mantiene la identidad autorizada",()=>{
 });
 
 test("P04 conserva el candidato exacto y rechaza una raíz física distinta",t=>{
- const base=mkdtempSync(join(tmpdir(),"asen-p04-identidad-"));
+ const base=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-p04-identidad-")));
  t.after(()=>rmSync(base,{recursive:true,force:true}));
  const root=join(base,"ProyectoP04"),other=join(base,"Otro");
  mkdirSync(root);mkdirSync(other);
@@ -47,7 +47,7 @@ test("P04 conserva el candidato exacto y rechaza una raíz física distinta",t=>
  assert.equal(exactChildDispatchProject("ProyectoP04",canonical),undefined);
 });
 test("P04 Windows conserva la grafía del candidato ya verificado",{skip:process.platform!=="win32"},t=>{
- const base=mkdtempSync(join(tmpdir(),"asen-p04-grafia-"));
+ const base=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-p04-grafia-")));
  t.after(()=>rmSync(base,{recursive:true,force:true}));
  const root=join(base,"ProyectoP04");mkdirSync(root);
  const alternate=join(base,"proyectop04");
