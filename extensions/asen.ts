@@ -2714,6 +2714,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const identity=await sessionIdentity(ctx);
     if(!todoStorePromise)return {status:"unavailable",reason:"No hay diario Todo."};
     const checkpoint=await checkpointInput(candidate,ctx),saved=await nativeReviewCheckpointStatus(checkpoint);validate();
+    if(saved==="incompatible-v1")return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
     if(saved==="dual-pending"||saved==="dual-findings"||saved==="dual-reviewed")return {status:"blocked",reason:"Se solicitó revisión doble explícita de este candidato; no sustituirla por una revisión inferior."};
     const result=await reviewNativePartitionWithTests({candidate,sessionId:identity.sessionId,
      todos:await todoStorePromise,receipts:new ReceiptVerifierService(path.join(home(),".asen","receipts")),
@@ -2809,6 +2810,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      }
      await exactPassingReceipt(candidate,checkpoint.receipts);validate();
      const stage=await nativeReviewCheckpointStatus(checkpoint);validate();
+     if(stage==="incompatible-v1")return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
      const unstarted=stage==="dual-pending"&&reviewMode==="dual"&&await canResumeUnstartedDualReview(checkpoint);
      validate();
      if((stage==="dual-pending"&&!unstarted)||stage==="dual-findings")return {status:"blocked",reason:"Hay una revisión doble pendiente, incierta o con hallazgos. No se repetirá ni se sustituirá por revisión proporcional."};
