@@ -23,6 +23,13 @@ jobs:
       - name: Instalar dependencias exactas sin scripts de instalación
         shell: pwsh
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verificar tipos, identidad y bloqueo del supervisor
+        shell: pwsh
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --import tsx --test tests/parallel-parent-link-identity-b.test.ts tests/parallel-parent-supervisor-claims.test.ts tests/parallel-parent-supervisor-recovery-negative.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preparar MSVC y verificar supervisión sintética ConPTY
         shell: pwsh
         run: |

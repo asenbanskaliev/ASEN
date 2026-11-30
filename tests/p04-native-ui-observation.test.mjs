@@ -16,3 +16,10 @@ test("P04 clasifica sin copiar rutas, mensajes o secretos",()=>{
  assert.deepEqual(observePlanNotification("private-secret"),{});
  assert.deepEqual(observePlanNotification(JSON.stringify({status:"started"})),{});
 });
+
+test("P04 reconoce solo códigos de bloqueo conocidos",()=>{
+ const message=code=>JSON.stringify({status:"partial-needs-review",started:[],blockers:[],dispatchBlockCode:code});
+ assert.equal(observePlanNotification(message("candidate-identity")).dispatchCode_candidate_identity,true);
+ assert.equal(observePlanNotification(message("worker-consent")).dispatchCode_worker_consent,true);
+ assert.ok(!JSON.stringify(observePlanNotification(message("secret-token"))).includes("secret-token"));
+});
