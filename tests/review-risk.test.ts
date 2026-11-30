@@ -19,3 +19,14 @@ test("rejects malformed, duplicated, empty, or invented review lenses",()=>{
   {riskId:"x",reason:"y",severity:"high",lenses:["invented"]},
  ])assert.throws(()=>planReviewRisk(value as never));
 });
+
+
+test("G04 conserva una única decisión de riesgo y rechaza listas dispersas o accesores",()=>{
+ const valid={riskId:"x",reason:"y",severity:"high",lenses:["risk"]} as const;
+ let reads=0;const accessor={...valid,get severity(){reads++;return "low";}};
+ assert.throws(()=>planReviewRisk(accessor as never),/plain data/u);assert.equal(reads,0);
+ const hole=Array(1);assert.throws(()=>planReviewRisk({...valid,lenses:hole} as never),/lenses/u);
+ const access=["risk"];Object.defineProperty(access,"0",{get(){reads++;return "risk";}});
+ assert.throws(()=>planReviewRisk({...valid,lenses:access} as never),/lenses/u);assert.equal(reads,0);
+ assert.equal(planReviewRisk(valid).independentVerifier,true);
+});

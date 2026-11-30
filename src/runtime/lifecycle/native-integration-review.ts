@@ -220,7 +220,15 @@ export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void
  const route=(value:unknown)=>typeof value==="string"&&value.length>0&&value.length<=512&&value===value.trim()&&!/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value);
  const judgment=(value:unknown)=>value===undefined||value==="pass"||value==="fail";
  if(judges.some(judge=>!route(judge.route)||!['provider-response-match','requested-descriptor-only','unknown'].includes(judge.evidence)||!judgment(judge.verdict)))throw Error("Checkpoint de revisión inválido");
- if(new Set(judges.map(judge=>judge.route)).size!==judges.length)throw Error("Checkpoint de revisión inválido");
+ const identities=judges.map(judge=>splitPiModelIdentity(judge.route));
+ const boundedCount=(value:unknown)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=1_000_000_000;
+ const validUsage=(usage:FlowUsage|undefined)=>usage===undefined||(usage!==null&&typeof usage==="object"&&!Array.isArray(usage)&&
+  Object.keys(usage).sort().join(",")==="billingVerified,costUsd,input,output,total"&&usage.billingVerified===false&&
+  boundedCount(usage.input)&&boundedCount(usage.output)&&(usage.total===null||boundedCount(usage.total))&&
+  (usage.costUsd===null||typeof usage.costUsd==="number"&&Number.isFinite(usage.costUsd)&&usage.costUsd>=0&&usage.costUsd<=1_000_000));
+ if(identities.some(model=>!model)||new Set(identities.map(model=>reviewModelIdentityKey(model!))).size!==judges.length||
+  judges.some(judge=>!validUsage(judge.usage)||(judge.elapsedMs!==undefined&&(!Number.isSafeInteger(judge.elapsedMs)||judge.elapsedMs<0))))
+  throw Error("Checkpoint de revisión inválido");
  if(data.fixProposalId!==undefined&&!/^[a-f0-9]{64}$/u.test(data.fixProposalId))throw Error("Checkpoint de revisión inválido");
  if(data.phase==="joint-tests-reviewed"){
   // Las pruebas conjuntas históricas pueden no haber emitido una firma de

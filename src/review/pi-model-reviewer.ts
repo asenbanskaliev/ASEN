@@ -1,4 +1,4 @@
-import {reviewProvider,reviewModelId,reviewModelIdentityKey,inspectReviewIdentity,type PiReviewIdentity} from "./model-identity.js";
+import {reviewProvider,reviewModelId,reviewModelIdentityKey,inspectReviewIdentity,splitPiModelIdentity,type PiReviewIdentity} from "./model-identity.js";
 export {reviewModelIdentityKey,type PiReviewIdentity} from "./model-identity.js";
 import {isReviewLens,reviewLensSystemInstruction} from "./review-lens-contracts.js";
 import {observedFlowUsage,type FlowUsage} from "../runtime/agents/flow-metrics.js";
@@ -102,6 +102,8 @@ const isVirtualReviewModel=(model:PiReviewerModel):boolean=>"api" in model&&(mod
 /** El catálogo Pi puede contener entradas malformadas o duplicadas. Ninguna
  * ruta ni control de interfaz debe aceptar identidades con controles o vacíos. */
 export function availableIndependentPiReviewers(registry:PiReviewRegistry,author:PiReviewerModel|undefined):readonly PiReviewerModel[]{
+ // Una identidad autora explícita pero inválida no acredita independencia.
+ if(author!==undefined&&(!author||typeof author.provider!=="string"||!reviewProvider.test(author.provider)||typeof author.id!=="string"||!splitPiModelIdentity(author.provider+"/"+author.id)))return Object.freeze([]);
  const catalog=registry.getAvailable(),counts=new Map<string,number>();
  for(const model of catalog){
   if(!model||typeof model.provider!=="string"||typeof model.id!=="string")continue;

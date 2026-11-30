@@ -59,3 +59,14 @@ test("G04 admite pendientes históricos solo para inspección, sin inventar dict
  assert.throws(()=>assertNativeReviewCheckpointProgress({...base,phase:"dual-pending",attemptStarted:null,judges:[]} as any),/incompleto|inválido/u);
  assert.throws(()=>assertNativeReviewCheckpointProgress({...base,phase:"dual-pending",judges:[judge,judge]} as any),/inválido/u);
 });
+
+
+test("G05 rechaza identidades equivalentes y métricas imposibles en dictámenes persistidos",()=>{
+ const pending={...base,phase:"dual-pending",attemptStarted:true} as const;
+ assert.throws(()=>assertNativeReviewCheckpointProgress({...pending,judges:[judge,{...judge,route:"nvidia/nvidia/judge-a"}]} as any),/inválido/u);
+ assert.throws(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,route:"nvidia/../x"}]} as any),/inválido/u);
+ const usage={input:12,output:4,total:16,costUsd:null,billingVerified:false};
+ assert.doesNotThrow(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,usage,elapsedMs:0}]} as any));
+ for(const bad of [{...usage,input:-1},{...usage,output:"4"},{...usage,total:Infinity},{...usage,costUsd:-1},{...usage,billingVerified:true}])assert.throws(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,usage:bad}]} as any),/inválido/u);
+ assert.throws(()=>assertNativeReviewCheckpointProgress({...pending,judges:[{...judge,elapsedMs:-1}]} as any),/inválido/u);
+});
