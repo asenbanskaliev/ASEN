@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {enlacePiHijoIntacto,exactChildDispatchProject,classifyChildDispatchBlock} from "../src/runtime/agents/parallel-parent-supervisor.js";
-import {mkdtempSync,mkdirSync,rmSync,realpathSync,existsSync} from "node:fs";
+import {mkdtempSync,mkdirSync,rmSync,realpathSync,existsSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
@@ -60,4 +60,14 @@ test("P04 motivo de rechazo acotado, sin copiar datos privados",()=>{
  assert.equal(classifyChildDispatchBlock("The persisted worker candidate belongs to another project; rebuild the plan."),"candidate-identity");
  assert.equal(classifyChildDispatchBlock("Pi user declined the exact scoped write authorization; the plan was not changed."),"worker-consent");
  assert.equal(classifyChildDispatchBlock("secret-token"),"unknown");
+});
+
+test("P04 Windows rechaza una unión de directorio antes de consumir el lote",{skip:process.platform!=="win32"},t=>{
+ const base=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-p04-union-")));
+ t.after(()=>rmSync(base,{recursive:true,force:true}));
+ const root=join(base,"ProyectoP04"),alias=join(base,"AliasP04");
+ mkdirSync(root);symlinkSync(root,alias,"junction");
+ assert.equal(realpathSync.native(alias),realpathSync.native(root));
+ assert.equal(exactChildDispatchProject(alias,realpathSync.native(root)),undefined);
+ assert.equal(exactChildDispatchProject(root,realpathSync.native(root)),root);
 });
