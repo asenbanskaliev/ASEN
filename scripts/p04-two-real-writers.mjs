@@ -30,6 +30,8 @@ import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
 import {matchesP04Admission} from "./p04-dual-admission.mjs";
 import {registerP04Child,possiblyLiveGroup} from "./p04-dual-cleanup.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
+// Permiso de consumo de #168 agotado. Solo banco sin proveedor.
+assert.ok(process.env.P04_DUAL_REAL!=="1"&&!process.env.NVIDIA_API_KEY,"P04: autorización histórica consumida; no repetir");
 const real=process.env.P04_DUAL_REAL==="1",model="nvidia/nemotron-3.5-lightning-30b-a3b";
 const paths=["a.txt","b.txt"],value=path=>"ASEN-P04-PARTIAL-"+path;
 const hash=text=>createHash("sha256").update(text).digest("hex");

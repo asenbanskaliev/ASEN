@@ -29,6 +29,9 @@ import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js
 import {TaskAgentTodoReconciler} from "../src/runtime/agents/task-agent-reconciler.js";
 import {AgentRuntime} from "../src/agents/agent-runtime.js";
 
+// Código histórico conservado para trazabilidad, no como lanzador reutilizable.
+function exigirEnsayoNoRetirado():void{throw Error("P04: ensayo NVIDIA histórico consumido; ejecución retirada");}
+exigirEnsayoNoRetirado();
 const model="nvidia/nemotron-3.5-lightning-30b-a3b",id="p04-real-writer:worker",sessionId="p04-real-writer-session",content="ASEN-P04-PARTIAL-A";
 const selection={phase:"apply",codeChange:true,risk:"high"} as const;
 const root=realpathSync(process.cwd()),expected=process.env.ASEN_EXPECTED_SHA;

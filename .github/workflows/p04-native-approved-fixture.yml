@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/asen-equipo-E-M3-p04-tui-2-writers-20261129
+      - feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130
 
 permissions: {}
 

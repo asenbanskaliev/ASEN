@@ -1,19 +1,12 @@
-name: P04 dos Writers y recuperación acotada
+name: P04 recuperación de dos Writers sin proveedor
 
 on:
   push:
     branches:
-      - feat/asen-equipo-E-M3-p04-dos-writers-reales-20261130
-  pull_request:
-    types: [labeled]
-    branches:
-      - feat/asen-equipo-E-M3-p04-tui-2-writers-20261129
+      - feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130
 
 permissions:
   contents: read
-  actions: read
-  pull-requests: read
-  checks: read
 
 jobs:
   sin-proveedor:
@@ -34,6 +27,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node --check scripts/p04-two-real-writers.mjs
+          node --test tests/p04-retired-provider.test.mjs
           python3 tests/p04-child-guard.test.py
           node --test tests/p04-dual-admission.test.mjs tests/p04-dual-cleanup.test.mjs
           timeout 90s node tests/p04-dual-cancel.test.mjs
@@ -43,81 +37,5 @@ jobs:
         with:
           name: p04-dual-fixture-${{ github.sha }}-${{ github.run_id }}
           path: ${{ runner.temp }}/p04-dual-fixture/receipt.json
-          if-no-files-found: warn
-          retention-days: 30
-  ensayo-real:
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.repository == 'asenbanskaliev/ASEN' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'feat/asen-equipo-E-M3-p04-dos-writers-reales-20261130' &&
-      github.event.label.name == format('p04dual-{0}', github.event.pull_request.head.sha) &&
-      github.actor == 'asenbanskaliev' && github.run_attempt == 1
-    concurrency:
-      group: p04-dual-real-unico-20261130
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    env:
-      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "22.19.0"
-      - name: Validar ensayo único sin credenciales
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
-          test "$(gh api repos/asenbanskaliev/ASEN/pulls/$PR_NUMBER --jq .head.sha)" = "$ASEN_EXPECTED_SHA"
-          previous=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/workflows/p04-dual-real-recovery.yml/runs?branch=feat/asen-equipo-E-M3-p04-dos-writers-reales-20261130&per_page=100" --jq ".workflow_runs[] | select(.event == \"pull_request\" and .id < $RUN_ID) | [.id,.status] | @tsv")
-          while IFS=$'\t' read -r run status; do
-            test -z "$run" && continue
-            test "$status" = completed || exit 1
-            count=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/runs/$run/jobs?filter=all&per_page=100" --jq '.jobs[] | select(.name == "ensayo-real" and .conclusion != "skipped") | .id' | wc -l)
-            test "$count" = 0 || exit 1
-          done <<< "$previous"
-          node scripts/await-exact-validation.mjs 1500
-          test "$(gh api "/repos/asenbanskaliev/ASEN/commits/$ASEN_EXPECTED_SHA/check-runs?check_name=CodeRabbit&per_page=100" --jq '[.check_runs[] | select(.name == "CodeRabbit")] | sort_by(.id) | last | select(.status == "completed") | .conclusion')" = success
-          test "$(gh api "/repos/asenbanskaliev/ASEN/actions/workflows/p04-dual-real-recovery.yml/runs?head_sha=$ASEN_EXPECTED_SHA&event=push&per_page=100" --jq '.workflow_runs[0].conclusion')" = success
-          npm ci --ignore-scripts --no-audit --no-fund
-          node --check scripts/p04-two-real-writers.mjs
-          python3 tests/p04-child-guard.test.py
-          node --test tests/p04-dual-admission.test.mjs tests/p04-dual-cleanup.test.mjs
-      - name: Revalidar admisión final sin credenciales NVIDIA
-        id: admision-final
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(gh api repos/asenbanskaliev/ASEN/pulls/$PR_NUMBER --jq .head.sha)" = "$ASEN_EXPECTED_SHA"
-          test "$(gh api repos/asenbanskaliev/ASEN/pulls/$PR_NUMBER --jq '.labels[].name' | grep -Fx "p04dual-$ASEN_EXPECTED_SHA")" = "p04dual-$ASEN_EXPECTED_SHA"
-          node scripts/await-exact-validation.mjs 0
-          test "$(gh api "/repos/asenbanskaliev/ASEN/commits/$ASEN_EXPECTED_SHA/check-runs?check_name=CodeRabbit&per_page=100" --jq '[.check_runs[] | select(.name == "CodeRabbit")] | sort_by(.id) | last | select(.status == "completed") | .conclusion')" = success
-          test "$(gh api "/repos/asenbanskaliev/ASEN/actions/workflows/p04-dual-real-recovery.yml/runs?head_sha=$ASEN_EXPECTED_SHA&event=push&per_page=100" --jq '.workflow_runs[0] | select(.status == "completed") | .conclusion')" = success
-          echo "admitido=true" >> "$GITHUB_OUTPUT"
-      - name: Ejecutar dos Writers reales y recuperar sin repetir
-        if: success() && steps.admision-final.outputs.admitido == 'true'
-        env:
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          P04_DUAL_REAL: "1"
-          ASEN_P04_DUAL_REPORT: ${{ runner.temp }}/p04-dual-real/receipt.json
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
-          test -n "$NVIDIA_API_KEY"
-          timeout 260s node --import tsx scripts/p04-two-real-writers.mjs
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: p04-dual-real-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/p04-dual-real/receipt.json
           if-no-files-found: warn
           retention-days: 30
