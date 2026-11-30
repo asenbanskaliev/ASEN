@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {assertNativeReviewCheckpointProgress,readNativeReviewMetrics,nativeReviewCheckpointStatus,restoreNativeIntegrationReview,canResumeUnstartedDualReview,markNativeDualReviewPending} from "../src/runtime/lifecycle/native-integration-review.js";
+import {assertNativeReviewCheckpointProgress,readNativeReviewMetrics,nativeReviewCheckpointStatus,hasIncompatibleNativeReviewCheckpoint,restoreNativeIntegrationReview,canResumeUnstartedDualReview,markNativeDualReviewPending} from "../src/runtime/lifecycle/native-integration-review.js";
 import {loadReceiptSigningKey} from "../src/evidence/review-receipt.js";
 import {createHash,createHmac} from "node:crypto";
 import {mkdtemp,rm,writeFile} from "node:fs/promises";
@@ -102,11 +102,16 @@ test("G05 conserva diagnóstico de registros v1 firmados incompatibles, sin trat
    receipts:{readReceiptState:async()=>{throw Error("No consultar recibos con registro incompatible");}}
   } as unknown as Parameters<typeof nativeReviewCheckpointStatus>[0]);
   for(const batchId of ["duplicado","consumo"]){
+   assert.equal(await hasIncompatibleNativeReviewCheckpoint(input(batchId)),true);
    assert.equal(await nativeReviewCheckpointStatus(input(batchId)),"incompatible-v1");
    await assert.rejects(()=>restoreNativeIntegrationReview(input(batchId)),/Checkpoint v1 incompatible/u);
    await assert.rejects(()=>canResumeUnstartedDualReview(input(batchId)),/Checkpoint v1 incompatible/u);
    await assert.rejects(()=>markNativeDualReviewPending(input(batchId)),/Checkpoint v1 incompatible/u);
   }
+  // Una recuperación completada no necesita reconstruir la política de raíces planificadas.
+  assert.equal(await hasIncompatibleNativeReviewCheckpoint(input("valido")),false);
+  assert.equal(await hasIncompatibleNativeReviewCheckpoint(input("ausente")),false);
+  await assert.rejects(()=>hasIncompatibleNativeReviewCheckpoint(input("firma-invalida")),/sin firma válida/u);
   await assert.rejects(()=>nativeReviewCheckpointStatus(input("firma-invalida")),/sin firma válida/u);
   assert.equal(await nativeReviewCheckpointStatus(input("ausente")),"absent");
   assert.deepEqual(metrics.blockedHistorical.map(row=>row.batchId).sort(),["consumo","duplicado"]);
