@@ -214,21 +214,13 @@ const receiptSignature=/^(?:hmac-sha256:)?[a-fA-F0-9]{64}$/u;
 /** Los checkpoints son recuperables, pero nunca pueden transformar un intento
  * incompleto en una revisión completa. Esta validación semántica se aplica
  * antes de que métricas, reanudación o aceptación observen el registro. */
-export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void{
+function assertLegacyReviewCheckpointProgress(data:ReviewCheckpoint):void{
  const signature=data.receiptSignature;
  const judges=data.judges;
  const route=(value:unknown)=>typeof value==="string"&&value.length>0&&value.length<=512&&value===value.trim()&&!/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value);
  const judgment=(value:unknown)=>value===undefined||value==="pass"||value==="fail";
  if(judges.some(judge=>!route(judge.route)||!['provider-response-match','requested-descriptor-only','unknown'].includes(judge.evidence)||!judgment(judge.verdict)))throw Error("Checkpoint de revisión inválido");
- const identities=judges.map(judge=>splitPiModelIdentity(judge.route));
- const boundedCount=(value:unknown)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=1_000_000_000;
- const validUsage=(usage:FlowUsage|undefined)=>usage===undefined||(usage!==null&&typeof usage==="object"&&!Array.isArray(usage)&&
-  Object.keys(usage).sort().join(",")==="billingVerified,costUsd,input,output,total"&&usage.billingVerified===false&&
-  boundedCount(usage.input)&&boundedCount(usage.output)&&(usage.total===null||boundedCount(usage.total))&&
-  (usage.costUsd===null||typeof usage.costUsd==="number"&&Number.isFinite(usage.costUsd)&&usage.costUsd>=0&&usage.costUsd<=1_000_000));
- if(identities.some(model=>!model)||new Set(identities.map(model=>reviewModelIdentityKey(model!))).size!==judges.length||
-  judges.some(judge=>!validUsage(judge.usage)||(judge.elapsedMs!==undefined&&(!Number.isSafeInteger(judge.elapsedMs)||judge.elapsedMs<0))))
-  throw Error("Checkpoint de revisión inválido");
+ if(new Set(judges.map(judge=>judge.route)).size!==judges.length)throw Error("Checkpoint de revisión inválido");
  if(data.fixProposalId!==undefined&&!/^[a-f0-9]{64}$/u.test(data.fixProposalId))throw Error("Checkpoint de revisión inválido");
  if(data.phase==="joint-tests-reviewed"){
   // Las pruebas conjuntas históricas pueden no haber emitido una firma de
@@ -256,7 +248,20 @@ export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void
  if(data.phase==="dual-reviewed"&&((data.findingsCount??0)!==0||judges.some(judge=>judge.verdict!=="pass")))throw Error("Checkpoint de revisión inválido");
  if(data.phase==="dual-findings"&&(!Number.isSafeInteger(data.findingsCount)||data.findingsCount!<1))throw Error("Checkpoint de revisión inválido");
 }
-async function readSignedCheckpoint(file:string,storageDir:string):Promise<ReviewCheckpoint|undefined>{
+export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void{
+ assertLegacyReviewCheckpointProgress(data);
+ const judges=data.judges;
+ const identities=judges.map(judge=>splitPiModelIdentity(judge.route));
+ const boundedCount=(value:unknown)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=1_000_000_000;
+ const validUsage=(usage:FlowUsage|undefined)=>usage===undefined||(usage!==null&&typeof usage==="object"&&!Array.isArray(usage)&&
+  Object.keys(usage).sort().join(",")==="billingVerified,costUsd,input,output,total"&&usage.billingVerified===false&&
+  boundedCount(usage.input)&&boundedCount(usage.output)&&(usage.total===null||boundedCount(usage.total))&&
+  (usage.costUsd===null||typeof usage.costUsd==="number"&&Number.isFinite(usage.costUsd)&&usage.costUsd>=0&&usage.costUsd<=1_000_000));
+ if(identities.some(model=>!model)||new Set(identities.map(model=>reviewModelIdentityKey(model!))).size!==judges.length||
+  judges.some(judge=>!validUsage(judge.usage)||(judge.elapsedMs!==undefined&&(!Number.isSafeInteger(judge.elapsedMs)||judge.elapsedMs<0))))
+  throw Error("Checkpoint de revisión inválido");
+}
+async function readSignedCheckpointEnvelope(file:string,storageDir:string):Promise<ReviewCheckpoint|undefined>{
  if(!await preparePrivateFile(file))return;
  if((await lstat(file)).size>65536)throw Error("Checkpoint de revisión demasiado grande");
  const value=JSON.parse(await readFile(file,"utf8")) as {body?:unknown;mac?:unknown};
@@ -266,7 +271,12 @@ async function readSignedCheckpoint(file:string,storageDir:string):Promise<Revie
  const data=JSON.parse(value.body) as ReviewCheckpoint;
  if(data.schema!=="asen.native-review/v1"||typeof data.key!=="string"||!["dual-pending","dual-findings","joint-tests-reviewed","dual-reviewed"].includes(data.phase)||!Array.isArray(data.judges)||data.judges.length>2||!/^[a-f0-9]{64}$/u.test(data.policyHash))
   throw Error("Checkpoint de revisión inválido");
- assertNativeReviewCheckpointProgress(data);
+ assertLegacyReviewCheckpointProgress(data);
+ return data;
+}
+async function readSignedCheckpoint(file:string,storageDir:string):Promise<ReviewCheckpoint|undefined>{
+ const data=await readSignedCheckpointEnvelope(file,storageDir);
+ if(data)assertNativeReviewCheckpointProgress(data);
  return data;
 }
 async function readCheckpoint(input:CheckpointInput){
@@ -278,24 +288,36 @@ async function readCheckpoint(input:CheckpointInput){
 export async function readNativeReviewMetrics(storageDir:string,identity:{sessionId:string;projectId:string}){
  const names=await readdir(storageDir).catch(error=>{if((error as NodeJS.ErrnoException).code==="ENOENT")return [];throw error;});
  const files=names.filter(name=>/^native-review-[a-f0-9]{64}\.json$/u.test(name)).sort();
- const reviews=[];let unavailable=0;
+ const reviews=[];
+ const blockedHistorical:{batchId:string;commit:string;tree:string;phase:ReviewCheckpoint["phase"];reason:"incompatible-v1";acceptance:"not-accepted";autoRetry:false;autoMerge:false}[]=[];
+ let unavailable=0;
  for(const name of files.slice(0,2000))try{
-  const row=await readSignedCheckpoint(join(storageDir,name),storageDir);if(!row)continue;
+  const row=await readSignedCheckpointEnvelope(join(storageDir,name),storageDir);if(!row)continue;
   if(name!=="native-review-"+digest(row.key)+".json")throw Error("Identidad de archivo distinta");
   const key=JSON.parse(row.key);
   if(!Array.isArray(key)||key.length!==5||key[1]!==identity.projectId||key[4]!==identity.sessionId)continue;
+  try{assertNativeReviewCheckpointProgress(row);}catch{
+   unavailable++;
+   // Solo metadatos de un registro firmado, ligado al ámbito y legible por el contrato v1 anterior.
+   // No publicar modelos, métricas ni una revisión recuperada; todas las puertas siguen siendo estrictas.
+   if(typeof key[0]==="string"&&key[0].length>0&&key[0].length<=512&&!/[\p{Cc}\p{Cf}]/u.test(key[0])&&
+    typeof key[2]==="string"&&/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(key[2])&&typeof key[3]==="string"&&/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(key[3]))
+    blockedHistorical.push({batchId:key[0],commit:key[2],tree:key[3],phase:row.phase,reason:"incompatible-v1",acceptance:"not-accepted",autoRetry:false,autoMerge:false});
+   continue;
+  }
   reviews.push({batchId:key[0],commit:key[2],tree:key[3],phase:row.phase,findingsCount:row.findingsCount??null,fixProposalId:row.fixProposalId??null,
    judges:row.judges.map(judge=>({model:judge.route,identityEvidence:judge.evidence,elapsedMs:judge.elapsedMs??null,verdict:judge.verdict??null,usage:judge.usage??null})),
    usage:summarizeFlowUsage(row.judges.map(judge=>({model:judge.route,...(judge.usage?{usage:judge.usage}:{})}))),
    completeJudgment:row.phase==="dual-reviewed"||row.phase==="dual-findings",attemptStarted:row.attemptStarted??null});
  }catch{unavailable++;}
- return {reviews,unavailable,completeInventory:files.length<=2000,billingVerified:false};
+ return {reviews,blockedHistorical,unavailable,completeInventory:files.length<=2000,billingVerified:false};
 }
 async function checkpointPolicy(input:CheckpointInput){
  if(!isIssuedNativeIntegrationCandidate(input.candidate))throw Error("Checkpoint requiere candidato reconstruido desde los recibos originales");
  return digest((await inspectPartitionPolicy(input.candidate,input.sessionId,input.todos)).fingerprint);
 }
 async function writeCheckpoint(input:CheckpointInput,data:ReviewCheckpoint){
+ assertNativeReviewCheckpointProgress(data);
  const body=JSON.stringify(data),mac=checkpointMac(await loadReceiptSigningKey(input.storageDir),body);
  await atomicWriteText(checkpointFile(input),JSON.stringify({body,mac})+"\n");
 }
