@@ -11,6 +11,12 @@ from pathlib import Path
 WRAPPER = Path(__file__).resolve().parent.parent / "scripts" / "p04-child-guard.py"
 
 
+def publish(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(value)
+    os.replace(temp, path)
+
+
 class GuardTest(unittest.TestCase):
     def test_espera_acuse_y_conserva_pid(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -21,11 +27,11 @@ class GuardTest(unittest.TestCase):
                 start_new_session=True)
             try:
                 record = {"pid": child.pid, "owner": os.getpid(), "agentId": "a", "sessionId": "s"}
-                receipt.write_text(json.dumps(record))
+                publish(receipt, json.dumps(record))
                 time.sleep(.15)
                 self.assertIsNone(child.poll())
                 self.assertFalse(result.exists())
-                ack.write_text(json.dumps(record))
+                publish(ack, json.dumps(record))
                 self.assertEqual(child.wait(timeout=5), 0)
                 self.assertEqual(result.read_text(), str(child.pid))
             finally:
@@ -42,8 +48,8 @@ class GuardTest(unittest.TestCase):
                 start_new_session=True)
             try:
                 record = {"pid": child.pid, "owner": os.getpid(), "agentId": "a", "sessionId": "s"}
-                receipt.write_text(json.dumps(record))
-                ack.write_text(json.dumps({**record, "sessionId": "otra"}))
+                publish(receipt, json.dumps(record))
+                publish(ack, json.dumps({**record, "sessionId": "otra"}))
                 self.assertEqual(child.wait(timeout=5), 71)
                 self.assertFalse(result.exists())
             finally:
@@ -60,9 +66,11 @@ from pathlib import Path
 wrapper,receipt,ack,result,ready,approved=sys.argv[1:]
 child=subprocess.Popen([sys.executable,wrapper,str(os.getpid()),receipt,ack,sys.executable,'-c','import os,signal,sys;open(sys.argv[1],"w").close();os.kill(os.getpid(),signal.SIGSTOP)',result],start_new_session=True)
 record={"pid":child.pid,"owner":os.getpid(),"agentId":"a","sessionId":"s"}
-Path(receipt).write_text(json.dumps(record))
-if approved=="1": Path(ack).write_text(json.dumps(record))
-Path(ready).write_text(str(child.pid))
+def publish(path, value):
+    p=Path(path); temp=p.with_suffix(".tmp"); temp.write_text(value); os.replace(temp,p)
+publish(receipt,json.dumps(record))
+if approved=="1": publish(ack,json.dumps(record))
+publish(ready,str(child.pid))
 time.sleep(20)
 """
                 parent = subprocess.Popen([sys.executable, "-c", code, str(WRAPPER), str(receipt), str(ack), str(result), str(ready), str(int(approved))])

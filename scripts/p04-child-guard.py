@@ -7,8 +7,7 @@ import sys
 import time
 
 
-def main():
-    owner, receipt, ack, executable, *args = sys.argv[1:]
+def arm_parent_death(owner):
     owner = int(owner)
     # Si el padre muere antes de registrar el hijo, no se ejecuta Pi.
     # Si muere después (incluso con Pi detenido), el kernel mata este proceso.
@@ -17,6 +16,16 @@ def main():
         raise RuntimeError("P04 no pudo armar la vigilancia del padre")
     if os.getppid() != owner or os.getpgrp() != os.getpid():
         raise RuntimeError("P04 identidad inicial del proceso incorrecta")
+    return owner
+
+
+def main():
+    if sys.argv[1] == "--host":
+        owner, executable, *args = sys.argv[2:]
+        arm_parent_death(owner)
+        os.execv(executable, [executable, *args])
+    owner, receipt, ack, executable, *args = sys.argv[1:]
+    owner = arm_parent_death(owner)
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         if os.getppid() != owner:

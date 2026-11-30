@@ -27,6 +27,7 @@ import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environ
 import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
+import {matchesP04Admission} from "./p04-dual-admission.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 const real=process.env.P04_DUAL_REAL==="1",model="nvidia/nemotron-3.5-lightning-30b-a3b";
 const paths=["a.txt","b.txt"],value=path=>"ASEN-P04-PARTIAL-"+path;
@@ -38,6 +39,8 @@ const marker=(f,name,kind)=>join(f.privateDir,name+"."+kind+".json");
 const guard=join(root,"scripts","p04-child-guard.py"),python="/usr/bin/python3";
 assert.ok(existsSync(python)&&existsSync(guard));
 const reportPath=process.env.ASEN_P04_DUAL_REPORT;
+const cancelReady=process.env.P04_DUAL_CANCEL_READY;
+assert.ok(!cancelReady||(!real&&resolve(cancelReady)===cancelReady&&cancelReady!==reportPath));
 assert.equal(process.platform,"linux");
 assert.match(sha??"",/^[a-f0-9]{40}$/u);
 assert.equal(git(root,"rev-parse","HEAD"),sha);
@@ -146,14 +149,28 @@ async function supervise(){
  mkdirSync(dirname(reportPath),{recursive:true,mode:0o700});
  const report={schema:"asen.p04.dual-recovery/v1",sha,mode:real?"real-nvidia":"fixture-no-provider",model:real?model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
   bothAdmitted:false,bothStoppedAfterWrite:false,ownerKilled:false,groupsStopped:false,changesPreserved:false,interrupted:0,blocked:0,reopens:0,noReplay:false,successorNotStarted:false,globalFull:false,autoRetry:false,autoMerge:false,billingVerified:false};
- let f,host,closed,exited=false,cleanupDone=false;const verified=new Map();
- function discover(){
-  if(!host?.pid||exited||!f)return;
+ let f,host,closed,exited=false,cleanupDone=false,termination=null;const verified=new Map();
+ const handlers=new Map(["SIGTERM","SIGINT","SIGHUP"].map(signal=>[signal,()=>{termination??=signal;} ]));
+ for(const [signal,handler] of handlers)process.on(signal,handler);
+ const checkTermination=()=>{if(termination)throw Error("P04 supervisor interrupted");};
+ async function discover(){
+  if(!host?.pid||exited||!f||termination||!existsSync(join(f.privateDir,"admitted.json")))return;
+  const {identity,sessionFile}=read(join(f.privateDir,"parent.json"));
+  assert.equal(identity.projectId,f.project);assert.equal(SessionManager.open(sessionFile).getSessionId(),identity.sessionId);
+  const admission=read(join(f.privateDir,"admitted.json")),source=new ParallelTodoWorktreeJournal(join(f.privateDir,"parallel-todo-worktrees.json")),sessions=new ParallelChildSessionJournal(join(f.privateDir,"parallel-worktree-sessions.json"),source);
+  const batches=await source.list(identity),owners=await sessions.listSource(identity);
+  if(batches.length!==1)return;
+  const batch=batches[0],entries=parseAgentStore(readFileSync(agentFile(f),"utf8")).entries,links=read(linkFile(f)).links;
   for(const path of paths)if(!verified.has(path)&&existsSync(marker(f,path,"pid"))){
    try{
     const receipt=read(marker(f,path,"pid")),pid=receipt.pid,info=processInfo(pid);
     if(receipt.owner===host.pid&&Number.isSafeInteger(pid)&&pid>1&&pid!==host.pid&&info?.parent===host.pid&&info.group===pid&&!info.state.startsWith("Z")){
-     // El hijo no puede ejecutar Pi hasta que el supervisor confirme su identidad.
+     const unit=batch.tasks.find(t=>t.writeSurfaces?.length===1&&t.writeSurfaces[0]===path),child=owners.find(t=>t.sourceTodoId===unit?.taskId);
+     if(!child||termination||exited)continue;
+     const rows=parseTodoFile(readFileSync(todoProjectStorageFile(todoRoot(f),child.childProjectId),"utf8")).items;
+     if(rows.length!==1||!matchesP04Admission({path,receipt,ownerPid:host.pid,fixtureHead:f.head,parent:identity,batch,owners,entries,links,admission,childTodo:rows[0],real}))continue;
+     // Correlación con los diarios, no solo con la propuesta de PID.
+     // El host y supervisor son código de confianza del mismo UID.
      verified.set(path,{...receipt,pid});publishReceipt(marker(f,path,"ack"),receipt);
     }
    }catch{/* Un PID no verificado nunca se señala. */}
@@ -161,7 +178,7 @@ async function supervise(){
  }
  async function stop(){
   if(cleanupDone)return true;
-  discover();
+  // No conceder nuevos acuses durante la limpieza.
   if(host&&!exited){host.kill("SIGKILL");await closed;}
   for(const {pid} of verified.values())if(groupLive(pid)){try{process.kill(-pid,"SIGKILL");}catch{}}
   for(let i=0;i<100&&[...verified.values()].some(x=>groupLive(x.pid));i++)await pause(50);
@@ -174,15 +191,20 @@ async function supervise(){
   // Eliminar credenciales heredadas; solo la clave expresamente autorizada.
   const workerEnv=Object.fromEntries(Object.entries(env).filter(([key])=>["PATH","HOME","USERPROFILE","LANG","LC_ALL","TMPDIR","TMP","TEMP","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL","GIT_TERMINAL_PROMPT","PI_CODING_AGENT_DIR","ASEN_EXPECTED_SHA","P04_DUAL_REAL","PI_TELEMETRY","ASEN_NO_SKILL_REGISTRY"].includes(key)));
   if(real)workerEnv.NVIDIA_API_KEY=process.env.NVIDIA_API_KEY;
-  host=spawn(process.execPath,["--import","tsx",fileURLToPath(import.meta.url),"worker",join(f.base,"fixture.json")],{cwd:root,env:workerEnv,stdio:"ignore"});
+  host=spawn(python,[guard,"--host",String(process.pid),process.execPath,"--import","tsx",fileURLToPath(import.meta.url),"worker",join(f.base,"fixture.json")],{cwd:root,env:workerEnv,stdio:"ignore",detached:true});
   closed=new Promise(resolve=>{host.once("exit",()=>{exited=true;resolve();});host.once("error",()=>{exited=true;resolve();});});
   const deadline=performance.now()+(real?190000:90000);
   while(performance.now()<deadline&&!exited){
-   discover();
+   checkTermination();await discover();checkTermination();
+   if(cancelReady&&verified.size===2){
+    publishReceipt(cancelReady,{host:host.pid,groups:[...verified.values()].map(x=>x.pid)});
+    const cancelDeadline=performance.now()+15000;while(performance.now()<cancelDeadline&&!termination)await pause(25);
+    checkTermination();throw Error("P04 negative test did not send termination");
+   }
    if(verified.size===2&&existsSync(join(f.privateDir,"admitted.json"))&&paths.every(path=>existsSync(marker(f,path,"barrier"))&&existsSync(marker(f,path,"model"))&&processInfo(verified.get(path).pid)?.state?.startsWith("T")))break;
    await pause(50);
   }
-  assert.ok(!exited&&verified.size===2);assert.equal(new Set([...verified.values()].map(x=>x.pid)).size,2);
+  checkTermination();assert.ok(!exited&&verified.size===2);assert.equal(new Set([...verified.values()].map(x=>x.pid)).size,2);
   report.stage="admission";
   const {identity,sessionFile}=read(join(f.privateDir,"parent.json")),admission=read(join(f.privateDir,"admitted.json"));
   assert.equal(admission.real,real);assert.equal(admission.dialogs,3);assert.equal(admission.admitted.length,2);
@@ -213,11 +235,11 @@ async function supervise(){
    assert.equal(git(child.projectId,"rev-parse","HEAD"),f.head);assert.equal(git(child.projectId,"status","--porcelain"),"M "+path);assert.equal(readFileSync(join(child.projectId,path),"utf8"),value(path));
    return {child,entry,row,path};
   });
-  report.bothAdmitted=true;report.bothStoppedAfterWrite=true;report.stage="interrupt";
+  checkTermination();report.bothAdmitted=true;report.bothStoppedAfterWrite=true;report.stage="interrupt";
   assert.equal(await stop(),true);assert.equal(host.signalCode,"SIGKILL");report.ownerKilled=true;report.groupsStopped=true;report.stage="recover";
   let launches=0,prior;
   for(let i=0;i<2;i++){
-   const reopened=SessionManager.open(sessionFile);assert.equal(reopened.getSessionId(),identity.sessionId);assert.equal(reopened.getCwd(),identity.projectId);
+   checkTermination();const reopened=SessionManager.open(sessionFile);assert.equal(reopened.getSessionId(),identity.sessionId);assert.equal(reopened.getCwd(),identity.projectId);
    const agents=await AgentRuntime.open({storeFile:agentFile(f),runner:{run:async()=>{launches++;throw Error("P04 no replay");}}});assert.equal(agents.quarantined,undefined);
    const todos=await SessionTodoStore.openProjectScoped(todoRoot(f),join(f.privateDir,"todos.json")),links=new TaskAgentLinkStore(linkFile(f)),claims=new ParallelChildPlanClaimJournal(join(f.privateDir,"parallel-child-plan-claims.json")),observations=new ParallelWorkerObservationJournal(join(f.privateDir,"parallel-worker-observations.json"));
    const after=[];
@@ -239,10 +261,12 @@ async function supervise(){
    if(i===0)prior=after;else assert.deepEqual(after,prior);
    assert.equal(launches,0);report.reopens++;
   }
-  Object.assign(report,{changesPreserved:true,interrupted:2,blocked:2,noReplay:true,successorNotStarted:true,stage:"complete",status:real?"PASS_REAL_TWO_WRITER_RECOVERY_TEST_ONLY":"PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"});
+  checkTermination();Object.assign(report,{changesPreserved:true,interrupted:2,blocked:2,noReplay:true,successorNotStarted:true,stage:"complete",status:real?"PASS_REAL_TWO_WRITER_RECOVERY_TEST_ONLY":"PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"});
  }catch(error){report.failure=classifyWriterFailure(error);}
  finally{
-  try{if(!await stop()){report.status="BLOCKED";report.failure??="group-not-stopped";}}catch{report.status="BLOCKED";report.failure??="cleanup-unverified";}
+  try{const stopped=await stop();if(!stopped){report.status="BLOCKED";report.failure??="group-not-stopped";}else if(termination){report.ownerKilled=!!host&&exited;report.groupsStopped=true;}}catch{report.status="BLOCKED";report.failure??="cleanup-unverified";}
+  if(termination){report.status="BLOCKED";report.failure="supervisor-terminated";report.terminationSignal=termination;}
+  for(const [signal,handler] of handlers)process.removeListener(signal,handler);
   publishReceipt(reportPath,report);console.log(JSON.stringify(report));
  }
  if(!report.status.startsWith("PASS_"))process.exitCode=1;
