@@ -28,6 +28,7 @@ import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
 import {matchesP04Admission} from "./p04-dual-admission.mjs";
+import {registerP04Child,possiblyLiveGroup} from "./p04-dual-cleanup.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 const real=process.env.P04_DUAL_REAL==="1",model="nvidia/nemotron-3.5-lightning-30b-a3b";
 const paths=["a.txt","b.txt"],value=path=>"ASEN-P04-PARTIAL-"+path;
@@ -149,7 +150,7 @@ async function supervise(){
  mkdirSync(dirname(reportPath),{recursive:true,mode:0o700});
  const report={schema:"asen.p04.dual-recovery/v1",sha,mode:real?"real-nvidia":"fixture-no-provider",model:real?model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
   bothAdmitted:false,bothStoppedAfterWrite:false,ownerKilled:false,groupsStopped:false,changesPreserved:false,interrupted:0,blocked:0,reopens:0,noReplay:false,successorNotStarted:false,globalFull:false,autoRetry:false,autoMerge:false,billingVerified:false};
- let f,host,closed,exited=false,cleanupDone=false,termination=null;const verified=new Map();
+ let f,host,closed,exited=false,cleanupDone=false,termination=null;const verified=new Map(),acknowledged=new Set();
  const handlers=new Map(["SIGTERM","SIGINT","SIGHUP"].map(signal=>[signal,()=>{termination??=signal;} ]));
  for(const [signal,handler] of handlers)process.on(signal,handler);
  const checkTermination=()=>{if(termination)throw Error("P04 supervisor interrupted");};
@@ -171,18 +172,22 @@ async function supervise(){
      if(rows.length!==1||!matchesP04Admission({path,receipt,ownerPid:host.pid,fixtureHead:f.head,parent:identity,batch,owners,entries,links,admission,childTodo:rows[0],real}))continue;
      // Correlación con los diarios, no solo con la propuesta de PID.
      // El host y supervisor son código de confianza del mismo UID.
-     verified.set(path,{...receipt,pid});publishReceipt(marker(f,path,"ack"),receipt);
+     registerP04Child(verified,acknowledged,path,{...receipt,pid},record=>publishReceipt(marker(f,path,"ack"),record));
     }
-   }catch{/* Un PID no verificado nunca se señala. */}
+   }catch(error){
+    // Si el PID ya fue verificado, fallar sin perder su propiedad de limpieza.
+    if(verified.has(path))throw error;
+    // Un PID no verificado nunca se señala.
+   }
   }
  }
  async function stop(){
   if(cleanupDone)return true;
   // No conceder nuevos acuses durante la limpieza.
   if(host&&!exited){host.kill("SIGKILL");await closed;}
-  for(const {pid} of verified.values())if(groupLive(pid)){try{process.kill(-pid,"SIGKILL");}catch{}}
-  for(let i=0;i<100&&[...verified.values()].some(x=>groupLive(x.pid));i++)await pause(50);
-  cleanupDone=[...verified.values()].every(x=>!groupLive(x.pid));
+  for(const {pid} of verified.values())if(possiblyLiveGroup(pid,groupLive)){try{process.kill(-pid,"SIGKILL");}catch{}}
+  for(let i=0;i<100&&[...verified.values()].some(x=>possiblyLiveGroup(x.pid,groupLive));i++)await pause(50);
+  cleanupDone=[...verified.values()].every(x=>!possiblyLiveGroup(x.pid,groupLive));
   return cleanupDone;
  }
  try{
@@ -196,15 +201,15 @@ async function supervise(){
   const deadline=performance.now()+(real?190000:90000);
   while(performance.now()<deadline&&!exited){
    checkTermination();await discover();checkTermination();
-   if(cancelReady&&verified.size===2){
+   if(cancelReady&&acknowledged.size===2){
     publishReceipt(cancelReady,{host:host.pid,groups:[...verified.values()].map(x=>x.pid)});
     const cancelDeadline=performance.now()+15000;while(performance.now()<cancelDeadline&&!termination)await pause(25);
     checkTermination();throw Error("P04 negative test did not send termination");
    }
-   if(verified.size===2&&existsSync(join(f.privateDir,"admitted.json"))&&paths.every(path=>existsSync(marker(f,path,"barrier"))&&existsSync(marker(f,path,"model"))&&processInfo(verified.get(path).pid)?.state?.startsWith("T")))break;
+   if(acknowledged.size===2&&existsSync(join(f.privateDir,"admitted.json"))&&paths.every(path=>existsSync(marker(f,path,"barrier"))&&existsSync(marker(f,path,"model"))&&processInfo(verified.get(path).pid)?.state?.startsWith("T")))break;
    await pause(50);
   }
-  checkTermination();assert.ok(!exited&&verified.size===2);assert.equal(new Set([...verified.values()].map(x=>x.pid)).size,2);
+  checkTermination();assert.ok(!exited&&verified.size===2&&acknowledged.size===2);assert.equal(new Set([...verified.values()].map(x=>x.pid)).size,2);
   report.stage="admission";
   const {identity,sessionFile}=read(join(f.privateDir,"parent.json")),admission=read(join(f.privateDir,"admitted.json"));
   assert.equal(admission.real,real);assert.equal(admission.dialogs,3);assert.equal(admission.admitted.length,2);
