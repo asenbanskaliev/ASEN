@@ -143,7 +143,7 @@ async function supervise(){
  mkdirSync(dirname(reportPath),{recursive:true,mode:0o700});
  const report={schema:"asen.p04.dual-recovery/v1",sha,mode:real?"real-nvidia":"fixture-no-provider",model:real?model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
   bothAdmitted:false,bothStoppedAfterWrite:false,ownerKilled:false,groupsStopped:false,changesPreserved:false,interrupted:0,blocked:0,reopens:0,noReplay:false,successorNotStarted:false,globalFull:false,autoRetry:false,autoMerge:false,billingVerified:false};
- let f,host,closed,exited=false;const verified=new Map();
+ let f,host,closed,exited=false,cleanupDone=false;const verified=new Map();
  function discover(){
   if(!host?.pid||exited||!f)return;
   for(const path of paths)if(!verified.has(path)&&existsSync(marker(f,path,"pid"))){
@@ -154,11 +154,13 @@ async function supervise(){
   }
  }
  async function stop(){
+  if(cleanupDone)return true;
   discover();
   if(host&&!exited){host.kill("SIGKILL");await closed;}
   for(const {pid} of verified.values())if(groupLive(pid)){try{process.kill(-pid,"SIGKILL");}catch{}}
   for(let i=0;i<100&&[...verified.values()].some(x=>groupLive(x.pid));i++)await pause(50);
-  return [...verified.values()].every(x=>!groupLive(x.pid));
+  cleanupDone=[...verified.values()].every(x=>!groupLive(x.pid));
+  return cleanupDone;
  }
  try{
   f=setup();report.stage="launch";
