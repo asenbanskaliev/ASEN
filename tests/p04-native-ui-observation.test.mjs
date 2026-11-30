@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {observeP04Ui,observePlanNotification} from "../scripts/p04-native-ui-observation.mjs";
+import {observeP04Ui,observePlanNotification,sameP04PhysicalPath} from "../scripts/p04-native-ui-observation.mjs";
 test("P04 conserva la respuesta y el receptor reales de Pi",async()=>{
  let calls=0;const ui={async confirm(){assert.equal(this,ui);calls++;return false;},notify(){assert.equal(this,ui);return 42;}};
  const original=ui.confirm;const report={};const restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
@@ -32,4 +32,18 @@ test("P04 un fallo del testigo no cambia confirmación ni notificación",async()
  const notifyObserver=observeP04Ui(ui,()=>{throw Error("disco");});
  assert.equal(ui.notify(JSON.stringify({status:"started",started:[],blockers:[]})),42);
  assert.throws(()=>notifyObserver.assertRecorded(),/observation failed/);notifyObserver();
+});
+
+test("P04 distingue objetos físicos incluso cuando cambia solo la grafía",async()=>{
+ const {mkdtemp,mkdir,rm}=await import("node:fs/promises"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const base=await mkdtemp(join(tmpdir(),"p04-identidad-"));
+ try{
+  const a=join(base,"Raiz"),b=join(base,"RAIZ"),other=join(base,"Otra");
+  await mkdir(a);await mkdir(other);
+  assert.equal(sameP04PhysicalPath(a,a),true);
+  assert.equal(sameP04PhysicalPath(a,other),false);
+  assert.equal(sameP04PhysicalPath(a,join(base,"ausente")),false);
+  try{await mkdir(b);}catch(error){if(error.code!=="EEXIST")throw error;assert.equal(sameP04PhysicalPath(a,b),true);return;}
+  assert.equal(sameP04PhysicalPath(a,b),false);
+ }finally{await rm(base,{recursive:true,force:true});}
 });
