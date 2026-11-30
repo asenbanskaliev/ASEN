@@ -42,6 +42,8 @@ def main():
                 or registered.get("owner") != owner or not registered.get("agentId")
                 or not registered.get("sessionId")):
             raise RuntimeError("P04 registro y acuse no coinciden")
+        if time.monotonic() >= deadline:
+            break
         # exec conserva PID, grupo y PDEATHSIG. No hay shell intermedio.
         os.execv(executable, [executable, *args])
     raise RuntimeError("P04 falta acuse del supervisor")

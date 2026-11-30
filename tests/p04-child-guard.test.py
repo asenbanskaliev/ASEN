@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import signal
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch, mock_open
 from pathlib import Path
 
 WRAPPER = Path(__file__).resolve().parent.parent / "scripts" / "p04-child-guard.py"
@@ -18,6 +20,22 @@ def publish(path, value):
 
 
 class GuardTest(unittest.TestCase):
+    def test_acuse_validado_despues_del_plazo_no_ejecuta(self):
+        spec = importlib.util.spec_from_file_location('p04_guard', WRAPPER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        record = {'pid': 123, 'owner': 456, 'agentId': 'a', 'sessionId': 's'}
+        with patch.object(module, 'arm_parent_death', return_value=456), \
+             patch.object(module.sys, 'argv', [str(WRAPPER), '456', 'pid', 'ack', '/bin/false']), \
+             patch.object(module.os, 'getppid', return_value=456), \
+             patch.object(module.os, 'getpid', return_value=123), \
+             patch.object(module.time, 'monotonic', side_effect=[0, 14.99, 15.01]), \
+             patch('builtins.open', mock_open(read_data=json.dumps(record))), \
+             patch.object(module.os, 'execv') as execute:
+            with self.assertRaisesRegex(RuntimeError, 'falta acuse'):
+                module.main()
+            execute.assert_not_called()
+
     def test_espera_acuse_y_conserva_pid(self):
         with tempfile.TemporaryDirectory() as tmp:
             receipt, ack, result = [Path(tmp) / x for x in ("pid", "ack", "result")]

@@ -2,7 +2,7 @@
  * La variante sin proveedor usa procesos instrumentados y un recibo DISTINTO.
  * Host de diálogo de prueba; no equivale a consentimiento humano ni a la TUI Windows. */
 import assert from "node:assert/strict";
-import {spawn,execFileSync,execFile} from "node:child_process";
+import {spawn,execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -28,7 +28,7 @@ import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
 import {matchesP04Admission} from "./p04-dual-admission.mjs";
-import {registerP04Child,waitP04GroupsGone} from "./p04-dual-cleanup.mjs";
+import {registerP04Child,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report} from "./p04-dual-cleanup.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 // Permiso de consumo de #168 agotado. Solo banco sin proveedor.
 assert.ok(process.env.P04_DUAL_REAL!=="1"&&!process.env.NVIDIA_API_KEY,"P04: autorización histórica consumida; no repetir");
@@ -142,26 +142,22 @@ async function worker(f){
  // Mantener vivo al propietario sin inventar terminación de los agentes.
  await pause(210000);throw Error("P04 corte no acreditado");
 }
-function processInfo(pid){
- try{const text=execFileSync("ps",["-o","ppid=,pgid=,stat=","-p",String(pid)],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:3000}).trim();
- const [parent,group,state]=text.split(/\s+/u);return {parent:Number(parent),group:Number(group),state};}catch{return undefined;}
+async function processInfo(pid){
+ if(!Number.isSafeInteger(pid)||pid<=1)return undefined;
+ const output=await boundedP04Probe(["-o","ppid=,pgid=,stat=","-p",String(pid)]);
+ if(output===undefined)return undefined;
+ const [parent,group,state]=output.trim().split(/\s+/u);
+ if(!state||!Number.isSafeInteger(Number(parent))||!Number.isSafeInteger(Number(group)))return undefined;
+ return {parent:Number(parent),group:Number(group),state};
 }
-function groupLive(pid,timeout=3000){
- return new Promise(resolve=>{
-  let settled=false,timer,child;
-  const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value);};
-  try{
-   child=execFile("ps",["-eo","pgid=,stat="],{encoding:"utf8",maxBuffer:1024*1024},(error,stdout)=>{
-    if(error){finish(true);return;}
-    finish(stdout.trim().split("\n").some(line=>{const [group,state]=line.trim().split(/\s+/u);return Number(group)===pid&&!state?.startsWith("Z");}));
-   });
-   timer=setTimeout(()=>{finish(true);try{child.kill("SIGKILL");}catch{}child.stdout?.destroy();child.stderr?.destroy();child.unref();},timeout);
-  }catch{finish(true);}
- });
+async function groupLive(pid,timeout=3000){
+ const output=await boundedP04Probe(["-eo","pgid=,stat="],timeout);
+ if(output===undefined)return true;
+ return output.trim().split("\n").some(line=>{const [group,state]=line.trim().split(/\s+/u);return Number(group)===pid&&!state?.startsWith("Z");});
 }
 async function supervise(){
  assert.ok(reportPath&&resolve(reportPath)===reportPath);
- assert.ok(!existsSync(reportPath),"P04: elegir una ruta de recibo no utilizada");
+ assertUnusedP04Report(reportPath);
  mkdirSync(dirname(reportPath),{recursive:true,mode:0o700});
  const report={schema:"asen.p04.dual-recovery/v1",sha,mode:real?"real-nvidia":"fixture-no-provider",model:real?model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
   bothAdmitted:false,bothStoppedAfterWrite:false,ownerKilled:false,groupsStopped:false,changesPreserved:false,interrupted:0,blocked:0,reopens:0,noReplay:false,successorNotStarted:false,globalFull:false,autoRetry:false,autoMerge:false,billingVerified:false};
@@ -179,7 +175,7 @@ async function supervise(){
   const batch=batches[0],entries=parseAgentStore(readFileSync(agentFile(f),"utf8")).entries,links=read(linkFile(f)).links;
   for(const path of paths)if(!verified.has(path)&&existsSync(marker(f,path,"pid"))){
    try{
-    const receipt=read(marker(f,path,"pid")),pid=receipt.pid,info=processInfo(pid);
+    const receipt=read(marker(f,path,"pid")),pid=receipt.pid,info=await processInfo(pid);
     if(receipt.owner===host.pid&&Number.isSafeInteger(pid)&&pid>1&&pid!==host.pid&&info?.parent===host.pid&&info.group===pid&&!info.state.startsWith("Z")){
      const unit=batch.tasks.find(t=>t.writeSurfaces?.length===1&&t.writeSurfaces[0]===path),child=owners.find(t=>t.sourceTodoId===unit?.taskId);
      if(!child||termination||exited)continue;
@@ -228,7 +224,10 @@ async function supervise(){
     const cancelDeadline=performance.now()+15000;while(performance.now()<cancelDeadline&&!termination)await pause(25);
     checkTermination();throw Error("P04 negative test did not send termination");
    }
-   if(acknowledged.size===2&&existsSync(join(f.privateDir,"admitted.json"))&&paths.every(path=>existsSync(marker(f,path,"barrier"))&&existsSync(marker(f,path,"model"))&&processInfo(verified.get(path).pid)?.state?.startsWith("T")))break;
+   if(acknowledged.size===2&&existsSync(join(f.privateDir,"admitted.json"))&&paths.every(path=>existsSync(marker(f,path,"barrier"))&&existsSync(marker(f,path,"model")))){
+    const states=await Promise.all(paths.map(path=>processInfo(verified.get(path).pid)));checkTermination();
+    if(states.every(info=>info?.state?.startsWith("T")))break;
+   }
    await pause(50);
   }
   checkTermination();assert.ok(!exited&&verified.size===2&&acknowledged.size===2);assert.equal(new Set([...verified.values()].map(x=>x.pid)).size,2);
@@ -242,10 +241,10 @@ async function supervise(){
   const beforeAgents=parseAgentStore(readFileSync(agentFile(f),"utf8")).entries,beforeLinks=read(linkFile(f)),beforeSource=parseTodoFile(readFileSync(todoProjectStorageFile(todoRoot(f),f.project),"utf8")).items;
   assert.equal(beforeAgents.length,2);assert.equal(beforeLinks.links.length,2);assert.equal(beforeSource.length,3);assert.equal(beforeSource.find(t=>t.dependsOn?.length===2)?.events.at(-1)?.state,"planned");
   report.stage="verify-stopped-writers";
-  const records=paths.map(path=>{
+  const records=await Promise.all(paths.map(async path=>{
    const proc=verified.get(path),unit=batch.tasks.find(t=>t.writeSurfaces.length===1&&t.writeSurfaces[0]===path),owner=owners.find(t=>t.sourceTodoId===unit.taskId);
    const barrier=read(marker(f,path,"barrier")),selection=read(marker(f,path,"model")),entry=beforeAgents.find(e=>e.record.id===proc.agentId);
-   assert.equal(processInfo(proc.pid)?.parent,host.pid);assert.ok(processInfo(proc.pid)?.state?.startsWith("T"));
+   const info=await processInfo(proc.pid);checkTermination();assert.equal(info?.parent,host.pid);assert.ok(info?.state?.startsWith("T"));
    assert.equal(proc.sessionId,owner.childSessionId);assert.deepEqual(selection,{agentId:proc.agentId,sessionId:proc.sessionId,model,real});
    assert.equal(barrier.schemaVersion,1);assert.equal(barrier.agentId,proc.agentId);assert.equal(barrier.sessionId,proc.sessionId);assert.equal(barrier.toolName,"write");assert.ok(barrier.toolCallId);assert.equal(barrier.path,path);assert.equal(barrier.fileSha256,hash(value(path)));
    if(real){
@@ -261,7 +260,7 @@ async function supervise(){
    assert.ok(beforeLinks.links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id&&l.sessionId===child.sessionId&&l.projectId===child.projectId));
    assert.equal(git(child.projectId,"rev-parse","HEAD"),f.head);assert.equal(git(child.projectId,"status","--porcelain"),"M "+path);assert.equal(readFileSync(join(child.projectId,path),"utf8"),value(path));
    return {child,entry,row,path};
-  });
+  }));
   checkTermination();report.bothAdmitted=true;report.bothStoppedAfterWrite=true;report.stage="interrupt";
   assert.equal(await stop(),true);assert.equal(host.signalCode,"SIGKILL");report.ownerKilled=true;report.groupsStopped=true;report.stage="recover";
   let launches=0,prior;
@@ -274,6 +273,7 @@ async function supervise(){
     const list=await agents.list(item.child);assert.equal(list.length,1);const record=list[0];
     assert.equal(record.id,item.entry.record.id);assert.equal(record.state,"interrupted");
     await reconcileNativeChildTerminal({record,todos,agents,links,sourceJournal,sessionJournal,claims,observations});
+    const nativeRows=await todos.list(item.child);assert.equal(nativeRows.length,1);assert.equal(nativeRows[0].taskId,item.row.taskId);assert.equal(nativeRows[0].current.state,"blocked");assert.equal(nativeRows[0].current.reason,"Linked agent was interrupted before completion; explicit review is required before continuing");
     await new TaskAgentTodoReconciler(todos,agents,links).reconcile(item.child);await todos.recover(item.child);
     const entry=await agents.entry(record.id,item.child),rows=await todos.list(item.child);assert.equal(rows.length,1);
     assert.equal(entry.result,undefined);assert.deepEqual(entry.request,item.entry.request);assert.deepEqual(entry.events.slice(0,-1),item.entry.events);assert.equal(entry.events.length,item.entry.events.length+1);

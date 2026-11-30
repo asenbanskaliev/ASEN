@@ -1,3 +1,5 @@
+const dispatchCodeFields=[["dispatchCode_candidate_identity","candidate-identity"],["dispatchCode_candidate_or_basis","candidate-or-basis"],["dispatchCode_candidate_revision","candidate-revision"],["dispatchCode_skill_selection","skill-selection"],["dispatchCode_delegation_route","delegation-route"],["dispatchCode_route_rebuild","route-rebuild"],["dispatchCode_scope_rebuild","scope-rebuild"],["dispatchCode_request_identity","request-identity"],["dispatchCode_scope_mismatch","scope-mismatch"],["dispatchCode_instruction_mismatch","instruction-mismatch"],["dispatchCode_worker_consent","worker-consent"],["dispatchCode_todo_not_ready","todo-not-ready"],["dispatchCode_todo_changed","todo-changed"],["dispatchCode_unexpected_dispatch_result","unexpected-dispatch-result"],["dispatchCode_unknown","unknown"]];
+export const p04DispatchWitnessKeys=Object.freeze(dispatchCodeFields.map(([key])=>key));
 // Observación exclusiva del banco P04. Nunca responde ni cambia una decisión de Pi.
 const titles = new Map([
  ["Preparar dos carpetas Git aisladas?", "worktreeConfirmed"],
@@ -21,7 +23,7 @@ export function observePlanNotification(message) {
  const report={supervisorReported:true,supervisorStarted:result.status==="started",supervisorDeclined:result.status==="declined",supervisorBlocked:result.status==="blocked",supervisorPartial:result.status==="partial-needs-review",twoAdmitted:result.started.length===2};
  for(const [suffix,key] of causes)report[key]=result.blockers.some(b=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix)));
  report.unclassifiedBlocker=result.blockers.some(b=>!causes.some(([suffix])=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix))));
- for(const [key,code] of [["dispatchCode_candidate_identity","candidate-identity"],["dispatchCode_candidate_or_basis","candidate-or-basis"],["dispatchCode_candidate_revision","candidate-revision"],["dispatchCode_skill_selection","skill-selection"],["dispatchCode_delegation_route","delegation-route"],["dispatchCode_route_rebuild","route-rebuild"],["dispatchCode_scope_rebuild","scope-rebuild"],["dispatchCode_request_identity","request-identity"],["dispatchCode_scope_mismatch","scope-mismatch"],["dispatchCode_instruction_mismatch","instruction-mismatch"],["dispatchCode_worker_consent","worker-consent"],["dispatchCode_todo_not_ready","todo-not-ready"],["dispatchCode_todo_changed","todo-changed"],["dispatchCode_unexpected_dispatch_result","unexpected-dispatch-result"],["dispatchCode_unknown","unknown"]])report[key]=result.dispatchBlockCode===code;
+ for(const [key,code] of dispatchCodeFields)report[key]=result.dispatchBlockCode===code;
  return report;
 }
 export function observeP04Ui(ui, record) {

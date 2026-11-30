@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {p04DispatchWitnessKeys} from './p04-native-ui-observation.mjs';
 
 const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.cpp', import.meta.url));
 const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained job=empty';
@@ -341,7 +342,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const counts=Object.fromEntries(states.map(state=>[state,agents?.filter(e=>e.record?.state===state).length??null]));
       console.log('P04_DURABLE '+JSON.stringify({prepared:batches?.filter(b=>b.state==='prepared').length??null,childSessions:sessions?.length??null,supervisorClaims:claims?.length??null,taskAgentLinks:links?.length??null,agentStates:counts}));
     }
-    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','uiObservationInstalled','worktreeConfirmed','worktreeConfirmedAnswered','childSessionsConfirmed','childSessionsConfirmedAnswered','writerBatchConfirmed','writerBatchConfirmedAnswered','unexpectedDialog','supervisorReported','supervisorStarted','supervisorDeclined','supervisorBlocked','supervisorPartial','twoAdmitted','changedDuringConsent','claimBlocked','childIdentityBlocked','dispatchAmbiguous','dispatchBlocked','dispatchCode_candidate_identity','dispatchCode_candidate_or_basis','dispatchCode_candidate_revision','dispatchCode_skill_selection','dispatchCode_delegation_route','dispatchCode_route_rebuild','dispatchCode_scope_rebuild','dispatchCode_request_identity','dispatchCode_scope_mismatch','dispatchCode_instruction_mismatch','dispatchCode_worker_consent','dispatchCode_todo_not_ready','dispatchCode_todo_changed','dispatchCode_unexpected_dispatch_result','dispatchCode_unknown','candidateBlocked','recordsBlocked','unclassifiedBlocker','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
+    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','uiObservationInstalled','worktreeConfirmed','worktreeConfirmedAnswered','childSessionsConfirmed','childSessionsConfirmedAnswered','writerBatchConfirmed','writerBatchConfirmedAnswered','unexpectedDialog','supervisorReported','supervisorStarted','supervisorDeclined','supervisorBlocked','supervisorPartial','twoAdmitted','changedDuringConsent','claimBlocked','childIdentityBlocked','dispatchAmbiguous','dispatchBlocked',...p04DispatchWitnessKeys,'candidateBlocked','recordsBlocked','unclassifiedBlocker','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
   }
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
@@ -399,6 +400,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const receipt=await supervise(exe,'--native-reopen',project,{...env,P04_REOPEN:'1',P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
       const observed=readJson(witness);assert.equal(observed.recoveryChecked,true);assert.equal(existsSync(blocked),false);
       const after=childSnapshot();assert.equal(after.worktrees,before.worktrees);assert.deepEqual(after.links,before.links);
+      assert.deepEqual(after.parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt'),before.parent.find(t=>t.plan?.writeSurfaces?.[0]==='c.txt'));
       for(let i=0;i<2;i++){
         const prior=before.children[i],current=after.children[i];
         assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);

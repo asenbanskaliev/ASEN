@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone} from "../scripts/p04-dual-cleanup.mjs";
+import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report} from "../scripts/p04-dual-cleanup.mjs";
 test("P04 acuse fallido conserva PID de limpieza pero no admite arranque",()=>{
  const verified=new Map(),acknowledged=new Set(),receipt={pid:123};
  assert.throws(()=>registerP04Child(verified,acknowledged,"a.txt",receipt,()=>{throw Error("fallo");}),/fallo/);
@@ -28,4 +28,18 @@ test("P04 limpieza observa también grupos no admitidos y respeta el tiempo com�
 test("P04 una consulta asíncrona rechazada no acredita ausencia",async()=>{
  let time=0;
  assert.equal(await waitP04GroupsGone([123],50,async()=>{throw Error("probe");},()=>time,async ms=>{time+=ms;}),false);
+});
+
+test("P04 consulta bloqueada se cancela sin señalar al proceso consultado",async()=>{
+ let killed=false;
+ const result=await boundedP04Probe(["-p","123"],5,(command,args)=>{
+  assert.equal(command,"ps");assert.deepEqual(args,["-p","123"]);
+  return {kill(signal){assert.equal(signal,"SIGKILL");killed=true;},unref(){}};
+ });
+ assert.equal(result,undefined);assert.equal(killed,true);
+});
+test("P04 destino de recibo ocupado incluso con enlace roto",async()=>{
+ const {mkdtemp,symlink,rm}=await import("node:fs/promises"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const dir=await mkdtemp(join(tmpdir(),"p04-report-"));
+ try{const file=join(dir,"receipt");assert.doesNotThrow(()=>assertUnusedP04Report(file));await symlink(join(dir,"absent"),file);assert.throws(()=>assertUnusedP04Report(file),/ruta de recibo no utilizada/);}finally{await rm(dir,{recursive:true,force:true});}
 });
