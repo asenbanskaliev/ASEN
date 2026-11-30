@@ -2,7 +2,7 @@
  * Children MUST have previously been attached by real Pi TUI sessions and
  * planned with their own ODD, not names forged by this parent controller.
  * Only the existing trusted plan dispatcher may start a scoped Worker. */
-import {realpathSync} from "node:fs";
+import {realpathSync,lstatSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {createHash} from "node:crypto";
 import type {TodoContext} from "../lifecycle/todo-store.js";
@@ -85,7 +85,11 @@ const fingerprint=(value:unknown)=>createHash("sha256").update(JSON.stringify(va
  * conservarlo si corresponde a la misma raíz física ya verificada. */
 export function exactChildDispatchProject(candidate:string,verifiedRoot:string):string|undefined{
  if(!isAbsolute(candidate)||!isAbsolute(verifiedRoot)||!same(candidate,verifiedRoot))return undefined;
- try{return realpathSync.native(candidate)===realpathSync.native(verifiedRoot)?candidate:undefined;}
+ try{
+  const entry=lstatSync(candidate);
+  if(!entry.isDirectory()||entry.isSymbolicLink())return undefined;
+  return realpathSync.native(candidate)===realpathSync.native(verifiedRoot)?candidate:undefined;
+ }
  catch{return undefined;}
 }
 // No publicar motivos libres del despachador ni datos de la petición.
