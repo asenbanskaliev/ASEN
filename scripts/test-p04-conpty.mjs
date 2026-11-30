@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {p04DispatchWitnessKeys} from './p04-native-ui-observation.mjs';
+import {p04DispatchWitnessKeys,sameP04PhysicalPath as samePhysicalPath} from './p04-native-ui-observation.mjs';
 
 const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.cpp', import.meta.url));
 const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained job=empty';
@@ -26,7 +26,6 @@ function observedNativeStages(stderr) {
   return [...new Set([...nativeStages, ...reopenStages, ...approvedStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
 }
 // Windows puede devolver nombres cortos o distinta capitalización. Exigir que ambos existan y resuelvan al mismo destino físico.
-const samePhysicalPath = (left,right) => typeof left === 'string' && typeof right === 'string' && realpathSync.native(left).toLowerCase() === realpathSync.native(right).toLowerCase();
 // Los diagnósticos pueden quedar truncados por TerminateJobObject.
 // No sustituir el error del supervisor ni mostrar contenido libre del diario.
 function diagnosticWitness(file,keys,includeMode=false){
@@ -160,7 +159,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     'import {writeFileSync,readFileSync,realpathSync,existsSync} from "node:fs";',
     'import {join} from "node:path";',
     'import {execFileSync} from "node:child_process";',
-    'import {observeP04Ui} from '+JSON.stringify(pathToFileURL(join(repo,'scripts','p04-native-ui-observation.mjs')).href)+';',
+    'import {observeP04Ui,sameP04PhysicalPath as samePhysicalPath} from '+JSON.stringify(pathToFileURL(join(repo,'scripts','p04-native-ui-observation.mjs')).href)+';',
     'import {SessionTodoStore,todoProjectStorageFile} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','todo-store.ts')).href)+';',
     'import {PersistentAgentStore,parseAgentStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','agent-store.ts')).href)+';',
     'import {TaskAgentLinkStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','task-agent-link-store.ts')).href)+';',
@@ -206,10 +205,10 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     '  const batches=JSON.parse(readFileSync(join(privateDir,"parallel-todo-worktrees.json"),"utf8")).records;assert.equal(batches.length,1);const batch=batches[0];',
     '  assert.equal(batch.state,"prepared");assert.equal(batch.sourceHead,'+JSON.stringify(baseline)+');',
     '  const unit=batch.tasks.find(t=>t.writeSurfaces.length===1&&t.writeSurfaces[0]===name);assert.ok(unit);',
-    '  const canonical=value=>realpathSync.native(value).toLowerCase();assert.equal(canonical(request.repository),canonical(unit.worktreeRoot));assert.notEqual(canonical(request.repository),canonical(project));',
+    '  assert.ok(samePhysicalPath(request.repository,unit.worktreeRoot));assert.equal(samePhysicalPath(request.repository,project),false);',
     '  report.runnerWorktreeChecked=true;record();',
     '  const sessions=JSON.parse(readFileSync(join(privateDir,"parallel-worktree-sessions.json"),"utf8")).links;assert.equal(sessions.length,2);',
-    '  const linked=sessions.find(t=>t.sourceTodoId===unit.taskId);assert.ok(linked&&linked.childSessionId===request.isolationKey&&canonical(linked.childProjectId)===canonical(request.repository));',
+    '  const linked=sessions.find(t=>t.sourceTodoId===unit.taskId);assert.ok(linked&&linked.childSessionId===request.isolationKey&&samePhysicalPath(linked.childProjectId,request.repository));',
     '  assert.equal(request.candidate?.revision,batch.sourceHead);assert.equal(execFileSync("git",["-C",request.repository,"rev-parse","HEAD"],{encoding:"utf8"}).trim(),batch.sourceHead);',
     '  report.runnerSessionChecked=true;record();',
     '  assert.equal(readFileSync(join(request.repository,name),"utf8"),"original\\n");',
@@ -238,7 +237,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     '   }else{',
     '    const original=JSON.parse(readFileSync('+JSON.stringify(identityFile)+',"utf8"));',
     '    assert.equal(scope.sessionId,original.scope.sessionId);assert.ok(sameWorkspaceIdentityPath(scope.projectId,original.scope.projectId));',
-    '    assert.ok(existsSync(file)&&existsSync(original.sessionFile)&&realpathSync.native(file).toLowerCase()===realpathSync.native(original.sessionFile).toLowerCase());',
+    '    assert.ok(samePhysicalPath(file,original.sessionFile));',
     '    assert.ok(sameWorkspaceIdentityPath(todoPath,original.todoPath));report.reopenIdentityChecked=true;record();',
     '    assert.ok(ctx.sessionManager.getEntries().some(e=>e.type==="message"&&e.message.role==="user"&&Array.isArray(e.message.content)&&e.message.content.some(p=>p.type==="text"&&p.text==="P04_SYNTHETIC_SESSION_NO_MODEL_TURN")));',
     '    if(approved){report.recoveryChecked=true;record();ctx.ui.setWidget("p04-reopen",["P04-REOPEN-VERIFIED"]);return;}',
