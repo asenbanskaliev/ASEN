@@ -12,7 +12,6 @@ import {setTimeout as pause} from "node:timers/promises";
 import {SessionManager} from "@earendil-works/pi-coding-agent";
 import {createAsenExtension} from "../extensions/asen.js";
 import {AgentRuntime} from "../src/agents/agent-runtime.js";
-import {PiProcessRunner} from "../src/agents/pi-process-runner.js";
 import {parseAgentStore} from "../src/runtime/agents/agent-store.js";
 import {SessionTodoStore,parseTodoFile,todoProjectStorageFile} from "../src/runtime/lifecycle/todo-store.js";
 import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
@@ -22,7 +21,6 @@ import {ParallelChildSessionJournal} from "../src/runtime/agents/parallel-todo-s
 import {ParallelChildPlanClaimJournal} from "../src/runtime/agents/parallel-child-plan-claims.js";
 import {ParallelWorkerObservationJournal} from "../src/runtime/agents/parallel-worker-observation-journal.js";
 import {reconcileNativeChildTerminal} from "../src/runtime/agents/parallel-native-child-terminal.js";
-import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt-validator.js";
 import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
 import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
@@ -32,7 +30,7 @@ import {registerP04Child,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 // Permiso de consumo de #168 agotado. Solo banco sin proveedor.
 assert.ok(process.env.P04_DUAL_REAL!=="1"&&!process.env.NVIDIA_API_KEY,"P04: autorización histórica consumida; no repetir");
-const real=process.env.P04_DUAL_REAL==="1",model="nvidia/nemotron-3.5-lightning-30b-a3b";
+const real=false,model="nvidia/nemotron-3.5-lightning-30b-a3b";
 const paths=["a.txt","b.txt"],value=path=>"ASEN-P04-PARTIAL-"+path;
 const hash=text=>createHash("sha256").update(text).digest("hex");
 const read=file=>JSON.parse(readFileSync(file,"utf8"));
@@ -48,11 +46,9 @@ assert.equal(process.platform,"linux");
 assert.match(sha??"",/^[a-f0-9]{40}$/u);
 assert.equal(git(root,"rev-parse","HEAD"),sha);
 assert.equal(git(root,"status","--porcelain","--untracked-files=all"),"");
-assert.ok(real?process.env.NVIDIA_API_KEY:!process.env.NVIDIA_API_KEY);
+assert.ok(!process.env.NVIDIA_API_KEY);
 const packageDir=join(root,"node_modules","@earendil-works","pi-coding-agent"),meta=read(join(packageDir,"package.json"));
 assert.equal(meta.version,"1.6.0");
-const cli=join(packageDir,typeof meta.bin==="string"?meta.bin:meta.bin.pi);
-assert.ok(existsSync(cli));
 function setup(){
  const base=realpathSync(mkdtempSync(join(tmpdir(),"asen-p04-dual-"))),project=join(base,"repo"),home=join(base,"home"),privateDir=join(home,".asen"),piDir=join(home,"pi");
  try{
@@ -80,7 +76,7 @@ async function worker(f){
  const batches=new ParallelTodoWorktreeJournal(join(f.privateDir,"parallel-todo-worktrees.json"));
  const sessions=new ParallelChildSessionJournal(join(f.privateDir,"parallel-worktree-sessions.json"),batches);
  const seen=new Set(),dialogs=[];
- const runner={run:async(request,signal)=>{
+ const runner={run:async(request)=>{
   const path=request.writeSurfaces?.[0];
   assert.ok(paths.includes(path)&&request.writeSurfaces.length===1&&!seen.has(path));
   assert.equal(request.role,"worker");assert.equal(request.model,model);assert.equal(request.candidate?.revision,f.head);
@@ -94,9 +90,8 @@ async function worker(f){
   seen.add(path);
   const pidReceipt=pid=>publishReceipt(marker(f,path,"pid"),{pid,owner:process.pid,agentId:request.id,sessionId:request.isolationKey});
   const selected=()=>publishReceipt(marker(f,path,"model"),{agentId:request.id,sessionId:request.isolationKey,model,real});
-  const barrier=marker(f,path,"barrier"),attribution=marker(f,path,"attribution");
+  const barrier=marker(f,path,"barrier");
   const guardedArgs=[guard,String(process.pid),marker(f,path,"pid"),marker(f,path,"ack"),process.execPath];
-  if(!real){
    // Proceso hijo desechable, no Pi ni proveedor. Mismo supervisor y recuperación.
    const child=spawn(python,[...guardedArgs,"--input-type=module","-e",
     "import {writeFileSync,renameSync} from 'node:fs';const [file,bytes,barrier,record]=process.argv.slice(1);writeFileSync(file,bytes);writeFileSync(barrier+'.tmp',record);renameSync(barrier+'.tmp',barrier);process.kill(process.pid,'SIGSTOP');",
@@ -106,20 +101,6 @@ async function worker(f){
    if(!child.pid)return completion;
    pidReceipt(child.pid);selected();
    return completion;
-  }
-  const controller=new AbortController();
-  const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
-  let observed=false;
-  const pi=new PiProcessRunner({command:python,rpcArgs:[...guardedArgs,cli,"--mode","rpc"],policyRoot:root,
-   providerCredential:"NVIDIA_API_KEY",requireChildModelBeforePrompt:true,oneShotWritePath:path,
-   exactWriteReceipt:{path,fileSha256:hash(value(path)),barrierFile:barrier},attributionFile:attribution,
-   timeoutMs:120000,maxOutputBytes:60000,maxStreamBytes:240000,
-   onProcessStart:pidReceipt,onToolExecution:e=>{if(e.toolName!=="write"||e.isError)controller.abort();}});
-  const unsubscribe=pi.subscribeChildSelection(e=>{
-   if(e.taskId!==request.id||e.sessionId!==request.isolationKey||e.projectId!==request.repository||normalizeT06PiChildSelection(e.model,model)!==model){controller.abort();return;}
-   if(!observed){observed=true;selected();}
-  });
-  try{return await pi.run(request,combined);}finally{unsubscribe();}
  }};
  const agents=await AgentRuntime.open({storeFile:agentFile(f),runner,maxConcurrency:2});
  const tools=new Map();
@@ -162,7 +143,7 @@ async function supervise(){
  assertUnusedP04Report(reportPath);
  mkdirSync(dirname(reportPath),{recursive:true,mode:0o700});
  if(cancelReady)assertDistinctP04Receipts(reportPath,cancelReady);
- const report={schema:"asen.p04.dual-recovery/v1",sha,mode:real?"real-nvidia":"fixture-no-provider",model:real?model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
+ const report={schema:"asen.p04.dual-recovery/v1",sha,mode:"fixture-no-provider",model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
   bothAdmitted:false,bothStoppedAfterWrite:false,ownerKilled:false,groupsStopped:false,changesPreserved:false,interrupted:0,blocked:0,reopens:0,noReplay:false,successorNotStarted:false,globalFull:false,autoRetry:false,autoMerge:false,billingVerified:false};
  let f,host,hostState,cleanupDone=false,cleanupDeadline,termination=null;const verified=new Map(),acknowledged=new Set();
  const handlers=new Map(["SIGTERM","SIGINT","SIGHUP"].map(signal=>[signal,()=>{termination??=signal;} ]));
@@ -218,13 +199,12 @@ async function supervise(){
  }
  try{
   f=setup();report.stage="launch";
-  const env={...isolatedGitEnvironment(),HOME:f.home,USERPROFILE:f.home,PI_CODING_AGENT_DIR:f.piDir,ASEN_EXPECTED_SHA:sha,P04_DUAL_REAL:real?"1":"0",PI_TELEMETRY:"0",ASEN_NO_SKILL_REGISTRY:"1"};
+  const env={...isolatedGitEnvironment(),HOME:f.home,USERPROFILE:f.home,PI_CODING_AGENT_DIR:f.piDir,ASEN_EXPECTED_SHA:sha,P04_DUAL_REAL:"0",PI_TELEMETRY:"0",ASEN_NO_SKILL_REGISTRY:"1"};
   // Eliminar credenciales heredadas; solo la clave expresamente autorizada.
   const workerEnv=Object.fromEntries(Object.entries(env).filter(([key])=>["PATH","HOME","USERPROFILE","LANG","LC_ALL","TMPDIR","TMP","TEMP","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL","GIT_TERMINAL_PROMPT","PI_CODING_AGENT_DIR","ASEN_EXPECTED_SHA","P04_DUAL_REAL","PI_TELEMETRY","ASEN_NO_SKILL_REGISTRY"].includes(key)));
-  if(real)workerEnv.NVIDIA_API_KEY=process.env.NVIDIA_API_KEY;
   host=spawn(python,[guard,"--host",String(process.pid),process.execPath,"--import","tsx",fileURLToPath(import.meta.url),"worker",join(f.base,"fixture.json")],{cwd:root,env:workerEnv,stdio:"ignore",detached:true});
   hostState=observeP04HostExit(host);
-  const deadline=performance.now()+(real?190000:90000);
+  const deadline=performance.now()+90000;
   while(performance.now()<deadline&&!hostState.exited){
    checkTermination();await discover();checkTermination();
    if(cancelReady&&acknowledged.size===2){
@@ -255,11 +235,6 @@ async function supervise(){
    const info=await processInfo(proc.pid);checkTermination();assert.equal(info?.parent,host.pid);assert.ok(info?.state?.startsWith("T"));
    assert.equal(proc.sessionId,owner.childSessionId);assert.deepEqual(selection,{agentId:proc.agentId,sessionId:proc.sessionId,model,real});
    assert.equal(barrier.schemaVersion,1);assert.equal(barrier.agentId,proc.agentId);assert.equal(barrier.sessionId,proc.sessionId);assert.equal(barrier.toolName,"write");assert.ok(barrier.toolCallId);assert.equal(barrier.path,path);assert.equal(barrier.fileSha256,hash(value(path)));
-   if(real){
-    const claim=read(marker(f,path,"attribution")+".t06-claim");
-    assert.equal(claim.agentId,proc.agentId);assert.equal(claim.sessionId,proc.sessionId);assert.equal(claim.path,path);assert.equal(claim.toolCallId,barrier.toolCallId);assert.equal(claim.status,"claimed-not-verified");
-    assert.ok(existsSync(marker(f,path,"attribution")));
-   }
    const child={sessionId:owner.childSessionId,projectId:owner.childProjectId};
    assert.equal(SessionManager.open(owner.nativeSessionFile).getSessionId(),child.sessionId);
    const [row]=parseTodoFile(readFileSync(todoProjectStorageFile(todoRoot(f),child.projectId),"utf8")).items;
@@ -301,7 +276,7 @@ async function supervise(){
    if(i===0)prior=after;else assert.deepEqual(after,prior);
    assert.equal(launches,0);report.reopens++;
   }
-  checkTermination();Object.assign(report,{changesPreserved:true,interrupted:2,blocked:2,noReplay:true,successorNotStarted:true,stage:"complete",status:real?"PASS_REAL_TWO_WRITER_RECOVERY_TEST_ONLY":"PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"});
+  checkTermination();Object.assign(report,{changesPreserved:true,interrupted:2,blocked:2,noReplay:true,successorNotStarted:true,stage:"complete",status:"PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"});
  }catch(error){report.failure=classifyWriterFailure(error);}
  finally{
   try{const stopped=await stop();if(!stopped){report.status="BLOCKED";report.failure??="group-not-stopped";}else if(termination){report.ownerKilled=hostState?.signal==="SIGKILL";report.groupsStopped=true;}}catch{report.status="BLOCKED";report.failure??="cleanup-unverified";}
