@@ -16,3 +16,12 @@ test("Distingue salida normal, error y señal sin texto libre",()=>{
  assert.deepEqual(writerExitReceipt(null,"SIGKILL"),{event:"exit",code:null,signal:"SIGKILL"});
  assert.deepEqual(writerExitReceipt(999,"secreto"),{event:"exit",code:null,signal:"unknown"});
 });
+
+test("Lee el código una sola vez y conserva el fallo si el acceso lanza",()=>{
+ let reads=0;
+ const changing=Object.defineProperty(new Error("privado"),"code",{get(){return ++reads===1?"EACCES":"privado";}});
+ assert.equal(classifyWriterFailure(changing),"system-EACCES");
+ assert.equal(reads,1);
+ const throwing=Object.defineProperty(new Error("privado"),"code",{get(){throw Error("privado");}});
+ assert.equal(classifyWriterFailure(throwing),"unexpected-error");
+});
