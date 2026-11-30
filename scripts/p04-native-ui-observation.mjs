@@ -1,0 +1,46 @@
+// Observación exclusiva del banco P04. Nunca responde ni cambia una decisión de Pi.
+const titles = new Map([
+ ["Preparar dos carpetas Git aisladas?", "worktreeConfirmed"],
+ ["Preparar sesiones hijas Pi sin iniciar modelos?", "childSessionsConfirmed"],
+ ["Autorizar las dos escrituras ODD exactas de este lote?", "writerBatchConfirmed"]
+]);
+const causes = [
+ ["Source or child ODD changed during batch confirmation", "changedDuringConsent"],
+ ["Supervisor intent already claimed or journal unavailable; inspect child Todos and agents, no replay", "claimBlocked"],
+ ["Child Pi identity changed before consent; inspect durable child Todo/Agent records and do not retry", "childIdentityBlocked"],
+ ["Child Pi dispatch or identity validation failed ambiguously; inspect its durable Todo/Agent records before any further action", "dispatchAmbiguous"],
+ ["Worker dispatch blocked or ambiguous; inspect persisted Todo/Agent records", "dispatchBlocked"],
+ ["Child identity, worker or Git candidate changed; inspect before any new launch", "candidateBlocked"],
+ ["Child records or Git verification could not be read; inspect durable evidence, do not retry", "recordsBlocked"]
+];
+export function observePlanNotification(message) {
+ if(typeof message!=="string" || message.length>128000)return {};
+ let value;try{value=JSON.parse(message);}catch{return {};}
+ const result=value?.supervisedLaunch??value;
+ if(!Array.isArray(result?.started)||!Array.isArray(result?.blockers)||!["started","declined","blocked","partial-needs-review"].includes(result.status))return {};
+ const report={supervisorReported:true,supervisorStarted:result.status==="started",supervisorDeclined:result.status==="declined",supervisorBlocked:result.status==="blocked",supervisorPartial:result.status==="partial-needs-review",twoAdmitted:result.started.length===2};
+ for(const [suffix,key] of causes)report[key]=result.blockers.some(b=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix)));
+ report.unclassifiedBlocker=result.blockers.some(b=>!causes.some(([suffix])=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix))));
+ for(const [key,code] of [["dispatchCode_candidate_identity","candidate-identity"],["dispatchCode_candidate_or_basis","candidate-or-basis"],["dispatchCode_candidate_revision","candidate-revision"],["dispatchCode_skill_selection","skill-selection"],["dispatchCode_delegation_route","delegation-route"],["dispatchCode_route_rebuild","route-rebuild"],["dispatchCode_scope_rebuild","scope-rebuild"],["dispatchCode_request_identity","request-identity"],["dispatchCode_scope_mismatch","scope-mismatch"],["dispatchCode_instruction_mismatch","instruction-mismatch"],["dispatchCode_worker_consent","worker-consent"],["dispatchCode_todo_not_ready","todo-not-ready"],["dispatchCode_todo_changed","todo-changed"],["dispatchCode_unexpected_dispatch_result","unexpected-dispatch-result"],["dispatchCode_unknown","unknown"]])report[key]=result.dispatchBlockCode===code;
+ return report;
+}
+export function observeP04Ui(ui, record) {
+ const originals={confirm:ui.confirm,notify:ui.notify};
+ const descriptors=Object.fromEntries(Object.keys(originals).map(k=>[k,Object.getOwnPropertyDescriptor(ui,k)]));
+ if(typeof originals.confirm!=="function"||typeof originals.notify!=="function")throw Error("P04 UI unavailable");
+ const restore=()=>{for(const key of Object.keys(originals)){if(descriptors[key])Object.defineProperty(ui,key,descriptors[key]);else delete ui[key];}};
+ try{
+  ui.confirm=async function(...args){
+   const result=await originals.confirm.apply(this,args);
+   const key=titles.get(args[0]);
+   record(key?{[key]:result===true,[key+"Answered"]:typeof result==="boolean"}:{unexpectedDialog:true});
+   return result;
+  };
+  ui.notify=function(...args){
+   const result=originals.notify.apply(this,args);
+   const fields=observePlanNotification(args[0]);if(Object.keys(fields).length)record(fields);
+   return result;
+  };
+ }catch(error){restore();throw error;}
+ return restore;
+}

@@ -115,6 +115,8 @@ struct Output {
     HANDLE pipe{};
     HANDLE readyEvent{};
     HANDLE responseEvent{};
+    HANDLE secondConsent{}, writerConsent{}, activeWriters{};
+    bool approvedTrial{};
     DWORD end{};
     bool overflow{};
     const char* readyMarker = ready;
@@ -126,7 +128,7 @@ DWORD WINAPI drain(void* context) {
     auto& out = *static_cast<Output*>(context);
     char chunk[4096];
     bool seenReady = false;
-    bool seenResponse = false;
+    bool seenResponse = false, seenSecond = false, seenWriter = false, seenActive = false;
     for (;;) {
         DWORD count = 0;
         if (!ReadFile(out.pipe, chunk, static_cast<DWORD>(sizeof(chunk)), &count, nullptr)) {
@@ -134,7 +136,7 @@ DWORD WINAPI drain(void* context) {
             return 0;
         }
         if (count == 0) continue; // A zero-byte pipe write is not EOF.
-        if (out.bytes.size() + count > 65536) out.overflow = true;
+        if (out.bytes.size() + count > (out.approvedTrial ? 262144u : 65536u)) out.overflow = true;
         if (out.overflow) continue; // Keep draining so ClosePseudoConsole cannot deadlock on output.
         out.bytes.append(chunk, count);
         if (!seenReady && out.bytes.find(out.readyMarker) != std::string::npos) {
@@ -144,6 +146,11 @@ DWORD WINAPI drain(void* context) {
         if (!seenResponse && out.bytes.find(out.responseMarker) != std::string::npos) {
             check(SetEvent(out.responseEvent), "response event");
             seenResponse = true;
+        }
+        if (out.approvedTrial) {
+            if (!seenSecond && out.bytes.find("Preparar sesiones hijas Pi sin iniciar modelos?") != std::string::npos) { check(SetEvent(out.secondConsent), "second consent"); seenSecond = true; }
+            if (!seenWriter && out.bytes.find("Autorizar las dos escrituras ODD exactas de este lote?") != std::string::npos) { check(SetEvent(out.writerConsent), "writer consent"); seenWriter = true; }
+            if (!seenActive && out.bytes.find("P04-APPROVED-ROOTS-ACTIVE") != std::string::npos) { check(SetEvent(out.activeWriters), "active roots"); seenActive = true; }
         }
     }
 }
@@ -173,7 +180,7 @@ void send(HANDLE pipe, std::string_view text) {
     if (written != size) fail("short pipe write", written);
 }
 
-int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false) {
+int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false, bool nativeApproved = false) {
     const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     check(job != nullptr, "CreateJobObjectW");
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -192,6 +199,13 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
 
     Output out{};
     out.pipe = outputRead;
+    out.approvedTrial = nativeApproved;
+    if (nativeApproved) {
+        out.secondConsent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        out.writerConsent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        out.activeWriters = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        check(out.secondConsent && out.writerConsent && out.activeWriters, "create approval trial events");
+    }
     if (nativeDialog) {
         out.readyMarker = nativeReopen ? "P04-REOPEN-VERIFIED" : "P04-PI-READY";
         out.responseMarker = nativeReopen ? out.readyMarker : "Preparar dos carpetas Git aisladas?";
@@ -248,14 +262,26 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
         nativeStage("job-terminated");
     } else if (nativeDialog) {
         nativeStage("ready");
-        // Solo una orden de apertura. No enviar Enter, y/n, Escape ni otra
-        // respuesta después de que aparezca el diálogo de consentimiento.
+        // El modo sin consentimiento sigue enviando solo la orden de apertura.
+        // La variante aprobada de ensayo tiene marcadores independientes y acotados.
         send(inputWrite, "/p04-observe\r");
         nativeStage("command-sent");
         expectEvent(out.responseEvent, child.hProcess, "wait for native ASEN consent dialog");
         nativeStage("dialog-visible");
         if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("native dialog child not live", 0);
-        check(TerminateJobObject(job, 75), "terminate unapproved native dialog job");
+        if (nativeApproved) {
+            // Solo la variante de ensayo aislado responde a estos tres diálogos exactos.
+            send(inputWrite, "\r");
+            expectEvent(out.secondConsent, child.hProcess, "wait for child preparation consent");
+            nativeStage("second-consent-visible");
+            send(inputWrite, "\r");
+            expectEvent(out.writerConsent, child.hProcess, "wait for exact batch consent");
+            nativeStage("writer-consent-visible");
+            send(inputWrite, "\r");
+            expectEvent(out.activeWriters, child.hProcess, "wait for both admitted fixture runners");
+            nativeStage("two-roots-active");
+            check(TerminateJobObject(job, 77), "terminate approved synthetic trial job");
+        } else check(TerminateJobObject(job, 75), "terminate unapproved native dialog job");
         nativeStage("job-terminated");
     } else if (probeFailure) {
         // Fallo deliberado: esperar una respuesta que no puede llegar porque no
@@ -282,7 +308,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     if (waited != WAIT_OBJECT_0) fail("wait for child exit", waited);
     DWORD exitCode = 0;
     check(GetExitCodeProcess(child.hProcess, &exitCode), "GetExitCodeProcess");
-    if (exitCode != (nativeReopen ? 76u : (nativeDialog ? 75u : (probeFailure ? probeFailureExit : childExit)))) fail("unexpected child exit", exitCode);
+    if (exitCode != (nativeReopen ? 76u : (nativeDialog ? (nativeApproved ? 77u : 75u) : (probeFailure ? probeFailureExit : childExit)))) fail("unexpected child exit", exitCode);
     check(CloseHandle(child.hProcess), "close child process handle");
     if (nativeDialog) nativeStage("child-exited");
 
@@ -299,6 +325,11 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     check(CloseHandle(reader), "close reader");
     check(CloseHandle(out.readyEvent), "close ready event");
     check(CloseHandle(out.responseEvent), "close response event");
+    if (nativeApproved) {
+        check(CloseHandle(out.secondConsent), "close second consent event");
+        check(CloseHandle(out.writerConsent), "close writer consent event");
+        check(CloseHandle(out.activeWriters), "close active writers event");
+    }
     check(CloseHandle(outputRead), "close host output");
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
     check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
@@ -313,6 +344,11 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
             std::printf("P04 native-reopen=verified input=none child=terminated:76 close=returned eof=drained job=empty --native-reopen\n");
             if (std::fflush(stdout) != 0) fail("flush native reopen cleanup receipt", 0);
             return 76;
+        }
+        if (nativeApproved) {
+            std::printf("P04 native-approved=fixture-three-dialogs two-roots=active child=terminated:77 close=returned eof=drained job=empty --native-approved\n");
+            if (std::fflush(stdout) != 0) fail("flush native approved cleanup receipt", 0);
+            return 77;
         }
         std::printf("P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog\n");
         if (std::fflush(stdout) != 0) fail("flush native dialog cleanup receipt", 0);
@@ -340,6 +376,7 @@ int main(int argc, char** argv) {
         if (mode == "--native-child") return nativeConsoleChild();
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-reopen") return supervise(false, false, true, true);
+        if (mode == "--native-approved") return supervise(false, false, true, false, true);
         if (mode == "--normal" || mode == "--hang" || mode == "--probe-failure") {
             return supervise(mode == "--hang", mode == "--probe-failure");
         }
