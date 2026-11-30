@@ -33,12 +33,24 @@
     },
     "B": {
       "state": "asignado-continuacion-M3-M6",
-      "lease": null,
+      "lease": {
+        "id": "manual-B-G03-g2-retry-marker-20261130",
+        "team": "B",
+        "generation": 2,
+        "package": "B1",
+        "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
+        "branch": "feat/asen-equipo-B-G03-g2-reintento-nativo-20261130",
+        "phase": "G03: correlación reintento nativo explícito",
+        "files": [
+          "src/agents/pi-process-runner.ts",
+          "tests/pi-process-runner.test.ts"
+        ]
+      },
       "package": "B1",
       "scope": "Selección de modelos, alternativas e independencia",
       "pr": 153,
       "sha": "6a71abdbbccbe1479f6238da9d9712c78d88bdd8",
-      "next": "M3 G03: auditar continuidad del turno, correlación de intento y recuperación segura sin redespacho; pruebas focalizadas sin llamadas de modelos ni credenciales.",
+      "next": "G03: corregir marcador auto_retry_start sin willRetry y probar cierre prematuro, continuación y ausencia de nuevo prompt sin proveedor.",
       "files": [
         "src/runtime/lifecycle/todo-store.ts",
         "src/runtime/lifecycle/plan-dispatcher.ts",
@@ -1678,7 +1690,17 @@
       "resultSha": "7cea01ea4bcce9a305ea923a7813977acdb9ea5c"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "manual-B-G03-g2-retry-marker-20261130": {
+      "team": "B",
+      "files": [
+        "src/agents/pi-process-runner.ts",
+        "tests/pi-process-runner.test.ts"
+      ],
+      "branch": "feat/asen-equipo-B-G03-g2-reintento-nativo-20261130",
+      "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c"
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
