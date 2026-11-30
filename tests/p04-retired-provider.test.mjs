@@ -14,7 +14,8 @@ test("P04 conserva los lanzadores históricos cerrados",()=>{
  const dual=read("scripts/p04-two-real-writers.mjs"),single=read("scripts/p04-writer-real-github.ts");
  assert.match(dual,/assert\.ok\(process\.env\.P04_DUAL_REAL!=="1"&&!process\.env\.NVIDIA_API_KEY/u);
  assert.match(single,/function exigirEnsayoNoRetirado\(\):void\{throw Error\(/u);
- assert.ok(single.indexOf("exigirEnsayoNoRetirado();")<single.indexOf("const model="));
+ const guard=single.indexOf("exigirEnsayoNoRetirado();"),model=single.indexOf("const model=");
+ assert.ok(guard>=0&&model>=0&&guard<model);
 });
 
 test("P04 no carga una extensión desde un directorio temporal con credenciales",()=>{
