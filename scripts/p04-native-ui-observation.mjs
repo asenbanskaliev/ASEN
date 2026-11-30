@@ -1,3 +1,16 @@
+import {realpathSync,statSync} from "node:fs";
+
+/** Comparar objetos físicos sin plegar mayúsculas de volúmenes sensibles. */
+export function sameP04PhysicalPath(left,right){
+ if(typeof left!=="string"||typeof right!=="string")return false;
+ try{
+  const a=realpathSync.native(left),b=realpathSync.native(right);
+  if(a===b)return true;
+  const x=statSync(a,{bigint:true}),y=statSync(b,{bigint:true});
+  return x.ino!==0n&&x.dev===y.dev&&x.ino===y.ino;
+ }catch{return false;}
+}
+
 const dispatchCodeFields=[["dispatchCode_candidate_identity","candidate-identity"],["dispatchCode_candidate_or_basis","candidate-or-basis"],["dispatchCode_candidate_revision","candidate-revision"],["dispatchCode_skill_selection","skill-selection"],["dispatchCode_delegation_route","delegation-route"],["dispatchCode_route_rebuild","route-rebuild"],["dispatchCode_scope_rebuild","scope-rebuild"],["dispatchCode_request_identity","request-identity"],["dispatchCode_scope_mismatch","scope-mismatch"],["dispatchCode_instruction_mismatch","instruction-mismatch"],["dispatchCode_worker_consent","worker-consent"],["dispatchCode_todo_not_ready","todo-not-ready"],["dispatchCode_todo_changed","todo-changed"],["dispatchCode_unexpected_dispatch_result","unexpected-dispatch-result"],["dispatchCode_unknown","unknown"]];
 export const p04DispatchWitnessKeys=Object.freeze(dispatchCodeFields.map(([key])=>key));
 // Observación exclusiva del banco P04. Nunca responde ni cambia una decisión de Pi.
