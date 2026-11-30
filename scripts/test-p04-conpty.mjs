@@ -55,6 +55,7 @@ function supervise(exe, mode, cwd, env) {
     let timedOut = false;
     let killed = false;
     let reap;
+    let reapDeadline;
     function collect(buffer, chunk) {
       if (buffer.length + chunk.length <= 4096) return buffer + chunk;
       overflow = true;
@@ -69,6 +70,7 @@ function supervise(exe, mode, cwd, env) {
     const timer = setTimeout(() => {
       timedOut = true;
       killed = child.kill('SIGKILL'); // On Windows, terminates this exact process handle.
+      reapDeadline = performance.now() + 5_000;
       reap = setTimeout(() => {
         child.unref();
         child.stdout?.destroy();
@@ -79,6 +81,7 @@ function supervise(exe, mode, cwd, env) {
     child.once('close', (code, signal) => {
       clearTimeout(timer);
       clearTimeout(reap);
+      if (timedOut && performance.now() >= reapDeadline) return reject(new Error(`P04 ${mode}: watchdog did not observe supervisor reaping`));
       if (failure) return reject(failure);
       if (timedOut) {
         if (!killed || code !== null || signal !== 'SIGKILL') {
@@ -219,7 +222,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' }};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{if(approved){restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{if(approved){restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);assert.notEqual(report.unexpectedDialog,true,"P04 unexpected confirmation");report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
@@ -406,9 +409,10 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       assert.deepEqual(after.parent,before.parent,'La recuperación de los hijos no debe alterar las tareas ni el historial del padre');
       for(let i=0;i<2;i++){
         const prior=before.children[i],current=after.children[i];
-        assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);
+        assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);assert.deepEqual(current.entry.record.owner,prior.entry.record.owner);
         assert.deepEqual(current.entry.events.slice(0,-1),prior.entry.events);assert.equal(current.entry.events.length,prior.entry.events.length+1);
-        assert.equal(current.row.taskId,prior.row.taskId);assert.equal(current.row.events.at(-1).state,'blocked');assert.equal(current.row.events.at(-1).reason,'Linked agent was interrupted before completion; explicit review is required before continuing');
+        const {events:priorEvents,...priorTodo}=prior.row,{events:currentEvents,...currentTodo}=current.row;
+        assert.deepEqual(currentTodo,priorTodo,'La recuperación debe conservar el plan y la identidad de la tarea hija');assert.equal(currentEvents.at(-1).state,'blocked');assert.equal(current.row.events.at(-1).reason,'Linked agent was interrupted before completion; explicit review is required before continuing');
         assert.deepEqual(current.row.events.slice(0,-1),prior.row.events);assert.equal(current.row.events.length,prior.row.events.length+1);
       }
       if(attempt===1)first=after;else assert.deepEqual(after,first,'La segunda reapertura no debe repetir tareas ni eventos');
