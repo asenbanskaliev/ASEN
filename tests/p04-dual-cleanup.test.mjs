@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerP04Child,possiblyLiveGroup} from "../scripts/p04-dual-cleanup.mjs";
+import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone} from "../scripts/p04-dual-cleanup.mjs";
 test("P04 acuse fallido conserva PID de limpieza pero no admite arranque",()=>{
  const verified=new Map(),acknowledged=new Set(),receipt={pid:123};
  assert.throws(()=>registerP04Child(verified,acknowledged,"a.txt",receipt,()=>{throw Error("fallo");}),/fallo/);
@@ -14,4 +14,12 @@ test("P04 una consulta fallida no confirma cierre ni interrumpe el inventario",(
  assert.deepEqual([123,124].map(pid=>possiblyLiveGroup(pid,probe)),[true,false]);
  assert.deepEqual(probes,[123,124]);
  assert.equal(possiblyLiveGroup(123,()=>false),false);
+});
+
+test("P04 limpieza observa también grupos no admitidos y respeta el tiempo común",async()=>{
+ let time=0;const seen=[];const groups=new Set([123,124]);
+ assert.equal(await waitP04GroupsGone(groups,100,(pid,ms)=>{seen.push(pid);assert.ok(ms<=100-time);return pid===124;},()=>time,async ms=>{time+=ms;}),false);
+ assert.deepEqual(seen,[123,124,123,124]);
+ assert.equal(await waitP04GroupsGone(groups,200,()=>false,()=>time),true);
+ assert.equal(await waitP04GroupsGone(groups,100,()=>{throw Error("no debe consultar");},()=>time),false);
 });

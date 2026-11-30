@@ -25,6 +25,8 @@ export function observePlanNotification(message) {
  return report;
 }
 export function observeP04Ui(ui, record) {
+ let failed=false;
+ const observe=fields=>{try{record(fields);}catch{failed=true;}};
  const originals={confirm:ui.confirm,notify:ui.notify};
  const descriptors=Object.fromEntries(Object.keys(originals).map(k=>[k,Object.getOwnPropertyDescriptor(ui,k)]));
  if(typeof originals.confirm!=="function"||typeof originals.notify!=="function")throw Error("P04 UI unavailable");
@@ -33,14 +35,14 @@ export function observeP04Ui(ui, record) {
   ui.confirm=async function(...args){
    const result=await originals.confirm.apply(this,args);
    const key=titles.get(args[0]);
-   record(key?{[key]:result===true,[key+"Answered"]:typeof result==="boolean"}:{unexpectedDialog:true});
+   observe(key?{[key]:result===true,[key+"Answered"]:typeof result==="boolean"}:{unexpectedDialog:true});
    return result;
   };
   ui.notify=function(...args){
    const result=originals.notify.apply(this,args);
-   const fields=observePlanNotification(args[0]);if(Object.keys(fields).length)record(fields);
+   const fields=observePlanNotification(args[0]);if(Object.keys(fields).length)observe(fields);
    return result;
   };
  }catch(error){restore();throw error;}
- return restore;
+ return Object.assign(restore,{assertRecorded(){if(failed)throw Error("P04 UI observation failed");}});
 }

@@ -332,8 +332,13 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     }
     check(CloseHandle(outputRead), "close host output");
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
-    check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
-                                    static_cast<DWORD>(sizeof(accounting)), nullptr), "query job");
+    const ULONGLONG accountingDeadline = GetTickCount64() + 5000;
+    do {
+        check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
+                                        static_cast<DWORD>(sizeof(accounting)), nullptr), "query job");
+        if (accounting.ActiveProcesses == 0) break;
+        Sleep(25);
+    } while (GetTickCount64() < accountingDeadline);
     if (accounting.ActiveProcesses != 0 || (nativeDialog ? accounting.TotalProcesses < 2 : accounting.TotalProcesses != 1)) {
         fail("unexpected job accounting", accounting.ActiveProcesses);
     }

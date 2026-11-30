@@ -28,7 +28,7 @@ import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
 import {matchesP04Admission} from "./p04-dual-admission.mjs";
-import {registerP04Child,possiblyLiveGroup} from "./p04-dual-cleanup.mjs";
+import {registerP04Child,waitP04GroupsGone} from "./p04-dual-cleanup.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 // Permiso de consumo de #168 agotado. Solo banco sin proveedor.
 assert.ok(process.env.P04_DUAL_REAL!=="1"&&!process.env.NVIDIA_API_KEY,"P04: autorización histórica consumida; no repetir");
@@ -144,15 +144,16 @@ function processInfo(pid){
  try{const text=execFileSync("ps",["-o","ppid=,pgid=,stat=","-p",String(pid)],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:3000}).trim();
  const [parent,group,state]=text.split(/\s+/u);return {parent:Number(parent),group:Number(group),state};}catch{return undefined;}
 }
-function groupLive(pid){
- return execFileSync("ps",["-eo","pgid=,stat="],{encoding:"utf8",timeout:3000}).trim().split("\n").some(line=>{const [group,state]=line.trim().split(/\s+/u);return Number(group)===pid&&!state?.startsWith("Z");});
+function groupLive(pid,timeout=3000){
+ return execFileSync("ps",["-eo","pgid=,stat="],{encoding:"utf8",timeout}).trim().split("\n").some(line=>{const [group,state]=line.trim().split(/\s+/u);return Number(group)===pid&&!state?.startsWith("Z");});
 }
 async function supervise(){
  assert.ok(reportPath&&resolve(reportPath)===reportPath);
+ assert.ok(!existsSync(reportPath),"P04: elegir una ruta de recibo no utilizada");
  mkdirSync(dirname(reportPath),{recursive:true,mode:0o700});
  const report={schema:"asen.p04.dual-recovery/v1",sha,mode:real?"real-nvidia":"fixture-no-provider",model:real?model:null,authorization:"TEST_HOST_ONLY",humanConsent:false,nativeParentTui:false,status:"BLOCKED",stage:"fixture",failure:null,
   bothAdmitted:false,bothStoppedAfterWrite:false,ownerKilled:false,groupsStopped:false,changesPreserved:false,interrupted:0,blocked:0,reopens:0,noReplay:false,successorNotStarted:false,globalFull:false,autoRetry:false,autoMerge:false,billingVerified:false};
- let f,host,closed,exited=false,cleanupDone=false,termination=null;const verified=new Map(),acknowledged=new Set();
+ let f,host,closed,exited=false,exitSignal=null,cleanupDone=false,cleanupDeadline,termination=null;const verified=new Map(),acknowledged=new Set();
  const handlers=new Map(["SIGTERM","SIGINT","SIGHUP"].map(signal=>[signal,()=>{termination??=signal;} ]));
  for(const [signal,handler] of handlers)process.on(signal,handler);
  const checkTermination=()=>{if(termination)throw Error("P04 supervisor interrupted");};
@@ -186,10 +187,17 @@ async function supervise(){
  async function stop(){
   if(cleanupDone)return true;
   // No conceder nuevos acuses durante la limpieza.
-  if(host&&!exited){host.kill("SIGKILL");await closed;}
-  for(const {pid} of verified.values())if(possiblyLiveGroup(pid,groupLive)){try{process.kill(-pid,"SIGKILL");}catch{}}
-  for(let i=0;i<100&&[...verified.values()].some(x=>possiblyLiveGroup(x.pid,groupLive));i++)await pause(50);
-  cleanupDone=[...verified.values()].every(x=>!possiblyLiveGroup(x.pid,groupLive));
+  cleanupDeadline??=performance.now()+8000;
+  if(host&&!exited){host.kill("SIGKILL");await Promise.race([closed,pause(Math.max(0,cleanupDeadline-performance.now()))]);}
+  if(host&&!exited)return false;
+  // Este banco retirado solo ejecuta hijos sintéticos sin descendientes.
+  // PDEATHSIG los termina al caer el host; no señalar grupos numéricos reutilizables.
+  // Si faltan marcadores, no afirmar que conocemos todos los grupos.
+  if(!f||!host?.pid||!paths.every(path=>existsSync(marker(f,path,"pid"))))return false;
+  const groups=new Set();
+  for(const path of paths){const receipt=read(marker(f,path,"pid"));if(receipt.owner!==host.pid||!Number.isSafeInteger(receipt.pid)||receipt.pid<=1||receipt.pid===host.pid)return false;groups.add(receipt.pid);}
+  if(groups.size!==2)return false;
+  cleanupDone=await waitP04GroupsGone(groups,cleanupDeadline,groupLive);
   return cleanupDone;
  }
  try{
@@ -199,7 +207,7 @@ async function supervise(){
   const workerEnv=Object.fromEntries(Object.entries(env).filter(([key])=>["PATH","HOME","USERPROFILE","LANG","LC_ALL","TMPDIR","TMP","TEMP","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL","GIT_TERMINAL_PROMPT","PI_CODING_AGENT_DIR","ASEN_EXPECTED_SHA","P04_DUAL_REAL","PI_TELEMETRY","ASEN_NO_SKILL_REGISTRY"].includes(key)));
   if(real)workerEnv.NVIDIA_API_KEY=process.env.NVIDIA_API_KEY;
   host=spawn(python,[guard,"--host",String(process.pid),process.execPath,"--import","tsx",fileURLToPath(import.meta.url),"worker",join(f.base,"fixture.json")],{cwd:root,env:workerEnv,stdio:"ignore",detached:true});
-  closed=new Promise(resolve=>{host.once("exit",()=>{exited=true;resolve();});host.once("error",()=>{exited=true;resolve();});});
+  closed=new Promise(resolve=>{host.once("exit",(_code,signal)=>{exitSignal=signal;exited=true;resolve();});host.once("error",()=>{exited=true;resolve();});});
   const deadline=performance.now()+(real?190000:90000);
   while(performance.now()<deadline&&!exited){
    checkTermination();await discover();checkTermination();
@@ -271,7 +279,7 @@ async function supervise(){
   checkTermination();Object.assign(report,{changesPreserved:true,interrupted:2,blocked:2,noReplay:true,successorNotStarted:true,stage:"complete",status:real?"PASS_REAL_TWO_WRITER_RECOVERY_TEST_ONLY":"PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"});
  }catch(error){report.failure=classifyWriterFailure(error);}
  finally{
-  try{const stopped=await stop();if(!stopped){report.status="BLOCKED";report.failure??="group-not-stopped";}else if(termination){report.ownerKilled=!!host&&exited;report.groupsStopped=true;}}catch{report.status="BLOCKED";report.failure??="cleanup-unverified";}
+  try{const stopped=await stop();if(!stopped){report.status="BLOCKED";report.failure??="group-not-stopped";}else if(termination){report.ownerKilled=exitSignal==="SIGKILL";report.groupsStopped=true;}}catch{report.status="BLOCKED";report.failure??="cleanup-unverified";}
   if(termination){report.status="BLOCKED";report.failure="supervisor-terminated";report.terminationSignal=termination;}
   for(const [signal,handler] of handlers)process.removeListener(signal,handler);
   publishReceipt(reportPath,report);console.log(JSON.stringify(report));

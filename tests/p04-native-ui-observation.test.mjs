@@ -23,3 +23,11 @@ test("P04 reconoce solo códigos de bloqueo conocidos",()=>{
  assert.equal(observePlanNotification(message("worker-consent")).dispatchCode_worker_consent,true);
  assert.ok(!JSON.stringify(observePlanNotification(message("secret-token"))).includes("secret-token"));
 });
+
+test("P04 un fallo del testigo no cambia confirmación ni notificación",async()=>{
+ const ui={async confirm(){return true;},notify(){return 42;}};
+ const restore=observeP04Ui(ui,()=>{throw Error("disco");});
+ assert.equal(await ui.confirm("Autorizar las dos escrituras ODD exactas de este lote?"),true);
+ assert.equal(ui.notify(JSON.stringify({status:"started",started:[],blockers:[]})),42);
+ assert.throws(()=>restore.assertRecorded(),/observation failed/);restore();
+});
