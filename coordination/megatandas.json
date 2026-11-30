@@ -86,27 +86,12 @@
     },
     "C": {
       "state": "asignado-continuacion-M3-M6",
-      "lease": {
-        "id": "manual-C-M4-3-cortes-20261130",
-        "team": "C",
-        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
-        "files": [
-          "src/review/review-risk.ts",
-          "tests/review-risk.test.ts",
-          "src/review/pi-model-reviewer.ts",
-          "tests/pi-model-reviewer.test.ts",
-          "src/runtime/lifecycle/native-integration-review.ts",
-          "tests/asen-c-checkpoint-recovery.test.ts",
-          "src/review/dual-rejudgment.ts",
-          "tests/dual-rejudgment-two-rounds-negative.test.ts"
-        ],
-        "phase": "Tres cortes independientes en una tanda, integración y CI única"
-      },
+      "lease": null,
       "package": "C1",
       "scope": "Revisión, recibos, jueces, Fix y aceptación final",
       "pr": 132,
       "sha": "23bc4ce17c5716df38dde3119e7653ed55125aee",
-      "next": "M4-B: G05 correlación de resultados parciales y terminales; sin activar aislamiento no acreditado.",
+      "next": "M4: tres cortes independientes publicados en candidato 67a9561771681b85193a409acb702b6829620404 PR #171; validar antes de incorporar, continuar pendientes de cada grupo sin activar S12.",
       "files": [
         "src/runtime/lifecycle/native-integration-review.ts",
         "tests/native-partition-flow.test.ts"
@@ -197,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "M4-D: consolidar tandas independientes tras CI/revisión; P04 #169 pendiente de correcciones y rebase de integración; G03 corte incorporado exacto. Sin main.",
+      "next": "Consolidar M4 tras CI/revisión; P04 #169 CI y pruebas superadas aae07794, pero ocho nuevas observaciones impiden integrar; reconciliar base #163 G03 antes del cierre P04.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -1693,22 +1678,7 @@
       "resultSha": "7cea01ea4bcce9a305ea923a7813977acdb9ea5c"
     }
   ],
-  "temporaryOwnership": {
-    "manual-C-M4-3-cortes-20261130": {
-      "team": "C",
-      "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
-      "files": [
-        "src/review/review-risk.ts",
-        "tests/review-risk.test.ts",
-        "src/review/pi-model-reviewer.ts",
-        "tests/pi-model-reviewer.test.ts",
-        "src/runtime/lifecycle/native-integration-review.ts",
-        "tests/asen-c-checkpoint-recovery.test.ts",
-        "src/review/dual-rejudgment.ts",
-        "tests/dual-rejudgment-two-rounds-negative.test.ts"
-      ]
-    }
-  },
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
@@ -5604,42 +5574,47 @@
           "scope": "G04 + P01",
           "owner": "B",
           "target": "Revisión proporcional e independencia de modelos",
-          "state": "reservado-corte-inicial",
+          "state": "primer-corte-publicado-no-validado",
           "files": [
             "src/review/review-risk.ts",
             "tests/review-risk.test.ts",
             "src/review/pi-model-reviewer.ts",
             "tests/pi-model-reviewer.test.ts"
-          ]
+          ],
+          "sha": "d4b641a82338254380c258a3b2de694baa6a0658"
         },
         {
           "id": "M4-B",
           "scope": "G05",
           "owner": "C",
           "target": "Dictámenes auténticos, correlación y registro",
-          "state": "reservado-corte-inicial",
+          "state": "primer-corte-publicado-no-validado",
           "files": [
             "src/runtime/lifecycle/native-integration-review.ts",
             "tests/asen-c-checkpoint-recovery.test.ts"
-          ]
+          ],
+          "sha": "65435822b31b01a126700ca869e2a20d9b9d33a9"
         },
         {
           "id": "M4-C",
           "scope": "G06 + P06",
           "owner": "D",
           "target": "Fix y límite durable de rondas",
-          "state": "reservado-corte-inicial",
+          "state": "primer-corte-publicado-no-validado",
           "files": [
             "src/review/dual-rejudgment.ts",
             "tests/dual-rejudgment-two-rounds-negative.test.ts"
-          ]
+          ],
+          "sha": "634df5703fce87948fe739120a77d515910c6507"
         },
         {
           "id": "M4-D",
           "owner": "E",
           "scope": "consolidación",
           "target": "Integrar cortes disjuntos, revisión independiente y CI exacta",
-          "state": "pendiente"
+          "state": "candidato-publicado-pendiente-ci",
+          "sha": "67a9561771681b85193a409acb702b6829620404",
+          "pr": 171
         }
       ],
       "constraints": "Máximo dos reservas de escritura simultáneas; superficies disjuntas; capacidades dependientes de S12 desactivadas; sin proveedor ni main."
