@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report} from "../scripts/p04-dual-cleanup.mjs";
+import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "../scripts/p04-dual-cleanup.mjs";
 test("P04 acuse fallido conserva PID de limpieza pero no admite arranque",()=>{
  const verified=new Map(),acknowledged=new Set(),receipt={pid:123};
  assert.throws(()=>registerP04Child(verified,acknowledged,"a.txt",receipt,()=>{throw Error("fallo");}),/fallo/);
@@ -42,4 +42,26 @@ test("P04 destino de recibo ocupado incluso con enlace roto",async()=>{
  const {mkdtemp,symlink,rm}=await import("node:fs/promises"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
  const dir=await mkdtemp(join(tmpdir(),"p04-report-"));
  try{const file=join(dir,"receipt");assert.doesNotThrow(()=>assertUnusedP04Report(file));await symlink(join(dir,"absent"),file);assert.throws(()=>assertUnusedP04Report(file),/ruta de recibo no utilizada/);}finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("P04 no admite dos recibos en el mismo destino físico",{skip:process.platform!=="linux"},async()=>{
+ const {mkdtemp,symlink,rm}=await import("node:fs/promises"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const root=await mkdtemp(join(tmpdir(),"p04-recibos-")),alias=root+"-alias";
+ try{
+  await symlink(root,alias,"dir");
+  assert.throws(()=>assertDistinctP04Receipts(join(root,"result"),join(alias,"result")),/destinos distintos/);
+  assert.doesNotThrow(()=>assertDistinctP04Receipts(join(root,"result"),join(alias,"ready")));
+ }finally{await rm(alias,{force:true});await rm(root,{recursive:true,force:true});}
+});
+test("P04 un error de señal no acredita salida del anfitrión iniciado",async()=>{
+ const {EventEmitter}=await import("node:events");
+ const host=Object.assign(new EventEmitter(),{pid:123});
+ const state=observeP04HostExit(host);
+ host.emit("error",Error("signal"));
+ assert.equal(state.exited,false);assert.equal(state.signal,null);assert.ok(state.error);
+ host.emit("exit",null,"SIGKILL");await state.closed;
+ assert.equal(state.exited,true);assert.equal(state.signal,"SIGKILL");
+ const missing=new EventEmitter(),failed=observeP04HostExit(missing);
+ missing.emit("error",Error("spawn"));await failed.closed;
+ assert.equal(failed.exited,true);assert.equal(failed.signal,null);
 });
