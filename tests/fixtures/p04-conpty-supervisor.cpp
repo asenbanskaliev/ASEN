@@ -333,13 +333,17 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     check(CloseHandle(outputRead), "close host output");
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
     const ULONGLONG accountingDeadline = GetTickCount64() + 5000;
+    bool emptyBeforeDeadline = false;
     do {
         check(QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting,
                                         static_cast<DWORD>(sizeof(accounting)), nullptr), "query job");
-        if (accounting.ActiveProcesses == 0) break;
+        if (accounting.ActiveProcesses == 0 && GetTickCount64() < accountingDeadline) {
+            emptyBeforeDeadline = true;
+            break;
+        }
         Sleep(25);
     } while (GetTickCount64() < accountingDeadline);
-    if (accounting.ActiveProcesses != 0 || (nativeDialog ? accounting.TotalProcesses < 2 : accounting.TotalProcesses != 1)) {
+    if (!emptyBeforeDeadline || (nativeDialog ? accounting.TotalProcesses < 2 : accounting.TotalProcesses != 1)) {
         fail("unexpected job accounting", accounting.ActiveProcesses);
     }
     check(CloseHandle(job), "close private job");
