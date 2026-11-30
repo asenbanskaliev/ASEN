@@ -102,8 +102,10 @@ async function worker(f){
     "import {writeFileSync,renameSync} from 'node:fs';const [file,bytes,barrier,record]=process.argv.slice(1);writeFileSync(file,bytes);writeFileSync(barrier+'.tmp',record);renameSync(barrier+'.tmp',barrier);process.kill(process.pid,'SIGSTOP');",
     join(request.repository,path),value(path),barrier,JSON.stringify({schemaVersion:1,agentId:request.id,sessionId:request.isolationKey,toolName:"write",toolCallId:"fixture",path,fileSha256:hash(value(path))})],
     {cwd:request.repository,env:{PATH:process.env.PATH??""},stdio:"ignore",detached:true});
-   assert.ok(child.pid);pidReceipt(child.pid);selected();
-   return new Promise(resolve=>{child.once("exit",()=>resolve({id:request.id,ok:false,output:"Fixture finalizada sin corte"}));child.once("error",()=>resolve({id:request.id,ok:false,output:"Fixture no iniciada"}));});
+   const completion=new Promise(resolve=>{child.once("exit",()=>resolve({id:request.id,ok:false,output:"Fixture finalizada sin corte"}));child.on("error",()=>resolve({id:request.id,ok:false,output:"Fixture no iniciada"}));});
+   if(!child.pid)return completion;
+   pidReceipt(child.pid);selected();
+   return completion;
   }
   const controller=new AbortController();
   const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
@@ -199,7 +201,9 @@ async function supervise(){
   cleanupDeadline??=performance.now()+8000;
   if(host&&!hostState?.exited){
    try{host.kill("SIGKILL");}catch{/* Un fallo al señalar no confirma salida. */}
-   await Promise.race([hostState.closed,pause(Math.max(0,cleanupDeadline-performance.now()))]);
+   let timer;
+   try{await Promise.race([hostState.closed,new Promise(resolve=>{timer=setTimeout(resolve,Math.max(0,cleanupDeadline-performance.now()));})]);}
+   finally{clearTimeout(timer);}
   }
   if(host&&!hostState?.exited){host.unref();return false;}
   // Este banco retirado solo ejecuta hijos sintéticos sin descendientes.
@@ -287,6 +291,11 @@ async function supervise(){
     after.push({entry,rows});
    }
    assert.deepEqual(read(linkFile(f)),beforeLinks);assert.deepEqual((await todos.list(identity)).map(({current,...row})=>row),beforeSource);
+   const receipts=await observations.listSource(identity,await sessionJournal.listSource(identity));
+   assert.equal(receipts.length,2);
+   assert.deepEqual(receipts.map(r=>r.sourceTodoId).sort(),batch.tasks.map(t=>t.taskId).sort());
+   for(const item of records){const receipt=receipts.find(r=>r.agentId===item.entry.record.id);assert.ok(receipt);assert.equal(receipt.agentState,"interrupted");assert.equal(receipt.childTodoState,"blocked");assert.equal(receipt.childSessionId,item.child.sessionId);assert.equal(receipt.childTodoId,item.row.taskId);}
+   after.push(receipts);
    assert.equal((await agents.list(identity)).length,0);assert.equal(git(f.project,"rev-parse","HEAD"),f.head);assert.equal(git(f.project,"status","--porcelain"),"");
    for(const path of [...paths,"c.txt"])assert.equal(readFileSync(join(f.project,path),"utf8"),"original");
    if(i===0)prior=after;else assert.deepEqual(after,prior);
