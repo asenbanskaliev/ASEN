@@ -61,7 +61,7 @@ import {TaskAgentTodoReconciler} from "../src/runtime/agents/task-agent-reconcil
 import {acceptIndependentReview,type ReviewVerification} from "../src/runtime/lifecycle/review-acceptance.js";
 import {ReceiptVerifierService} from "../src/evidence/receipt-verifier.js";
 import {dispatchNextPlanTask,plannedExplorerProfileOrigin,plannedExplorerFallback} from "../src/runtime/lifecycle/plan-dispatcher.js";
-import {reviewNativePartitionWithTests,reviewNativeIntegratedCandidate,inspectPartitionPolicy,acceptNativeIntegration,verifyNativeIntegrationAcceptance,exactPassingReceipt,nativeReviewCheckpointStatus,markNativeDualReviewPending,assertNativeDualReviewReceipt,canResumeUnstartedDualReview,markNativeDualReviewAttemptStarted,saveNativeReviewCheckpoint,restoreNativeIntegrationReview,readNativeReviewMetrics} from "../src/runtime/lifecycle/native-integration-review.js";
+import {reviewNativePartitionWithTests,reviewNativeIntegratedCandidate,inspectPartitionPolicy,acceptNativeIntegration,verifyNativeIntegrationAcceptance,exactPassingReceipt,nativeReviewCheckpointStatus,hasIncompatibleNativeReviewCheckpoint,markNativeDualReviewPending,assertNativeDualReviewReceipt,canResumeUnstartedDualReview,markNativeDualReviewAttemptStarted,saveNativeReviewCheckpoint,restoreNativeIntegrationReview,readNativeReviewMetrics} from "../src/runtime/lifecycle/native-integration-review.js";
 import {summarizeParentFlow,summarizeChildFlow} from "../src/runtime/agents/flow-metrics.js";
 import type {NativeIntegrationCandidate} from "../src/runtime/agents/parallel-native-integration.js";
 import {resolvePiReviewRegistry} from "../src/review/pi-model-reviewer.js";
@@ -2761,9 +2761,11 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(!todoStorePromise)return {status:"unavailable",reason:"No hay diario Todo."};
     const identity=await sessionIdentity(ctx);
     const todos=await todoStorePromise,receipts=new ReceiptVerifierService(path.join(home(),".asen","receipts"));
+    const checkpoint=await checkpointInput(candidate,ctx);
+    const incompatible=await hasIncompatibleNativeReviewCheckpoint(checkpoint);validate();
+    if(incompatible)return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
     const recovered=await inspectCompletedNativePartition({candidate,identity,todos,receipts,validate:async()=>{validate();}});
     if(recovered)return recovered; // No volver a lanzar una sucesora ya guardada.
-    const checkpoint=await checkpointInput(candidate,ctx);
     const report=await restoreNativeIntegrationReview(checkpoint);validate();
     if(!report)return {status:"blocked",reason:"Se necesita integration-review del candidato exacto en esta sesión."};
     const proof={candidate,report,sessionId:identity.sessionId,receipts};
@@ -2795,6 +2797,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(activeIntegrationFlows.has(key))return {status:"blocked",reason:"Ya hay un avance activo para este candidato."};
     activeIntegrationFlows.add(key);
     try{
+     const incompatible=await hasIncompatibleNativeReviewCheckpoint(checkpoint);validate();
+     if(incompatible)return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
      const completed=await inspectCompletedNativePartition({candidate,identity:{sessionId:checkpoint.sessionId,projectId:candidate.repository},todos:checkpoint.todos,receipts:checkpoint.receipts,validate:async()=>validate()});
      if(completed){
       // Una petición natural de continuación puede solicitar permiso NUEVO para
