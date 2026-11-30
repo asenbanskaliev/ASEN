@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {enlacePiHijoIntacto} from "../src/runtime/agents/parallel-parent-supervisor.js";
+import {enlacePiHijoIntacto,exactChildDispatchProject,classifyChildDispatchBlock} from "../src/runtime/agents/parallel-parent-supervisor.js";
+import {mkdtempSync,mkdirSync,rmSync,realpathSync,existsSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 
 type Enlaces=Parameters<typeof enlacePiHijoIntacto>[0];
 const enlace={
@@ -30,4 +33,31 @@ test("B: solo el enlace Pi exacto mantiene la identidad autorizada",()=>{
   "lote-1","origen-1",huella),false);
  assert.equal(enlacePiHijoIntacto(comoEnlaces([enlace]),
   "otro-lote","origen-1",huella),false);
+});
+
+test("P04 conserva el candidato exacto y rechaza una raíz física distinta",t=>{
+ const base=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-p04-identidad-")));
+ t.after(()=>rmSync(base,{recursive:true,force:true}));
+ const root=join(base,"ProyectoP04"),other=join(base,"Otro");
+ mkdirSync(root);mkdirSync(other);
+ const canonical=realpathSync.native(root);
+ assert.equal(exactChildDispatchProject(root,canonical),root);
+ assert.equal(exactChildDispatchProject(other,canonical),undefined);
+ assert.equal(exactChildDispatchProject(join(base,"ausente"),canonical),undefined);
+ assert.equal(exactChildDispatchProject("ProyectoP04",canonical),undefined);
+});
+test("P04 Windows conserva la grafía del candidato ya verificado",{skip:process.platform!=="win32"},t=>{
+ const base=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-p04-grafia-")));
+ t.after(()=>rmSync(base,{recursive:true,force:true}));
+ const root=join(base,"ProyectoP04");mkdirSync(root);
+ const alternate=join(base,"proyectop04");
+ if(!existsSync(alternate)){t.skip("Volumen sensible a mayúsculas");return;}
+ const canonical=realpathSync.native(root);
+ assert.notEqual(alternate,canonical);
+ assert.equal(exactChildDispatchProject(alternate,canonical),alternate);
+});
+test("P04 motivo de rechazo acotado, sin copiar datos privados",()=>{
+ assert.equal(classifyChildDispatchBlock("The persisted worker candidate belongs to another project; rebuild the plan."),"candidate-identity");
+ assert.equal(classifyChildDispatchBlock("Pi user declined the exact scoped write authorization; the plan was not changed."),"worker-consent");
+ assert.equal(classifyChildDispatchBlock("secret-token"),"unknown");
 });
