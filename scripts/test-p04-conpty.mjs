@@ -89,6 +89,7 @@ function supervise(exe, mode, cwd, env) {
         }
         return reject(new WatchdogTimeout(`P04 ${mode}: external timeout (${deadlineMs} ms); supervisor terminated and reaped`));
       }
+      if (performance.now() >= deadline) return reject(new Error(`P04 ${mode}: completion after deadline`));
       if (mode === '--native-approved' && code === 77 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === approvedStageReceipt) return resolve(nativeApprovedReceipt);
       if (mode === '--native-dialog' && code === 75 && signal === null && receiptOnTime && !overflow && stdout === expected && stderr === nativeStageReceipt) {
         return resolve(nativeDialogReceipt);
@@ -193,7 +194,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' for(const name of ["on","registerCommand","registerTool","getCommands","getAllTools"]){if(typeof adapter[name]!=="function")throw Error("P04_PUBLIC_API_UNAVAILABLE");}',
     ' adapter.registerCommand=(name,command)=>{if(name==="asen-plan")plan=command.handler;return pi.registerCommand(name,command);};',
     ' const fixtureRunner={run:async request=>{',
-    '  if(!approved||reopening)return forbid();',
+    '  if(!approved||reopening||report.worktreeConfirmed!==true||report.childSessionsConfirmed!==true||report.writerBatchConfirmed!==true)return forbid();',
     '  report.runnerEntered=true;record();try{',
     '  const names=request.writeSurfaces;assert.equal(request.role,"worker");assert.equal(names?.length,1);const name=names[0];',
     '  assert.ok(["a.txt","b.txt"].includes(name)&&!active.has(name));assert.equal(request.model,"openai/gpt-4o");',
@@ -216,7 +217,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' }};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{if(approved){restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{if(approved){restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
