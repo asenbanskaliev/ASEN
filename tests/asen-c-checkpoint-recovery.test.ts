@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {assertNativeReviewCheckpointProgress,readNativeReviewMetrics} from "../src/runtime/lifecycle/native-integration-review.js";
+import {assertNativeReviewCheckpointProgress,readNativeReviewMetrics,nativeReviewCheckpointStatus,restoreNativeIntegrationReview,canResumeUnstartedDualReview,markNativeDualReviewPending} from "../src/runtime/lifecycle/native-integration-review.js";
 import {loadReceiptSigningKey} from "../src/evidence/review-receipt.js";
 import {createHash,createHmac} from "node:crypto";
 import {mkdtemp,rm,writeFile} from "node:fs/promises";
@@ -97,6 +97,18 @@ test("G05 conserva diagnóstico de registros v1 firmados incompatibles, sin trat
   assert.deepEqual(metrics.reviews.map(row=>row.batchId),["valido"]);
   assert.equal(metrics.unavailable,3);
   assert.equal(metrics.billingVerified,false);
+  const input=(batchId:string)=>({candidate:{batchId,repository:projectId,commit,tree},sessionId,storageDir:dir,
+   todos:{list:async()=>{throw Error("No consultar política con registro incompatible");}},
+   receipts:{readReceiptState:async()=>{throw Error("No consultar recibos con registro incompatible");}}
+  } as unknown as Parameters<typeof nativeReviewCheckpointStatus>[0]);
+  for(const batchId of ["duplicado","consumo"]){
+   assert.equal(await nativeReviewCheckpointStatus(input(batchId)),"incompatible-v1");
+   await assert.rejects(()=>restoreNativeIntegrationReview(input(batchId)),/Checkpoint v1 incompatible/u);
+   await assert.rejects(()=>canResumeUnstartedDualReview(input(batchId)),/Checkpoint v1 incompatible/u);
+   await assert.rejects(()=>markNativeDualReviewPending(input(batchId)),/Checkpoint v1 incompatible/u);
+  }
+  await assert.rejects(()=>nativeReviewCheckpointStatus(input("firma-invalida")),/sin firma válida/u);
+  assert.equal(await nativeReviewCheckpointStatus(input("ausente")),"absent");
   assert.deepEqual(metrics.blockedHistorical.map(row=>row.batchId).sort(),["consumo","duplicado"]);
   for(const row of metrics.blockedHistorical){
    assert.equal(row.reason,"incompatible-v1");assert.equal(row.acceptance,"not-accepted");
