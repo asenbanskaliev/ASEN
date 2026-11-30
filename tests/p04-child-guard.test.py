@@ -1,0 +1,105 @@
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+WRAPPER = Path(__file__).resolve().parent.parent / "scripts" / "p04-child-guard.py"
+
+
+class GuardTest(unittest.TestCase):
+    def test_espera_acuse_y_conserva_pid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt, ack, result = [Path(tmp) / x for x in ("pid", "ack", "result")]
+            child = subprocess.Popen(
+                [sys.executable, str(WRAPPER), str(os.getpid()), str(receipt), str(ack),
+                 sys.executable, "-c", "import os,sys;open(sys.argv[1],'w').write(str(os.getpid()))", str(result)],
+                start_new_session=True)
+            try:
+                record = {"pid": child.pid, "owner": os.getpid(), "agentId": "a", "sessionId": "s"}
+                receipt.write_text(json.dumps(record))
+                time.sleep(.15)
+                self.assertIsNone(child.poll())
+                self.assertFalse(result.exists())
+                ack.write_text(json.dumps(record))
+                self.assertEqual(child.wait(timeout=5), 0)
+                self.assertEqual(result.read_text(), str(child.pid))
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
+
+    def test_rechaza_acuse_de_otro_proceso(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt, ack, result = [Path(tmp) / x for x in ("pid", "ack", "result")]
+            child = subprocess.Popen(
+                [sys.executable, str(WRAPPER), str(os.getpid()), str(receipt), str(ack),
+                 sys.executable, "-c", "import sys;open(sys.argv[1],'w').write('mal')", str(result)],
+                start_new_session=True)
+            try:
+                record = {"pid": child.pid, "owner": os.getpid(), "agentId": "a", "sessionId": "s"}
+                receipt.write_text(json.dumps(record))
+                ack.write_text(json.dumps({**record, "sessionId": "otra"}))
+                self.assertEqual(child.wait(timeout=5), 71)
+                self.assertFalse(result.exists())
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
+
+    def test_muerte_padre_antes_y_despues_de_acuse(self):
+        for approved in (False, True):
+            with self.subTest(approved=approved), tempfile.TemporaryDirectory() as tmp:
+                receipt, ack, result, ready = [Path(tmp) / x for x in ("pid", "ack", "result", "ready")]
+                code = """import json,os,subprocess,sys,time
+from pathlib import Path
+wrapper,receipt,ack,result,ready,approved=sys.argv[1:]
+child=subprocess.Popen([sys.executable,wrapper,str(os.getpid()),receipt,ack,sys.executable,'-c','import os,signal,sys;open(sys.argv[1],"w").close();os.kill(os.getpid(),signal.SIGSTOP)',result],start_new_session=True)
+record={"pid":child.pid,"owner":os.getpid(),"agentId":"a","sessionId":"s"}
+Path(receipt).write_text(json.dumps(record))
+if approved=="1": Path(ack).write_text(json.dumps(record))
+Path(ready).write_text(str(child.pid))
+time.sleep(20)
+"""
+                parent = subprocess.Popen([sys.executable, "-c", code, str(WRAPPER), str(receipt), str(ack), str(result), str(ready), str(int(approved))])
+                pid = None
+                try:
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline and (not ready.exists() or (approved and not result.exists())):
+                        time.sleep(.025)
+                    self.assertTrue(ready.exists())
+                    pid = int(ready.read_text())
+                    self.assertEqual(result.exists(), approved)
+                    parent.kill()
+                    parent.wait(timeout=5)
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        stat = Path(f"/proc/{pid}/stat")
+                        try:
+                            state = stat.read_text().rsplit(")", 1)[1].split()[0]
+                        except FileNotFoundError:
+                            break
+                        if state == "Z":
+                            break
+                        time.sleep(.025)
+                    else:
+                        self.fail("El proceso hijo sobrevivió a su propietario")
+                    self.assertEqual(result.exists(), approved)
+                finally:
+                    if parent.poll() is None:
+                        parent.kill()
+                        parent.wait(timeout=5)
+                    # Solo los hijos de este entorno desechable registrados por el padre.
+                    if pid is not None:
+                        try:
+                            os.kill(pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+
+
+if __name__ == "__main__":
+    unittest.main()

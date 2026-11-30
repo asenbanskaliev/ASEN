@@ -35,6 +35,8 @@ const read=file=>JSON.parse(readFileSync(file,"utf8"));
 const git=(cwd,...args)=>execFileSync("git",["-C",cwd,...args],{env:isolatedGitEnvironment(),encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:10000}).trim();
 const agentFile=f=>join(f.privateDir,"agents.json"),linkFile=f=>join(f.privateDir,"task-agent-links.json"),todoRoot=f=>join(f.privateDir,"todos");
 const marker=(f,name,kind)=>join(f.privateDir,name+"."+kind+".json");
+const guard=join(root,"scripts","p04-child-guard.py"),python="/usr/bin/python3";
+assert.ok(existsSync(python)&&existsSync(guard));
 const reportPath=process.env.ASEN_P04_DUAL_REPORT;
 assert.equal(process.platform,"linux");
 assert.match(sha??"",/^[a-f0-9]{40}$/u);
@@ -85,9 +87,10 @@ async function worker(f){
   const pidReceipt=pid=>publishReceipt(marker(f,path,"pid"),{pid,owner:process.pid,agentId:request.id,sessionId:request.isolationKey});
   const selected=()=>publishReceipt(marker(f,path,"model"),{agentId:request.id,sessionId:request.isolationKey,model,real});
   const barrier=marker(f,path,"barrier"),attribution=marker(f,path,"attribution");
+  const guardedArgs=[guard,String(process.pid),marker(f,path,"pid"),marker(f,path,"ack"),process.execPath];
   if(!real){
    // Proceso hijo desechable, no Pi ni proveedor. Mismo supervisor y recuperación.
-   const child=spawn(process.execPath,["--input-type=module","-e",
+   const child=spawn(python,[...guardedArgs,"--input-type=module","-e",
     "import {writeFileSync,renameSync} from 'node:fs';const [file,bytes,barrier,record]=process.argv.slice(1);writeFileSync(file,bytes);writeFileSync(barrier+'.tmp',record);renameSync(barrier+'.tmp',barrier);process.kill(process.pid,'SIGSTOP');",
     join(request.repository,path),value(path),barrier,JSON.stringify({schemaVersion:1,agentId:request.id,sessionId:request.isolationKey,toolName:"write",toolCallId:"fixture",path,fileSha256:hash(value(path))})],
     {cwd:request.repository,env:{PATH:process.env.PATH??""},stdio:"ignore",detached:true});
@@ -97,7 +100,7 @@ async function worker(f){
   const controller=new AbortController();
   const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
   let observed=false;
-  const pi=new PiProcessRunner({command:process.execPath,rpcArgs:[cli,"--mode","rpc"],policyRoot:root,
+  const pi=new PiProcessRunner({command:python,rpcArgs:[...guardedArgs,cli,"--mode","rpc"],policyRoot:root,
    providerCredential:"NVIDIA_API_KEY",requireChildModelBeforePrompt:true,oneShotWritePath:path,
    exactWriteReceipt:{path,fileSha256:hash(value(path)),barrierFile:barrier},attributionFile:attribution,
    timeoutMs:120000,maxOutputBytes:60000,maxStreamBytes:240000,
@@ -149,7 +152,10 @@ async function supervise(){
   for(const path of paths)if(!verified.has(path)&&existsSync(marker(f,path,"pid"))){
    try{
     const receipt=read(marker(f,path,"pid")),pid=receipt.pid,info=processInfo(pid);
-    if(receipt.owner===host.pid&&Number.isSafeInteger(pid)&&pid>1&&pid!==host.pid&&info?.parent===host.pid&&info.group===pid&&!info.state.startsWith("Z"))verified.set(path,{...receipt,pid});
+    if(receipt.owner===host.pid&&Number.isSafeInteger(pid)&&pid>1&&pid!==host.pid&&info?.parent===host.pid&&info.group===pid&&!info.state.startsWith("Z")){
+     // El hijo no puede ejecutar Pi hasta que el supervisor confirme su identidad.
+     verified.set(path,{...receipt,pid});publishReceipt(marker(f,path,"ack"),receipt);
+    }
    }catch{/* Un PID no verificado nunca se señala. */}
   }
  }
@@ -177,6 +183,7 @@ async function supervise(){
    await pause(50);
   }
   assert.ok(!exited&&verified.size===2);assert.equal(new Set([...verified.values()].map(x=>x.pid)).size,2);
+  report.stage="admission";
   const {identity,sessionFile}=read(join(f.privateDir,"parent.json")),admission=read(join(f.privateDir,"admitted.json"));
   assert.equal(admission.real,real);assert.equal(admission.dialogs,3);assert.equal(admission.admitted.length,2);
   assert.equal(SessionManager.open(sessionFile).getSessionId(),identity.sessionId);assert.equal(identity.projectId,f.project);
@@ -184,7 +191,8 @@ async function supervise(){
   const [batch]=await sourceJournal.list(identity),owners=await sessionJournal.listSource(identity);
   assert.equal(batch.state,"prepared");assert.equal(batch.sourceHead,f.head);assert.equal(batch.tasks.length,2);assert.equal(owners.length,2);
   const beforeAgents=parseAgentStore(readFileSync(agentFile(f),"utf8")).entries,beforeLinks=read(linkFile(f)),beforeSource=parseTodoFile(readFileSync(todoProjectStorageFile(todoRoot(f),f.project),"utf8")).items;
-  assert.equal(beforeAgents.length,2);assert.equal(beforeLinks.links.length,2);assert.equal(beforeSource.length,3);assert.equal(beforeSource.find(t=>t.dependsOn.length===2).events.at(-1).state,"planned");
+  assert.equal(beforeAgents.length,2);assert.equal(beforeLinks.links.length,2);assert.equal(beforeSource.length,3);assert.equal(beforeSource.find(t=>t.dependsOn?.length===2)?.events.at(-1)?.state,"planned");
+  report.stage="verify-stopped-writers";
   const records=paths.map(path=>{
    const proc=verified.get(path),unit=batch.tasks.find(t=>t.writeSurfaces.length===1&&t.writeSurfaces[0]===path),owner=owners.find(t=>t.sourceTodoId===unit.taskId);
    const barrier=read(marker(f,path,"barrier")),selection=read(marker(f,path,"model")),entry=beforeAgents.find(e=>e.record.id===proc.agentId);

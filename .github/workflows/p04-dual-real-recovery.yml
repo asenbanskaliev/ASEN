@@ -34,6 +34,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node --check scripts/p04-two-real-writers.mjs
+          python3 tests/p04-child-guard.test.py
           timeout 260s node --import tsx scripts/p04-two-real-writers.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
@@ -86,6 +87,7 @@ jobs:
           test "$(gh api "/repos/asenbanskaliev/ASEN/actions/workflows/p04-dual-real-recovery.yml/runs?head_sha=$ASEN_EXPECTED_SHA&event=push&per_page=100" --jq '.workflow_runs[0].conclusion')" = success
           npm ci --ignore-scripts --no-audit --no-fund
           node --check scripts/p04-two-real-writers.mjs
+          python3 tests/p04-child-guard.test.py
       - name: Ejecutar dos Writers reales y recuperar sin repetir
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -97,6 +99,8 @@ jobs:
           test "$(gh api repos/asenbanskaliev/ASEN/pulls/$PR_NUMBER --jq .head.sha)" = "$ASEN_EXPECTED_SHA"
           test "$(gh api repos/asenbanskaliev/ASEN/pulls/$PR_NUMBER --jq '.labels[].name' | grep -Fx "p04dual-$ASEN_EXPECTED_SHA")" = "p04dual-$ASEN_EXPECTED_SHA"
           node scripts/await-exact-validation.mjs 0
+          test "$(gh api /repos/asenbanskaliev/ASEN/commits/$ASEN_EXPECTED_SHA/check-runs --jq '[.check_runs[] | select(.name == "CodeRabbit")] | sort_by(.id) | last | select(.status == "completed") | .conclusion')" = success
+          test "$(gh api "/repos/asenbanskaliev/ASEN/actions/workflows/p04-dual-real-recovery.yml/runs?head_sha=$ASEN_EXPECTED_SHA&event=push&per_page=100" --jq '.workflow_runs[0] | select(.status == "completed") | .conclusion')" = success
           unset GH_TOKEN
           test -n "$NVIDIA_API_KEY"
           timeout 260s node --import tsx scripts/p04-two-real-writers.mjs
