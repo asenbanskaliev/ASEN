@@ -1,4 +1,4 @@
-import importlib.util
+import types
 import json
 import os
 import signal
@@ -21,9 +21,8 @@ def publish(path, value):
 
 class GuardTest(unittest.TestCase):
     def test_acuse_validado_despues_del_plazo_no_ejecuta(self):
-        spec = importlib.util.spec_from_file_location('p04_guard', WRAPPER)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = types.ModuleType('p04_guard')
+        exec(compile(WRAPPER.read_text(), str(WRAPPER), 'exec'), module.__dict__)
         record = {'pid': 123, 'owner': 456, 'agentId': 'a', 'sessionId': 's'}
         with patch.object(module, 'arm_parent_death', return_value=456), \
              patch.object(module.sys, 'argv', [str(WRAPPER), '456', 'pid', 'ack', '/bin/false']), \
