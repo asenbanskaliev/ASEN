@@ -215,7 +215,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' }};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{const raw=await plan(planArgs,ctx);report.commandReturned=true;record();if(approved){const result=JSON.parse(raw);report.preparationPassed=result.worktreePreparation?.status==="prepared";report.childrenPrepared=result.childPreparation?.status==="prepared";report.batchStarted=result.supervisedLaunch?.status==="started";report.twoAdmitted=result.supervisedLaunch?.started?.length===2;record();assert.ok(report.preparationPassed&&report.childrenPrepared&&report.batchStarted&&report.twoAdmitted,"P04 fixture batch not admitted");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);try{await plan(planArgs,ctx);report.commandReturned=true;record();if(approved){let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
@@ -316,6 +316,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     '}'
   ].join('\n');
   writeFileSync(probe,source);
+  // La API pública de Pi retorna void en sus comandos. La admisión se acredita
+  // con diarios duraderos, nunca interpretando el valor de retorno del host.
   const args=[process.execPath,binary,'--no-extensions','--extension',probe,'--no-skills','--no-builtin-tools','--provider','openai','--model','gpt-4o','--session',sessionFile];
   assert.ok(args.every(a=>!a.includes('"')&&!a.includes('\r')&&!a.includes('\n')));
   let result;
@@ -323,7 +325,18 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     result=await supervise(exe,approved?'--native-approved':'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
   }finally{
     // Solo campos acotados de un test descartable; no mostrar salida, rutas ni credenciales.
-    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','preparationPassed','childrenPrepared','batchStarted','twoAdmitted','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
+    if(approved){
+      const dir=join(home,'.asen');
+      const safeRead=(file,key)=>{try{const data=JSON.parse(readFileSync(file,'utf8'));return Array.isArray(data[key])?data[key]:null;}catch{return null;}};
+      const batches=safeRead(join(dir,'parallel-todo-worktrees.json'),'records');
+      const sessions=safeRead(join(dir,'parallel-worktree-sessions.json'),'links');
+      const agents=safeRead(agentFile,'entries');
+      const links=safeRead(linkFile,'links');
+      const states=['queued','running','completed','failed','interrupted','cancelled'];
+      const counts=Object.fromEntries(states.map(state=>[state,agents?.filter(e=>e.record?.state===state).length??null]));
+      console.log('P04_DURABLE '+JSON.stringify({prepared:batches?.filter(b=>b.state==='prepared').length??null,childSessions:sessions?.length??null,taskAgentLinks:links?.length??null,agentStates:counts}));
+    }
+    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
   }
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
