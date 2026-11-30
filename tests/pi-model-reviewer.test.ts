@@ -197,3 +197,10 @@ test("B+ la declaración con prefijo ajeno no une identidades distintas",async()
  assert.throws(()=>inspectReviewIdentity(short,short,{provider:"p",model:"p/judge"}),/identity mismatch/u);
  assert.equal(inspectReviewIdentity(long,long,{provider:"p",model:"p/judge"}).status,"declared-match");
 });
+
+
+test("P01 no ofrece modelos independientes si la identidad autora explícita es inválida",()=>{
+ let queries=0;const catalog:PiReviewRegistry={getAvailable(){queries++;return [reviewer];},hasConfiguredAuth(){return true;},streamSimple(){throw Error("sin proveedor");}};
+ for(const invalid of [{provider:"",id:"author"},{provider:"nvidia",id:"a/../b"},{provider:"nvidia/alias",id:"a"}])assert.deepEqual(availableIndependentPiReviewers(catalog,invalid),[]);
+ assert.equal(queries,0);assert.deepEqual(availableIndependentPiReviewers(catalog,undefined),[reviewer]);
+});
