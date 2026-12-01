@@ -8,7 +8,19 @@
   "teams": {
     "A": {
       "state": "asignado-continuacion-M3-M6",
-      "lease": null,
+      "lease": {
+        "id": "manual-A-P04-g2-20261201-plan-linux-3b43c77",
+        "team": "A",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "3b43c77812d71b92d498cb3b83acb7f6689847fb",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          "scripts/p04-two-real-writers.mjs"
+        ],
+        "phase": "Preservación del plan original en ensayo Linux sin proveedor",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
