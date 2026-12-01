@@ -61,3 +61,12 @@ Corte: 2026-12-01. Candidato admitido PR #163: `3efb0e649c5e292380bd8d0bd7094f67
 ## Secuencia de admisión
 
 A y D mantienen ramas independientes. B/C auditan las filas pendientes de lectura y revisión/Fix, sin duplicar implementación. E integra únicamente SHA exactos con CI, Gate y revisión independiente, y vuelve a comprobar la matriz del receptor. CTX-3 solo si duplicación medida; CTX-4 no obligatorio. Si el alcance de aceptación exige una prueba de proveedor todavía no acreditada, señalar la autorización específica pendiente antes de ejecutarla; no sustituir con evidencia sintética ni activar capacidades excluidas. Revisión final sobre el SHA acumulativo antes de cualquier decisión de cierre.
+
+## Actualización: CTX-5 admitido y pruebas de recuperación
+
+- Candidato actual #163: `39cbe3178b03be975374cfb1f18c07397c47f503`. [CI exacta 46742717900](https://github.com/asenbanskaliev/ASEN/actions/runs/46742717900), Gate 46742717663 y CodeRabbit superados. Compatibilidad nuevamente 24/24, registros [Linux](https://github.com/asenbanskaliev/ASEN/actions/runs/46742717900/job/142983942901), [Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/46742717900/job/142983942545), [macOS](https://github.com/asenbanskaliev/ASEN/actions/runs/46742717900/job/142983941644).
+- Evidencia offline por fila: [suite Linux](https://github.com/asenbanskaliev/ASEN/actions/runs/46742717900/job/142983941824), pruebas 247 (CTX-5), 267 (elecciones RPC sin modelo), 743 (Pi nativo veto escritura padre), 2175–2177 (modo y captura), 2546–2548 y 2587 (independencia y reservas), 2943–2944 (contexto sin autoridad y aislado). No equivalen a decisiones autónomas con proveedor real.
+- P04 SHA `0ce4594e0d2cf2ed200686253840419befc50362`: [registro del diálogo](https://github.com/asenbanskaliev/ASEN/actions/runs/46748720943/job/143005604645) acredita notificación visible sin diálogo, selector visible sin consentimiento, recuperación sintética y enlazada sin replay. Cuatro pruebas específicas correctas; falta CI/Gate y revisión exacta completa. No repetir el ensayo real anterior.
+- [CTX-3 #176](https://github.com/asenbanskaliev/ASEN/pull/176) SHA `43a87f3ce0b276a81f564837e6577d12464c203c`: cambio aislado de deduplicación de memoria y pruebas SQLite. Pendiente de validación; no atribuir ahorro real de tokens ni de coste.
+
+Estado global permanece `globalFull:false`. S12 excluido. No modificar main.

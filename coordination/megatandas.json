@@ -114,9 +114,9 @@
       "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
-      "pr": 175,
+      "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "CTX-3: repetición textual de memoria breve demostrada por fixture SQLite; nueva rama publicada. Validar ahorro de bytes y conservación de títulos iguales, contenido adicional, aislamiento y base sin consulta. Sin inferencia de tokens reales.",
+      "next": "CTX-3 #176 publicada; validar diferencia de bytes en SQLite real, límites, títulos iguales y privacidad. No aplicar otras reducciones sin duplicación demostrada. CTX-6 después de revisión independiente.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -125,8 +125,8 @@
       "tests": "Regresiones nuevas publicadas; CI completa y revisión pendientes.",
       "blocker": null,
       "generation": 2,
-      "candidatePR": 175,
-      "candidateSha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "candidatePR": 176,
+      "candidateSha": "43a87f3ce0b276a81f564837e6577d12464c203c",
       "correctionBase": "6f52855777e20ff81d1b3cfefdeb8bcfe6ba8ddb",
       "reviewFindings": [
         4705072726
@@ -199,7 +199,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "CTX-5 #175 admitida en #163. Integrar P04 únicamente tras CI/Gate/revisión exacta. Actualizar matriz M6 y revalidar SHA final.",
+      "next": "Integrar #169 y #176 solo tras controles y revisión de SHA exacto. Matriz Pi 24/24 nuevamente acreditada en #163; auditoría offline por fila M6. No repetir modelos.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -5920,7 +5920,7 @@
             }
           ],
           "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-          "pr": null
+          "pr": 176
         },
         "E": {
           "branch": "feat/asen-megatandas-E-consolidacion-20261130",
@@ -5994,7 +5994,7 @@
           "ci": 46742717900,
           "gate": 46742717663,
           "review": "success",
-          "state": "admitida-en-163",
+          "state": "admitida-en-163-ci-exacta",
           "limitation": "24 pares de bytes sintéticos; no tokens ni coste real"
         }
       },
@@ -6017,7 +6017,8 @@
           175
         ],
         "pendingUnits": [
-          169
+          169,
+          176
         ]
       },
       "parallelRound": {
@@ -6039,11 +6040,11 @@
         },
         "prs": {
           "A": 169,
-          "D": 175
+          "D": 176
         },
         "reviewRequests": {
-          "A": 7325422259,
-          "D": 7325421439
+          "A": 7326250348,
+          "D": 7326412869
         }
       }
     },
@@ -6059,6 +6060,7 @@
       },
       "compatibility": {
         "state": "24-de-24-sha-actual",
+        "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
         "versions": [
           "1.2.0",
           "1.6.0"
@@ -6074,11 +6076,11 @@
           "JSON",
           "print"
         ],
-        "ci": 46735935809,
+        "ci": 46742717900,
         "jobs": [
-          142959681078,
-          142959681193,
-          142959681248
+          142983942901,
+          142983942545,
+          142983941644
         ],
         "providerCalls": 0
       },
@@ -6093,10 +6095,78 @@
         {
           "pr": 169,
           "sha": "0ce4594e0d2cf2ed200686253840419befc50362"
+        },
+        {
+          "pr": 176,
+          "sha": "43a87f3ce0b276a81f564837e6577d12464c203c"
         }
       ],
       "globalFull": false,
-      "currentCandidate": "39cbe3178b03be975374cfb1f18c07397c47f503"
+      "currentCandidate": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "offlineVerified": {
+        "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "job": 142983941824,
+        "tests": [
+          {
+            "id": 247,
+            "scope": "CTX-5: 24 pares sintéticos"
+          },
+          {
+            "id": 267,
+            "scope": "Pi RPC: transporte de elecciones canónicas y ASEN sin modelo"
+          },
+          {
+            "id": 743,
+            "scope": "Pi nativo: lectura permitida y escritura del padre denegada en delegación completa; modelo simulado"
+          },
+          {
+            "id": 2175,
+            "scope": "captura de modo conserva modelos y perfiles"
+          },
+          {
+            "id": 2176,
+            "scope": "guía de modo completa sin contradicción"
+          },
+          {
+            "id": 2177,
+            "scope": "entrada natural conserva captura y bloqueos"
+          },
+          {
+            "id": 2546,
+            "scope": "dependencia omitida y dos unidades listas"
+          },
+          {
+            "id": 2547,
+            "scope": "pareja sin solape"
+          },
+          {
+            "id": 2548,
+            "scope": "rechazo de candidato antiguo y duplicidad"
+          },
+          {
+            "id": 2587,
+            "scope": "preparación excluye dependencias y reservas ajenas"
+          },
+          {
+            "id": 2943,
+            "scope": "progreso sin IDs ni autoridad"
+          },
+          {
+            "id": 2944,
+            "scope": "plan solo sesión/proyecto exactos"
+          }
+        ]
+      },
+      "p04Negative": {
+        "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
+        "run": 46748720943,
+        "job": 143005604645,
+        "state": "superada",
+        "notification": "visible-dialog-absent",
+        "confirmation": "visible-input-command-only",
+        "interruption": "noReplay",
+        "providerCalls": 0
+      }
     }
   }
 }
