@@ -111,12 +111,25 @@
     },
     "D": {
       "state": "ctx5-offline-admitido",
-      "lease": null,
+      "lease": {
+        "id": "manual-D-D1-g2-ctx3-memoria-20261201",
+        "team": "D",
+        "generation": 2,
+        "package": "D1",
+        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "branch": "feat/asen-equipo-D-D1-g2-ctx3-memoria-20261201",
+        "files": [
+          "src/memory/pi-integration.ts",
+          "tests/pi-memory-integration.test.ts"
+        ],
+        "phase": "CTX-3 deduplicación conservadora de memoria con regresiones",
+        "status": "activa"
+      },
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 175,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
-      "next": "CTX-3: auditar duplicados reales de memoria, plan y skills; no eliminar contenido sin medición. CTX-6: preparar reversión y auditoría independiente; sin modelos.",
+      "next": "CTX-3: repetición textual exacta de recuerdos breves entre base y búsqueda; medir bytes, preservar contenido adicional, títulos iguales distintos y aislamiento. Sin cambios de AGENTS.md, presupuesto, skills o permisos.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -826,7 +839,9 @@
       "tests/context-guidance-assembly.test.ts",
       "tests/pi-history-stats.test.ts",
       "scripts/asen-d-ctx5-offline.ts",
-      "tests/asen-d-ctx5-offline.test.ts"
+      "tests/asen-d-ctx5-offline.test.ts",
+      "src/memory/pi-integration.ts",
+      "tests/pi-memory-integration.test.ts"
     ],
     "E": [
       "extensions/asen.ts",
@@ -5884,13 +5899,13 @@
           "scope": "M6 objetivos 11–13 y 15: auditar pruebas de riesgo/revisión/Fix y límites de checkpoints históricos, S12 excluido. No modificar #171 admitida. Si defecto, corte aislado con reserva nueva."
         },
         "D": {
-          "branch": "feat/asen-equipo-D-D1-g2-ctx5-offline-20261201",
-          "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+          "branch": "feat/asen-equipo-D-D1-g2-ctx3-memoria-20261201",
+          "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
           "files": [
-            "scripts/asen-d-ctx5-offline.ts",
-            "tests/asen-d-ctx5-offline.test.ts"
+            "src/memory/pi-integration.ts",
+            "tests/pi-memory-integration.test.ts"
           ],
-          "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
+          "scope": "CTX-3: repetición textual exacta de recuerdos breves entre base y búsqueda; medir bytes, preservar contenido adicional, títulos iguales distintos y aislamiento. Sin cambios de AGENTS.md, presupuesto, skills o permisos.",
           "next": "G07: en base f0400bc, workspaceKey normaliza NFC y pliega mayúsculas en Darwin/Windows aun en volúmenes sensibles; riesgo de mezclar proyectos distintos. Reproducir con dos directorios físicos distintos y alias del mismo directorio; usar identidad física verificable sin mezclar proyectos, preservando compatibilidad legítima con rutas históricas y sin publicar rutas. Además seenSessionIds se marca antes de comprobar ámbito de proyecto: verificar que una sesión ajena con ID repetido no oculte una sesión propia. No cambiar semántica histórica de rangos de fecha ni exponer IDs de modelos arbitrarios de historial; byModel hoy solo acredita coincidencia exacta con modelo activo, cualquier ampliación necesita contrato de identidad y prueba de privacidad. Agrupar pruebas negativas sin proveedor; revisión independiente obligatoria.",
           "candidates": [
             {
@@ -5903,7 +5918,7 @@
             }
           ],
           "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
-          "pr": 175
+          "pr": null
         },
         "E": {
           "branch": "feat/asen-megatandas-E-consolidacion-20261130",
