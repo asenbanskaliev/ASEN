@@ -110,26 +110,13 @@
       }
     },
     "D": {
-      "state": "ctx5-offline-admitido",
-      "lease": {
-        "id": "manual-D-D1-g2-ctx3-memoria-20261201",
-        "team": "D",
-        "generation": 2,
-        "package": "D1",
-        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "branch": "feat/asen-equipo-D-D1-g2-ctx3-memoria-20261201",
-        "files": [
-          "src/memory/pi-integration.ts",
-          "tests/pi-memory-integration.test.ts"
-        ],
-        "phase": "CTX-3 deduplicación conservadora de memoria con regresiones",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 175,
-      "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
-      "next": "CTX-3: repetición textual exacta de recuerdos breves entre base y búsqueda; medir bytes, preservar contenido adicional, títulos iguales distintos y aislamiento. Sin cambios de AGENTS.md, presupuesto, skills o permisos.",
+      "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
+      "next": "CTX-3: repetición textual de memoria breve demostrada por fixture SQLite; nueva rama publicada. Validar ahorro de bytes y conservación de títulos iguales, contenido adicional, aislamiento y base sin consulta. Sin inferencia de tokens reales.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -144,7 +131,7 @@
       "reviewFindings": [
         4705072726
       ],
-      "branch": "feat/asen-equipo-D-D1-g2-ctx5-offline-20261201",
+      "branch": "feat/asen-equipo-D-D1-g2-ctx3-memoria-20261201",
       "g07Candidate": {
         "branch": "feat/asen-megatandas-D-contexto-20261130",
         "sha": "d7daa4bd14067b85ebbb76662870eeee05b6d631",
@@ -1908,6 +1895,21 @@
       "phase": "Reforzar de una vez identidad de sesión, diario íntegro y prueba de opciones del diálogo visible",
       "status": "liberada-tras-publicar",
       "resultSha": "0ce4594e0d2cf2ed200686253840419befc50362"
+    },
+    {
+      "id": "manual-D-D1-g2-ctx3-memoria-20261201",
+      "team": "D",
+      "generation": 2,
+      "package": "D1",
+      "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "branch": "feat/asen-equipo-D-D1-g2-ctx3-memoria-20261201",
+      "files": [
+        "src/memory/pi-integration.ts",
+        "tests/pi-memory-integration.test.ts"
+      ],
+      "phase": "CTX-3 deduplicación conservadora de memoria con regresiones",
+      "status": "liberada-tras-publicar",
+      "resultSha": "43a87f3ce0b276a81f564837e6577d12464c203c"
     }
   ],
   "temporaryOwnership": {},
@@ -5917,7 +5919,7 @@
               "sha": "5679c266d85cafd56cf419117a339ea89bc63ea2"
             }
           ],
-          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+          "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
           "pr": null
         },
         "E": {
@@ -6033,7 +6035,7 @@
         "state": "dos-cortes-publicados-reservas-liberadas",
         "candidates": {
           "A": "0ce4594e0d2cf2ed200686253840419befc50362",
-          "D": "39cbe3178b03be975374cfb1f18c07397c47f503"
+          "D": "43a87f3ce0b276a81f564837e6577d12464c203c"
         },
         "prs": {
           "A": 169,
