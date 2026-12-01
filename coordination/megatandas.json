@@ -193,7 +193,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "P04 #169: candidato 0bfab2445acdf1b76310baf9664773f21da399c2 con espera acotada de cancelación y preservación de evidencia ante cierre no acreditado. CI/revisión exacta pendiente. G07 #172 publicado y sin reserva. M4 #171 CI completa y Gate correctos, cero hilos, advertencia de recuperación de v1 incompatibles a registrar antes de integración.",
+      "next": "M4 #171 integrado exacto; reconciliar bases #169 y #172, validar acumulativo. G02 ya implementado. Sin proveedor.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -717,15 +717,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "E-M4-20261201-integracion-171",
-        "generation": 2,
-        "package": "E1",
-        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
-        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
-        "phase": "integracion-m4",
-        "candidate": "d81fd3717cd926147dff2f0249e2f8629a5b04f0"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -733,6 +725,18 @@
         "previousVerified": "8189fb07711d55789cffbb03b858fd990018d468",
         "state": "pendiente-ci-y-revision",
         "scope": "Prueba sin proveedor; 30s espera y 5s cierre forzado del supervisor propio, nunca PASS si excede plazo. No modificar permisos."
+      },
+      "m4TechnicalIntegration": {
+        "pr": 171,
+        "sha": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+        "target": 163,
+        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+        "ci": 46589041147,
+        "releaseGate": 46589041034,
+        "openReviewThreads": 0,
+        "advisory": "Advertencia menor de CodeRabbit: un registro histórico firmado v1 que no cumple las nuevas reglas, o uno dañado, bloquea también la continuación de una partición cerrada. Es una limitación conservadora: no se restaura autoridad ni se despacha sucesora con evidencia incompatible; se conservan diario y registro, se expone diagnóstico informativo en métricas. No acredita migración ni recuperación de todos los v1. Mantener sin activar dependencias de S12.",
+        "scope": "corte independiente integrado; aceptación global M4 pendiente",
+        "globalFull": false
       }
     }
   },
@@ -4424,8 +4428,11 @@
         },
         "currentCandidate": {
           "pr": 163,
-          "sha": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
-          "state": "g03-incorporado-base-validada"
+          "sha": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+          "state": "g04-g06-corte-independiente-integrado-ci-verificada",
+          "limitations": [
+            "Advertencia menor de CodeRabbit: un registro histórico firmado v1 que no cumple las nuevas reglas, o uno dañado, bloquea también la continuación de una partición cerrada. Es una limitación conservadora: no se restaura autoridad ni se despacha sucesora con evidencia incompatible; se conservan diario y registro, se expone diagnóstico informativo en métricas. No acredita migración ni recuperación de todos los v1. Mantener sin activar dependencias de S12."
+          ]
         }
       },
       {
