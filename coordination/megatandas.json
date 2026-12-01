@@ -726,7 +726,21 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-M5-g2-admision-174-20261201",
+        "team": "E",
+        "generation": 2,
+        "package": "M5-admision",
+        "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
+        "files": [
+          "src/stats/pi-history-stats.ts",
+          "tests/context-guidance-assembly.test.ts",
+          "tests/pi-history-stats.test.ts"
+        ],
+        "phase": "Admitir #174 por avance rápido exacto a #163; sin main",
+        "status": "activa"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
