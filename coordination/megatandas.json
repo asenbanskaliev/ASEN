@@ -110,13 +110,13 @@
       }
     },
     "D": {
-      "state": "publicado-espera-validacion",
+      "state": "ctx5-offline-admitido",
       "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 175,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
-      "next": "PR #175 publicada, validación exacta y revisión independiente en curso. No repetir comparación ni inferir ahorro de tokens. CTX-5: 24 escenarios sintéticos de bytes, sin tokens/coste reales. Abrir PR y validar, no activar CTX-6 ni afirmar equivalencia.",
+      "next": "CTX-3: auditar duplicados reales de memoria, plan y skills; no eliminar contenido sin medición. CTX-6: preparar reversión y auditoría independiente; sin modelos.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -199,11 +199,11 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Matriz de 30 criterios actualizada en coordination/aceptacion-m6-20261201.md; 24/24 compatibilidad acreditadas en #163. Completar auditorías por fila B/C, integrar #169/#175 tras validación y revalidar candidato único; no repetir proveedor ni activar S12.",
+      "next": "CTX-5 #175 admitida en #163. Integrar P04 únicamente tras CI/Gate/revisión exacta. Actualizar matriz M6 y revalidar SHA final.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
-      "sha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
       "verifiedCandidate": {
         "pr": 135,
         "sha": "6f52855777e20ff81d1b3cfefdeb8bcfe6ba8ddb",
@@ -723,20 +723,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M5-ctx5-admision-175",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
-        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
-        "files": [
-          "scripts/asen-d-ctx5-offline.ts",
-          "tests/asen-d-ctx5-offline.test.ts"
-        ],
-        "phase": "Admitir CTX-5 SHA exacto",
-        "status": "activa"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -1875,6 +1862,21 @@
       "phase": "Comparar semillas completas de enlaces y mensajes delegados en ambas reaperturas",
       "status": "liberada-tras-publicar",
       "resultSha": "14c38c544df0a5d191bacacbae1c11564615ff96"
+    },
+    {
+      "id": "manual-E-M5-ctx5-admision-175",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
+      "files": [
+        "scripts/asen-d-ctx5-offline.ts",
+        "tests/asen-d-ctx5-offline.test.ts"
+      ],
+      "phase": "Admitir CTX-5 SHA exacto",
+      "status": "liberada-tras-admision",
+      "resultSha": "39cbe3178b03be975374cfb1f18c07397c47f503"
     }
   ],
   "temporaryOwnership": {},
@@ -1897,10 +1899,10 @@
   },
   "consolidation": {
     "pr": 163,
-    "sha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+    "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
     "mergeSha": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
     "base": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
-    "status": "M1-M2-y-cortes-M4-M5-integrados; P04 y M6 pendientes",
+    "status": "M1-M2 y cortes M4-M5 integrados; P04 y aceptación integral pendientes",
     "previousCandidate": {
       "pr": 159,
       "sha": "f1a6d3b0a072da0dc9154366f4763c1ff5811c25",
@@ -4586,8 +4588,8 @@
         "next": "Auditar G02/G07, CTX y P05 sobre candidato admitido; inventariar métricas, faltantes y comparación 1/2 agentes. No duplicar #137/#149. Preparar solo módulos aislados tras asignación E; no mediciones reales sin autorización.",
         "currentCandidate": {
           "pr": 163,
-          "sha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
-          "state": "G07-CTX2-admitidos-CTX5-offline-pendiente"
+          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+          "state": "G07-CTX2-CTX5-offline-admitidos"
         }
       },
       {
@@ -5830,7 +5832,7 @@
       "generation": 2,
       "date": "2026-12-01",
       "state": "asignaciones-expresas-sin-reservas-activas",
-      "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
       "maximumWriters": 2,
       "assignments": {
         "A": {
@@ -5951,6 +5953,15 @@
           "review": "success",
           "state": "admitida-en-163",
           "limitation": "G07 consultas de metadatos de FS sin plazo; CTX-2 valida guía, no ahorro real."
+        },
+        "ctx5": {
+          "pr": 175,
+          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+          "ci": 46742717900,
+          "gate": 46742717663,
+          "review": "success",
+          "state": "admitida-en-163",
+          "limitation": "24 pares de bytes sintéticos; no tokens ni coste real"
         }
       },
       "integrationPreparation": {
@@ -5962,17 +5973,17 @@
         ],
         "fileOverlap": [],
         "baseOverlap": [],
-        "state": "M5-parcial-admitida-en-163",
+        "state": "CTX5-admitida-en-163",
         "rule": "Integrar una vez en rama E candidata; validar SHA acumulativo y ejecutar controles P04 específicos sin proveedor; no fusionar main ni declarar aceptación global.",
-        "partialCandidate": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+        "partialCandidate": "39cbe3178b03be975374cfb1f18c07397c47f503",
         "integratedUnits": [
           172,
           173,
-          174
+          174,
+          175
         ],
         "pendingUnits": [
-          169,
-          175
+          169
         ]
       },
       "parallelRound": {
@@ -6048,13 +6059,10 @@
         {
           "pr": 169,
           "sha": "14c38c544df0a5d191bacacbae1c11564615ff96"
-        },
-        {
-          "pr": 175,
-          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503"
         }
       ],
-      "globalFull": false
+      "globalFull": false,
+      "currentCandidate": "39cbe3178b03be975374cfb1f18c07397c47f503"
     }
   }
 }
