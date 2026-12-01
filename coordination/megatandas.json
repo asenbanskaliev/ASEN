@@ -8,27 +8,14 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-P04-g2-dialogo-visible-20261201",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "14c38c544df0a5d191bacacbae1c11564615ff96",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "phase": "Reforzar de una vez identidad de sesión, diario íntegro y prueba de opciones del diálogo visible",
-        "status": "activa"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "#169 14c38c544df0a5d191bacacbae1c11564615ff96: conserva la instrucción original de cada hijo y el diario completo de enlaces frente a la semilla en ambas reaperturas; comprobar CI y revisión exactas. No repetir NVIDIA.",
+      "next": "#169 0ce4594e0d2cf2ed200686253840419befc50362: comprobar selector visible con opciones y control negativo de notificación homónima, diario completo de enlaces y cabecera de sesión hija. CI y revisión exactas pendientes. No repetir proveedor.",
       "blocker": null,
       "pr": 169,
-      "sha": "14c38c544df0a5d191bacacbae1c11564615ff96",
+      "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -39,7 +26,7 @@
       ],
       "tests": "CI rápida 45774877562, Pi 45774877646 y arquitectura 45774877744 correctos; CI completa y Release Gate omitidos por borrador.",
       "candidatePR": 169,
-      "candidateSha": "14c38c544df0a5d191bacacbae1c11564615ff96"
+      "candidateSha": "0ce4594e0d2cf2ed200686253840419befc50362"
     },
     "B": {
       "state": "auditoria-m6-paralela",
@@ -1891,6 +1878,21 @@
       "phase": "Admitir CTX-5 SHA exacto",
       "status": "liberada-tras-admision",
       "resultSha": "39cbe3178b03be975374cfb1f18c07397c47f503"
+    },
+    {
+      "id": "manual-A-P04-g2-dialogo-visible-20261201",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "14c38c544df0a5d191bacacbae1c11564615ff96",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "scripts/test-p04-conpty.mjs",
+        "tests/fixtures/p04-conpty-supervisor.cpp"
+      ],
+      "phase": "Reforzar de una vez identidad de sesión, diario íntegro y prueba de opciones del diálogo visible",
+      "status": "liberada-tras-publicar",
+      "resultSha": "0ce4594e0d2cf2ed200686253840419befc50362"
     }
   ],
   "temporaryOwnership": {},
@@ -5852,7 +5854,7 @@
         "A": {
           "pr": 169,
           "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-          "sha": "14c38c544df0a5d191bacacbae1c11564615ff96",
+          "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
           "files": [
             "scripts/test-p04-conpty.mjs",
             "scripts/p04-native-ui-observation.mjs",
@@ -6015,7 +6017,7 @@
         "rule": "A y D reservados por ejecución manual; resto lectura hasta liberar. E mantiene propiedad de archivos compartidos.",
         "state": "dos-cortes-publicados-reservas-liberadas",
         "candidates": {
-          "A": "14c38c544df0a5d191bacacbae1c11564615ff96",
+          "A": "0ce4594e0d2cf2ed200686253840419befc50362",
           "D": "39cbe3178b03be975374cfb1f18c07397c47f503"
         },
         "prs": {
@@ -6073,7 +6075,7 @@
       "pending": [
         {
           "pr": 169,
-          "sha": "14c38c544df0a5d191bacacbae1c11564615ff96"
+          "sha": "0ce4594e0d2cf2ed200686253840419befc50362"
         }
       ],
       "globalFull": false,
