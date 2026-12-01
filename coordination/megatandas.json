@@ -38,7 +38,7 @@
       "scope": "Selección de modelos, alternativas e independencia",
       "pr": 153,
       "sha": "6a71abdbbccbe1479f6238da9d9712c78d88bdd8",
-      "next": "Asignación expresa de modelos/G07 y revisión de G02 en rama feat/asen-megatandas-B-modelos-20261130 desde f0400bc516d4c64cb5aaea911c4a8b2982e5cc06; propiedad B, no invadir #171. G03: corte f0400bc integrado por avance rápido exacto en #163; PR #170 cerrada como merged. CI 46453524158 y Gate 46453524159 success, CodeRabbit success sin hallazgos; cuatro escenarios simulados nuevos. No declarar evidencia real de continuidad de proveedor.",
+      "next": "Auditar aliases y contrato de atribución G07 para D; no modificar src/stats ni duplicar trabajo. Asignación expresa de modelos/G07 y revisión de G02 en rama feat/asen-megatandas-B-modelos-20261130 desde f0400bc516d4c64cb5aaea911c4a8b2982e5cc06; propiedad B, no invadir #171. G03: corte f0400bc integrado por avance rápido exacto en #163; PR #170 cerrada como merged. CI 46453524158 y Gate 46453524159 success, CodeRabbit success sin hallazgos; cuatro escenarios simulados nuevos. No declarar evidencia real de continuidad de proveedor.",
       "files": [
         "src/runtime/lifecycle/todo-store.ts",
         "src/runtime/lifecycle/plan-dispatcher.ts",
@@ -119,7 +119,7 @@
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
       "sha": "69a0e16d751fdb2fbb41ce079088fd9b3b8b255b",
-      "next": "Asignado M5 contexto y métricas, base exacta f0400bc516d4c64cb5aaea911c4a8b2982e5cc06 y rama feat/asen-megatandas-D-contexto-20261130. Seguir CTX pendiente; no repetir etapas acreditadas. Reserva CAS previa. M4-C: G06/P06 validar linaje Fix, límite de rondas y no repetición; sin activar capacidades dependientes de S12.",
+      "next": "G07: en base f0400bc, workspaceKey normaliza NFC y pliega mayúsculas en Darwin/Windows aun en volúmenes sensibles; riesgo de mezclar proyectos distintos. Reproducir con dos directorios físicos distintos y alias del mismo directorio; usar identidad física verificable sin mezclar proyectos, preservando compatibilidad legítima con rutas históricas y sin publicar rutas. Además seenSessionIds se marca antes de comprobar ámbito de proyecto: verificar que una sesión ajena con ID repetido no oculte una sesión propia. No cambiar semántica histórica de rangos de fecha ni exponer IDs de modelos arbitrarios de historial; byModel hoy solo acredita coincidencia exacta con modelo activo, cualquier ampliación necesita contrato de identidad y prueba de privacidad. Agrupar pruebas negativas sin proveedor; revisión independiente obligatoria.\nAsignado M5 contexto y métricas, base exacta f0400bc516d4c64cb5aaea911c4a8b2982e5cc06 y rama feat/asen-megatandas-D-contexto-20261130. Seguir CTX pendiente; no repetir etapas acreditadas. Reserva CAS previa. M4-C: G06/P06 validar linaje Fix, límite de rondas y no repetición; sin activar capacidades dependientes de S12.",
       "files": [
         "src/runtime/agents/flow-metrics.ts",
         "tests/asen-d-flow-usage.test.ts"
@@ -785,7 +785,8 @@
       "scripts/agent-observable-*",
       "tests/asen-d-*.test.ts",
       "tests/asen-d-flow-usage.test.ts",
-      "tests/context-guidance-assembly.test.ts"
+      "tests/context-guidance-assembly.test.ts",
+      "tests/pi-history-stats.test.ts"
     ],
     "E": [
       "extensions/asen.ts",
@@ -5667,7 +5668,7 @@
         "B": {
           "branch": "feat/asen-megatandas-B-modelos-20261130",
           "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
-          "scope": "G07 y pendientes de modelos dentro de propiedad B; G02 solo revisión de rutas/configuración, sin editar contexto ni extensión."
+          "scope": "G07 auditoría del contrato de identidad y aliases; solo implementar perfiles/modelos de propiedad B si hay defecto comprobado. No editar estadísticas de D ni archivos de #171."
         },
         "C": {
           "pr": 171,
@@ -5688,16 +5689,53 @@
             "src/runtime/ui/request-guidance.ts",
             "src/runtime/agents/flow-metrics.ts",
             "tests/asen-d-flow-usage.test.ts",
-            "tests/context-guidance-assembly.test.ts"
+            "tests/context-guidance-assembly.test.ts",
+            "src/stats/pi-history-stats.ts",
+            "src/stats/pi-history-command.ts",
+            "tests/pi-history-stats.test.ts"
           ],
-          "scope": "M5 CTX y métricas; ampliar archivos solo con autorización E. G02 indicador solo en módulos propios, extensión reservada a E."
+          "scope": "M5 CTX y métricas; G07 historial por día/modelo y privacidad, único escritor de src/stats y pruebas asignadas. G02 indicador solo en módulos propios autorizados; extensión reservada a E.",
+          "next": "G07: en base f0400bc, workspaceKey normaliza NFC y pliega mayúsculas en Darwin/Windows aun en volúmenes sensibles; riesgo de mezclar proyectos distintos. Reproducir con dos directorios físicos distintos y alias del mismo directorio; usar identidad física verificable sin mezclar proyectos, preservando compatibilidad legítima con rutas históricas y sin publicar rutas. Además seenSessionIds se marca antes de comprobar ámbito de proyecto: verificar que una sesión ajena con ID repetido no oculte una sesión propia. No cambiar semántica histórica de rangos de fecha ni exponer IDs de modelos arbitrarios de historial; byModel hoy solo acredita coincidencia exacta con modelo activo, cualquier ampliación necesita contrato de identidad y prueba de privacidad. Agrupar pruebas negativas sin proveedor; revisión independiente obligatoria."
         },
         "E": {
           "branch": "feat/asen-megatandas-E-consolidacion-20261130",
           "scope": "Registro CAS, integración exclusiva, archivos compartidos y validaciones exactas."
         }
       },
-      "rule": "Esta asignación autoriza solicitar una reserva CAS; no es una reserva activa. Nunca más de dos escritores A–D. Liberar antes de CI, no modificar ramas ajenas, sin NVIDIA ni main. Ramas de trabajo existentes transferidas expresamente; ramas nuevas previstas para B/D desde base exacta. La política y exclusión S12 siguen vigentes."
+      "rule": "Esta asignación autoriza solicitar una reserva CAS; no es una reserva activa. Nunca más de dos escritores A–D. Liberar antes de CI, no modificar ramas ajenas, sin NVIDIA ni main. Ramas de trabajo existentes transferidas expresamente; ramas nuevas previstas para B/D desde base exacta. La política y exclusión S12 siguen vigentes.",
+      "latestValidation": {
+        "p04": {
+          "sha": "8189fb07711d55789cffbb03b858fd990018d468",
+          "specialized": [
+            46589253343,
+            46589253321,
+            46589253318,
+            46589253345
+          ],
+          "conclusion": "success",
+          "quick": 46589262494,
+          "full": "solicitada al marcar lista",
+          "review": "cuatro hilos pendientes de confirmación"
+        },
+        "m4": {
+          "sha": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+          "releaseGate": 46589041034,
+          "gate": "success",
+          "ci": 46589041147,
+          "ciState": "in_progress",
+          "openThreads": 0
+        },
+        "g02": {
+          "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+          "state": "indicador y pruebas ya presentes; no reimplementar",
+          "files": [
+            "src/runtime/ui/compaction-pressure.ts",
+            "tests/compaction-pressure.test.ts",
+            "extensions/asen.ts"
+          ],
+          "next": "verificar aceptación exacta en candidato consolidado"
+        }
+      }
     }
   }
 }
