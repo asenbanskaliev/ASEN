@@ -114,7 +114,18 @@
     },
     "D": {
       "state": "publicado-espera-validacion",
-      "lease": null,
+      "lease": {
+        "id": "manual-D-D1-g2-ctx2-modos-20261201",
+        "team": "D",
+        "generation": 2,
+        "package": "D1",
+        "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+        "branch": "feat/asen-equipo-D-D1-g2-ctx2-modos-20261201",
+        "files": [
+          "tests/context-guidance-assembly.test.ts"
+        ],
+        "phase": "CTX-2 comprobar modos reales y recuperación sin plan"
+      },
       "package": "D1",
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
