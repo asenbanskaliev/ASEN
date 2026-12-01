@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdir,mkdtemp,readFile,rm,stat,truncate,writeFile} from "node:fs/promises";
+import {mkdir,mkdtemp,readFile,rm,stat,symlink,truncate,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {collectPiHistoryStats,parsePiHistoryRange,PI_HISTORY_STATS_LIMITS} from "../src/stats/pi-history-stats.js";
@@ -186,4 +186,43 @@ test("day output stays bounded without dropping observations from the summary or
  assert.equal(result.byDay.truncated,true);assert.equal(result.byDay.unbucketedUsageEntries,0);assert.equal(result.byDay.days.length,maxDays);
  assert.deepEqual([result.byDay.days[0].day,result.byDay.days[0].inputTokens,result.byDay.days[0].measurementCounts.inputTokens],[iso(0).slice(0,10),3,2]);
  assert.equal(result.byDay.days.at(-1).day,iso(maxDays-1).slice(0,10));
+});
+
+test("G07 no mezcla proyectos físicamente distintos ni pierde una sesión propia por un ID ajeno",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-g07-scope-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const project=path.join(root,"Proyecto"),foreign=path.join(root,"Ajeno"),sessions=path.join(root,"sessions");
+ await Promise.all([mkdir(project),mkdir(foreign),mkdir(sessions)]);
+ const session={...header("shared-id","2026-10-01T10:00:00.000Z"),cwd:project};
+ const usage=(id:string,input:number)=>entry("usage",id,{usage:{input}});
+ await writeFile(path.join(sessions,"a-foreign.jsonl"),jsonl({...session,cwd:foreign},usage("foreign",900)));
+ await writeFile(path.join(sessions,"b-own.jsonl"),jsonl(session,usage("own",7)));
+ await writeFile(path.join(sessions,"c-duplicate.jsonl"),jsonl(session,usage("duplicate",800)));
+ const stats=await collectPiHistoryStats([sessions],{},project);
+ assert.equal(stats.sessions,1);assert.equal(stats.inputTokens,7);assert.equal(stats.outOfScopeFiles,1);assert.equal(stats.duplicateFiles,1);
+ assert.ok(!JSON.stringify(stats).includes(root));
+});
+test("G07 distingue directorios Unicode y mayúsculas cuando el volumen los distingue",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-g07-spelling-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const sessions=path.join(root,"sessions");await mkdir(sessions);
+ for(const [index,names] of [["Proyecto","PROYECTO"],["Café","Cafe\u0301"]].entries()){
+  const own=path.join(root,names[0]!),other=path.join(root,names[1]!);
+  await mkdir(own);
+  try{await mkdir(other);}catch(error){if((error as NodeJS.ErrnoException).code==="EEXIST"){t.diagnostic("El volumen no distingue esta grafía");continue;}throw error;}
+  const ts="2026-10-01T10:00:00.000Z";
+  await writeFile(path.join(sessions,index+"-own.jsonl"),jsonl({...header("own-"+index,ts),cwd:own},entry("usage","own",{usage:{input:7}})));
+  await writeFile(path.join(sessions,index+"-foreign.jsonl"),jsonl({...header("foreign-"+index,ts),cwd:other},entry("usage","foreign",{usage:{input:900}})));
+  const stats=await collectPiHistoryStats([sessions],{},own);
+  assert.equal(stats.sessions,1);assert.equal(stats.inputTokens,7);assert.ok(stats.outOfScopeFiles>=1);
+ }
+});
+test("G07 admite un alias físico y limita las rutas históricas a coincidencia exacta",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-g07-alias-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const project=path.join(root,"Proyecto"),alias=path.join(root,"alias"),sessions=path.join(root,"sessions");
+ await Promise.all([mkdir(project),mkdir(sessions)]);await symlink(project,alias,process.platform==="win32"?"junction":"dir");
+ const ts="2026-10-01T10:00:00.000Z",historic=path.join(root,"Retirado");
+ await writeFile(path.join(sessions,"alias.jsonl"),jsonl({...header("alias",ts),cwd:alias},entry("usage","alias",{usage:{input:7}})));
+ await writeFile(path.join(sessions,"historic.jsonl"),jsonl({...header("historic",ts),cwd:historic},entry("usage","historic",{usage:{input:11}})));
+ await writeFile(path.join(sessions,"other.jsonl"),jsonl({...header("other",ts),cwd:path.join(root,"RETIRADO")},entry("usage","other",{usage:{input:900}})));
+ const live=await collectPiHistoryStats([sessions],{},project);assert.equal(live.sessions,1);assert.equal(live.inputTokens,7);
+ const past=await collectPiHistoryStats([sessions],{},historic);assert.equal(past.sessions,1);assert.equal(past.inputTokens,11);assert.equal(past.outOfScopeFiles,2);
 });
