@@ -716,7 +716,17 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null
+      "lease": {
+        "id": "E-P04-20261201-cierre-acotado",
+        "generation": 2,
+        "package": "E1",
+        "base": "2509f4d788cc1f680cba5e5476d7ea23e7ebb934",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "phase": "P04-cancelacion-limite-y-evidencia",
+        "files": [
+          "tests/p04-dual-cancel.test.mjs"
+        ]
+      }
     }
   },
   "packages": {
@@ -1713,7 +1723,13 @@
       "resultSha": "8189fb07711d55789cffbb03b858fd990018d468"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "tests/p04-dual-cancel.test.mjs": {
+      "owner": "E",
+      "lease": "E-P04-20261201-cierre-acotado",
+      "scope": "Cancelar banco sin espera indefinida, preservar evidencia cuando limpieza incierta"
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
