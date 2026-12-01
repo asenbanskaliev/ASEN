@@ -81,12 +81,21 @@ export function saveProjectMemory(binding:PiMemoryBinding,input:MemorySaveInput)
 
 export function projectMemoryContext(binding:PiMemoryBinding,query:string,firstRequest:boolean,maxBytes=4096):string{
  if(binding.closed||maxBytes<128)return "";
- const parts:string[]=[],seen=new Set<string>();
+ const parts:string[]=[];
  const base=binding.store.formatContext(binding.projectId,{pinned:3,observations:firstRequest?3:-1,maxBytes:Math.min(maxBytes,2048)});
- if(base){parts.push(base);for(const item of binding.saved)seen.add(item.title.toLowerCase());}
+ if(base)parts.push(base);
+ // Solo se omite una línea completa ya visible. El título por sí solo no
+ // identifica un recuerdo y el resumen base puede estar truncado.
+ const visibleLines=new Set(base.split("\n"));
  if(query.trim()){
   const matches=binding.store.searchWithOptions(binding.projectId,query,{matchMode:"any",limit:4});
-  const relevant=matches.filter(item=>!seen.has((item.title??item.topicKey??"").toLowerCase())).map(item=>`- [${item.kind}] **${item.title??item.topicKey??"Recuerdo"}**: ${Array.from(item.content).slice(0,500).join("")}`);
+  const relevant=matches.flatMap(item=>{
+   const chars=Array.from(item.content);
+   const line=`- [${item.kind}] **${item.title??item.topicKey??"Recuerdo"}**: ${chars.slice(0,500).join("")}`;
+   // La base muestra hasta 300 caracteres por recuerdo. No retirar la
+   // búsqueda si contiene texto adicional o si la coincidencia es parcial.
+   return chars.length<=300&&!line.includes("\n")&&visibleLines.has(line)?[]:[line];
+  });
   if(relevant.length)parts.push(`### Relevant project memories\n${relevant.join("\n")}`);
  }
  return utf8Prefix(parts.join("\n\n"),maxBytes);

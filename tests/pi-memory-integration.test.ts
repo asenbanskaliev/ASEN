@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {createAsenExtension} from "../extensions/asen.js";
 import {SqliteMemoryStore} from "../src/memory/sqlite-store.js";
-import {createPiMemoryBinding,finishPiMemorySession,preparePrivateMemoryDirectory,saveProjectMemory} from "../src/memory/pi-integration.js";
+import {createPiMemoryBinding,finishPiMemorySession,preparePrivateMemoryDirectory,projectMemoryContext,saveProjectMemory} from "../src/memory/pi-integration.js";
 
 function host(){
  const events=new Map<string,Function[]>(),commands=new Map<string,any>(),tools=new Map<string,any>();
@@ -75,4 +75,52 @@ test("Pi startup retrieves project memory and exposes bounded save/search tools"
  assert.doesNotMatch(foreign.asen_project_memory_context??"",/ASEN verifies the deployed candidate/);
  await state.events.get("session_shutdown")![0]!({},foreignContext);
  const reopened=new SqliteMemoryStore(file);assert.equal(reopened.searchWithOptions(project,"deployment candidate",{matchMode:"any"}).length,0);assert.doesNotMatch(reopened.formatContext(project,{observations:4,maxBytes:4096}),/Latest Session Summary/);reopened.close();
+});
+
+test("CTX-3: elimina una repetición exacta de memoria breve y mide los bytes sin perder información",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-ctx3-memory-"));
+ const store=new SqliteMemoryStore(path.join(root,"memory.db"));
+ t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
+ const project=path.join(root,"proyecto"),old=createPiMemoryBinding(store,project,"anterior");
+ const content="Protocolo alondra: conservar la autorización exacta y el contexto del proyecto.";
+ const title="Protocolo alondra";
+ const saved=saveProjectMemory(old,{kind:"decision",title,content,topic:"alondra"});
+ store.setPinned(saved.id,true);
+ finishPiMemorySession(old);
+ const binding=createPiMemoryBinding(store,project,"actual");
+ const base=store.formatContext(project,{pinned:3,observations:3,maxBytes:2048});
+ const repeated="- [decision] **"+title+"**: "+content;
+ assert.ok(base.split("\n").includes(repeated));
+ assert.equal(store.searchWithOptions(project,"alondra",{matchMode:"any",limit:4}).length,1);
+ const baseline=base+"\n\n### Relevant project memories\n"+repeated;
+ const actual=projectMemoryContext(binding,"alondra",true);
+ assert.equal(actual,base);
+ assert.equal(Buffer.byteLength(baseline)-Buffer.byteLength(actual),Buffer.byteLength("\n\n### Relevant project memories\n"+repeated));
+ assert.ok(Buffer.byteLength(actual)<=4096);
+ assert.equal(projectMemoryContext(binding,"alondra",false),store.formatContext(project,{pinned:3,observations:-1,maxBytes:2048}));
+ const foreign=createPiMemoryBinding(store,path.join(root,"otro"),"otra");
+ assert.equal(projectMemoryContext(foreign,"alondra",true),"");
+});
+
+test("CTX-3: conserva contenido adicional y recuerdos distintos con el mismo título",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-ctx3-distinct-"));
+ const store=new SqliteMemoryStore(path.join(root,"memory.db"));
+ t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
+ const project=path.join(root,"proyecto"),binding=createPiMemoryBinding(store,project,"actual");
+ const title="Protocolo codorniz";
+ const short=saveProjectMemory(binding,{kind:"decision",title,content:"Codorniz: mantener la primera decisión independiente.",topic:"codorniz-uno"});
+ store.setPinned(short.id,true);
+ const longContent="Codorniz: "+"a".repeat(310)+" FINAL-ADICIONAL";
+ const long=saveProjectMemory(binding,{kind:"observation",title,content:longContent,topic:"codorniz-dos"});
+ store.setPinned(long.id,true);
+ const other=saveProjectMemory(binding,{kind:"observation",title,content:"Codorniz: segunda decisión distinta que debe seguir visible.",topic:"codorniz-tres"});
+ assert.equal(new Set([short.id,long.id,other.id]).size,3);
+ const output=projectMemoryContext(binding,"codorniz",false);
+ assert.match(output,/primera decisión independiente/);
+ assert.match(output,/segunda decisión distinta/);
+ assert.match(output,/FINAL-ADICIONAL/);
+ assert.equal(output.split("primera decisión independiente").length-1,1);
+ assert.ok(Buffer.byteLength(output)<=4096);
+ // Sin consulta, la base no debe cambiar.
+ assert.equal(projectMemoryContext(binding,"",false),store.formatContext(project,{pinned:3,observations:-1,maxBytes:2048}));
 });
