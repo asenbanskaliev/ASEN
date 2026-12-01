@@ -111,12 +111,50 @@ int nativeConsoleChild() {
     ExitProcess(code);
 }
 
+// Pi 1.6.0 muestra el título y después las opciones Yes/No y las ayudas
+// de navegación del selector. Una notificación con el título no basta.
+// Eliminar secuencias CSI/OSC de ConPTY sin publicar su contenido.
+std::string terminalText(const std::string& raw) {
+    std::string clean;
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] != '\x1b') { clean += raw[i]; continue; }
+        if (++i == raw.size()) break;
+        if (raw[i] == '[') {
+            while (i + 1 < raw.size()) {
+                const auto ch = static_cast<unsigned char>(raw[++i]);
+                if (ch >= 0x40 && ch <= 0x7e) break;
+            }
+        } else if (raw[i] == ']') {
+            while (i + 1 < raw.size()) {
+                if (raw[++i] == '\a') break;
+                if (raw[i] == '\x1b' && i + 1 < raw.size() && raw[i + 1] == '\\') { ++i; break; }
+            }
+        }
+    }
+    return clean;
+}
+bool consentRendered(const std::string& raw, const char* title) {
+    const auto clean = terminalText(raw);
+    const auto start = clean.rfind(title);
+    if (start == std::string::npos) return false;
+    const auto yes = clean.find("\xe2\x86\x92 Yes", start + std::string_view(title).size());
+    if (yes == std::string::npos) return false;
+    const auto no = clean.find("No", yes + 7);
+    if (no == std::string::npos) return false;
+    const auto nav = clean.find("navigate", no + 2);
+    if (nav == std::string::npos) return false;
+    const auto select = clean.find("select", nav + 8);
+    return select != std::string::npos && clean.find("cancel", select + 6) != std::string::npos;
+}
 struct Output {
     HANDLE pipe{};
     HANDLE readyEvent{};
     HANDLE responseEvent{};
     HANDLE secondConsent{}, writerConsent{}, activeWriters{};
     bool approvedTrial{};
+    bool nativeConsent{};
+    bool notificationOnly{};
+    bool renderedConsent{};
     DWORD end{};
     bool overflow{};
     const char* readyMarker = ready;
@@ -143,7 +181,11 @@ DWORD WINAPI drain(void* context) {
             check(SetEvent(out.readyEvent), "ready event");
             seenReady = true;
         }
-        if (!seenResponse && out.bytes.find(out.responseMarker) != std::string::npos) {
+        if (out.nativeConsent && consentRendered(out.bytes, out.responseMarker)) out.renderedConsent = true;
+        const bool observedResponse = out.notificationOnly
+            ? out.bytes.find(out.responseMarker) != std::string::npos && out.bytes.find("P04-NOTIFICATION-ONLY") != std::string::npos
+            : out.nativeConsent ? out.renderedConsent : out.bytes.find(out.responseMarker) != std::string::npos;
+        if (!seenResponse && observedResponse) {
             check(SetEvent(out.responseEvent), "response event");
             seenResponse = true;
         }
@@ -180,7 +222,7 @@ void send(HANDLE pipe, std::string_view text) {
     if (written != size) fail("short pipe write", written);
 }
 
-int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false, bool nativeApproved = false) {
+int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false, bool nativeApproved = false, bool notificationOnly = false) {
     const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     check(job != nullptr, "CreateJobObjectW");
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -200,6 +242,8 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     Output out{};
     out.pipe = outputRead;
     out.approvedTrial = nativeApproved;
+    out.nativeConsent = nativeDialog && !nativeReopen;
+    out.notificationOnly = notificationOnly;
     if (nativeApproved) {
         out.secondConsent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         out.writerConsent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -267,7 +311,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
         send(inputWrite, "/p04-observe\r");
         nativeStage("command-sent");
         expectEvent(out.responseEvent, child.hProcess, "wait for native ASEN consent dialog");
-        nativeStage("dialog-visible");
+        nativeStage(notificationOnly ? "notification-visible" : "dialog-visible");
         if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("native dialog child not live", 0);
         if (nativeApproved) {
             // Solo la variante de ensayo aislado responde a estos tres diálogos exactos.
@@ -317,7 +361,9 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     check(CloseHandle(inputWrite), "close host input");
     const DWORD drained = WaitForSingleObject(reader, INFINITE);
     if (drained != WAIT_OBJECT_0) fail("wait for output EOF", drained);
-    const bool responseSeen = out.bytes.find(out.responseMarker) != std::string::npos;
+    const bool responseSeen = notificationOnly ? out.bytes.find(out.responseMarker) != std::string::npos && out.bytes.find("P04-NOTIFICATION-ONLY") != std::string::npos
+        : out.nativeConsent ? out.renderedConsent : out.bytes.find(out.responseMarker) != std::string::npos;
+    if (notificationOnly && out.renderedConsent) fail("notification-only rendered a consent selector", 0);
     if (out.end != ERROR_BROKEN_PIPE || out.overflow ||
         out.bytes.find(out.readyMarker) == std::string::npos ||
         responseSeen == probeFailure) fail("output drain", out.end);
@@ -359,6 +405,11 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
             if (std::fflush(stdout) != 0) fail("flush native approved cleanup receipt", 0);
             return 77;
         }
+        if (notificationOnly) {
+            std::printf("P04 native-notification=visible dialog=absent child=terminated:75 close=returned eof=drained job=empty --native-notification\n");
+            if (std::fflush(stdout) != 0) fail("flush notification receipt", 0);
+            return 75;
+        }
         std::printf("P04 native-dialog=visible input=command-only child=terminated:75 close=returned eof=drained job=empty --native-dialog\n");
         if (std::fflush(stdout) != 0) fail("flush native dialog cleanup receipt", 0);
         return 75;
@@ -384,6 +435,7 @@ int main(int argc, char** argv) {
         if (mode == "--child") return syntheticChild();
         if (mode == "--native-child") return nativeConsoleChild();
         if (mode == "--native-dialog") return supervise(false, false, true);
+        if (mode == "--native-notification") return supervise(false, false, true, false, false, true);
         if (mode == "--native-reopen") return supervise(false, false, true, true);
         if (mode == "--native-approved") return supervise(false, false, true, false, true);
         if (mode == "--normal" || mode == "--hang" || mode == "--probe-failure") {
