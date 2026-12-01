@@ -146,3 +146,15 @@ test("E3/13: un dictamen duplicado no puede ser corregido dos veces",async()=>{
  assert.throws(()=>recordDualRejudgment(first,{resolved:["H1","H1"],regressions:[]}),/exceeds frozen finding scope/u);
  assert.throws(()=>recordDualRejudgment(first,{resolved:["H1"],regressions:[]}),/not live/u);
 });
+
+
+test("P06 una ronda con huecos o accesores se bloquea sin permitir un segundo intento",async()=>{
+ for(const variant of ["hole","getter","field"]){
+  const ledger=await genuineLedger([finding("H1","high")],[]),first=startDualRejudgment(ledger);
+  let reads=0;const values=variant==="hole"?Array(1):["H1"];
+  if(variant==="getter")Object.defineProperty(values,"0",{get(){reads++;return "H1";}});
+  const input=variant==="field"?{get resolved(){reads++;return ["H1"];},regressions:[]}:{resolved:values,regressions:[]};
+  assert.throws(()=>recordDualRejudgment(first,input),/plain data|frozen finding scope/u);assert.equal(reads,0);
+  assert.throws(()=>recordDualRejudgment(first,{resolved:["H1"],regressions:[]}),/not live/u);
+ }
+});

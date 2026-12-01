@@ -1,3 +1,4 @@
+import {isProxy} from "node:util/types";
 export type ReviewLens="risk"|"resilience"|"readability"|"reliability";
 export interface ReviewRiskInput{readonly riskId:string;readonly reason:string;readonly severity:"low"|"high";readonly lenses:readonly ReviewLens[];}
 export interface ReviewPlan{readonly riskId:string;readonly reason:string;readonly severity:"low"|"high";readonly lenses:readonly ReviewLens[];readonly independentVerifier:boolean;readonly status:"planned";}
@@ -8,10 +9,12 @@ function clean(value:unknown,label:string):string{
 }
 /** Builds a proportional review plan; it never creates authority or runs a reviewer. */
 export function planReviewRisk(input:ReviewRiskInput):ReviewPlan{
- if(typeof input!=="object"||input===null||Array.isArray(input)||Object.getPrototypeOf(input)!==Object.prototype)throw new Error("Review risk must be plain data");
- const riskId=clean(input.riskId,"risk id"),reason=clean(input.reason,"risk reason");
- if(input.severity!=="low"&&input.severity!=="high")throw new Error("Review risk severity is invalid");
- if(!Array.isArray(input.lenses)||input.lenses.length===0||new Set(input.lenses).size!==input.lenses.length||input.lenses.some(lens=>!lenses.has(lens)))throw new Error("Review lenses are invalid");
- const selected=Object.freeze([...input.lenses]);
- return Object.freeze({riskId,reason,severity:input.severity,lenses:selected,independentVerifier:input.severity==="high",status:"planned" as const});
+ if(typeof input!=="object"||input===null||isProxy(input)||Array.isArray(input)||Object.getPrototypeOf(input)!==Object.prototype)throw new Error("Review risk must be plain data");
+ const own=(key:keyof ReviewRiskInput):unknown=>{const d=Object.getOwnPropertyDescriptor(input,key);if(!d?.enumerable||!("value" in d))throw Error("Review risk must be plain data");return d.value;};
+ const riskId=clean(own("riskId"),"risk id"),reason=clean(own("reason"),"risk reason"),severity=own("severity"),raw=own("lenses");
+ if(severity!=="low"&&severity!=="high")throw new Error("Review risk severity is invalid");
+ if(!Array.isArray(raw)||isProxy(raw)||Object.getPrototypeOf(raw)!==Array.prototype||raw.length<1||raw.length>lenses.size||Reflect.ownKeys(raw).length!==raw.length+1)throw Error("Review lenses are invalid");
+ const selected:ReviewLens[]=[];
+ for(let i=0;i<raw.length;i++){const d=Object.getOwnPropertyDescriptor(raw,String(i));if(!d?.enumerable||!("value" in d)||!lenses.has(d.value)||selected.includes(d.value))throw Error("Review lenses are invalid");selected.push(d.value);}
+ return Object.freeze({riskId,reason,severity,lenses:Object.freeze(selected),independentVerifier:severity==="high",status:"planned" as const});
 }

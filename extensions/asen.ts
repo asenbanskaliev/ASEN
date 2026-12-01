@@ -44,6 +44,7 @@ import {parseUsageFile,emptyUsageFile} from "../src/runtime/lifecycle/usage-stor
 import {runHistoryCommand,recordHistoryInput,type HistoryCommandResult} from "../src/runtime/lifecycle/history-command.js";
 import {runUsageCommand} from "../src/runtime/lifecycle/usage-command.js";
 import {runPiHistoryStatsCommand} from "../src/stats/pi-history-command.js";
+import {snapshotPiHistoryModel} from "../src/stats/pi-history-stats.js";
 import {incrementUsageFile} from "../src/runtime/lifecycle/usage-store.js";
 import {VERSION,Theme,type ExtensionAPI,type ExtensionContext} from "@earendil-works/pi-coding-agent";
 import {validatePiHost,validatePiRegistrationCollisions,validatePiExecutionContext} from "../src/runtime/pi-host.js";
@@ -60,7 +61,7 @@ import {TaskAgentTodoReconciler} from "../src/runtime/agents/task-agent-reconcil
 import {acceptIndependentReview,type ReviewVerification} from "../src/runtime/lifecycle/review-acceptance.js";
 import {ReceiptVerifierService} from "../src/evidence/receipt-verifier.js";
 import {dispatchNextPlanTask,plannedExplorerProfileOrigin,plannedExplorerFallback} from "../src/runtime/lifecycle/plan-dispatcher.js";
-import {reviewNativePartitionWithTests,reviewNativeIntegratedCandidate,inspectPartitionPolicy,acceptNativeIntegration,verifyNativeIntegrationAcceptance,exactPassingReceipt,nativeReviewCheckpointStatus,markNativeDualReviewPending,assertNativeDualReviewReceipt,canResumeUnstartedDualReview,markNativeDualReviewAttemptStarted,saveNativeReviewCheckpoint,restoreNativeIntegrationReview,readNativeReviewMetrics} from "../src/runtime/lifecycle/native-integration-review.js";
+import {reviewNativePartitionWithTests,reviewNativeIntegratedCandidate,inspectPartitionPolicy,acceptNativeIntegration,verifyNativeIntegrationAcceptance,exactPassingReceipt,nativeReviewCheckpointStatus,hasIncompatibleNativeReviewCheckpoint,markNativeDualReviewPending,assertNativeDualReviewReceipt,canResumeUnstartedDualReview,markNativeDualReviewAttemptStarted,saveNativeReviewCheckpoint,restoreNativeIntegrationReview,readNativeReviewMetrics} from "../src/runtime/lifecycle/native-integration-review.js";
 import {summarizeParentFlow,summarizeChildFlow} from "../src/runtime/agents/flow-metrics.js";
 import type {NativeIntegrationCandidate} from "../src/runtime/agents/parallel-native-integration.js";
 import {resolvePiReviewRegistry} from "../src/review/pi-model-reviewer.js";
@@ -2662,7 +2663,11 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    try{const result=await runUsageCommand(args,{storePath:usageFile,hasUI:ctx.hasUI===true,...(ctx.ui.confirm?{confirm:ctx.ui.confirm.bind(ctx.ui)}:{})});ctx.ui.notify(result,"info");return result;}
    catch(error){ctx.ui.notify(`ASEN usage failed: ${safeErrorMessage(error)}`,"error");throw error;}
   }});
-  registerData("asen-stats",{description:"Show fresh read-only Pi history aggregates for the active project and optional local date range",handler:async(args:string|undefined,ctx:CommandContext)=>{const manager=ctx.sessionManager,sessionId=manager?.getSessionId?.();if(!sessionId)return runPiHistoryStatsCommand(args??"");return runPiHistoryStatsCommand(args??"",manager?.getSessionDir?.(),await canonical(ctx.cwd));}});
+  registerData("asen-stats",{description:"Show read-only Pi history for the active project: use a local date range, --by-day, or --by-model (alone, UTC day and active model)",handler:async(args:string|undefined,ctx:CommandContext)=>{
+   const manager=ctx.sessionManager,sessionId=manager?.getSessionId?.();if(!sessionId)return runPiHistoryStatsCommand(args??"");
+   const activeModel=args?.trim()==="--by-model"?snapshotPiHistoryModel(ctx.model):null;
+   return runPiHistoryStatsCommand(args??"",manager?.getSessionDir?.(),await canonical(ctx.cwd),activeModel);
+  }});
   pi.registerCommand?.("asen-skill-registry",{description:"Refresh the generated ASEN skill registry",handler:async(args:string|undefined,ctx:CommandContext)=>{
    if(args?.trim()!=="refresh"){ctx.ui.notify(usage,"info");return usage;}
    try{
@@ -2709,6 +2714,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const identity=await sessionIdentity(ctx);
     if(!todoStorePromise)return {status:"unavailable",reason:"No hay diario Todo."};
     const checkpoint=await checkpointInput(candidate,ctx),saved=await nativeReviewCheckpointStatus(checkpoint);validate();
+    if(saved==="incompatible-v1")return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
     if(saved==="dual-pending"||saved==="dual-findings"||saved==="dual-reviewed")return {status:"blocked",reason:"Se solicitó revisión doble explícita de este candidato; no sustituirla por una revisión inferior."};
     const result=await reviewNativePartitionWithTests({candidate,sessionId:identity.sessionId,
      todos:await todoStorePromise,receipts:new ReceiptVerifierService(path.join(home(),".asen","receipts")),
@@ -2755,9 +2761,11 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(!todoStorePromise)return {status:"unavailable",reason:"No hay diario Todo."};
     const identity=await sessionIdentity(ctx);
     const todos=await todoStorePromise,receipts=new ReceiptVerifierService(path.join(home(),".asen","receipts"));
+    const checkpoint=await checkpointInput(candidate,ctx);
+    const incompatible=await hasIncompatibleNativeReviewCheckpoint(checkpoint);validate();
+    if(incompatible)return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
     const recovered=await inspectCompletedNativePartition({candidate,identity,todos,receipts,validate:async()=>{validate();}});
     if(recovered)return recovered; // No volver a lanzar una sucesora ya guardada.
-    const checkpoint=await checkpointInput(candidate,ctx);
     const report=await restoreNativeIntegrationReview(checkpoint);validate();
     if(!report)return {status:"blocked",reason:"Se necesita integration-review del candidato exacto en esta sesión."};
     const proof={candidate,report,sessionId:identity.sessionId,receipts};
@@ -2789,6 +2797,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(activeIntegrationFlows.has(key))return {status:"blocked",reason:"Ya hay un avance activo para este candidato."};
     activeIntegrationFlows.add(key);
     try{
+     const incompatible=await hasIncompatibleNativeReviewCheckpoint(checkpoint);validate();
+     if(incompatible)return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
      const completed=await inspectCompletedNativePartition({candidate,identity:{sessionId:checkpoint.sessionId,projectId:candidate.repository},todos:checkpoint.todos,receipts:checkpoint.receipts,validate:async()=>validate()});
      if(completed){
       // Una petición natural de continuación puede solicitar permiso NUEVO para
@@ -2804,6 +2814,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      }
      await exactPassingReceipt(candidate,checkpoint.receipts);validate();
      const stage=await nativeReviewCheckpointStatus(checkpoint);validate();
+     if(stage==="incompatible-v1")return {status:"blocked",reason:"Checkpoint v1 incompatible: conservar la evidencia y no repetir la revisión del mismo candidato."};
      const unstarted=stage==="dual-pending"&&reviewMode==="dual"&&await canResumeUnstartedDualReview(checkpoint);
      validate();
      if((stage==="dual-pending"&&!unstarted)||stage==="dual-findings")return {status:"blocked",reason:"Hay una revisión doble pendiente, incierta o con hallazgos. No se repetirá ni se sustituirá por revisión proporcional."};

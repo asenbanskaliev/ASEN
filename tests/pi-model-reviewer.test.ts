@@ -60,10 +60,14 @@ test("requires findings for FAIL and rejects reviewer tool use",async t=>{
 });
 
 test("refuses sensitive-path evidence before calling the external reviewer",async t=>{
- const {workspace,evidence}=fixture(t,".env.local"),models=registry(response());
- await assert.rejects(()=>runIndependentPiReview({registry:models.value,model:reviewer,author,evidence,requirements:"review"}),/sensitive path/u);
+ const models=registry(response());
+ // El bloqueo se adelanta al staging: jamás se construye evidencia con el secreto.
+ await assert.rejects(async()=>{
+  const {workspace,evidence}=fixture(t,".env.local");
+  try{await runIndependentPiReview({registry:models.value,model:reviewer,author,evidence,requirements:"review"});}
+  finally{closeWorkspaceReview(workspace);}
+ },/sensitive path/iu);
  assert.equal(models.called(),undefined);
- closeWorkspaceReview(workspace);
 });
 
 test("a 4R specialist uses an isolated lens prompt and remains read-only",async t=>{
@@ -192,4 +196,11 @@ test("B+ la declaración con prefijo ajeno no une identidades distintas",async()
  assert.notEqual(reviewModelIdentityKey(short),reviewModelIdentityKey(long));
  assert.throws(()=>inspectReviewIdentity(short,short,{provider:"p",model:"p/judge"}),/identity mismatch/u);
  assert.equal(inspectReviewIdentity(long,long,{provider:"p",model:"p/judge"}).status,"declared-match");
+});
+
+
+test("P01 no ofrece modelos independientes si la identidad autora explícita es inválida",()=>{
+ let queries=0;const catalog:PiReviewRegistry={getAvailable(){queries++;return [reviewer];},hasConfiguredAuth(){return true;},streamSimple(){throw Error("sin proveedor");}};
+ for(const invalid of [{provider:"",id:"author"},{provider:"nvidia",id:"a/../b"},{provider:"nvidia/alias",id:"a"}])assert.deepEqual(availableIndependentPiReviewers(catalog,invalid),[]);
+ assert.equal(queries,0);assert.deepEqual(availableIndependentPiReviewers(catalog,undefined),[reviewer]);
 });
