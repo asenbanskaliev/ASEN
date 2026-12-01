@@ -8,26 +8,14 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-P04-g2-semillas-20261201",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "968fac43d704a1bd98c198a3db69042d4a507f73",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Comparar semillas completas de enlaces y mensajes delegados en ambas reaperturas",
-        "status": "activa"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "P04: diálogo pendiente y reserva consumida exacta preservada en Windows/Linux. CI y revisión del SHA nuevo; fallo previo get_commands por timeout, no cambiar umbrales sin reproducir.",
+      "next": "#169 14c38c544df0a5d191bacacbae1c11564615ff96: conserva la instrucción original de cada hijo y el diario completo de enlaces frente a la semilla en ambas reaperturas; comprobar CI y revisión exactas. No repetir NVIDIA.",
       "blocker": null,
       "pr": 169,
-      "sha": "968fac43d704a1bd98c198a3db69042d4a507f73",
+      "sha": "14c38c544df0a5d191bacacbae1c11564615ff96",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -38,7 +26,7 @@
       ],
       "tests": "CI rápida 45774877562, Pi 45774877646 y arquitectura 45774877744 correctos; CI completa y Release Gate omitidos por borrador.",
       "candidatePR": 169,
-      "candidateSha": "968fac43d704a1bd98c198a3db69042d4a507f73"
+      "candidateSha": "14c38c544df0a5d191bacacbae1c11564615ff96"
     },
     "B": {
       "state": "auditoria-m6-paralela",
@@ -1860,6 +1848,20 @@
       "phase": "Banco offline de comparación pareada",
       "status": "liberada-tras-publicar",
       "resultSha": "39cbe3178b03be975374cfb1f18c07397c47f503"
+    },
+    {
+      "id": "manual-A-P04-g2-semillas-20261201",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "968fac43d704a1bd98c198a3db69042d4a507f73",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "phase": "Comparar semillas completas de enlaces y mensajes delegados en ambas reaperturas",
+      "status": "liberada-tras-publicar",
+      "resultSha": "14c38c544df0a5d191bacacbae1c11564615ff96"
     }
   ],
   "temporaryOwnership": {},
@@ -5821,7 +5823,7 @@
         "A": {
           "pr": 169,
           "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-          "sha": "968fac43d704a1bd98c198a3db69042d4a507f73",
+          "sha": "14c38c544df0a5d191bacacbae1c11564615ff96",
           "files": [
             "scripts/test-p04-conpty.mjs",
             "scripts/p04-native-ui-observation.mjs",
@@ -5974,7 +5976,7 @@
         "rule": "A y D reservados por ejecución manual; resto lectura hasta liberar. E mantiene propiedad de archivos compartidos.",
         "state": "dos-cortes-publicados-reservas-liberadas",
         "candidates": {
-          "A": "968fac43d704a1bd98c198a3db69042d4a507f73",
+          "A": "14c38c544df0a5d191bacacbae1c11564615ff96",
           "D": "39cbe3178b03be975374cfb1f18c07397c47f503"
         },
         "prs": {
