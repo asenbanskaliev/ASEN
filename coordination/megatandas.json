@@ -202,7 +202,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Consolidar #169, #172 y #173 tras revisión independiente exacta; comparación contra base d81fd3717cd926147dff2f0249e2f8629a5b04f0 confirma cero archivos en conflicto entre cortes y cambios de base. Preparar M6, verificar controles exactos del nuevo candidato. M4 #171 integrado exacto; reconciliar bases #169 y #172, validar acumulativo. G02 ya implementado. Sin proveedor.",
+      "next": "Candidato parcial M5 3efb0e649c5e292380bd8d0bd7094f678d3d9f07 con tres padres: #163 d81fd37, #172 d7daa4b y #173 5679c26. Archivos exactos disjuntos; revisión y CI acumulativa necesarias. G07 conserva advertencia trivial de consulta de metadatos de FS sin plazo; no afirmar resistencia a FS lento. P04 #169 3b43c77 pendiente de nueva revisión y CI. Consolidar #169, #172 y #173 tras revisión independiente exacta; comparación contra base d81fd3717cd926147dff2f0249e2f8629a5b04f0 confirma cero archivos en conflicto entre cortes y cambios de base. Preparar M6, verificar controles exactos del nuevo candidato. M4 #171 integrado exacto; reconciliar bases #169 y #172, validar acumulativo. G02 ya implementado. Sin proveedor.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -726,21 +726,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-M5-g2-consolidacion-172-173-20261201",
-        "team": "E",
-        "generation": 2,
-        "package": "M5-consolidacion",
-        "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
-        "branch": "feat/asen-megatandas-E-consolidacion-20261130",
-        "files": [
-          "src/stats/pi-history-stats.ts",
-          "tests/pi-history-stats.test.ts",
-          "tests/context-guidance-assembly.test.ts"
-        ],
-        "phase": "Componer G07 y CTX-2 validados en candidato separado; no admitir P04 pendiente",
-        "status": "activa"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -1785,6 +1771,22 @@
       "phase": "Dos hallazgos de clasificación y preservación de plan",
       "status": "liberada-tras-publicar",
       "resultSha": "3b43c77812d71b92d498cb3b83acb7f6689847fb"
+    },
+    {
+      "id": "manual-E-M5-g2-consolidacion-172-173-20261201",
+      "team": "E",
+      "generation": 2,
+      "package": "M5-consolidacion",
+      "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+      "branch": "feat/asen-megatandas-E-consolidacion-20261130",
+      "files": [
+        "src/stats/pi-history-stats.ts",
+        "tests/pi-history-stats.test.ts",
+        "tests/context-guidance-assembly.test.ts"
+      ],
+      "phase": "Componer G07 y CTX-2 validados en candidato separado; no admitir P04 pendiente",
+      "status": "liberada-tras-publicar",
+      "resultSha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07"
     }
   ],
   "temporaryOwnership": {},
@@ -5861,8 +5863,16 @@
         ],
         "fileOverlap": [],
         "baseOverlap": [],
-        "state": "comparadas-superficies-disjuntas; pendiente revision independiente exacta antes de admitir",
-        "rule": "Integrar una vez en rama E candidata; validar SHA acumulativo y ejecutar controles P04 específicos sin proveedor; no fusionar main ni declarar aceptación global."
+        "state": "candidato-parcial-publicado-pendiente-ci-y-revision",
+        "rule": "Integrar una vez en rama E candidata; validar SHA acumulativo y ejecutar controles P04 específicos sin proveedor; no fusionar main ni declarar aceptación global.",
+        "partialCandidate": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+        "integratedUnits": [
+          172,
+          173
+        ],
+        "pendingUnits": [
+          169
+        ]
       }
     }
   }
