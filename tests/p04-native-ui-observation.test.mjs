@@ -94,3 +94,12 @@ test("P04 reconoce ambas causas de reserva consumida sin perder ninguna",()=>{
  }
  const empty=observePlanNotification(JSON.stringify({status:"blocked",started:[],blockers:[]}));assert.equal(empty.claimBlocked,false);
 });
+
+test("P04 distingue el primer diálogo pendiente de una notificación con el mismo título",async()=>{
+ let answer;const report={},ui={confirm(){return new Promise(resolve=>{answer=resolve;});},notify(){}},restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
+ try{
+  ui.notify(expectedTitles[0]);assert.notEqual(report.firstConfirmationPending,true);
+  const pending=ui.confirm(expectedTitles[0]);assert.equal(report.firstConfirmationPending,true);assert.notEqual(report.worktreeConfirmedAnswered,true);
+  answer(false);assert.equal(await pending,false);assert.equal(report.firstConfirmationPending,false);assert.equal(report.worktreeConfirmedAnswered,true);
+ }finally{restore();}
+});

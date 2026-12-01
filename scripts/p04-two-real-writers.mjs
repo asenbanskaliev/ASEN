@@ -227,6 +227,10 @@ async function supervise(){
   const [batch]=await sourceJournal.list(identity),owners=await sessionJournal.listSource(identity);
   assert.equal(batch.state,"prepared");assert.equal(batch.sourceHead,f.head);assert.equal(batch.tasks.length,2);assert.equal(owners.length,2);
   const beforeAgents=parseAgentStore(readFileSync(agentFile(f),"utf8")).entries,beforeLinks=read(linkFile(f)),beforeSource=parseTodoFile(readFileSync(todoProjectStorageFile(todoRoot(f),f.project),"utf8")).items;
+  const claimPath=join(f.privateDir,'parallel-parent-supervisor-claims.json'),beforeClaims=read(claimPath);
+  assert.equal(beforeClaims.schema,'asen.parallel-supervisor-claims/v1');assert.equal(beforeClaims.revision,1);assert.equal(beforeClaims.claims.length,1);
+  const claim=beforeClaims.claims[0];assert.equal(claim.batchId,batch.id);assert.equal(claim.sourceSessionId,identity.sessionId);assert.equal(claim.sourceProjectId,identity.projectId);
+  assert.equal(claim.children.length,2);assert.equal(claim.status,'claimed-not-verified');assert.equal(claim.grantsAuthority,false);assert.equal(claim.autoRetry,false);assert.equal(claim.autoMerge,false);
   assert.equal(beforeAgents.length,2);assert.equal(beforeLinks.links.length,2);assert.equal(beforeSource.length,3);assert.equal(beforeSource.find(t=>t.dependsOn?.length===2)?.events.at(-1)?.state,"planned");
   report.stage="verify-stopped-writers";
   const records=await Promise.all(paths.map(async path=>{
@@ -240,6 +244,7 @@ async function supervise(){
    const [row]=parseTodoFile(readFileSync(todoProjectStorageFile(todoRoot(f),child.projectId),"utf8")).items;
    assert.equal(entry.record.state,"running");assert.equal(entry.request.ownerProcessId,host.pid);assert.equal(entry.result,undefined);assert.equal(row.events.at(-1).state,"running");
    assert.ok(admission.admitted.some(a=>a.agentId===entry.record.id&&a.childTodoId===row.taskId&&a.sourceTodoId===unit.taskId));
+   const matches=claim.children.filter(c=>c.sourceTodoId===unit.taskId);assert.equal(matches.length,1);assert.deepEqual(matches[0],{sourceTodoId:unit.taskId,childTodoId:row.taskId,childSessionId:child.sessionId,childProjectId:child.projectId});
    assert.ok(beforeLinks.links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id&&l.sessionId===child.sessionId&&l.projectId===child.projectId));
    assert.equal(git(child.projectId,"rev-parse","HEAD"),f.head);assert.equal(git(child.projectId,"status","--porcelain"),"M "+path);assert.equal(readFileSync(join(child.projectId,path),"utf8"),value(path));
    return {child,entry,row,path};
@@ -268,6 +273,7 @@ async function supervise(){
     assert.equal(git(item.child.projectId,"status","--porcelain"),"M "+item.path);assert.equal(readFileSync(join(item.child.projectId,item.path),"utf8"),value(item.path));
     after.push({entry,rows});
    }
+   assert.deepEqual(read(claimPath),beforeClaims,'P04: reserva consumida intacta en cada recuperación');
    assert.deepEqual(read(linkFile(f)),beforeLinks);assert.deepEqual((await todos.list(identity)).map(({current,...row})=>row),beforeSource);
    const receipts=await observations.listSource(identity,await sessionJournal.listSource(identity));
    assert.equal(receipts.length,2);

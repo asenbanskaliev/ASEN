@@ -222,7 +222,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' }};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{if(approved){restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);restore.assertRecorded();assert.equal(report.confirmationsComplete,true,"P04 requires exactly three ordered affirmative confirmations");assert.notEqual(report.unexpectedDialog,true,"P04 unexpected confirmation");report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);restore.assertRecorded();assert.equal(report.confirmationsComplete,true,"P04 requires exactly three ordered affirmative confirmations");assert.notEqual(report.unexpectedDialog,true,"P04 unexpected confirmation");report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
@@ -346,7 +346,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const counts=Object.fromEntries(states.map(state=>[state,agents?.filter(e=>e.record?.state===state).length??null]));
       console.log('P04_DURABLE '+JSON.stringify({prepared:batches?.filter(b=>b.state==='prepared').length??null,childSessions:sessions?.length??null,supervisorClaims:claims?.length??null,taskAgentLinks:links?.length??null,agentStates:counts}));
     }
-    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','uiObservationInstalled','worktreeConfirmed','worktreeConfirmedAnswered','childSessionsConfirmed','childSessionsConfirmedAnswered','writerBatchConfirmed','writerBatchConfirmedAnswered','unexpectedDialog','confirmationsComplete','supervisorReported','supervisorStarted','supervisorDeclined','supervisorBlocked','supervisorPartial','twoAdmitted','changedDuringConsent','claimBlocked','childIdentityBlocked','dispatchAmbiguous','dispatchBlocked',...p04DispatchWitnessKeys,'candidateBlocked','recordsBlocked','unclassifiedBlocker','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
+    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','uiObservationInstalled','firstConfirmationPending','worktreeConfirmed','worktreeConfirmedAnswered','childSessionsConfirmed','childSessionsConfirmedAnswered','writerBatchConfirmed','writerBatchConfirmedAnswered','unexpectedDialog','confirmationsComplete','supervisorReported','supervisorStarted','supervisorDeclined','supervisorBlocked','supervisorPartial','twoAdmitted','changedDuringConsent','claimBlocked','childIdentityBlocked','dispatchAmbiguous','dispatchBlocked',...p04DispatchWitnessKeys,'candidateBlocked','recordsBlocked','unclassifiedBlocker','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
   }
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
@@ -363,14 +363,18 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     const readJson=path=>JSON.parse(readFileSync(path,'utf8'));
     const batchPath=join(privateDir,'parallel-todo-worktrees.json');
     const sessionPath=join(privateDir,'parallel-worktree-sessions.json');
-    const prepared=readJson(batchPath),sessions=readJson(sessionPath);
+    const claimPath=join(privateDir,'parallel-parent-supervisor-claims.json');
+    const prepared=readJson(batchPath),sessions=readJson(sessionPath),claimed=readJson(claimPath);
     assert.equal(prepared.records.length,1);const batch=prepared.records[0];
     assert.equal(batch.state,'prepared');assert.equal(batch.sourceHead,baseline);assert.equal(batch.grantsAuthority,false);
     assert.equal(batch.sessionId,original.scope.sessionId);assert.ok(samePhysicalPath(batch.projectId,project));
     assert.deepEqual(batch.tasks.map(t=>t.writeSurfaces[0]).sort(),['a.txt','b.txt']);
     assert.equal(sessions.links.length,2);assert.equal(new Set(sessions.links.map(t=>t.childSessionId)).size,2);
+    assert.equal(claimed.schema,'asen.parallel-supervisor-claims/v1');assert.equal(claimed.revision,1);assert.equal(claimed.claims.length,1);
+    const claim=claimed.claims[0];assert.equal(claim.batchId,batch.id);assert.equal(claim.sourceSessionId,original.scope.sessionId);assert.ok(samePhysicalPath(claim.sourceProjectId,project));
+    assert.equal(claim.status,'claimed-not-verified');assert.equal(claim.grantsAuthority,false);assert.equal(claim.autoRetry,false);assert.equal(claim.autoMerge,false);assert.equal(claim.children.length,2);
     const childSnapshot=()=>{
-      assert.deepEqual(readJson(batchPath),prepared);assert.deepEqual(readJson(sessionPath),sessions);
+      assert.deepEqual(readJson(batchPath),prepared);assert.deepEqual(readJson(sessionPath),sessions);assert.deepEqual(readJson(claimPath),claimed,'P04: reserva de lote consumida intacta');
       const agents=parseAgentStore(readFileSync(agentFile,'utf8')).entries;
       const links=readJson(linkFile).links;assert.equal(agents.length,2);assert.equal(links.length,2);
       const parent=parseTodoFile(readFileSync(original.todoPath,'utf8')).items;
@@ -389,6 +393,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         const scope={sessionId:link.childSessionId,projectId:link.childProjectId};
         const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
         assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
+        const matching=claim.children.filter(c=>c.sourceTodoId===unit.taskId);assert.equal(matching.length,1);assert.equal(matching[0].childTodoId,row.taskId);assert.equal(matching[0].childSessionId,scope.sessionId);assert.ok(samePhysicalPath(matching[0].childProjectId,scope.projectId));
         const entry=agents.find(e=>e.record.sessionId===scope.sessionId);assert.ok(entry&&samePhysicalPath(entry.record.projectId,scope.projectId));
         assert.equal(entry.result,undefined);assert.ok(links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id&&l.sessionId===scope.sessionId&&samePhysicalPath(l.projectId,scope.projectId)));
         assert.equal(execFileSync('git',['-C',scope.projectId,'rev-parse','HEAD'],{encoding:'utf8',env}).trim(),baseline);
@@ -424,6 +429,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     return;
   }
   assert.notEqual(startup.commandReturned,true);assert.notEqual(startup.commandFailed,true);
+  assert.equal(startup.uiObservationInstalled,true);assert.equal(startup.firstConfirmationPending,true,'P04: debe existir una confirmación nativa pendiente, no solo el título');
+  assert.equal(startup.unexpectedDialog,false);assert.notEqual(startup.worktreeConfirmedAnswered,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
   assert.equal(git('worktree','list','--porcelain'),worktrees);
