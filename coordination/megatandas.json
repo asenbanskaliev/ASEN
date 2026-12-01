@@ -114,18 +114,7 @@
     },
     "D": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-D-D1-g2-ctx2-modos-20261201",
-        "team": "D",
-        "generation": 2,
-        "package": "D1",
-        "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
-        "branch": "feat/asen-equipo-D-D1-g2-ctx2-modos-20261201",
-        "files": [
-          "tests/context-guidance-assembly.test.ts"
-        ],
-        "phase": "CTX-2 comprobar modos reales y recuperación sin plan"
-      },
+      "lease": null,
       "package": "D1",
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
@@ -156,6 +145,15 @@
           "tests/pi-history-stats.test.ts"
         ],
         "pr": 172
+      },
+      "ctx2Candidate": {
+        "pr": 173,
+        "sha": "5679c266d85cafd56cf419117a339ea89bc63ea2",
+        "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+        "branch": "feat/asen-equipo-D-D1-g2-ctx2-modos-20261201",
+        "state": "publicado-espera-validacion",
+        "error": null,
+        "scope": "Solo pruebas de modos reales, ausencia comprobada de plan y reversibilidad. Sin medición de tokens real."
       }
     },
     "E": {
@@ -1743,6 +1741,20 @@
       "phase": "Corregir tres hallazgos de CodeRabbit en banco sin proveedor",
       "status": "liberada-tras-publicar",
       "resultSha": "8189fb07711d55789cffbb03b858fd990018d468"
+    },
+    {
+      "id": "manual-D-D1-g2-ctx2-modos-20261201",
+      "team": "D",
+      "generation": 2,
+      "package": "D1",
+      "base": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+      "branch": "feat/asen-equipo-D-D1-g2-ctx2-modos-20261201",
+      "files": [
+        "tests/context-guidance-assembly.test.ts"
+      ],
+      "phase": "CTX-2 comprobar modos reales y recuperación sin plan",
+      "status": "liberada-tras-publicar",
+      "resultSha": "5679c266d85cafd56cf419117a339ea89bc63ea2"
     }
   ],
   "temporaryOwnership": {},
