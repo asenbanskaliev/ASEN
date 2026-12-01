@@ -9,8 +9,8 @@ import {
 } from "../src/runtime/ui/request-guidance.js";
 import {ASEN_PLAN_REQUEST_TOOL} from "../src/runtime/lifecycle/natural-plan-tool.js";
 
-// CTX-2: contratos de composición entre turnos/sesiones. No afirma que el perfil
-// se inyecte en la guía actual ni sustituye las pruebas de selección CTX-1.
+// CTX-2: contratos de composición por modo y herramientas seleccionadas.
+// La guía textual no sustituye las barreras de ejecución ni las pruebas CTX-1.
 const modes=["organic","full-delegation"] as const;
 const selections=[
  {name:"sin campo",tools:undefined},
@@ -32,7 +32,7 @@ for(const mode of modes){
    };
    const untouched={...sections};
    const selected=activeAsenRequestTools(selection.tools);
-   addAsenRequestGuidance({sections},selected,true);
+   addAsenRequestGuidance({sections},selected,true,{delegationMode:mode});
    for(const [key,value] of Object.entries(untouched))assert.equal(sections[key],value);
    const guide=sections[ASEN_REQUEST_GUIDANCE_SECTION];
    if(selected.plan||selected.agent){
@@ -47,9 +47,17 @@ for(const mode of modes){
     assert.ok(budget,`Falta aviso Explorer cuando está activo en ${selection.name}`);
     assert.match(budget,/Explorer|lectura|40 KiB/iu);
    }else assert.equal(sections[ASEN_EXPLORATION_BUDGET_SECTION],undefined);
-   // El modo no se transmite a la API actual: esta prueba no atribuye
-   // protección del padre full-delegation a la guía textual.
-   assert.equal(mode==="organic"||mode==="full-delegation",true);
+   if(selected.plan){
+    assert.ok(guide);
+    if(mode==="full-delegation"){
+     assert.match(guide,/el padre no edita ni ejecuta terminal/u);
+     assert.match(guide,/Toda modificación, incluso pequeña, necesita un plan y un Writer con permiso exacto/u);
+     assert.doesNotMatch(guide,/keep the work inline in the primary Pi session|Resuélvela directamente aunque afecte a varios archivos/u);
+    }else{
+     assert.match(guide,/keep the work inline in the primary Pi session/u);
+     assert.doesNotMatch(guide,/Toda modificación, incluso pequeña, necesita un plan/u);
+    }
+   }
   });
  }
 }
@@ -75,10 +83,31 @@ test("CTX-2: cambio reversible no contamina otra sesión ni conserva guía obsol
 
 test("CTX-2: no confundir la guía textual con la barrera funcional de delegación",()=>{
  const a:Record<string,string>={identity_session:"A"};
- addAsenRequestGuidance({sections:a},activeAsenRequestTools([ASEN_PLAN_REQUEST_TOOL,"asen_agent_start"]));
- // La API actual carece de argumento de modo/perfil. Su salida por sí sola
- // no demuestra que el padre tenga write/edit bloqueados.
+ addAsenRequestGuidance({sections:a},activeAsenRequestTools([ASEN_PLAN_REQUEST_TOOL,"asen_agent_start"]),false,{delegationMode:"full-delegation"});
+ // La salida textual no demuestra que el padre tenga escritura bloqueada.
  assert.ok(a[ASEN_REQUEST_GUIDANCE_SECTION]);
  assert.equal(Object.keys(a).includes("parent_write_grant"),false);
  assert.equal(Object.keys(a).includes("profile_mode"),false);
+});
+
+test("CTX-2: solo elimina la guía del plan cuando su ausencia está comprobada",()=>{
+ const sections:Record<string,string>={identity_session:"A",authority:"sin escritura heredada"};
+ const tools=activeAsenRequestTools([ASEN_PLAN_REQUEST_TOOL,"asen_agent_start",...ASEN_GUIDANCE_TODO_TOOLS]);
+ for(const delegationMode of modes){
+  addAsenRequestGuidance({sections},tools,false,{delegationMode,activePlan:true});
+  const active=sections[ASEN_REQUEST_GUIDANCE_SECTION]!;
+  assert.match(active,/When ASEN supplies an active-plan status summary/u);
+  addAsenRequestGuidance({sections},tools,false,{delegationMode,activePlan:false});
+  const inactive=sections[ASEN_REQUEST_GUIDANCE_SECTION]!;
+  assert.doesNotMatch(inactive,/When ASEN supplies an active-plan status summary/u);
+  assert.match(inactive,/asen_todo_inspect_interrupted_write/u);
+  assert.match(inactive,/fresh plan plus a new explicit write authorization/u);
+  assert.match(inactive,/Never call asen_agent_continue for a worker/u);
+  assert.ok(Buffer.byteLength(inactive)<Buffer.byteLength(active),"Menos bytes de guía, no una estimación de tokens reales");
+  assert.equal(sections.authority,"sin escritura heredada");
+  addAsenRequestGuidance({sections},tools,false,{delegationMode});
+  assert.equal(sections[ASEN_REQUEST_GUIDANCE_SECTION],active,"Estado desconocido: conservar guía de recuperación");
+  addAsenRequestGuidance({sections},tools,false,{delegationMode,activePlan:true});
+  assert.equal(sections[ASEN_REQUEST_GUIDANCE_SECTION],active);
+ }
 });

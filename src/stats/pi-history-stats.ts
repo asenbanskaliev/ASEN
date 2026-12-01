@@ -58,7 +58,25 @@ export function snapshotPiHistoryModel(model:unknown):PiHistoryModelIdentity|nul
  return {provider,id};
 }
 function within(root:string,candidate:string):boolean{const rel=path.relative(root,candidate);return rel===""||(!path.isAbsolute(rel)&&rel!==".."&&!rel.startsWith(`..${path.sep}`));}
-async function workspaceKey(value:string):Promise<string>{let canonical=path.resolve(value);try{canonical=await realpath(canonical);}catch{/* A removed project still compares by its normalized lexical path. */}const normalized=path.normalize(canonical).normalize("NFC");return process.platform==="win32"||process.platform==="darwin"?normalized.toLowerCase():normalized;}
+type WorkspaceIdentity={kind:"physical";canonical:string;dev:bigint;ino:bigint}|{kind:"historical";lexical:string};
+/** La grafía no demuestra identidad: los volúmenes pueden distinguir mayúsculas y Unicode. */
+async function workspaceIdentity(value:string):Promise<WorkspaceIdentity|undefined>{
+ const lexical=path.resolve(value);let canonical:string;
+ try{canonical=await realpath(lexical);}catch(error){
+  // Conservar compatibilidad solo con la misma ruta histórica exacta que ya no existe.
+  if((error as NodeJS.ErrnoException).code==="ENOENT")return {kind:"historical",lexical};
+  return undefined;
+ }
+ try{const info=await stat(canonical,{bigint:true});if(info.isDirectory())return {kind:"physical",canonical,dev:info.dev,ino:info.ino};}catch{/* Identidad no verificable: excluir del ámbito. */}
+ return undefined;
+}
+function sameWorkspaceIdentity(left:WorkspaceIdentity|undefined,right:WorkspaceIdentity|undefined):boolean{
+ if(!left||!right)return false;
+ if(left.kind==="historical"&&right.kind==="historical")return left.lexical===right.lexical;
+ if(left.kind!=="physical"||right.kind!=="physical")return false;
+ if(left.ino!==0n&&right.ino!==0n)return left.dev===right.dev&&left.ino===right.ino;
+ return left.canonical===right.canonical;
+}
 function validDate(value:string):boolean{if(!/^\d{4}-\d{2}-\d{2}$/u.test(value))return false;const date=new Date(`${value}T00:00:00.000Z`);return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;}
 export function parsePiHistoryRange(input:string):PiHistoryRange{
  const range:PiHistoryRange={};if(!input.trim())return range;
@@ -184,9 +202,9 @@ export async function collectPiHistoryStats(roots:readonly string[],range:PiHist
  for(const root of roots){if(typeof root!=="string"||!path.isAbsolute(root)||/[\u0000-\u001f\u007f]/u.test(root))throw new Error("Invalid Pi history root");try{const canonical=await realpath(root),info=await stat(canonical);if(!info.isDirectory()||seenRoots.has(canonical))continue;seenRoots.add(canonical);canonicalRoots.push(canonical);}catch{result.unreadableFiles++;}}
  result.roots=canonicalRoots.length;if(!canonicalRoots.length){result.state="unavailable";return result;}
  canonicalRoots.sort((a,b)=>a<b?-1:a>b?1:0);const seenFiles=new Set<string>(),allFiles:string[]=[];for(const root of canonicalRoots){if(allFiles.length>=PI_HISTORY_STATS_LIMITS.maxFiles){result.truncated=true;break;}const found=await filesUnder(root,result,seenFiles,PI_HISTORY_STATS_LIMITS.maxFiles-allFiles.length);allFiles.push(...found);}allFiles.sort((a,b)=>a<b?-1:a>b?1:0);
- const projectKey=projectRoot===undefined?undefined:await workspaceKey(projectRoot);let bytesRead=0;const seenSessionIds=new Set<string>();
+ const projectIdentity=projectRoot===undefined?undefined:await workspaceIdentity(projectRoot);let bytesRead=0;const seenSessionIds=new Set<string>();
  for(const file of allFiles){let size:number;try{size=(await stat(file)).size;}catch{result.unreadableFiles++;continue;}if(size>PI_HISTORY_STATS_LIMITS.maxFileBytes){result.oversizedFiles++;continue;}const remaining=PI_HISTORY_STATS_LIMITS.maxTotalBytes-bytesRead;if(size>remaining){result.truncated=true;break;}bytesRead+=size;const totalBudgetLimit=remaining<PI_HISTORY_STATS_LIMITS.maxFileBytes;
-  try{const parsed=await parseFile(file,Math.min(PI_HISTORY_STATS_LIMITS.maxFileBytes,remaining),totalBudgetLimit,byDay,modelGrouping);if(seenSessionIds.has(parsed.sessionId)){result.duplicateFiles++;continue;}seenSessionIds.add(parsed.sessionId);if(projectKey!==undefined&&await workspaceKey(parsed.cwd)!==projectKey){result.outOfScopeFiles++;continue;}if(!included(parsed.timestamp,result.range))continue;result.sessions++;addCount(result,"entries",parsed.stats.entries);addCount(result,"userMessages",parsed.stats.userMessages);addCount(result,"assistantMessages",parsed.stats.assistantMessages);addCount(result,"toolCalls",parsed.stats.toolCalls);mergeUsage(result,parsed.stats);
+  try{const parsed=await parseFile(file,Math.min(PI_HISTORY_STATS_LIMITS.maxFileBytes,remaining),totalBudgetLimit,byDay,modelGrouping);if(projectRoot!==undefined&&!sameWorkspaceIdentity(projectIdentity,await workspaceIdentity(parsed.cwd))){result.outOfScopeFiles++;continue;}if(seenSessionIds.has(parsed.sessionId)){result.duplicateFiles++;continue;}seenSessionIds.add(parsed.sessionId);if(!included(parsed.timestamp,result.range))continue;result.sessions++;addCount(result,"entries",parsed.stats.entries);addCount(result,"userMessages",parsed.stats.userMessages);addCount(result,"assistantMessages",parsed.stats.assistantMessages);addCount(result,"toolCalls",parsed.stats.toolCalls);mergeUsage(result,parsed.stats);
    if(dayTotals&&result.byDay&&parsed.days){
     result.byDay.unbucketedUsageEntries+=parsed.unbucketedUsageEntries;
     mergeDays(dayTotals,parsed.days,result.byDay);
