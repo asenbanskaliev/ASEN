@@ -717,7 +717,15 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "E-M4-20261201-integracion-171",
+        "generation": 2,
+        "package": "E1",
+        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
+        "phase": "integracion-m4",
+        "candidate": "d81fd3717cd926147dff2f0249e2f8629a5b04f0"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
