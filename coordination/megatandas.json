@@ -113,24 +113,13 @@
       }
     },
     "D": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "D-G07-20261201-historial-identidad",
-        "generation": 2,
-        "package": "D1",
-        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
-        "branch": "feat/asen-megatandas-D-contexto-20261130",
-        "phase": "G07-identidad-fisica-y-deduplicacion",
-        "files": [
-          "src/stats/pi-history-stats.ts",
-          "tests/pi-history-stats.test.ts"
-        ]
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "D1",
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
       "sha": "69a0e16d751fdb2fbb41ce079088fd9b3b8b255b",
-      "next": "G07: en base f0400bc, workspaceKey normaliza NFC y pliega mayúsculas en Darwin/Windows aun en volúmenes sensibles; riesgo de mezclar proyectos distintos. Reproducir con dos directorios físicos distintos y alias del mismo directorio; usar identidad física verificable sin mezclar proyectos, preservando compatibilidad legítima con rutas históricas y sin publicar rutas. Además seenSessionIds se marca antes de comprobar ámbito de proyecto: verificar que una sesión ajena con ID repetido no oculte una sesión propia. No cambiar semántica histórica de rangos de fecha ni exponer IDs de modelos arbitrarios de historial; byModel hoy solo acredita coincidencia exacta con modelo activo, cualquier ampliación necesita contrato de identidad y prueba de privacidad. Agrupar pruebas negativas sin proveedor; revisión independiente obligatoria.\nAsignado M5 contexto y métricas, base exacta f0400bc516d4c64cb5aaea911c4a8b2982e5cc06 y rama feat/asen-megatandas-D-contexto-20261130. Seguir CTX pendiente; no repetir etapas acreditadas. Reserva CAS previa. M4-C: G06/P06 validar linaje Fix, límite de rondas y no repetición; sin activar capacidades dependientes de S12.",
+      "next": "G07: corrección de identidad física y deduplicación posterior al ámbito publicada en d7daa4bd14067b85ebbb76662870eeee05b6d631; tres regresiones nuevas, pendiente CI y revisión. Sin proveedor.",
       "files": [
         "src/runtime/agents/flow-metrics.ts",
         "tests/asen-d-flow-usage.test.ts"
@@ -145,7 +134,17 @@
       "reviewFindings": [
         4705072726
       ],
-      "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726"
+      "branch": "feat/asen-equipo-D-D1-g2-4704551343-0726",
+      "g07Candidate": {
+        "branch": "feat/asen-megatandas-D-contexto-20261130",
+        "sha": "d7daa4bd14067b85ebbb76662870eeee05b6d631",
+        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+        "state": "publicado-espera-validacion",
+        "files": [
+          "src/stats/pi-history-stats.ts",
+          "tests/pi-history-stats.test.ts"
+        ]
+      }
     },
     "E": {
       "state": "asignado-continuacion-M3-M6",
