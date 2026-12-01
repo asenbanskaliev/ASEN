@@ -390,6 +390,10 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         const name=unit.writeSurfaces[0];const link=sessions.links.find(t=>t.sourceTodoId===unit.taskId);
         assert.ok(link&&samePhysicalPath(link.childProjectId,unit.worktreeRoot));assert.equal(link.authority,'none');
         assert.ok(link.nativeSessionFile&&existsSync(link.nativeSessionFile));assert.equal(SessionManager.open(link.nativeSessionFile).getSessionId(),link.childSessionId);
+        const nativeEntries=readFileSync(link.nativeSessionFile,'utf8').split('\n').filter(line=>line.trim()).map(line=>JSON.parse(line));
+        const delegated=nativeEntries.filter(e=>e?.type==='message'&&e.message?.role==='user');
+        assert.equal(delegated.length,1,'P04: debe existir exactamente una instrucción delegada');
+        assert.equal(typeof delegated[0].message.content,'string');assert.ok(delegated[0].message.content.length>0);
         const scope={sessionId:link.childSessionId,projectId:link.childProjectId};
         const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
         assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
@@ -399,7 +403,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         assert.equal(execFileSync('git',['-C',scope.projectId,'rev-parse','HEAD'],{encoding:'utf8',env}).trim(),baseline);
         assert.equal(execFileSync('git',['-C',scope.projectId,'status','--porcelain'],{encoding:'utf8',env}).trim(),'M '+name);
         assert.equal(readFileSync(join(scope.projectId,name),'utf8'),'P04 fixture partial '+name+'\n');
-        return {row,entry};
+        return {row,entry,delegated};
       });
       return {children,links,parent,worktrees:git('worktree','list','--porcelain')};
     };
@@ -416,6 +420,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       assert.deepEqual(after.parent,before.parent,'La recuperación de los hijos no debe alterar las tareas ni el historial del padre');
       for(let i=0;i<2;i++){
         const prior=before.children[i],current=after.children[i];
+        assert.deepEqual(current.delegated,prior.delegated,'P04: la instrucción delegada original debe conservarse');
         assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);assert.deepEqual(current.entry.record.owner,prior.entry.record.owner);
         assert.deepEqual(current.entry.events.slice(0,-1),prior.entry.events);assert.equal(current.entry.events.length,prior.entry.events.length+1);
         const {events:priorEvents,...priorTodo}=prior.row,{events:currentEvents,...currentTodo}=current.row;
@@ -514,13 +519,15 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
   writeFileSync(linkedSnapshot,JSON.stringify(twice));
   const linkedSeed=await interruptedPhase('linked-seed');
   assert.equal(linkedSeed.find(t=>t.plan.writeSurfaces[0]==='b.txt').events.at(-1).state,'running');
+  const linksSeed=JSON.parse(readFileSync(linkFile,'utf8'));
+  assert.equal(linksSeed.links.length,1,'P04: semilla de enlace única');
   const linkedOnce=await interruptedPhase('linked-recover');
   const agentAfter=JSON.parse(readFileSync(agentFile,'utf8')).entries;
-  const linksAfter=JSON.parse(readFileSync(linkFile,'utf8'));
+  assert.deepEqual(JSON.parse(readFileSync(linkFile,'utf8')),linksSeed,'P04: diario completo de enlaces intacto tras primera reapertura');
   assert.equal(linkedOnce.find(t=>t.plan.writeSurfaces[0]==='b.txt').events.at(-1).state,'blocked');
   const linkedTwice=await interruptedPhase('linked-recover');
   assert.deepEqual(linkedTwice,linkedOnce);assert.deepEqual(JSON.parse(readFileSync(agentFile,'utf8')).entries,agentAfter);
-  assert.deepEqual(JSON.parse(readFileSync(linkFile,'utf8')),linksAfter);
+  assert.deepEqual(JSON.parse(readFileSync(linkFile,'utf8')),linksSeed,'P04: diario completo de enlaces intacto tras segunda reapertura');
   console.log('P04 synthetic-linked-interruption=verified agent=interrupted todo=blocked link=preserved noReplay=true actualWriter=false');
 }
 
