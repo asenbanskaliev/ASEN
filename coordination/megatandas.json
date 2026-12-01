@@ -723,7 +723,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-M5-ctx5-admision-175",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+        "branch": "feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128",
+        "files": [
+          "scripts/asen-d-ctx5-offline.ts",
+          "tests/asen-d-ctx5-offline.test.ts"
+        ],
+        "phase": "Admitir CTX-5 SHA exacto",
+        "status": "activa"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
