@@ -261,6 +261,9 @@ async function supervise(){
     const entry=await agents.entry(record.id,item.child),rows=await todos.list(item.child);assert.equal(rows.length,1);
     assert.equal(entry.result,undefined);assert.deepEqual(entry.request,item.entry.request);assert.deepEqual(entry.events.slice(0,-1),item.entry.events);assert.equal(entry.events.length,item.entry.events.length+1);
     assert.equal(rows[0].taskId,item.row.taskId);assert.equal(rows[0].current.state,"blocked");assert.deepEqual(rows[0].events.slice(0,-1),item.row.events);assert.equal(rows[0].events.length,item.row.events.length+1);
+    const {events:seedEvents,...seedMetadata}=item.row;
+    const {events:recoveredEvents,current,...recoveredMetadata}=rows[0];
+    assert.deepEqual(recoveredMetadata,seedMetadata,"P04: el plan y los metadatos originales deben preservarse en cada reapertura");
     assert.equal(agents.store.resumable(entry),undefined);await assert.rejects(()=>agents.continue(record.id,item.child),/cannot be resumed safely/u);
     assert.equal(git(item.child.projectId,"status","--porcelain"),"M "+item.path);assert.equal(readFileSync(join(item.child.projectId,item.path),"utf8"),value(item.path));
     after.push({entry,rows});
