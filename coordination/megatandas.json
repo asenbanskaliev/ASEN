@@ -12,7 +12,7 @@
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
-      "next": "P04: #167 accc66eb262a6006f6f42148132e41924c655f24 TUI Windows instrumentada, CI 46374619335, Gate 46374619373 y ensayo 46374567990 superados. #168 731dd8eb0eea98333d6bf25a808022888c9055a0: ensayo sin proveedor 46401856184 superado; ensayo NVIDIA real 46410549020 job 141820028777 PASS_REAL_TWO_WRITER_RECOVERY_TEST_ONLY, artefacto 15375343254, SHA256 d9002cebac77a12ffa69d297c852d8b27fb6340b9a3369805c62a74b199dc1e2. Dos Writers Lightning, dos escrituras conservadas, dos interrupciones, dos tareas bloqueadas, dos reaperturas sin replay ni sucesora. CI 46410549079 y Gate 46410549008 success, cero hilos abiertos. AUTORIZACIÓN CONSUMIDA #168: etiqueta p04dual-731dd8eb0eea98333d6bf25a808022888c9055a0 retirada y verificada; prohibido repetir automáticamente. Dos advertencias arquitectónicas de admisión de prueba siguen como limitaciones (emisor comprobado manualmente, falta reserva atómica independiente del historial). Sin consentimiento humano ni TUI conjunta con proveedor, sin medición de facturación, sin fusión, globalFull:false. Siguiente: consolidación y aceptación según plan, no otro consumo.\nDecisión expresa del propietario 2026-11-30: ensayo humano adicional opcional, no requisito de cierre P04. Sin cambiar permisos productivos. #169 8f03137b082e668e65bd4ebf004b514093f5498b consolida #165–#168 sobre #163, conserva G04 y retira trabajos con clave NVIDIA y reejecución de lanzadores históricos; no repetir proveedor. Pendiente matriz Windows/Linux, CI, Gate y revisión exactos del conjunto. Continuar M3/G03 y M4/S12 tras cierre. No fusión main. globalFull:false.\nValidación consolidada exacta #169: 46420554331 Linux dos procesos sin proveedor, 46420554430 retiro de consumo, 46420554596 matriz Windows/Linux y diálogo nativo, 46420554606 dos raíces TUI y recuperación, todos success; Release Gate 46420610405 y rápida 46420600328 success. CI 46420610235 in_progress/pendiente, CodeRabbit in_progress/pendiente. Sin fusión hasta verificación completa.\n#169 candidato corregido 0aecd2a3bf498ada5451ee0cedcf6fa27f23d8f3: SHA anterior 8f03137b CI 46420610235 y Gate 46420610405 success; siete observaciones menores de CodeRabbit corregidas, incluida verificación de limpieza sin señales a PID reutilizables, límite de tiempo, evidencia UI, recibo ocupado y salida real. Nuevo ensayo 46424397632, Windows 46424397603/46424397644 y revisión 7279282620 en curso. Validación completa reactivada. Advertencias de protocolo opcional y ruta Windows registradas; sin fusión ni consumo adicional.\nS12 retirado como requisito de cierre del alcance acordado por decisión del propietario; no acreditar ACL ni activar capacidades dependientes. Continuar P04/G03 y M4 independiente.\n#169 5dbc818c637f064416eaec50ede2ec9440523786: cinco observaciones nuevas del banco de pruebas corregidas; validaciones Linux/Windows y revisión 7279713799 iniciadas. G03: auditado el tratamiento existente de auto_retry_start y agent_settled en PiProcessRunner y sus pruebas simuladas; falta evidencia adicional, no declarar completo. Sin nueva inferencia.\n#169 candidato 96061c7ca3b64a5b3198242950dade04ff42776a: pruebas de 5dbc818c superadas, CI 46427579060 y Gate 46427579021 success. Tres observaciones antiguas resueltas con evidencia. Tres nuevas comprobaciones de consentimiento previo y plazo de Windows incorporadas; revisión 7281373141 y validación exacta nuevas en curso. No fusionar hasta comprobar.\n#169 candidato c32c9eca86bd2d22a761d21aa0c7ebb80759e888: 96061c7 CI 46439145187, Gate 46439145132 y pruebas específicas correctas. Dos hallazgos de identidad hija/inventario corregidos, lanzamiento local con credenciales retirado. Nuevas validaciones en curso, sin fusión. S12 excluido; caso watchdog adicional no acreditado.\n#169 aae077947232af21ad9a577b7228931787d630bc: cuatro hallazgos de revisión y dos sugerencias menores corregidos, con pruebas nuevas de plazo, consulta bloqueada y enlace roto. Identidad hija verificada en Windows 46453090844 y hilo 4740614650 resuelto. SHA anterior c32c9ec: cuatro pruebas especializadas y Gate 46453168396 success. Revisión 7283789893 y CI exacta reactivadas. Sin fusión ni consumo.\n#169 aae07794: Linux 46455575329 y Windows 46455575254 superados; recibos revisados: dos interrumpidos y bloqueados, dos reaperturas, cambios conservados, sin redespacho ni sucesora. Tres hilos resueltos con evidencia. Gate 46455667340 success; CI 46455667358 in_progress, CodeRabbit in_progress, hilos abiertos 0.",
+      "next": "P04 #169: transferencia expresa de E para los seis archivos de parallelAssignment20261201; adquirir reserva CAS antes de escribir. Tres hallazgos nuevos y uno ya reparado pendiente de confirmación. P04: #167 accc66eb262a6006f6f42148132e41924c655f24 TUI Windows instrumentada, CI 46374619335, Gate 46374619373 y ensayo 46374567990 superados. #168 731dd8eb0eea98333d6bf25a808022888c9055a0: ensayo sin proveedor 46401856184 superado; ensayo NVIDIA real 46410549020 job 141820028777 PASS_REAL_TWO_WRITER_RECOVERY_TEST_ONLY, artefacto 15375343254, SHA256 d9002cebac77a12ffa69d297c852d8b27fb6340b9a3369805c62a74b199dc1e2. Dos Writers Lightning, dos escrituras conservadas, dos interrupciones, dos tareas bloqueadas, dos reaperturas sin replay ni sucesora. CI 46410549079 y Gate 46410549008 success, cero hilos abiertos. AUTORIZACIÓN CONSUMIDA #168: etiqueta p04dual-731dd8eb0eea98333d6bf25a808022888c9055a0 retirada y verificada; prohibido repetir automáticamente. Dos advertencias arquitectónicas de admisión de prueba siguen como limitaciones (emisor comprobado manualmente, falta reserva atómica independiente del historial). Sin consentimiento humano ni TUI conjunta con proveedor, sin medición de facturación, sin fusión, globalFull:false. Siguiente: consolidación y aceptación según plan, no otro consumo.\nDecisión expresa del propietario 2026-11-30: ensayo humano adicional opcional, no requisito de cierre P04. Sin cambiar permisos productivos. #169 8f03137b082e668e65bd4ebf004b514093f5498b consolida #165–#168 sobre #163, conserva G04 y retira trabajos con clave NVIDIA y reejecución de lanzadores históricos; no repetir proveedor. Pendiente matriz Windows/Linux, CI, Gate y revisión exactos del conjunto. Continuar M3/G03 y M4/S12 tras cierre. No fusión main. globalFull:false.\nValidación consolidada exacta #169: 46420554331 Linux dos procesos sin proveedor, 46420554430 retiro de consumo, 46420554596 matriz Windows/Linux y diálogo nativo, 46420554606 dos raíces TUI y recuperación, todos success; Release Gate 46420610405 y rápida 46420600328 success. CI 46420610235 in_progress/pendiente, CodeRabbit in_progress/pendiente. Sin fusión hasta verificación completa.\n#169 candidato corregido 0aecd2a3bf498ada5451ee0cedcf6fa27f23d8f3: SHA anterior 8f03137b CI 46420610235 y Gate 46420610405 success; siete observaciones menores de CodeRabbit corregidas, incluida verificación de limpieza sin señales a PID reutilizables, límite de tiempo, evidencia UI, recibo ocupado y salida real. Nuevo ensayo 46424397632, Windows 46424397603/46424397644 y revisión 7279282620 en curso. Validación completa reactivada. Advertencias de protocolo opcional y ruta Windows registradas; sin fusión ni consumo adicional.\nS12 retirado como requisito de cierre del alcance acordado por decisión del propietario; no acreditar ACL ni activar capacidades dependientes. Continuar P04/G03 y M4 independiente.\n#169 5dbc818c637f064416eaec50ede2ec9440523786: cinco observaciones nuevas del banco de pruebas corregidas; validaciones Linux/Windows y revisión 7279713799 iniciadas. G03: auditado el tratamiento existente de auto_retry_start y agent_settled en PiProcessRunner y sus pruebas simuladas; falta evidencia adicional, no declarar completo. Sin nueva inferencia.\n#169 candidato 96061c7ca3b64a5b3198242950dade04ff42776a: pruebas de 5dbc818c superadas, CI 46427579060 y Gate 46427579021 success. Tres observaciones antiguas resueltas con evidencia. Tres nuevas comprobaciones de consentimiento previo y plazo de Windows incorporadas; revisión 7281373141 y validación exacta nuevas en curso. No fusionar hasta comprobar.\n#169 candidato c32c9eca86bd2d22a761d21aa0c7ebb80759e888: 96061c7 CI 46439145187, Gate 46439145132 y pruebas específicas correctas. Dos hallazgos de identidad hija/inventario corregidos, lanzamiento local con credenciales retirado. Nuevas validaciones en curso, sin fusión. S12 excluido; caso watchdog adicional no acreditado.\n#169 aae077947232af21ad9a577b7228931787d630bc: cuatro hallazgos de revisión y dos sugerencias menores corregidos, con pruebas nuevas de plazo, consulta bloqueada y enlace roto. Identidad hija verificada en Windows 46453090844 y hilo 4740614650 resuelto. SHA anterior c32c9ec: cuatro pruebas especializadas y Gate 46453168396 success. Revisión 7283789893 y CI exacta reactivadas. Sin fusión ni consumo.\n#169 aae07794: Linux 46455575329 y Windows 46455575254 superados; recibos revisados: dos interrumpidos y bloqueados, dos reaperturas, cambios conservados, sin redespacho ni sucesora. Tres hilos resueltos con evidencia. Gate 46455667340 success; CI 46455667358 in_progress, CodeRabbit in_progress, hilos abiertos 0.",
       "blocker": null,
       "pr": 136,
       "sha": "a0caab2acf7eae6d1e4d8402f9e44ea06e12e4ff",
@@ -38,7 +38,7 @@
       "scope": "Selección de modelos, alternativas e independencia",
       "pr": 153,
       "sha": "6a71abdbbccbe1479f6238da9d9712c78d88bdd8",
-      "next": "G03: corte f0400bc integrado por avance rápido exacto en #163; PR #170 cerrada como merged. CI 46453524158 y Gate 46453524159 success, CodeRabbit success sin hallazgos; cuatro escenarios simulados nuevos. No declarar evidencia real de continuidad de proveedor.",
+      "next": "Asignación expresa de modelos/G07 y revisión de G02 en rama feat/asen-megatandas-B-modelos-20261130 desde f0400bc516d4c64cb5aaea911c4a8b2982e5cc06; propiedad B, no invadir #171. G03: corte f0400bc integrado por avance rápido exacto en #163; PR #170 cerrada como merged. CI 46453524158 y Gate 46453524159 success, CodeRabbit success sin hallazgos; cuatro escenarios simulados nuevos. No declarar evidencia real de continuidad de proveedor.",
       "files": [
         "src/runtime/lifecycle/todo-store.ts",
         "src/runtime/lifecycle/plan-dispatcher.ts",
@@ -91,7 +91,7 @@
       "scope": "Revisión, recibos, jueces, Fix y aceptación final",
       "pr": 132,
       "sha": "23bc4ce17c5716df38dde3119e7653ed55125aee",
-      "next": "M4: tres cortes independientes publicados en candidato 67a9561771681b85193a409acb702b6829620404 PR #171; validar antes de incorporar, continuar pendientes de cada grupo sin activar S12.",
+      "next": "M4 #171 d81fd37 sin hilos abiertos; CI rápida verde, CI y Gate omitidos. Solicitar validación completa sin proveedor por vía existente y no modificar archivos compartidos sin reserva de E. M4: tres cortes independientes publicados en candidato 67a9561771681b85193a409acb702b6829620404 PR #171; validar antes de incorporar, continuar pendientes de cada grupo sin activar S12.",
       "files": [
         "src/runtime/lifecycle/native-integration-review.ts",
         "tests/native-partition-flow.test.ts"
@@ -119,7 +119,7 @@
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
       "sha": "69a0e16d751fdb2fbb41ce079088fd9b3b8b255b",
-      "next": "M4-C: G06/P06 validar linaje Fix, límite de rondas y no repetición; sin activar capacidades dependientes de S12.",
+      "next": "Asignado M5 contexto y métricas, base exacta f0400bc516d4c64cb5aaea911c4a8b2982e5cc06 y rama feat/asen-megatandas-D-contexto-20261130. Seguir CTX pendiente; no repetir etapas acreditadas. Reserva CAS previa. M4-C: G06/P06 validar linaje Fix, límite de rondas y no repetición; sin activar capacidades dependientes de S12.",
       "files": [
         "src/runtime/agents/flow-metrics.ts",
         "tests/asen-d-flow-usage.test.ts"
@@ -182,7 +182,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Consolidar M4 tras CI/revisión; P04 #169 CI y pruebas superadas aae07794, pero ocho nuevas observaciones impiden integrar; reconciliar base #163 G03 antes del cierre P04.",
+      "next": "Coordinar asignaciones 20261201, validar #171 y #169 y reconciliar ramas base antes de consolidar; no fusionar main. Consolidar M4 tras CI/revisión; P04 #169 CI y pruebas superadas aae07794, pero ocho nuevas observaciones impiden integrar; reconciliar base #163 G03 antes del cierre P04.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -747,7 +747,13 @@
       "src/orchestration/**",
       "tests/odd-unit-partition.test.ts",
       "tests/parallel-*.test.ts",
-      "tests/asen-a-*.test.ts"
+      "tests/asen-a-*.test.ts",
+      "scripts/test-p04-conpty.mjs",
+      "scripts/p04-native-ui-observation.mjs",
+      "tests/p04-native-ui-observation.test.mjs",
+      "scripts/p04-two-real-writers.mjs",
+      "scripts/p04-dual-cleanup.mjs",
+      "tests/p04-dual-cleanup.test.mjs"
     ],
     "B": [
       "src/runtime/lifecycle/model-fallback*",
@@ -777,7 +783,9 @@
       "scripts/e1-*",
       "scripts/e2a-*",
       "scripts/agent-observable-*",
-      "tests/asen-d-*.test.ts"
+      "tests/asen-d-*.test.ts",
+      "tests/asen-d-flow-usage.test.ts",
+      "tests/context-guidance-assembly.test.ts"
     ],
     "E": [
       "extensions/asen.ts",
@@ -4138,7 +4146,7 @@
     }
   },
   "globalFull": false,
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-12-01",
   "workHandoff": {
     "state": "validado-candidato-separado",
     "source": "Usuario indica que Work agotó cuota",
@@ -5618,6 +5626,62 @@
         }
       ],
       "constraints": "Máximo dos reservas de escritura simultáneas; superficies disjuntas; capacidades dependientes de S12 desactivadas; sin proveedor ni main."
+    },
+    "parallelAssignment20261201": {
+      "generation": 2,
+      "date": "2026-12-01",
+      "state": "asignaciones-expresas-sin-reservas-activas",
+      "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+      "maximumWriters": 2,
+      "assignments": {
+        "A": {
+          "pr": 169,
+          "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+          "sha": "b78702c56f25291aa3a1eee7c4e594a78807b540",
+          "files": [
+            "scripts/test-p04-conpty.mjs",
+            "scripts/p04-native-ui-observation.mjs",
+            "tests/p04-native-ui-observation.test.mjs",
+            "scripts/p04-two-real-writers.mjs",
+            "scripts/p04-dual-cleanup.mjs",
+            "tests/p04-dual-cleanup.test.mjs"
+          ],
+          "scope": "Tres observaciones nuevas P04 y confirmar alias ya reparado; sin proveedor."
+        },
+        "B": {
+          "branch": "feat/asen-megatandas-B-modelos-20261130",
+          "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+          "scope": "G07 y pendientes de modelos dentro de propiedad B; G02 solo revisión de rutas/configuración, sin editar contexto ni extensión."
+        },
+        "C": {
+          "pr": 171,
+          "branch": "feat/asen-equipo-E-M4-tres-tandas-20261130",
+          "sha": "d81fd3717cd926147dff2f0249e2f8629a5b04f0",
+          "files": [
+            "src/runtime/lifecycle/native-integration-review.ts",
+            "src/review/dual-rejudgment.ts",
+            "tests/asen-c-checkpoint-recovery.test.ts",
+            "tests/dual-rejudgment-two-rounds-negative.test.ts"
+          ],
+          "scope": "M4 revisión y pruebas; cambios en archivos de B o extensión requieren coordinación E y reserva expresa."
+        },
+        "D": {
+          "branch": "feat/asen-megatandas-D-contexto-20261130",
+          "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+          "files": [
+            "src/runtime/ui/request-guidance.ts",
+            "src/runtime/agents/flow-metrics.ts",
+            "tests/asen-d-flow-usage.test.ts",
+            "tests/context-guidance-assembly.test.ts"
+          ],
+          "scope": "M5 CTX y métricas; ampliar archivos solo con autorización E. G02 indicador solo en módulos propios, extensión reservada a E."
+        },
+        "E": {
+          "branch": "feat/asen-megatandas-E-consolidacion-20261130",
+          "scope": "Registro CAS, integración exclusiva, archivos compartidos y validaciones exactas."
+        }
+      },
+      "rule": "Esta asignación autoriza solicitar una reserva CAS; no es una reserva activa. Nunca más de dos escritores A–D. Liberar antes de CI, no modificar ramas ajenas, sin NVIDIA ni main. Ramas de trabajo existentes transferidas expresamente; ramas nuevas previstas para B/D desde base exacta. La política y exclusión S12 siguen vigentes."
     }
   }
 }
