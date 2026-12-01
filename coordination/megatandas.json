@@ -8,7 +8,21 @@
   "teams": {
     "A": {
       "state": "asignado-continuacion-M3-M6",
-      "lease": null,
+      "lease": {
+        "id": "manual-A-P04-g2-20261201-correcciones-b78702c",
+        "team": "A",
+        "generation": 2,
+        "package": "M3-P04",
+        "base": "b78702c56f25291aa3a1eee7c4e594a78807b540",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          "scripts/p04-native-ui-observation.mjs",
+          "scripts/test-p04-conpty.mjs",
+          "tests/p04-native-ui-observation.test.mjs"
+        ],
+        "phase": "Corregir tres hallazgos de CodeRabbit en banco sin proveedor",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Orquestación, particiones, dependencias, preparación de hijos y sucesoras",
       "generation": 2,
