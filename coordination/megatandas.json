@@ -7,30 +7,15 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "asignado-correccion-p04",
-      "lease": {
-        "id": "manual-A-P04-g2-dialogo-claim-20261201",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "849c9a57eb5b45606d671fe1c9a8c7f20b1eef72",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "scripts/test-p04-conpty.mjs",
-          "scripts/p04-native-ui-observation.mjs",
-          "tests/p04-native-ui-observation.test.mjs",
-          "scripts/p04-two-real-writers.mjs"
-        ],
-        "phase": "Reparar dos hallazgos P04",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
+      "next": "P04: diálogo pendiente y reserva consumida exacta preservada en Windows/Linux. CI y revisión del SHA nuevo; fallo previo get_commands por timeout, no cambiar umbrales sin reproducir.",
       "blocker": null,
       "pr": 169,
-      "sha": "849c9a57eb5b45606d671fe1c9a8c7f20b1eef72",
+      "sha": "968fac43d704a1bd98c198a3db69042d4a507f73",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -125,26 +110,13 @@
       }
     },
     "D": {
-      "state": "asignado-ctx5-offline",
-      "lease": {
-        "id": "manual-D-D1-g2-ctx5-offline-20261201",
-        "team": "D",
-        "generation": 2,
-        "package": "D1",
-        "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
-        "branch": "feat/asen-equipo-D-D1-g2-ctx5-offline-20261201",
-        "files": [
-          "scripts/asen-d-ctx5-offline.ts",
-          "tests/asen-d-ctx5-offline.test.ts"
-        ],
-        "phase": "Banco offline de comparación pareada",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": null,
-      "sha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
-      "next": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
+      "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "next": "CTX-5: 24 escenarios sintéticos de bytes, sin tokens/coste reales. Abrir PR y validar, no activar CTX-6 ni afirmar equivalencia.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -1844,6 +1816,38 @@
       "phase": "Admitir #174 por avance rápido exacto a #163; sin main",
       "status": "liberada-tras-admision",
       "resultSha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07"
+    },
+    {
+      "id": "manual-A-P04-g2-dialogo-claim-20261201",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "849c9a57eb5b45606d671fe1c9a8c7f20b1eef72",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "scripts/test-p04-conpty.mjs",
+        "scripts/p04-native-ui-observation.mjs",
+        "tests/p04-native-ui-observation.test.mjs",
+        "scripts/p04-two-real-writers.mjs"
+      ],
+      "phase": "Reparar dos hallazgos P04",
+      "status": "liberada-tras-publicar",
+      "resultSha": "968fac43d704a1bd98c198a3db69042d4a507f73"
+    },
+    {
+      "id": "manual-D-D1-g2-ctx5-offline-20261201",
+      "team": "D",
+      "generation": 2,
+      "package": "D1",
+      "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "branch": "feat/asen-equipo-D-D1-g2-ctx5-offline-20261201",
+      "files": [
+        "scripts/asen-d-ctx5-offline.ts",
+        "tests/asen-d-ctx5-offline.test.ts"
+      ],
+      "phase": "Banco offline de comparación pareada",
+      "status": "liberada-tras-publicar",
+      "resultSha": "39cbe3178b03be975374cfb1f18c07397c47f503"
     }
   ],
   "temporaryOwnership": {},
@@ -5805,7 +5809,7 @@
         "A": {
           "pr": 169,
           "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-          "sha": "849c9a57eb5b45606d671fe1c9a8c7f20b1eef72",
+          "sha": "968fac43d704a1bd98c198a3db69042d4a507f73",
           "files": [
             "scripts/test-p04-conpty.mjs",
             "scripts/p04-native-ui-observation.mjs",
@@ -5851,7 +5855,8 @@
               "pr": 173,
               "sha": "5679c266d85cafd56cf419117a339ea89bc63ea2"
             }
-          ]
+          ],
+          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503"
         },
         "E": {
           "branch": "feat/asen-megatandas-E-consolidacion-20261130",
@@ -5952,7 +5957,12 @@
           "E:consolidación"
         ],
         "maximumWriters": 2,
-        "rule": "A y D reservados por ejecución manual; resto lectura hasta liberar. E mantiene propiedad de archivos compartidos."
+        "rule": "A y D reservados por ejecución manual; resto lectura hasta liberar. E mantiene propiedad de archivos compartidos.",
+        "state": "dos-cortes-publicados-reservas-liberadas",
+        "candidates": {
+          "A": "968fac43d704a1bd98c198a3db69042d4a507f73",
+          "D": "39cbe3178b03be975374cfb1f18c07397c47f503"
+        }
       }
     }
   }
