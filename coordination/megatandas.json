@@ -8,7 +8,20 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": null,
+      "lease": {
+        "id": "manual-A-P04-g2-dialogo-visible-20261201",
+        "team": "A",
+        "generation": 2,
+        "package": "A1",
+        "base": "14c38c544df0a5d191bacacbae1c11564615ff96",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          "scripts/test-p04-conpty.mjs",
+          "tests/fixtures/p04-conpty-supervisor.cpp"
+        ],
+        "phase": "Reforzar de una vez identidad de sesión, diario íntegro y prueba de opciones del diálogo visible",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
@@ -790,7 +803,8 @@
       "tests/p04-native-ui-observation.test.mjs",
       "scripts/p04-two-real-writers.mjs",
       "scripts/p04-dual-cleanup.mjs",
-      "tests/p04-dual-cleanup.test.mjs"
+      "tests/p04-dual-cleanup.test.mjs",
+      "tests/fixtures/p04-conpty-supervisor.cpp"
     ],
     "B": [
       "src/runtime/lifecycle/model-fallback*",
@@ -5845,7 +5859,8 @@
             "tests/p04-native-ui-observation.test.mjs",
             "scripts/p04-two-real-writers.mjs",
             "scripts/p04-dual-cleanup.mjs",
-            "tests/p04-dual-cleanup.test.mjs"
+            "tests/p04-dual-cleanup.test.mjs",
+            "tests/fixtures/p04-conpty-supervisor.cpp"
           ],
           "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E."
         },
