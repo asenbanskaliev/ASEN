@@ -199,7 +199,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Integrar #169 y #175 únicamente tras CI/Gate y revisión exacta. Después ejecutar aceptación M6 por bloques. M6: matriz 18+12 y mejoras, integrar P04 y CTX5 tras validación exacta; verificar protocolo y preparar pruebas acumulativas sin proveedor.",
+      "next": "Matriz de 30 criterios actualizada en coordination/aceptacion-m6-20261201.md; 24/24 compatibilidad acreditadas en #163. Completar auditorías por fila B/C, integrar #169/#175 tras validación y revalidar candidato único; no repetir proveedor ni activar S12.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -4582,7 +4582,7 @@
         "state": "bloqueado-por-aceptacion",
         "owner": "E",
         "support": "B/C",
-        "next": "Matriz 18+12, P01-P06, G01-G08 y CTX/E1-E4/F: evidencia exacta por fila, recorrido natural completo, A/B, tres sistemas/cuatro modos, CI y revisión independiente. Requiere autorización específica para ensayos reales adicionales; no extender T06. globalFull:false hasta acreditar todo."
+        "next": "Matriz de 30 criterios actualizada en coordination/aceptacion-m6-20261201.md; 24/24 compatibilidad acreditadas en #163. Completar auditorías por fila B/C, integrar #169/#175 tras validación y revalidar candidato único; no repetir proveedor ni activar S12."
       }
     ],
     "integration": {
@@ -5988,6 +5988,60 @@
           "D": 7325421439
         }
       }
+    },
+    "m6Acceptance": {
+      "date": "2026-12-01",
+      "path": "coordination/aceptacion-m6-20261201.md",
+      "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "candidatePR": 163,
+      "state": "matriz-30-criterios-publicada-aceptacion-pendiente",
+      "counts": {
+        "objectives": 18,
+        "additional": 12
+      },
+      "compatibility": {
+        "state": "24-de-24-sha-actual",
+        "versions": [
+          "1.2.0",
+          "1.6.0"
+        ],
+        "os": [
+          "Windows",
+          "Linux",
+          "macOS"
+        ],
+        "modes": [
+          "TUI",
+          "RPC",
+          "JSON",
+          "print"
+        ],
+        "ci": 46735935809,
+        "jobs": [
+          142959681078,
+          142959681193,
+          142959681248
+        ],
+        "providerCalls": 0
+      },
+      "historicalReal": [
+        45467138376,
+        45491178357,
+        46410549020,
+        46076256326,
+        46068886778
+      ],
+      "pending": [
+        {
+          "pr": 169,
+          "sha": "14c38c544df0a5d191bacacbae1c11564615ff96"
+        },
+        {
+          "pr": 175,
+          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503"
+        }
+      ],
+      "globalFull": false
     }
   }
 }
