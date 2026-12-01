@@ -8,8 +8,12 @@ assert.ok(!process.env.NVIDIA_API_KEY&&process.env.P04_DUAL_REAL!=="1");
 const dir=mkdtempSync(join(tmpdir(),"p04-cancel-test-"));
 const ready=join(dir,"ready.json"),report=join(dir,"report.json");
 const child=spawn(process.execPath,["--import","tsx","scripts/p04-two-real-writers.mjs"],{env:{...process.env,P04_DUAL_REAL:"0",P04_DUAL_CANCEL_READY:ready,ASEN_P04_DUAL_REPORT:report},stdio:"ignore"});
-let exited=false;
-const closed=new Promise(resolve=>{child.once("close",(code,signal)=>{exited=true;resolve({code,signal});});child.once("error",()=>{exited=true;resolve({code:null,signal:null});});});
+let exited=false,shutdownUnverified=false;
+const closed=new Promise(resolve=>{
+ child.once("close",(code,signal)=>{exited=true;resolve({code,signal});});
+ // Un fallo al señalar un proceso ya iniciado no demuestra que haya terminado.
+ child.on("error",()=>{if(child.pid===undefined){exited=true;resolve({code:null,signal:null});}});
+});
 // La cancelación debe terminar o fallar con diagnóstico, nunca dejar colgado el banco.
 const waitClosed=async ms=>{
  let timer;
@@ -20,7 +24,8 @@ const shutdown=async()=>{
  const result=await waitClosed(30000);
  if(result!==undefined)return result;
  // Solo se señala al supervisor propio; no se confunde el cierre forzado con PASS.
- if(!exited)child.kill("SIGKILL");
+ shutdownUnverified=true;
+ try{if(!exited)child.kill("SIGKILL");}catch{/* El plazo posterior sigue siendo obligatorio. */}
  const forced=await waitClosed(5000);
  if(forced===undefined)child.unref();
  throw Error(forced===undefined?"P04 cancelación: supervisor sin cierre tras SIGKILL":"P04 cancelación: supervisor excedió el plazo; cierre forzado, limpieza no acreditada");
@@ -36,6 +41,9 @@ try{
  assert.ok(!live(host)&&groups.every(x=>!live(x)));
  console.log("P04 cancelación SIGTERM tras dos acuses: host y grupos cerrados, recibo BLOCKED");
 }finally{
- try{if(!exited){child.kill("SIGTERM");await shutdown();}}
- finally{if(exited)rmSync(dir,{recursive:true,force:true});}
+ try{if(!exited&&!shutdownUnverified){child.kill("SIGTERM");await shutdown();}}
+ finally{
+  if(exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});
+  else console.error("P04 cancelación: limpieza no acreditada; se conservan los recibos del banco");
+ }
 }
