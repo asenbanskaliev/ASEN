@@ -85,3 +85,12 @@ test("P04 rechaza confirmaciones repetidas, fuera de orden, negativas y solapada
   assert.equal(report.confirmationsComplete,false);
  }finally{restore();}
 });
+
+test("P04 reconoce ambas causas de reserva consumida sin perder ninguna",()=>{
+ const messages=["Supervisor intent already claimed or journal unavailable; inspect child Todos and agents, no replay","Supervisor batch already claimed: inspect durable child Todos and Agents; never retry"];
+ for(const blockers of [[messages[0]],[messages[1]],messages,["privado: "+messages[1]]]){
+  const result=observePlanNotification(JSON.stringify({status:"blocked",started:[],blockers}));
+  assert.equal(result.claimBlocked,true);assert.equal(result.unclassifiedBlocker,false);assert.equal(result.twoAdmitted,false);assert.ok(!JSON.stringify(result).includes("privado"));
+ }
+ const empty=observePlanNotification(JSON.stringify({status:"blocked",started:[],blockers:[]}));assert.equal(empty.claimBlocked,false);
+});

@@ -22,6 +22,7 @@ const titles = new Map([
 const causes = [
  ["Source or child ODD changed during batch confirmation", "changedDuringConsent"],
  ["Supervisor intent already claimed or journal unavailable; inspect child Todos and agents, no replay", "claimBlocked"],
+ ["Supervisor batch already claimed: inspect durable child Todos and Agents; never retry", "claimBlocked"],
  ["Child Pi identity changed before consent; inspect durable child Todo/Agent records and do not retry", "childIdentityBlocked"],
  ["Child Pi dispatch or identity validation failed ambiguously; inspect its durable Todo/Agent records before any further action", "dispatchAmbiguous"],
  ["Worker dispatch blocked or ambiguous; inspect persisted Todo/Agent records", "dispatchBlocked"],
@@ -34,7 +35,7 @@ export function observePlanNotification(message) {
  const result=value?.supervisedLaunch??value;
  if(!Array.isArray(result?.started)||!Array.isArray(result?.blockers)||!["started","declined","blocked","partial-needs-review"].includes(result.status))return {};
  const report={supervisorReported:true,supervisorStarted:result.status==="started",supervisorDeclined:result.status==="declined",supervisorBlocked:result.status==="blocked",supervisorPartial:result.status==="partial-needs-review",twoAdmitted:result.started.length===2};
- for(const [suffix,key] of causes)report[key]=result.blockers.some(b=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix)));
+ for(const [suffix,key] of causes)report[key]=report[key]===true||result.blockers.some(b=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix)));
  report.unclassifiedBlocker=result.blockers.some(b=>!causes.some(([suffix])=>typeof b==="string"&&(b===suffix||b.endsWith(": "+suffix))));
  for(const [key,code] of dispatchCodeFields)report[key]=result.dispatchBlockCode===code;
  return report;
