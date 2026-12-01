@@ -26,7 +26,7 @@
       ],
       "tests": "CI rápida 45774877562, Pi 45774877646 y arquitectura 45774877744 correctos; CI completa y Release Gate omitidos por borrador.",
       "candidatePR": 169,
-      "candidateSha": "849c9a57eb5b45606d671fe1c9a8c7f20b1eef72"
+      "candidateSha": "968fac43d704a1bd98c198a3db69042d4a507f73"
     },
     "B": {
       "state": "auditoria-m6-paralela",
@@ -114,9 +114,9 @@
       "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
-      "pr": null,
+      "pr": 175,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
-      "next": "CTX-5: 24 escenarios sintéticos de bytes, sin tokens/coste reales. Abrir PR y validar, no activar CTX-6 ni afirmar equivalencia.",
+      "next": "PR #175 publicada, validación exacta y revisión independiente en curso. No repetir comparación ni inferir ahorro de tokens. CTX-5: 24 escenarios sintéticos de bytes, sin tokens/coste reales. Abrir PR y validar, no activar CTX-6 ni afirmar equivalencia.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -125,8 +125,8 @@
       "tests": "Regresiones nuevas publicadas; CI completa y revisión pendientes.",
       "blocker": null,
       "generation": 2,
-      "candidatePR": 163,
-      "candidateSha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "candidatePR": 175,
+      "candidateSha": "39cbe3178b03be975374cfb1f18c07397c47f503",
       "correctionBase": "6f52855777e20ff81d1b3cfefdeb8bcfe6ba8ddb",
       "reviewFindings": [
         4705072726
@@ -199,7 +199,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "M6: matriz 18+12 y mejoras, integrar P04 y CTX5 tras validación exacta; verificar protocolo y preparar pruebas acumulativas sin proveedor.",
+      "next": "Integrar #169 y #175 únicamente tras CI/Gate y revisión exacta. Después ejecutar aceptación M6 por bloques. M6: matriz 18+12 y mejoras, integrar P04 y CTX5 tras validación exacta; verificar protocolo y preparar pruebas acumulativas sin proveedor.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -5856,7 +5856,8 @@
               "sha": "5679c266d85cafd56cf419117a339ea89bc63ea2"
             }
           ],
-          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503"
+          "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+          "pr": 175
         },
         "E": {
           "branch": "feat/asen-megatandas-E-consolidacion-20261130",
@@ -5943,7 +5944,8 @@
           174
         ],
         "pendingUnits": [
-          169
+          169,
+          175
         ]
       },
       "parallelRound": {
@@ -5962,6 +5964,14 @@
         "candidates": {
           "A": "968fac43d704a1bd98c198a3db69042d4a507f73",
           "D": "39cbe3178b03be975374cfb1f18c07397c47f503"
+        },
+        "prs": {
+          "A": 169,
+          "D": 175
+        },
+        "reviewRequests": {
+          "A": 7325422259,
+          "D": 7325421439
         }
       }
     }
