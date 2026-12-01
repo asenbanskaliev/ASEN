@@ -47,3 +47,41 @@ test("P04 distingue objetos físicos incluso cuando cambia solo la grafía",asyn
   assert.equal(sameP04PhysicalPath(a,b),false);
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+const expectedTitles=["Preparar dos carpetas Git aisladas?","Preparar sesiones hijas Pi sin iniciar modelos?","Autorizar las dos escrituras ODD exactas de este lote?"];
+test("P04 solo acredita tres respuestas afirmativas en orden y sin diálogos pendientes",async()=>{
+ let release;
+ const ui={confirm(title){return title==="adicional"?new Promise(resolve=>{release=resolve;}):Promise.resolve(true);},notify(){}};
+ const report={},restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
+ try{
+  for(const [index,title] of expectedTitles.entries()){
+   assert.equal(await ui.confirm(title),true);
+   assert.equal(report.confirmationsComplete,index===2);
+  }
+  const extra=ui.confirm("adicional");
+  assert.equal(report.unexpectedDialog,true);assert.equal(report.confirmationsComplete,false);
+  release(false);assert.equal(await extra,false);assert.equal(report.confirmationsComplete,false);
+ }finally{restore();}
+});
+test("P04 rechaza confirmaciones repetidas, fuera de orden, negativas y solapadas",async()=>{
+ for(const sequence of [[0,0,1,2],[1,0,2],[0,1,2,2]]){
+  const report={},ui={async confirm(){return true;},notify(){}},restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
+  try{for(const index of sequence)assert.equal(await ui.confirm(expectedTitles[index]),true);assert.equal(report.unexpectedDialog,true);assert.equal(report.confirmationsComplete,false);}finally{restore();}
+ }
+ for(const rejected of [false,true]){
+  const report={},ui={async confirm(title){if(title===expectedTitles[1]){if(rejected)throw Error("cancelado");return false;}return true;},notify(){}},restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
+  try{
+   await ui.confirm(expectedTitles[0]);
+   if(rejected)await assert.rejects(ui.confirm(expectedTitles[1]),/cancelado/);else assert.equal(await ui.confirm(expectedTitles[1]),false);
+   await ui.confirm(expectedTitles[2]);assert.equal(report.confirmationsComplete,false);
+  }finally{restore();}
+ }
+ const pending=[],report={},ui={confirm(){return new Promise(resolve=>pending.push(resolve));},notify(){}},restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
+ try{
+  const first=ui.confirm(expectedTitles[0]),second=ui.confirm(expectedTitles[1]);
+  assert.equal(report.unexpectedDialog,true);assert.equal(report.confirmationsComplete,false);
+  pending[0](true);pending[1](true);await Promise.all([first,second]);
+  const third=ui.confirm(expectedTitles[2]);pending[2](true);await third;
+  assert.equal(report.confirmationsComplete,false);
+ }finally{restore();}
+});

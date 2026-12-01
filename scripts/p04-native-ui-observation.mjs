@@ -40,18 +40,31 @@ export function observePlanNotification(message) {
  return report;
 }
 export function observeP04Ui(ui, record) {
- let failed=false;
+ let failed=false, calls=0, pending=0, affirmative=0, unexpected=false;
+ const expected=[...titles.values()];
  const observe=fields=>{try{record(fields);}catch{failed=true;}};
+ const confirmationState=()=>({unexpectedDialog:unexpected,confirmationsComplete:!unexpected&&calls===expected.length&&pending===0&&affirmative===expected.length});
  const originals={confirm:ui.confirm,notify:ui.notify};
  const descriptors=Object.fromEntries(Object.keys(originals).map(k=>[k,Object.getOwnPropertyDescriptor(ui,k)]));
  if(typeof originals.confirm!=="function"||typeof originals.notify!=="function")throw Error("P04 UI unavailable");
  const restore=()=>{for(const key of Object.keys(originals)){if(descriptors[key])Object.defineProperty(ui,key,descriptors[key]);else delete ui[key];}};
  try{
   ui.confirm=async function(...args){
-   const result=await originals.confirm.apply(this,args);
-   const key=titles.get(args[0]);
-   observe(key?{[key]:result===true,[key+"Answered"]:typeof result==="boolean"}:{unexpectedDialog:true});
-   return result;
+   const key=titles.get(args[0]),index=calls++;
+   const inOrder=key!==undefined&&key===expected[index]&&pending===0;
+   if(!inOrder)unexpected=true;
+   pending++;
+   observe(confirmationState());
+   let answer={};
+   try{
+    const result=await originals.confirm.apply(this,args);
+    if(key)answer={[key]:result===true,[key+"Answered"]:typeof result==="boolean"};
+    if(inOrder&&result===true)affirmative++;
+    return result;
+   }finally{
+    pending--;
+    observe({...answer,...confirmationState()});
+   }
   };
   ui.notify=function(...args){
    const result=originals.notify.apply(this,args);
