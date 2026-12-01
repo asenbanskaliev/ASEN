@@ -113,8 +113,19 @@
       }
     },
     "D": {
-      "state": "asignado-continuacion-M3-M6",
-      "lease": null,
+      "state": "reserva-escritura",
+      "lease": {
+        "id": "D-G07-20261201-historial-identidad",
+        "generation": 2,
+        "package": "D1",
+        "base": "f0400bc516d4c64cb5aaea911c4a8b2982e5cc06",
+        "branch": "feat/asen-megatandas-D-contexto-20261130",
+        "phase": "G07-identidad-fisica-y-deduplicacion",
+        "files": [
+          "src/stats/pi-history-stats.ts",
+          "tests/pi-history-stats.test.ts"
+        ]
+      },
       "package": "D1",
       "scope": "Métricas, contexto y preparación de ensayos sin consumo",
       "pr": 137,
