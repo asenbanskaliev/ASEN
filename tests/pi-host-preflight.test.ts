@@ -5,6 +5,9 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import asen,{createPiExtension} from "../extensions/asen.js";
 import {validatePiExecutionContext,validatePiHost} from "../src/runtime/pi-host.js";
+import {SessionTodoStore} from "../src/runtime/lifecycle/todo-store.js";
+import {ASEN_GUIDANCE_TODO_TOOLS,ASEN_REQUEST_GUIDANCE_SECTION} from "../src/runtime/ui/request-guidance.js";
+import {ASEN_PLAN_REQUEST_TOOL} from "../src/runtime/lifecycle/natural-plan-tool.js";
 
 test("primary factory rejects missing public APIs before command or tool registration",()=>{
   for(const missing of ["on","registerCommand","registerTool","getCommands","getAllTools"]){
@@ -213,4 +216,40 @@ test("ECO-02 malformed inventory can recover on a later session without partial 
  const counts=[state.commands.size,state.tools.size];
  await bootstrap({},state.context());
  assert.deepEqual([state.commands.size,state.tools.size],counts);
+});
+
+// CTX-6: la entrada pública difiere el registro hasta session_start, no la selección del host.
+test("CTX-6: la variante del host queda fijada antes de la primera sesión",async()=>{
+ const previousRegistry=process.env.ASEN_NO_SKILL_REGISTRY,previousVariant=process.env.ASEN_CONTEXT_GUIDANCE_VARIANT;
+ process.env.ASEN_NO_SKILL_REGISTRY="1";
+ const setVariant=(value:string|undefined)=>{if(value===undefined)delete process.env.ASEN_CONTEXT_GUIDANCE_VARIANT;else process.env.ASEN_CONTEXT_GUIDANCE_VARIANT=value;};
+ const cases=[
+  {initial:undefined,later:"nueva",override:undefined,optimized:false},
+  {initial:"nueva",later:"anterior",override:undefined,optimized:true},
+  {initial:"invalida",later:"nueva",override:undefined,optimized:false},
+  {initial:"nueva",later:"nueva",override:"anterior",optimized:false},
+  {initial:"anterior",later:"anterior",override:"nueva",optimized:true},
+ ] as const;
+ try{
+  for(const row of cases){
+   const home=mkdtempSync(path.join(tmpdir(),"asen-ctx6-activation-")),state=productionHost();
+   const ctx={...state.context(),cwd:home};
+   try{
+    const store=await SessionTodoStore.open(path.join(home,"todos.json"));
+    setVariant(row.initial);
+    createPiExtension({homeDir:()=>home,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false,todoStoreFactory:async()=>store,...(row.override?{contextGuidanceVariant:row.override}:{})})(state.host as any);
+    assert.equal(state.commands.size,0);
+    setVariant(row.later);
+    await state.events.get("session_start")![0]!({},ctx);
+    assert.equal(state.messages.some(message=>message.includes("host preflight failed")),false);
+    const sections:Record<string,string>={externalPolicy:"intacta"};
+    await state.events.get("before_agent_start")![0]!({prompt:"Continuar",systemPromptOptions:{sections,selectedTools:[ASEN_PLAN_REQUEST_TOOL,"asen_agent_start",...ASEN_GUIDANCE_TODO_TOOLS]}},ctx);
+    const guide=sections[ASEN_REQUEST_GUIDANCE_SECTION]!;
+    assert.ok(guide);
+    assert.equal(guide.includes("When ASEN supplies an active-plan status summary"),!row.optimized,JSON.stringify(row));
+    assert.match(guide,/fresh plan plus a new explicit write authorization/u);
+    assert.equal(sections.externalPolicy,"intacta");
+   }finally{try{for(const listener of state.events.get("session_shutdown")??[])await listener({},ctx);}finally{rmSync(home,{recursive:true,force:true});}}
+  }
+ }finally{if(previousRegistry===undefined)delete process.env.ASEN_NO_SKILL_REGISTRY;else process.env.ASEN_NO_SKILL_REGISTRY=previousRegistry;setVariant(previousVariant);}
 });

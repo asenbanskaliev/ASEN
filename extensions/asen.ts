@@ -2991,6 +2991,8 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
  return (pi:ExtensionAPI):void=>{
  validatePiHost(pi,VERSION);
  if(activatedPiHosts.has(pi))return;
+ // CTX-6: fijar la variante al cargar este host, incluso si su primera sesión se retrasa.
+ const contextGuidanceVariant=(dependencies.contextGuidanceVariant??process.env.ASEN_CONTEXT_GUIDANCE_VARIANT)==="nueva"?"nueva":"anterior";
  const backgroundExecutor:BackgroundJobExecutor=(command,cwd,options)=>{
   const settings=(typeof (pi as any).getSettings==="function"?pi.getSettings():{}) as {shellPath?:string;shellCommandPrefix?:string};
   const localBash=createLocalBashOperations(settings.shellPath?{shellPath:settings.shellPath}:{});
@@ -3042,7 +3044,7 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
    validatePiExecutionContext(ctx);
    // Pi's public inventory methods can exist before their runtime is initialized; read them only here.
    validatePiRegistrationCollisions(pi,commandNames,toolNames);
-   const facade=createAsenExtension({...dependencies,permissionSession,resolveParentDelegationMode,autoPermissionReview:autoReview,
+   const facade=createAsenExtension({...dependencies,contextGuidanceVariant,permissionSession,resolveParentDelegationMode,autoPermissionReview:autoReview,
     autoPermissionStatus:()=>autoPermission.status(),backgroundExecutor,enableAgentRuntime:dependencies.enableAgentRuntime??true,enableTodoRuntime:dependencies.enableTodoRuntime??true,enableWorkspaceRuntime:dependencies.enableWorkspaceRuntime??true,enableMemoryRuntime:dependencies.enableMemoryRuntime??true,deferSessionStart:true})({
     on:(event,handler)=>pi.on(event as any,(...args:any[])=>{
      if(token!==generation||!registrationsReady)return undefined;
