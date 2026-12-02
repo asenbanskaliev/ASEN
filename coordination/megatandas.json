@@ -7,30 +7,15 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "manual-A-P04-g2-selector-largo-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "scripts/p04-native-ui-observation.mjs",
-          "scripts/test-p04-conpty.mjs",
-          "tests/p04-native-ui-observation.test.mjs"
-        ],
-        "phase": "Terminal amplia solo en fixture aprobado y testigo de tercera confirmación pendiente",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Comprobar 46820517080 y 46820517081; si se repite fallo tras segundo consentimiento, distinguir entrada al tercer confirm de renderizado diferencial antes de corregir. No reducir exigencia de selector ni ampliar tiempo a ciegas. Tres hilos abiertos hasta evidencia exacta.",
+      "next": "P04: validar selector largo con ConPTY 160x100 exclusivo de ensayo aprobado, testigo writerConfirmationPending y controles intactos. Revisar CI/Gate y pruebas Windows exactas.",
       "blocker": "Tercera confirmación no acreditada en 055e0004; validar nuevo SHA.",
       "pr": 169,
-      "sha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
+      "sha": "0bef399f65213ff4be957adf393f8263fc1d5f57",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -39,9 +24,9 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "055e0004: CI/Gate correctos, negativo de notificación y selector pendiente 46811254933 correctos; ensayo tres diálogos 46811254826 falló tras segundo consentimiento. 5a8a6af: arquitectura 46820527857, CI rápida 46820527791, recuperación sin proveedor 46820517089 y retiro 46820517088 correctos; CI/Gate y dos bancos Windows en curso.",
+      "tests": "5a8a6af: control sin consentimiento y diagnóstico correctos; ensayo aprobado falló tras segundo diálogo. Nueva corrección aún no validada.",
       "candidatePR": 169,
-      "candidateSha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4"
+      "candidateSha": "0bef399f65213ff4be957adf393f8263fc1d5f57"
     },
     "B": {
       "state": "ci-superada-espera-revision",
@@ -1966,6 +1951,24 @@
       "phase": "Reparar hito notification-visible y regresión de diagnóstico",
       "status": "liberada-tras-publicar",
       "resultSha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
+      "reason": "publicada-espera-ci"
+    },
+    {
+      "id": "manual-A-P04-g2-selector-largo-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "tests/fixtures/p04-conpty-supervisor.cpp",
+        "scripts/p04-native-ui-observation.mjs",
+        "scripts/test-p04-conpty.mjs",
+        "tests/p04-native-ui-observation.test.mjs"
+      ],
+      "phase": "Terminal amplia solo en fixture aprobado y testigo de tercera confirmación pendiente",
+      "status": "liberada-tras-publicar",
+      "resultSha": "0bef399f65213ff4be957adf393f8263fc1d5f57",
       "reason": "publicada-espera-ci"
     }
   ],
