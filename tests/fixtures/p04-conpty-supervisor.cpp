@@ -7,6 +7,7 @@
 #include <cwchar>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 constexpr char token[] = "p04-roundtrip-82";
@@ -144,26 +145,109 @@ int nativeConsoleChild(DWORD supervisorPid) {
 
 // Pi 1.6.0 muestra el título y después las opciones Yes/No y las ayudas
 // de navegación del selector. Una notificación con el título no basta.
-// Eliminar secuencias CSI/OSC de ConPTY sin publicar su contenido.
-std::string terminalText(const std::string& raw) {
-    std::string clean;
+// Renderizar el subconjunto de VT que usa el selector sin publicar su contenido.
+std::string terminalText(const std::string& raw, size_t width, size_t height) {
+    using Row = std::vector<std::string>;
+    std::vector<Row> screen(height, Row(width));
+    size_t x = 0, y = 0;
+    bool pendingWrap = false;
+    const auto nextRow = [&] {
+        if (y + 1 < height) ++y;
+        else {
+            screen.erase(screen.begin());
+            screen.emplace_back(width);
+        }
+    };
+    const auto reset = [&] {
+        screen.assign(height, Row(width));
+        x = y = 0;
+        pendingWrap = false;
+    };
+    const auto forward = [](size_t pos, size_t step, size_t limit) {
+        return step >= limit - pos ? limit - 1 : pos + step;
+    };
+    const auto backward = [](size_t pos, size_t step) {
+        return step > pos ? 0u : pos - step;
+    };
     for (size_t i = 0; i < raw.size(); ++i) {
-        if (raw[i] != '\x1b') { clean += raw[i]; continue; }
+        const auto byte = static_cast<unsigned char>(raw[i]);
+        if (byte != '\x1b') {
+            if (byte == '\r') { x = 0; pendingWrap = false; }
+            else if (byte == '\n') { nextRow(); pendingWrap = false; }
+            else if (byte == '\b') { x = backward(x, 1); pendingWrap = false; }
+            else if (byte == '\t') { x = forward(x, 8 - x % 8, width); pendingWrap = false; }
+            else if (byte >= 0x20 && byte != 0x7f) {
+                if (pendingWrap) { x = 0; nextRow(); pendingWrap = false; }
+                const size_t first = i;
+                // Una secuencia UTF-8 ocupa una celda en el texto del selector, incluida su flecha.
+                while (i + 1 < raw.size() && (static_cast<unsigned char>(raw[i + 1]) & 0xc0) == 0x80) ++i;
+                screen[y][x] = raw.substr(first, i - first + 1);
+                if (x + 1 < width) ++x;
+                else pendingWrap = true;
+            }
+            continue;
+        }
         if (++i == raw.size()) break;
         if (raw[i] == '[') {
             const size_t parameters = i + 1;
             while (i + 1 < raw.size()) {
                 const auto ch = static_cast<unsigned char>(raw[++i]);
-                if (ch >= 0x40 && ch <= 0x7e) {
-                    const auto params = raw.substr(parameters, i - parameters);
-                    // Un borrado completo invalida títulos anteriores; no confundirlo con borrar una línea.
-                    if (ch == 'J' && (params == "2" || params == "3")) clean.clear();
-                    if ((ch == 'h' || ch == 'l') && params == "?1049") clean.clear();
+                if (ch < 0x40 || ch > 0x7e) continue;
+                const auto params = std::string_view(raw).substr(parameters, i - parameters);
+                if ((ch == 'h' || ch == 'l') && params == "?1049") { reset(); break; }
+                if (params.find_first_not_of("0123456789;") != std::string_view::npos) break;
+                const auto number = [width, height](std::string_view part) {
+                    size_t value = 0;
+                    for (const char digit : part) {
+                        value = value * 10 + static_cast<size_t>(digit - '0');
+                        if (value >= width + height) return width + height;
+                    }
+                    return value;
+                };
+                const auto sep = params.find(';');
+                const size_t first = number(params.substr(0, sep));
+                const auto rest = sep == std::string_view::npos ? std::string_view{} : params.substr(sep + 1);
+                const size_t second = number(rest.substr(0, rest.find(';')));
+                const size_t n = first == 0 ? 1u : first;
+                switch (ch) {
+                case 'A': y = backward(y, n); break;
+                case 'B': y = forward(y, n, height); break;
+                case 'C': x = forward(x, n, width); break;
+                case 'D': x = backward(x, n); break;
+                case 'E': y = forward(y, n, height); x = 0; break;
+                case 'F': y = backward(y, n); x = 0; break;
+                case 'G': x = forward(0, n - 1, width); break;
+                case 'd': y = forward(0, n - 1, height); break;
+                case 'H':
+                case 'f':
+                    y = forward(0, n - 1, height);
+                    x = forward(0, second == 0 ? 0u : second - 1, width);
                     break;
+                case 'K':
+                    if (first <= 2) {
+                        const size_t from = first == 0 ? x : 0u;
+                        const size_t to = first == 1 ? x + 1 : width;
+                        for (size_t col = from; col < to; ++col) screen[y][col].clear();
+                    }
+                    break;
+                case 'J':
+                    if (first == 2 || first == 3) screen.assign(height, Row(width));
+                    else if (first <= 1) {
+                        for (size_t row = 0; row < height; ++row) {
+                            if ((first == 0 && row < y) || (first == 1 && row > y)) continue;
+                            const size_t from = row == y && first == 0 ? x : 0u;
+                            const size_t to = row == y && first == 1 ? x + 1 : width;
+                            for (size_t col = from; col < to; ++col) screen[row][col].clear();
+                        }
+                    }
+                    break;
+                default: break; // SGR and other non-positioning CSI do not cancel pending wrap.
                 }
+                if (std::string_view("ABCDEFGdfHJK").find(static_cast<char>(ch)) != std::string_view::npos) pendingWrap = false;
+                break;
             }
         } else if (raw[i] == 'c') {
-            clean.clear(); // RIS: reinicio de la terminal.
+            reset(); // RIS: reinicio de la terminal.
         } else if (raw[i] == ']') {
             while (i + 1 < raw.size()) {
                 if (raw[++i] == '\a') break;
@@ -171,10 +255,20 @@ std::string terminalText(const std::string& raw) {
             }
         }
     }
+    std::string clean;
+    for (const auto& row : screen) {
+        size_t end = row.size();
+        while (end && row[end - 1].empty()) --end;
+        for (size_t col = 0; col < end; ++col) {
+            if (row[col].empty()) clean += ' ';
+            else clean += row[col];
+        }
+        clean += '\n';
+    }
     return clean;
 }
-bool consentRendered(const std::string& raw, const char* title) {
-    const auto clean = terminalText(raw);
+bool consentRendered(const std::string& raw, const char* title, bool approvedTrial = false) {
+    const auto clean = terminalText(raw, approvedTrial ? 160u : 120u, approvedTrial ? 100u : 40u);
     const auto start = clean.rfind(title);
     if (start == std::string::npos) return false;
     const auto yes = clean.find("\xe2\x86\x92 Yes", start + std::string_view(title).size());
@@ -221,7 +315,7 @@ DWORD WINAPI drain(void* context) {
             check(SetEvent(out.readyEvent), "ready event");
             seenReady = true;
         }
-        if (out.nativeConsent && consentRendered(out.bytes, out.responseMarker)) out.renderedConsent = true;
+        if (out.nativeConsent && consentRendered(out.bytes, out.responseMarker, out.approvedTrial)) out.renderedConsent = true;
         const bool observedResponse = out.notificationOnly
             ? out.bytes.find(out.responseMarker) != std::string::npos && out.bytes.find("P04-NOTIFICATION-ONLY") != std::string::npos
             : out.nativeConsent ? out.renderedConsent : out.bytes.find(out.responseMarker) != std::string::npos;
@@ -230,8 +324,8 @@ DWORD WINAPI drain(void* context) {
             seenResponse = true;
         }
         if (out.approvedTrial) {
-            if (!seenSecond && consentRendered(out.bytes, "Preparar sesiones hijas Pi sin iniciar modelos?")) { check(SetEvent(out.secondConsent), "second consent"); seenSecond = true; }
-            if (!seenWriter && consentRendered(out.bytes, "Autorizar las dos escrituras ODD exactas de este lote?")) { check(SetEvent(out.writerConsent), "writer consent"); seenWriter = true; }
+            if (!seenSecond && consentRendered(out.bytes, "Preparar sesiones hijas Pi sin iniciar modelos?", true)) { check(SetEvent(out.secondConsent), "second consent"); seenSecond = true; }
+            if (!seenWriter && consentRendered(out.bytes, "Autorizar las dos escrituras ODD exactas de este lote?", true)) { check(SetEvent(out.writerConsent), "writer consent"); seenWriter = true; }
             if (!seenActive && out.bytes.find("P04-APPROVED-ROOTS-ACTIVE") != std::string::npos) { check(SetEvent(out.activeWriters), "active roots"); seenActive = true; }
         }
     }
@@ -522,7 +616,10 @@ int main(int argc, char** argv) {
         const std::string title = "P04 selector", options = "\xe2\x86\x92 Yes No navigate select cancel";
         check(consentRendered(title + options, title.c_str()), "consent parser positive");
         check(!consentRendered(title + "\x1b[2J" + options, title.c_str()), "consent parser stale title");
-        check(consentRendered(title + "\x1b[2J" + title + options, title.c_str()), "consent parser redraw");
+        check(consentRendered(title + "\x1b[2J\r" + title + options, title.c_str()), "consent parser redraw");
+        check(!consentRendered(title + "\r\x1b[2K" + options, title.c_str()), "consent parser erased line");
+        check(!consentRendered(title + "\r\nprogress\x1b[A\r\x1b[2K\x1b[B\r" + options, title.c_str()), "consent parser erased earlier row");
+        check(consentRendered(title + "\r\nprogress\r\x1b[2K" + options, title.c_str()), "consent parser incremental redraw");
 
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-notification") return supervise(false, false, true, false, false, true);

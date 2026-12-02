@@ -364,6 +364,15 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     const {todoProjectStorageFile,parseTodoFile}=await import('../src/runtime/lifecycle/todo-store.ts');
     const {parseAgentStore}=await import('../src/runtime/agents/agent-store.ts');
     const {SessionManager}=await import('@earendil-works/pi-coding-agent');
+    const parseNativeEntries=path=>readFileSync(path,'utf8').split('\n').filter(line=>line.trim()).map(line=>JSON.parse(line));
+    const assertActiveDelegation=(manager, entry)=>{
+      const matches=manager.buildSessionProjection().entries.filter(p=>p.sourceEntry.id===entry.id);
+      assert.equal(matches.length,1,'P04: falta la instrucción delegada en el contexto activo');
+      const messages=matches[0].messages;
+      assert.equal(messages.length,1,'P04: la instrucción delegada debe contribuir al contexto activo');
+      assert.equal(messages[0].role,'user');
+      assert.deepEqual(messages[0].content,entry.message.content);
+    };
     const original=JSON.parse(readFileSync(identityFile,'utf8'));
     const privateDir=join(home,'.asen');
     const readJson=path=>JSON.parse(readFileSync(path,'utf8'));
@@ -380,7 +389,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     assert.equal(claimed.schema,'asen.parallel-supervisor-claims/v1');assert.equal(claimed.revision,1);assert.equal(claimed.claims.length,1);
     const claim=claimed.claims[0];assert.equal(claim.batchId,batch.id);assert.equal(claim.sourceSessionId,original.scope.sessionId);assert.ok(samePhysicalPath(claim.sourceProjectId,project));
     assert.equal(claim.status,'claimed-not-verified');assert.equal(claim.grantsAuthority,false);assert.equal(claim.autoRetry,false);assert.equal(claim.autoMerge,false);assert.equal(claim.children.length,2);
-    const childSnapshot=()=>{
+    const childSnapshot=(testContextOmission=false)=>{
       assert.deepEqual(readJson(batchPath),prepared);assert.deepEqual(readJson(sessionPath),sessions);assert.deepEqual(readJson(claimPath),claimed,'P04: reserva de lote consumida intacta');
       const agents=parseAgentStore(readFileSync(agentFile,'utf8')).entries;
       const linkJournal=readJson(linkFile);assert.deepEqual(linkJournal,linkSeed,'P04: conservar diario de enlaces completo y su revisión');
@@ -397,13 +406,30 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const children=batch.tasks.map(unit=>{
         const name=unit.writeSurfaces[0];const link=sessions.links.find(t=>t.sourceTodoId===unit.taskId);
         assert.ok(link&&samePhysicalPath(link.childProjectId,unit.worktreeRoot));assert.equal(link.authority,'none');
-        assert.ok(link.nativeSessionFile&&existsSync(link.nativeSessionFile));assert.equal(SessionManager.open(link.nativeSessionFile).getSessionId(),link.childSessionId);
-        const nativeEntries=readFileSync(link.nativeSessionFile,'utf8').split('\n').filter(line=>line.trim()).map(line=>JSON.parse(line));
+        assert.ok(link.nativeSessionFile&&existsSync(link.nativeSessionFile));
+        const childManager=SessionManager.open(link.nativeSessionFile);
+        assert.equal(childManager.getSessionId(),link.childSessionId);
+        const nativeEntries=parseNativeEntries(link.nativeSessionFile);
         const header=nativeEntries[0];assert.equal(header?.type,'session');assert.equal(header.version,3);assert.equal(header.id,link.childSessionId);assert.ok(samePhysicalPath(header.cwd,link.childProjectId));
         assert.ok(nativeEntries.slice(1).every(e=>e&&typeof e==='object'&&e.type!=='session'));
         const delegated=nativeEntries.filter(e=>e?.type==='message'&&e.message?.role==='user');
         assert.equal(delegated.length,1,'P04: debe existir exactamente una instrucción delegada');
         assert.equal(typeof delegated[0].message.content,'string');assert.ok(delegated[0].message.content.length>0);
+        const delegation=delegated[0];
+        assertActiveDelegation(childManager,delegation);
+        if(testContextOmission&&unit===batch.tasks[0]){
+          const negativeDir=mkdtempSync(join(work,'p04-context-omission-'));
+          const negativeFile=join(negativeDir,'session.jsonl');
+          let id='p04-omission-control';
+          while(nativeEntries.some(e=>e.id===id))id+='-x';
+          const edit={type:'context_edit',id,parentId:childManager.getLeafId(),timestamp:new Date().toISOString(),targetId:delegation.id,replacement:null};
+          try{
+            writeFileSync(negativeFile,[...nativeEntries,edit].map(e=>JSON.stringify(e)).join('\n')+'\n',{flag:'wx'});
+            assert.deepEqual(parseNativeEntries(negativeFile).find(e=>e.id===delegation.id),delegation);
+            const negativeManager=SessionManager.open(negativeFile);
+            assert.throws(()=>assertActiveDelegation(negativeManager,delegation),/debe contribuir al contexto activo/);
+          }finally{rmSync(negativeDir,{recursive:true,force:true});}
+        }
         const scope={sessionId:link.childSessionId,projectId:link.childProjectId};
         const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
         assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
@@ -420,7 +446,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     const expectedRoots=[...baselineRoots,...batch.tasks.map(unit=>unit.worktreeRoot)],actualRoots=inventory();
     assert.equal(actualRoots.length,expectedRoots.length);
     for(const expected of expectedRoots)assert.equal(actualRoots.filter(root=>samePhysicalPath(root,expected)).length,1);
-    const before=childSnapshot();for(const child of before.children){assert.equal(child.entry.record.state,'running');assert.equal(child.row.events.at(-1).state,'running');}
+    const before=childSnapshot(true);for(const child of before.children){assert.equal(child.entry.record.state,'running');assert.equal(child.row.events.at(-1).state,'running');}
     let first;
     for(let attempt=1;attempt<=2;attempt++){
       rmSync(witness);
