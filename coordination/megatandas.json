@@ -7,8 +7,27 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "revision-siete-hallazgos",
-      "lease": null,
+      "state": "reserva-escritura",
+      "lease": {
+        "id": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
+        "team": "A",
+        "generation": 2,
+        "package": "A1",
+        "base": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          ".github/workflows/p04-dual-real-recovery.yml",
+          "odd/tasks/p04-ensayo-dos-writers.md",
+          "scripts/p04-two-real-writers.mjs",
+          "scripts/test-p04-conpty.mjs",
+          "tests/fixtures/p04-conpty-supervisor.cpp",
+          "tests/p04-dual-cancel.test.mjs",
+          "scripts/p04-dual-cleanup.mjs",
+          "tests/p04-dual-cleanup.test.mjs"
+        ],
+        "phase": "Siete observaciones P04 en una tanda, sin proveedor",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
@@ -2136,7 +2155,29 @@
       "reason": "Error: Patrón no único tests/p04-dual-cancel.test.mjs if(exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});\n   else console.error(\"P04 cancelación: limpieza"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    ".github/workflows/p04-dual-real-recovery.yml": {
+      "team": "A",
+      "assignedBy": "E",
+      "generation": 2,
+      "reservation": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
+      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
+    },
+    "odd/tasks/p04-ensayo-dos-writers.md": {
+      "team": "A",
+      "assignedBy": "E",
+      "generation": 2,
+      "reservation": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
+      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
+    },
+    "tests/p04-dual-cancel.test.mjs": {
+      "team": "A",
+      "assignedBy": "E",
+      "generation": 2,
+      "reservation": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
+      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
