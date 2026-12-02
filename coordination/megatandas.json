@@ -7,27 +7,15 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "manual-A-P04-g2-proc-exit-race-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "0bef399f65213ff4be957adf393f8263fc1d5f57",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/p04-child-guard.test.py"
-        ],
-        "phase": "Corregir carrera de lectura /proc en prueba Linux P04",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "P04: validar selector largo con ConPTY 160x100 exclusivo de ensayo aprobado, testigo writerConfirmationPending y controles intactos. Revisar CI/Gate y pruebas Windows exactas.",
+      "next": "P04: validar nueva versión exacta: selector largo, testigo tercer consentimiento y ESRCH en prueba Linux. Los tres hilos anteriores se cerraron con evidencia en 5a8a6af; revisión del nuevo SHA pendiente.",
       "blocker": "Tercera confirmación no acreditada en 055e0004; validar nuevo SHA.",
       "pr": 169,
-      "sha": "0bef399f65213ff4be957adf393f8263fc1d5f57",
+      "sha": "4619661434ca32c8d7dde1573522f3624874603d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -36,24 +24,24 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "5a8a6af: control sin consentimiento y diagnóstico correctos; ensayo aprobado falló tras segundo diálogo. Nueva corrección aún no validada.",
+      "tests": "0bef399f: CI rápida y arquitectura correctas, prueba Linux falló por ProcessLookupError al leer /proc tras muerte del hijo. Corregida carrera de lectura con regresión determinista; nuevas pruebas pendientes.",
       "candidatePR": 169,
-      "candidateSha": "0bef399f65213ff4be957adf393f8263fc1d5f57"
+      "candidateSha": "4619661434ca32c8d7dde1573522f3624874603d"
     },
     "B": {
-      "state": "ci-superada-espera-revision",
+      "state": "validado-espera-integracion",
       "lease": null,
       "package": "B1",
       "scope": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B.",
       "pr": 177,
       "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
-      "next": "Revisión independiente de 7ea554ea solicitada con evidencia material nueva, comentario 7336460251; CodeRabbit confirmó inicio 7336461870. No repetir solicitud. Entregar a E tras revisión exacta.",
+      "next": "RPC #177: CI 46811350891, Gate 46811351001, arquitectura y rápida correctos; revisión independiente exacta 7335119293 actualizada 06:01:36Z, sin observaciones ni hilos. Entregar a E para integración agrupada.",
       "files": [
         "tests/ask-user-rpc.test.ts"
       ],
       "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
       "tests": "CI 46811350891, Gate 46811351001, arquitectura y rápida correctos. Prueba 267 Linux job 143222085906, 8552 ms, elección/cancelación sin modelos y credenciales.",
-      "blocker": "Revisión independiente iniciada, sin dictamen aún.",
+      "blocker": null,
       "generation": 2,
       "candidatePR": 177,
       "candidateSha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
@@ -1982,17 +1970,24 @@
       "status": "liberada-tras-publicar",
       "resultSha": "0bef399f65213ff4be957adf393f8263fc1d5f57",
       "reason": "publicada-espera-ci"
+    },
+    {
+      "id": "manual-A-P04-g2-proc-exit-race-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "0bef399f65213ff4be957adf393f8263fc1d5f57",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "tests/p04-child-guard.test.py"
+      ],
+      "phase": "Corregir carrera de lectura /proc en prueba Linux P04",
+      "status": "liberada-tras-publicar",
+      "resultSha": "4619661434ca32c8d7dde1573522f3624874603d",
+      "reason": "publicada-espera-ci"
     }
   ],
-  "temporaryOwnership": {
-    "tests/p04-child-guard.test.py": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-P04-g2-proc-exit-race-20261202",
-      "scope": "Solo prueba Linux P04: carrera ESRCH al desaparecer proceso; sin cambios productivos"
-    }
-  },
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
