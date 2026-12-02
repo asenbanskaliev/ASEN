@@ -31,17 +31,21 @@ export function assertUnusedP04Report(path){
  try{lstatSync(path);}catch(error){if(error?.code==="ENOENT")return;throw error;}
  throw Error("P04: elegir una ruta de recibo no utilizada");
 }
-// Solo ejecutar ps; el plazo mata el proceso de consulta, nunca el PID consultado.
-export function boundedP04Probe(args,timeout=3000,execute=execFile){
+// El plazo cancela solo el proceso propio de consulta, nunca el PID consultado.
+function boundedP04Command(command,args,options,timeout,execute){
  return new Promise(resolve=>{
   let settled=false,timer,child;
   const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value);};
   try{
-   child=execute("ps",args,{encoding:"utf8",maxBuffer:1024*1024},(error,stdout)=>finish(error?undefined:stdout));
+   child=execute(command,args,{...options,encoding:"utf8",maxBuffer:1024*1024},(error,stdout)=>finish(error?undefined:stdout));
    if(!settled)timer=setTimeout(()=>{finish(undefined);try{child.kill("SIGKILL");}catch{}child.stdout?.destroy();child.stderr?.destroy();child.unref();},timeout);
   }catch{finish(undefined);}
  });
 }
+
+export function boundedP04Probe(args,timeout=3000,execute=execFile){return boundedP04Command("ps",args,{},timeout,execute);}
+// Git solo sobre la carpeta explícita con entorno aislado; un error o plazo vencido no acredita estado.
+export function boundedP04Git(cwd,args,env,timeout=10000,execute=execFile){return boundedP04Command("git",["-C",cwd,...args],{env},timeout,execute);}
 
 /** Los recibos no pueden compartir destino a través de un directorio enlazado. */
 export function assertDistinctP04Receipts(report,ready){

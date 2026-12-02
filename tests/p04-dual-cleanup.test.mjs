@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "../scripts/p04-dual-cleanup.mjs";
+import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,boundedP04Git,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "../scripts/p04-dual-cleanup.mjs";
 test("P04 acuse fallido conserva PID de limpieza pero no admite arranque",()=>{
  const verified=new Map(),acknowledged=new Set(),receipt={pid:123};
  assert.throws(()=>registerP04Child(verified,acknowledged,"a.txt",receipt,()=>{throw Error("fallo");}),/fallo/);
@@ -66,4 +66,16 @@ test("P04 un error de señal no acredita salida del anfitrión iniciado",async()
  const missing=new EventEmitter(),failed=observeP04HostExit(missing);
  missing.emit("error",Error("spawn"));await failed.closed;
  assert.equal(failed.exited,true);assert.equal(failed.signal,null);
+});
+
+test("P04 Git acotado: éxito exacto, error y consulta bloqueada",async()=>{
+ const env={GIT_CONFIG_NOSYSTEM:"1"};let killed=0;
+ const args=["status","--porcelain"],cwd="/fixture";
+ const result=await boundedP04Git(cwd,args,env,50,(command,actual,options,callback)=>{
+  assert.equal(command,"git");assert.deepEqual(actual,["-C",cwd,...args]);assert.equal(options.env,env);callback(null,"M a.txt\n");return {};
+ });
+ assert.equal(result,"M a.txt\n");
+ assert.equal(await boundedP04Git(cwd,args,env,50,(_c,_a,_o,callback)=>{callback(Error("fallo"),"");return {};}),undefined);
+ assert.equal(await boundedP04Git(cwd,args,env,5,()=>({kill(signal){assert.equal(signal,"SIGKILL");killed++;},unref(){}})),undefined);
+ assert.equal(killed,1);
 });

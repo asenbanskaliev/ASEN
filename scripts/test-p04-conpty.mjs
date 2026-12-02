@@ -413,7 +413,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         assert.equal(execFileSync('git',['-C',scope.projectId,'rev-parse','HEAD'],{encoding:'utf8',env}).trim(),baseline);
         assert.equal(execFileSync('git',['-C',scope.projectId,'status','--porcelain'],{encoding:'utf8',env}).trim(),'M '+name);
         assert.equal(readFileSync(join(scope.projectId,name),'utf8'),'P04 fixture partial '+name+'\n');
-        return {row,entry,delegated,header};
+        return {row,entry,delegated,header,nativeEntries};
       });
       return {children,links,parent,worktrees:git('worktree','list','--porcelain')};
     };
@@ -432,6 +432,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         const prior=before.children[i],current=after.children[i];
         assert.deepEqual(current.delegated,prior.delegated,'P04: la instrucción delegada original debe conservarse');
         assert.deepEqual(current.header,prior.header,'P04: la identidad original de sesión y proyecto debe conservarse');
+        assert.deepEqual(current.nativeEntries,prior.nativeEntries,'P04: conservar todas las entradas originales, sin context_edit ni otros cambios');
         assert.equal(current.entry.record.id,prior.entry.record.id);assert.equal(current.entry.record.state,'interrupted');assert.deepEqual(current.entry.request,prior.entry.request);assert.deepEqual(current.entry.record.owner,prior.entry.record.owner);
         assert.deepEqual(current.entry.events.slice(0,-1),prior.entry.events);assert.equal(current.entry.events.length,prior.entry.events.length+1);
         const {events:priorEvents,...priorTodo}=prior.row,{events:currentEvents,...currentTodo}=current.row;

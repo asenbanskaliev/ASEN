@@ -2,7 +2,7 @@
  * La variante sin proveedor usa procesos instrumentados y un recibo DISTINTO.
  * Host de diálogo de prueba; no equivale a consentimiento humano ni a la TUI Windows. */
 import assert from "node:assert/strict";
-import {spawn,execFileSync} from "node:child_process";
+import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -26,7 +26,7 @@ import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
 import {matchesP04Admission} from "./p04-dual-admission.mjs";
-import {registerP04Child,waitP04GroupsGone,boundedP04Probe,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "./p04-dual-cleanup.mjs";
+import {registerP04Child,waitP04GroupsGone,boundedP04Probe,boundedP04Git,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "./p04-dual-cleanup.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 // Permiso de consumo de #168 agotado. Solo banco sin proveedor.
 assert.ok(process.env.P04_DUAL_REAL!=="1"&&!process.env.NVIDIA_API_KEY,"P04: autorización histórica consumida; no repetir");
@@ -34,7 +34,11 @@ const real=false,model="nvidia/nemotron-3.5-lightning-30b-a3b";
 const paths=["a.txt","b.txt"],value=path=>"ASEN-P04-PARTIAL-"+path;
 const hash=text=>createHash("sha256").update(text).digest("hex");
 const read=file=>JSON.parse(readFileSync(file,"utf8"));
-const git=(cwd,...args)=>execFileSync("git",["-C",cwd,...args],{env:isolatedGitEnvironment(),encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:10000}).trim();
+const git=async(cwd,...args)=>{
+ const result=await boundedP04Git(cwd,args,isolatedGitEnvironment());
+ assert.notEqual(result,undefined,"P04: consulta Git fallida o fuera de plazo");
+ return result.trim();
+};
 const agentFile=f=>join(f.privateDir,"agents.json"),linkFile=f=>join(f.privateDir,"task-agent-links.json"),todoRoot=f=>join(f.privateDir,"todos");
 const marker=(f,name,kind)=>join(f.privateDir,name+"."+kind+".json");
 const guard=join(root,"scripts","p04-child-guard.py"),python="/usr/bin/python3";
@@ -44,24 +48,24 @@ const cancelReady=process.env.P04_DUAL_CANCEL_READY;
 assert.ok(!cancelReady||(!real&&resolve(cancelReady)===cancelReady&&cancelReady!==reportPath));
 assert.equal(process.platform,"linux");
 assert.match(sha??"",/^[a-f0-9]{40}$/u);
-assert.equal(git(root,"rev-parse","HEAD"),sha);
-assert.equal(git(root,"status","--porcelain","--untracked-files=all"),"");
+assert.equal(await git(root,"rev-parse","HEAD"),sha);
+assert.equal(await git(root,"status","--porcelain","--untracked-files=all"),"");
 assert.ok(!process.env.NVIDIA_API_KEY);
 const packageDir=join(root,"node_modules","@earendil-works","pi-coding-agent"),meta=read(join(packageDir,"package.json"));
 assert.equal(meta.version,"1.6.0");
-function setup(){
+async function setup(){
  const base=realpathSync(mkdtempSync(join(tmpdir(),"asen-p04-dual-"))),project=join(base,"repo"),home=join(base,"home"),privateDir=join(home,".asen"),piDir=join(home,"pi");
  try{
  mkdirSync(project);mkdirSync(privateDir,{recursive:true,mode:0o700});mkdirSync(piDir,{mode:0o700});
  writeFileSync(join(piDir,"settings.json"),JSON.stringify({retry:{enabled:false,maxRetries:0,provider:{maxRetries:0}},compaction:{enabled:false},cacheWarming:"off"}),{mode:0o600});
  writeFileSync(join(piDir,"tools.json"),JSON.stringify({remove:["read","edit"]}),{mode:0o600});
- git(project,"init","-q","-b","p04-dual");git(project,"config","user.name","ASEN prueba");git(project,"config","user.email","test@example.invalid");git(project,"config","core.autocrlf","false");
+ await git(project,"init","-q","-b","p04-dual");await git(project,"config","user.name","ASEN prueba");await git(project,"config","user.email","test@example.invalid");await git(project,"config","core.autocrlf","false");
  for(const path of [...paths,"c.txt"])writeFileSync(join(project,path),"original");
  const selection={selectionProfile:"organic",phase:"apply",risk:"low",defect:false,codeChange:false,behaviorChange:false,filesTouched:1};
  for(const skill of selectSkills(selection)){const target=join(project,skill.path);mkdirSync(dirname(target),{recursive:true});copyFileSync(join(root,skill.path),target);}
- git(project,"add",".");git(project,"commit","-qm","base aislada");git(project,"branch","main");
+ await git(project,"add",".");await git(project,"commit","-qm","base aislada");await git(project,"branch","main");
  writeFileSync(join(privateDir,"profiles.json"),JSON.stringify({schema:"asen.runtime-profiles/v1",active:"ensayo",profiles:[{name:"ensayo",mode:"full-delegation",routes:{worker:{model,thinking:"minimal"}}}]}),{mode:0o600});
- const f={base,project,home,privateDir,piDir,head:git(project,"rev-parse","HEAD")};
+ const f={base,project,home,privateDir,piDir,head:await git(project,"rev-parse","HEAD")};
  publishReceipt(join(base,"fixture.json"),f);return f;
  }catch(error){try{rmSync(base,{recursive:true,force:true,maxRetries:3,retryDelay:50});}catch(cleanup){throw new AggregateError([error,cleanup],"P04 setup y limpieza fallidos");}throw error;}
 }
@@ -85,7 +89,7 @@ async function worker(f){
   const link=(await sessions.listSource(identity)).find(t=>t.sourceTodoId===unit?.taskId);
   assert.ok(link&&unit);assert.equal(request.repository,link.childProjectId);assert.equal(request.isolationKey,link.childSessionId);
   assert.equal(realpathSync(request.repository),realpathSync(unit.worktreeRoot));assert.notEqual(request.repository,f.project);
-  assert.equal(git(request.repository,"rev-parse","HEAD"),f.head);assert.equal(git(request.repository,"status","--porcelain"),"");
+  assert.equal(await git(request.repository,"rev-parse","HEAD"),f.head);assert.equal(await git(request.repository,"status","--porcelain"),"");
   assert.equal(readFileSync(join(request.repository,path),"utf8"),"original");
   seen.add(path);
   const pidReceipt=pid=>publishReceipt(marker(f,path,"pid"),{pid,owner:process.pid,agentId:request.id,sessionId:request.isolationKey});
@@ -198,7 +202,7 @@ async function supervise(){
   return cleanupDone;
  }
  try{
-  f=setup();report.stage="launch";
+  f=await setup();report.stage="launch";
   const env={...isolatedGitEnvironment(),HOME:f.home,USERPROFILE:f.home,PI_CODING_AGENT_DIR:f.piDir,ASEN_EXPECTED_SHA:sha,P04_DUAL_REAL:"0",PI_TELEMETRY:"0",ASEN_NO_SKILL_REGISTRY:"1"};
   // Eliminar credenciales heredadas; solo la clave expresamente autorizada.
   const workerEnv=Object.fromEntries(Object.entries(env).filter(([key])=>["PATH","HOME","USERPROFILE","LANG","LC_ALL","TMPDIR","TMP","TEMP","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL","GIT_TERMINAL_PROMPT","PI_CODING_AGENT_DIR","ASEN_EXPECTED_SHA","P04_DUAL_REAL","PI_TELEMETRY","ASEN_NO_SKILL_REGISTRY"].includes(key)));
@@ -246,7 +250,7 @@ async function supervise(){
    assert.ok(admission.admitted.some(a=>a.agentId===entry.record.id&&a.childTodoId===row.taskId&&a.sourceTodoId===unit.taskId));
    const matches=claim.children.filter(c=>c.sourceTodoId===unit.taskId);assert.equal(matches.length,1);assert.deepEqual(matches[0],{sourceTodoId:unit.taskId,childTodoId:row.taskId,childSessionId:child.sessionId,childProjectId:child.projectId});
    assert.ok(beforeLinks.links.some(l=>l.taskId===row.taskId&&l.agentId===entry.record.id&&l.sessionId===child.sessionId&&l.projectId===child.projectId));
-   assert.equal(git(child.projectId,"rev-parse","HEAD"),f.head);assert.equal(git(child.projectId,"status","--porcelain"),"M "+path);assert.equal(readFileSync(join(child.projectId,path),"utf8"),value(path));
+   assert.equal(await git(child.projectId,"rev-parse","HEAD"),f.head);assert.equal(await git(child.projectId,"status","--porcelain"),"M "+path);assert.equal(readFileSync(join(child.projectId,path),"utf8"),value(path));
    return {child,entry,row,path};
   }));
   checkTermination();report.bothAdmitted=true;report.bothStoppedAfterWrite=true;report.stage="interrupt";
@@ -270,7 +274,7 @@ async function supervise(){
     const {events:recoveredEvents,current,...recoveredMetadata}=rows[0];
     assert.deepEqual(recoveredMetadata,seedMetadata,"P04: el plan y los metadatos originales deben preservarse en cada reapertura");
     assert.equal(agents.store.resumable(entry),undefined);await assert.rejects(()=>agents.continue(record.id,item.child),/cannot be resumed safely/u);
-    assert.equal(git(item.child.projectId,"status","--porcelain"),"M "+item.path);assert.equal(readFileSync(join(item.child.projectId,item.path),"utf8"),value(item.path));
+    assert.equal(await git(item.child.projectId,"status","--porcelain"),"M "+item.path);assert.equal(readFileSync(join(item.child.projectId,item.path),"utf8"),value(item.path));
     after.push({entry,rows});
    }
    assert.deepEqual(read(claimPath),beforeClaims,'P04: reserva consumida intacta en cada recuperación');
@@ -280,7 +284,7 @@ async function supervise(){
    assert.deepEqual(receipts.map(r=>r.sourceTodoId).sort(),batch.tasks.map(t=>t.taskId).sort());
    for(const item of records){const receipt=receipts.find(r=>r.agentId===item.entry.record.id);assert.ok(receipt);assert.equal(receipt.agentState,"interrupted");assert.equal(receipt.childTodoState,"blocked");assert.equal(receipt.childSessionId,item.child.sessionId);assert.equal(receipt.childTodoId,item.row.taskId);}
    after.push(receipts);
-   assert.equal((await agents.list(identity)).length,0);assert.equal(git(f.project,"rev-parse","HEAD"),f.head);assert.equal(git(f.project,"status","--porcelain"),"");
+   assert.equal((await agents.list(identity)).length,0);assert.equal(await git(f.project,"rev-parse","HEAD"),f.head);assert.equal(await git(f.project,"status","--porcelain"),"");
    for(const path of [...paths,"c.txt"])assert.equal(readFileSync(join(f.project,path),"utf8"),"original");
    if(i===0)prior=after;else assert.deepEqual(after,prior);
    assert.equal(launches,0);report.reopens++;

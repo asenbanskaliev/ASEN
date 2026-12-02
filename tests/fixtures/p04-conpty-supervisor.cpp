@@ -151,10 +151,19 @@ std::string terminalText(const std::string& raw) {
         if (raw[i] != '\x1b') { clean += raw[i]; continue; }
         if (++i == raw.size()) break;
         if (raw[i] == '[') {
+            const size_t parameters = i + 1;
             while (i + 1 < raw.size()) {
                 const auto ch = static_cast<unsigned char>(raw[++i]);
-                if (ch >= 0x40 && ch <= 0x7e) break;
+                if (ch >= 0x40 && ch <= 0x7e) {
+                    const auto params = raw.substr(parameters, i - parameters);
+                    // Un borrado completo invalida títulos anteriores; no confundirlo con borrar una línea.
+                    if (ch == 'J' && (params == "2" || params == "3")) clean.clear();
+                    if ((ch == 'h' || ch == 'l') && params == "?1049") clean.clear();
+                    break;
+                }
             }
+        } else if (raw[i] == 'c') {
+            clean.clear(); // RIS: reinicio de la terminal.
         } else if (raw[i] == ']') {
             while (i + 1 < raw.size()) {
                 if (raw[++i] == '\a') break;
@@ -509,6 +518,11 @@ int main(int argc, char** argv) {
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
+        // Control negativo antes de cada ensayo: un título borrado no autoriza el selector.
+        const std::string title = "P04 selector", options = "\xe2\x86\x92 Yes No navigate select cancel";
+        check(consentRendered(title + options, title.c_str()), "consent parser positive");
+        check(!consentRendered(title + "\x1b[2J" + options, title.c_str()), "consent parser stale title");
+        check(consentRendered(title + "\x1b[2J" + title + options, title.c_str()), "consent parser redraw");
 
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-notification") return supervise(false, false, true, false, false, true);
