@@ -8,27 +8,14 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-P04-g2-estado-pi-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "0ce4594e0d2cf2ed200686253840419befc50362",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Verificar proceso Pi exacto y los tres selectores",
-        "status": "activa"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Corregir evidencia de los dos selectores restantes y obtener handle de proceso Pi real antes de aceptar interrupción forzada; control negativo de salida autónoma.",
+      "next": "P04: comprobar los tres selectores renderizados, handle exacto de Pi, código de salida propio y control negativo de salida autónoma. Validación Windows pendiente.",
       "blocker": null,
       "pr": 169,
-      "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
+      "sha": "055e0004ec678192b687017f083b492805fc3b3d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -39,28 +26,16 @@
       ],
       "tests": "CI rápida 45774877562, Pi 45774877646 y arquitectura 45774877744 correctos; CI completa y Release Gate omitidos por borrador.",
       "candidatePR": 169,
-      "candidateSha": "0ce4594e0d2cf2ed200686253840419befc50362"
+      "candidateSha": "055e0004ec678192b687017f083b492805fc3b3d"
     },
     "B": {
-      "state": "auditoria-m6-paralela",
-      "lease": {
-        "id": "manual-B-B1-g2-rpc-20261202",
-        "team": "B",
-        "generation": 2,
-        "package": "B1",
-        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
-        "files": [
-          "tests/ask-user-rpc.test.ts"
-        ],
-        "phase": "Aislar y estabilizar arranque RPC con plazo finito y limpieza",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "B1",
       "scope": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B.",
       "pr": 153,
-      "sha": "6a71abdbbccbe1479f6238da9d9712c78d88bdd8",
-      "next": "Fallos Linux get_commands repetidos, sin stderr, misma prueba en dos candidatos. Aislar extensiones y recursos no necesarios; plazo de arranque separado del intercambio, limpieza finita; conservar elección/cancelación y cero modelos.",
+      "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
+      "next": "RPC: arranque aislado y máximo 60s de inicio, 15s para interacción; sin reintentos, sin modelos; limpieza acotada. CI y revisión pendientes.",
       "files": [
         "src/runtime/lifecycle/todo-store.ts",
         "src/runtime/lifecycle/plan-dispatcher.ts",
@@ -77,7 +52,7 @@
       "reviewFindings": [
         4701179615
       ],
-      "branch": "feat/asen-equipo-B-B1-g2-perfil-4701179615",
+      "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
       "audit": {
         "sha": "6f52855777e20ff81d1b3cfefdeb8bcfe6ba8ddb",
         "observation": "La procedencia scope/name está ligada al Todo, pero la comprobación usa una captura de perfiles; verificar cambio de perfil/alternativas tras captura y antes de iniciar. No se ha reproducido en ejecución."
@@ -141,7 +116,7 @@
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "CTX-3 #176 publicada; validar diferencia de bytes en SQLite real, límites, títulos iguales y privacidad. No aplicar otras reducciones sin duplicación demostrada. CTX-6 después de revisión independiente.",
+      "next": "CTX-3: CI 46749945746, Gate 46749945787 y las dos regresiones SQLite correctas. CodeRabbit neutral por límite de cuota, no admitir hasta revisión real.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -1936,6 +1911,35 @@
       "phase": "CTX-3 deduplicación conservadora de memoria con regresiones",
       "status": "liberada-tras-publicar",
       "resultSha": "43a87f3ce0b276a81f564837e6577d12464c203c"
+    },
+    {
+      "id": "manual-A-P04-g2-estado-pi-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "0ce4594e0d2cf2ed200686253840419befc50362",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "tests/fixtures/p04-conpty-supervisor.cpp",
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "phase": "Verificar proceso Pi exacto y los tres selectores",
+      "status": "liberada-tras-publicar",
+      "resultSha": "055e0004ec678192b687017f083b492805fc3b3d"
+    },
+    {
+      "id": "manual-B-B1-g2-rpc-20261202",
+      "team": "B",
+      "generation": 2,
+      "package": "B1",
+      "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
+      "files": [
+        "tests/ask-user-rpc.test.ts"
+      ],
+      "phase": "Aislar y estabilizar arranque RPC con plazo finito y limpieza",
+      "status": "liberada-tras-publicar",
+      "resultSha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd"
     }
   ],
   "temporaryOwnership": {},
@@ -5897,7 +5901,7 @@
         "A": {
           "pr": 169,
           "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-          "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
+          "sha": "055e0004ec678192b687017f083b492805fc3b3d",
           "files": [
             "tests/fixtures/p04-conpty-supervisor.cpp",
             "scripts/test-p04-conpty.mjs"
@@ -5910,7 +5914,8 @@
           "scope": "Aislar y estabilizar arranque RPC con plazo finito y limpieza",
           "files": [
             "tests/ask-user-rpc.test.ts"
-          ]
+          ],
+          "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd"
         },
         "C": {
           "pr": 171,
@@ -6080,7 +6085,13 @@
           "C: auditoría M6",
           "E: consolidación"
         ],
-        "maxWriters": 2
+        "maxWriters": 2,
+        "state": "dos-cortes-publicados",
+        "candidates": {
+          "A": "055e0004ec678192b687017f083b492805fc3b3d",
+          "B": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
+          "D": "43a87f3ce0b276a81f564837e6577d12464c203c"
+        }
       }
     },
     "m6Acceptance": {
@@ -6129,11 +6140,15 @@
       "pending": [
         {
           "pr": 169,
-          "sha": "0ce4594e0d2cf2ed200686253840419befc50362"
+          "sha": "055e0004ec678192b687017f083b492805fc3b3d"
         },
         {
           "pr": 176,
           "sha": "43a87f3ce0b276a81f564837e6577d12464c203c"
+        },
+        {
+          "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
+          "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd"
         }
       ],
       "globalFull": false,
@@ -6201,6 +6216,15 @@
         "confirmation": "visible-input-command-only",
         "interruption": "noReplay",
         "providerCalls": 0
+      },
+      "ciRegression": {
+        "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "runs": [
+          46748239205,
+          46748739071
+        ],
+        "failure": "get_commands timeout Linux 15s",
+        "state": "correccion-publicada-pendiente-ci"
       }
     }
   }
