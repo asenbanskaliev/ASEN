@@ -8,11 +8,24 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": null,
+      "lease": {
+        "id": "manual-A-P04-g2-estado-pi-20261202",
+        "team": "A",
+        "generation": 2,
+        "package": "A1",
+        "base": "0ce4594e0d2cf2ed200686253840419befc50362",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          "tests/fixtures/p04-conpty-supervisor.cpp",
+          "scripts/test-p04-conpty.mjs"
+        ],
+        "phase": "Verificar proceso Pi exacto y los tres selectores",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "#169 0ce4594e0d2cf2ed200686253840419befc50362: comprobar selector visible con opciones y control negativo de notificación homónima, diario completo de enlaces y cabecera de sesión hija. CI y revisión exactas pendientes. No repetir proveedor.",
+      "next": "Corregir evidencia de los dos selectores restantes y obtener handle de proceso Pi real antes de aceptar interrupción forzada; control negativo de salida autónoma.",
       "blocker": null,
       "pr": 169,
       "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
@@ -30,12 +43,24 @@
     },
     "B": {
       "state": "auditoria-m6-paralela",
-      "lease": null,
+      "lease": {
+        "id": "manual-B-B1-g2-rpc-20261202",
+        "team": "B",
+        "generation": 2,
+        "package": "B1",
+        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
+        "files": [
+          "tests/ask-user-rpc.test.ts"
+        ],
+        "phase": "Aislar y estabilizar arranque RPC con plazo finito y limpieza",
+        "status": "activa"
+      },
       "package": "B1",
       "scope": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B.",
       "pr": 153,
       "sha": "6a71abdbbccbe1479f6238da9d9712c78d88bdd8",
-      "next": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B.",
+      "next": "Fallos Linux get_commands repetidos, sin stderr, misma prueba en dos candidatos. Aislar extensiones y recursos no necesarios; plazo de arranque separado del intercambio, limpieza finita; conservar elección/cancelación y cero modelos.",
       "files": [
         "src/runtime/lifecycle/todo-store.ts",
         "src/runtime/lifecycle/plan-dispatcher.ts",
@@ -803,7 +828,8 @@
       "tests/model-fallback*.test.ts",
       "tests/asen-b-*.test.ts",
       "src/runtime/lifecycle/todo-store.ts",
-      "tests/todo-store.test.ts"
+      "tests/todo-store.test.ts",
+      "tests/ask-user-rpc.test.ts"
     ],
     "C": [
       "src/runtime/lifecycle/native-integration-review.ts",
@@ -5873,20 +5899,18 @@
           "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
           "sha": "0ce4594e0d2cf2ed200686253840419befc50362",
           "files": [
-            "scripts/test-p04-conpty.mjs",
-            "scripts/p04-native-ui-observation.mjs",
-            "tests/p04-native-ui-observation.test.mjs",
-            "scripts/p04-two-real-writers.mjs",
-            "scripts/p04-dual-cleanup.mjs",
-            "tests/p04-dual-cleanup.test.mjs",
-            "tests/fixtures/p04-conpty-supervisor.cpp"
+            "tests/fixtures/p04-conpty-supervisor.cpp",
+            "scripts/test-p04-conpty.mjs"
           ],
-          "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E."
+          "scope": "Verificar proceso Pi exacto y los tres selectores"
         },
         "B": {
-          "branch": "feat/asen-megatandas-B-modelos-20261130",
-          "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
-          "scope": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B."
+          "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
+          "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+          "scope": "Aislar y estabilizar arranque RPC con plazo finito y limpieza",
+          "files": [
+            "tests/ask-user-rpc.test.ts"
+          ]
         },
         "C": {
           "pr": 171,
@@ -6046,6 +6070,17 @@
           "A": 7326250348,
           "D": 7326412869
         }
+      },
+      "parallelRound20261202": {
+        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "work": [
+          "A: P04 supervisor",
+          "B: RPC",
+          "D: revisión CTX3",
+          "C: auditoría M6",
+          "E: consolidación"
+        ],
+        "maxWriters": 2
       }
     },
     "m6Acceptance": {
