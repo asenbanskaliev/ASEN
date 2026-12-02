@@ -720,7 +720,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-E1-g2-ctx6-reversion-20261202",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
+        "files": [
+          "extensions/asen.ts",
+          "tests/plan-context.test.ts"
+        ],
+        "phase": "CTX-6 selector reversible de guía, sin activación por defecto",
+        "status": "activa"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -1987,7 +2000,15 @@
       "reason": "publicada-espera-ci"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "tests/plan-context.test.ts": {
+      "team": "E",
+      "assignedBy": "E",
+      "generation": 2,
+      "reservation": "manual-E-E1-g2-ctx6-reversion-20261202",
+      "scope": "Pruebas del selector de guía en before_agent_start; no modificar diarios ni autoridad"
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
