@@ -7,8 +7,20 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "publicado-espera-validacion",
-      "lease": null,
+      "state": "reserva-escritura",
+      "lease": {
+        "id": "manual-A-P04-g2-proc-exit-race-20261202",
+        "team": "A",
+        "generation": 2,
+        "package": "A1",
+        "base": "0bef399f65213ff4be957adf393f8263fc1d5f57",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          "tests/p04-child-guard.test.py"
+        ],
+        "phase": "Corregir carrera de lectura /proc en prueba Linux P04",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
@@ -1972,7 +1984,15 @@
       "reason": "publicada-espera-ci"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "tests/p04-child-guard.test.py": {
+      "team": "A",
+      "assignedBy": "E",
+      "generation": 2,
+      "reservation": "manual-A-P04-g2-proc-exit-race-20261202",
+      "scope": "Solo prueba Linux P04: carrera ESRCH al desaparecer proceso; sin cambios productivos"
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
