@@ -33,21 +33,18 @@
       "lease": null,
       "package": "B1",
       "scope": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B.",
-      "pr": 153,
+      "pr": 177,
       "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
       "next": "RPC: arranque aislado y máximo 60s de inicio, 15s para interacción; sin reintentos, sin modelos; limpieza acotada. CI y revisión pendientes.",
       "files": [
-        "src/runtime/lifecycle/todo-store.ts",
-        "src/runtime/lifecycle/plan-dispatcher.ts",
-        "tests/asen-b-planned-fallback.test.ts",
-        "tests/todo-store.test.ts"
+        "tests/ask-user-rpc.test.ts"
       ],
-      "base": "815786af4d7b1f91cdc33c579ef78775b09761bf",
+      "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
       "tests": "CI rápida 45709504351, arquitectura 45709504258 y Pi runtime 45709504245 correctos; CI completa y Release Gate omitidos por borrador.",
       "blocker": null,
       "generation": 2,
-      "candidatePR": 163,
-      "candidateSha": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
+      "candidatePR": 177,
+      "candidateSha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
       "correctionBase": "f5e9fb46251d0b5bd7409d6fa5dc5e09b4894db0",
       "reviewFindings": [
         4701179615
@@ -110,13 +107,13 @@
       }
     },
     "D": {
-      "state": "publicado-espera-validacion",
+      "state": "ci-superada-revision-limitada",
       "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "CTX-3: CI 46749945746, Gate 46749945787 y las dos regresiones SQLite correctas. CodeRabbit neutral por límite de cuota, no admitir hasta revisión real.",
+      "next": "CTX-3 #176: CI y Gate correctos, dos regresiones confirmadas en log; revisión independiente neutral por cuota en segundo intento. No repetir solicitudes hasta cambio material. CTX-6 pendiente.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -199,7 +196,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Integrar #169 y #176 solo tras controles y revisión de SHA exacto. Matriz Pi 24/24 nuevamente acreditada en #163; auditoría offline por fila M6. No repetir modelos.",
+      "next": "Integrar tres cortes #169, #176 y #177 una vez estén acreditados CI/Gate y revisión independiente. P04 anterior con pruebas específicas correctas, CI general falló por timeout RPC; no extrapolar al SHA nuevo. Verificar los workflows específicos de P04 en rama y SHA exactos. CTX-3 revisión limitada; no admitir neutral. No main, no NVIDIA.",
       "blocker": null,
       "generation": 2,
       "pr": 163,
@@ -5915,7 +5912,8 @@
           "files": [
             "tests/ask-user-rpc.test.ts"
           ],
-          "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd"
+          "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
+          "pr": 177
         },
         "C": {
           "pr": 171,
@@ -6047,7 +6045,8 @@
         ],
         "pendingUnits": [
           169,
-          176
+          176,
+          177
         ]
       },
       "parallelRound": {
@@ -6091,6 +6090,16 @@
           "A": "055e0004ec678192b687017f083b492805fc3b3d",
           "B": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
           "D": "43a87f3ce0b276a81f564837e6577d12464c203c"
+        },
+        "prs": {
+          "A": 169,
+          "B": 177,
+          "D": 176
+        },
+        "reviewRequests": {
+          "A": 7335118573,
+          "B": 7335117966,
+          "D": 7335119367
         }
       }
     },
@@ -6147,7 +6156,7 @@
           "sha": "43a87f3ce0b276a81f564837e6577d12464c203c"
         },
         {
-          "branch": "feat/asen-equipo-B-B1-g2-rpc-estabilidad-20261202",
+          "pr": 177,
           "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd"
         }
       ],
@@ -6224,7 +6233,23 @@
           46748739071
         ],
         "failure": "get_commands timeout Linux 15s",
-        "state": "correccion-publicada-pendiente-ci"
+        "state": "correccion-publicada-pendiente-ci",
+        "pr": 177,
+        "correctionSha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
+        "ci": 46811350891,
+        "gate": 46811351001
+      },
+      "ctx3Validation": {
+        "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
+        "ci": 46749945746,
+        "gate": 46749945787,
+        "job": 143009944576,
+        "tests": [
+          2862,
+          2863
+        ],
+        "review": "rate-limited",
+        "state": "espera-revision-independiente"
       }
     }
   }

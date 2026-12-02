@@ -70,3 +70,12 @@ A y D mantienen ramas independientes. B/C auditan las filas pendientes de lectur
 - [CTX-3 #176](https://github.com/asenbanskaliev/ASEN/pull/176) SHA `43a87f3ce0b276a81f564837e6577d12464c203c`: cambio aislado de deduplicación de memoria y pruebas SQLite. Pendiente de validación; no atribuir ahorro real de tokens ni de coste.
 
 Estado global permanece `globalFull:false`. S12 excluido. No modificar main.
+
+## Actualización 02/12/2026 — tres cortes independientes
+
+- **CTX-3 #176:** SHA `43a87f3ce0b276a81f564837e6577d12464c203c`, [CI 46749945746](https://github.com/asenbanskaliev/ASEN/actions/runs/46749945746) y Gate 46749945787 correctos; [log Linux](https://github.com/asenbanskaliev/ASEN/actions/runs/46749945746/job/143009944576), pruebas 2862–2863. Revisión independiente neutral por límite de cuota, no admitida. No inferir ahorro de tokens ni coste.
+- **RPC #177:** dos CI del candidato receptor y P04, 46748239205 y 46748739071, fallaron por timeout get_commands Linux de 15 s, con cobertura dependiente fallida. [Corrección `7ea554ea6187eb8d3261c972bada107dcc2eefbd`](https://github.com/asenbanskaliev/ASEN/pull/177): aislar runtimes no necesarios del banco, separar plazo de arranque (60 s) e interacción (15 s), limpieza finita, sin repetir llamadas; CI/revisión pendientes. Causa exacta del retraso todavía no demostrada.
+- **P04 #169:** cuatro pruebas específicas superadas en `0ce4594`; nuevo SHA `055e0004ec678192b687017f083b492805fc3b3d` añade verificación de los tres selectores, transferencia del handle exacto de Pi y código de salida propio, control negativo de salida autónoma. Requiere CI, pruebas Windows específicas y revisión independiente exactas. No repetir ensayos reales.
+- **Candidato #163** permanece `39cbe3178b03be975374cfb1f18c07397c47f503`; sus 24 pruebas de compatibilidad están acreditadas por CI anterior correcta, pero el rerun posterior de CI general falló por RPC. No declarar verde global mientras exista esta incidencia.
+
+`globalFull:false`. S12 excluido. Integración única de los tres cortes solo después de superar controles; no modificar main ni consumir proveedor.
