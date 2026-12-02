@@ -7,34 +7,15 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          ".github/workflows/p04-dual-real-recovery.yml",
-          "odd/tasks/p04-ensayo-dos-writers.md",
-          "scripts/p04-two-real-writers.mjs",
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "tests/p04-dual-cancel.test.mjs",
-          "scripts/p04-dual-cleanup.mjs",
-          "tests/p04-dual-cleanup.test.mjs"
-        ],
-        "phase": "Siete observaciones P04 en una tanda, sin proveedor",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Confirmar dictamen exacto de solicitud 7351835360. No repetir CI ni ensayos.",
+      "next": "Validar ocho archivos y siete hallazgos; resolver hilos solo con evidencia exacta.",
       "blocker": "Solo revisión independiente del SHA 43611657; observación 4766474187 resuelta, no confundir revisión anterior con exacta.",
       "pr": 169,
-      "sha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+      "sha": "5a740e77028174b011e995376d1f9decc66ddca2",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -45,7 +26,7 @@
       ],
       "tests": "43611657: CI 46849589368, Gate 46849589378, rápida y arquitectura correctas; 4/4 bancos P04 correctos. Linux 143350553405: 4956/4974 pass, 18 omitidos, 0 fallos; integradas 449/449 (143350553478); matriz Pi 24/24 en 143350553222/3246/3275. Auditoría 143355707653: 16/17 bloqueados, 18 listo para auditoría, globalFull:false.",
       "candidatePR": 169,
-      "candidateSha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+      "candidateSha": "5a740e77028174b011e995376d1f9decc66ddca2",
       "reviewRequest": {
         "id": 7351835360,
         "sha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
@@ -61,7 +42,24 @@
             "body": "@coderabbitai full review\n\nRevisión exacta final de `436116575b410b1fe2e4d087bde360c8d8f3f42d`, tras superar intervalo de cuota incluida de CTX-6. CI 46849589368, Release Gate 46849589378 y cuatro bancos P04 46849575426/46849575614/46849575688/46849575875 correctos. Último hallazgo de prueba de plazo vencido corregido y resuelto con contador explícito de cero consultas. No activar facturación ni tratar revisión omitida como aprobación. No repetir ensayo real."
           }
         ]
-      }
+      },
+      "reviewFindings": [
+        4772870229,
+        4772870245,
+        4772870264,
+        4772870278,
+        4772870294,
+        4772870301,
+        4772870312
+      ],
+      "checks": [
+        {
+          "id": 46951945341,
+          "name": "P04 Writer histórico retirado",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ]
     },
     "B": {
       "state": "validado-espera-integracion",
@@ -251,7 +249,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "P04 siete hallazgos; reparación bloqueada: Error: Patrón no único tests/p04-dual-cancel.test.mjs if(exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});\n   else console.error(\"P04 cancelación: limpieza CTX-6 revisión final siguiente según cuota; RPC y CTX-3 admitidos. No integrar sin puertas.",
+      "next": "P04 5a740e77028174b011e995376d1f9decc66ddca2: siete reparaciones publicadas, CI y bancos pendientes. CTX-6 revisión final 7356147939 solicitada. RPC y CTX-3 admitidos; integrar tras puertas exactas.",
       "blocker": "Revisiones independientes exactas P04 y CTX-6 pendientes; aceptación integral G5/G6 pendiente.",
       "generation": 2,
       "pr": 163,
@@ -801,7 +799,7 @@
         "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
         "sha": "642a0f4f084edbc681858818444a9206b590afac",
         "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "state": "ci-gate-superados-hilo-resuelto-espera-revision",
+        "state": "revision-final-solicitada",
         "scope": "Selector anterior/nueva solo guía de plan; defecto anterior, G5/G6 pendientes",
         "checks": {
           "quick": 46886287125,
@@ -831,7 +829,22 @@
             }
           ]
         },
-        "reviewRequest": null,
+        "reviewRequest": {
+          "id": 7356147939,
+          "sha": "642a0f4f084edbc681858818444a9206b590afac",
+          "latest": [
+            {
+              "id": 7356147939,
+              "date": "2026-12-02T19:25:24Z",
+              "body": "@coderabbitai full review\n\nRevisión exacta final de `642a0f4f084edbc681858818444a9206b590afac` tras intervalo de cuota incluida de P04. CI 46886287147 y Gate 46886287149 correctos. Pruebas 2853 y 2946 del job Linux 143478216137 correctas: cinco casos de entrada pública y reversión con plan persistido. Hallazgo 4769791535 corregido y resuelto. No activar facturación ni considerar revisión omitida como aprobación."
+            },
+            {
+              "id": 7356152231,
+              "date": "2026-12-02T19:25:33Z",
+              "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated reply by CodeRabbit -->\n<!-- CodeRabbit review command invocation: v2:112c345b430fe2025d11b18cc7cafdfc318ae7c3adb3aa6178728f5e32070aea -->\n<details>\n<summary>Action performed</summary>\n<dl>\n<dd>\n<br>\n\nFull review triggered.\n\n</dd>\n</dl>\n</details>"
+            }
+          ]
+        },
         "previousSha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
         "reviewFinding": 4769791535,
         "resolvedFinding": {
@@ -2153,31 +2166,31 @@
       "status": "liberada-sin-publicar",
       "resultSha": null,
       "reason": "Error: Patrón no único tests/p04-dual-cancel.test.mjs if(exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});\n   else console.error(\"P04 cancelación: limpieza"
+    },
+    {
+      "id": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        ".github/workflows/p04-dual-real-recovery.yml",
+        "odd/tasks/p04-ensayo-dos-writers.md",
+        "scripts/p04-two-real-writers.mjs",
+        "scripts/test-p04-conpty.mjs",
+        "tests/fixtures/p04-conpty-supervisor.cpp",
+        "tests/p04-dual-cancel.test.mjs",
+        "scripts/p04-dual-cleanup.mjs",
+        "tests/p04-dual-cleanup.test.mjs"
+      ],
+      "phase": "Siete observaciones P04 en una tanda, sin proveedor",
+      "status": "liberada-tras-publicar",
+      "resultSha": "5a740e77028174b011e995376d1f9decc66ddca2",
+      "reason": "Publicación confirmada; liberación recuperada tras límite de llamadas"
     }
   ],
-  "temporaryOwnership": {
-    ".github/workflows/p04-dual-real-recovery.yml": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
-      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
-    },
-    "odd/tasks/p04-ensayo-dos-writers.md": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
-      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
-    },
-    "tests/p04-dual-cancel.test.mjs": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-g2-p04-siete-hallazgos-bis-20261202",
-      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
-    }
-  },
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
