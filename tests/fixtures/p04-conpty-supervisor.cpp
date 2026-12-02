@@ -265,7 +265,11 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     check(CreatePipe(&inputRead, &inputWrite, nullptr, 0), "input pipe");
     check(CreatePipe(&outputRead, &outputWrite, nullptr, 0), "output pipe");
     HPCON pseudo{};
-    const HRESULT result = CreatePseudoConsole(COORD{120, 40}, inputRead, outputWrite, 0, &pseudo);
+    // El tercer selector contiene rutas, SHA e instrucciones completas de dos
+    // Writers. Dar espacio al ensayo para mostrar título y opciones juntos,
+    // sin cambiar el contenido ni aceptar una coincidencia de título sola.
+    const COORD size = nativeApproved ? COORD{160, 100} : COORD{120, 40};
+    const HRESULT result = CreatePseudoConsole(size, inputRead, outputWrite, 0, &pseudo);
     if (FAILED(result)) fail("CreatePseudoConsole", static_cast<unsigned long>(result));
     check(CloseHandle(inputRead), "close local ConPTY input end");
     check(CloseHandle(outputWrite), "close local ConPTY output end");

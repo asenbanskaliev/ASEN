@@ -44,7 +44,7 @@ export function observeP04Ui(ui, record) {
  let failed=false, calls=0, pending=0, affirmative=0, unexpected=false;
  const expected=[...titles.values()];
  const observe=fields=>{try{record(fields);}catch{failed=true;}};
- const confirmationState=()=>({firstConfirmationPending:!unexpected&&calls===1&&pending===1,unexpectedDialog:unexpected,confirmationsComplete:!unexpected&&calls===expected.length&&pending===0&&affirmative===expected.length});
+ const confirmationState=()=>({firstConfirmationPending:!unexpected&&calls===1&&pending===1,writerConfirmationPending:!unexpected&&calls===3&&pending===1&&affirmative===2,unexpectedDialog:unexpected,confirmationsComplete:!unexpected&&calls===expected.length&&pending===0&&affirmative===expected.length});
  const originals={confirm:ui.confirm,notify:ui.notify};
  const descriptors=Object.fromEntries(Object.keys(originals).map(k=>[k,Object.getOwnPropertyDescriptor(ui,k)]));
  if(typeof originals.confirm!=="function"||typeof originals.notify!=="function")throw Error("P04 UI unavailable");

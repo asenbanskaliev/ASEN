@@ -103,3 +103,17 @@ test("P04 distingue el primer diálogo pendiente de una notificación con el mis
   answer(false);assert.equal(await pending,false);assert.equal(report.firstConfirmationPending,false);assert.equal(report.worktreeConfirmedAnswered,true);
  }finally{restore();}
 });
+
+// Distinguir la entrada real al tercer confirm de la detección de su renderizado.
+test("P04 identifica el tercer consentimiento pendiente sin concederlo",async()=>{
+ let answer;const report={},ui={confirm(title){return title===expectedTitles[2]?new Promise(resolve=>{answer=resolve;}):Promise.resolve(true);},notify(){}},restore=observeP04Ui(ui,fields=>Object.assign(report,fields));
+ try{
+  await ui.confirm(expectedTitles[0]);await ui.confirm(expectedTitles[1]);
+  assert.equal(report.writerConfirmationPending,false);
+  ui.notify(expectedTitles[2]);assert.equal(report.writerConfirmationPending,false);
+  const third=ui.confirm(expectedTitles[2]);
+  assert.equal(report.writerConfirmationPending,true);assert.equal(report.confirmationsComplete,false);assert.notEqual(report.writerBatchConfirmedAnswered,true);
+  answer(false);assert.equal(await third,false);
+  assert.equal(report.writerConfirmationPending,false);assert.equal(report.confirmationsComplete,false);
+ }finally{restore();}
+});
