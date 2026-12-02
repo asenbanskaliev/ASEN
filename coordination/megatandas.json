@@ -196,7 +196,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "RPC #177 validado individualmente; P04 #169 SHA 46196614 en pruebas con nuevos controles; CTX-3 #176 espera revisión. Integración única tras CI/Gate, revisión exacta y bancos P04; CTX-6 requiere selector operativo y G5/G6. Sin main, sin proveedor.",
+      "next": "Validar CTX-6 aislado; integrar P04, RPC y CTX-3 tras puertas exactas; no activar nueva variante ni repetir proveedor.",
       "blocker": "P04 pruebas exactas y revisión, CTX-3 revisión por cuota, CTX-6 G5/G6 pendientes.",
       "generation": 2,
       "pr": 163,
@@ -720,20 +720,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-E1-g2-ctx6-reversion-20261202",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
-        "files": [
-          "extensions/asen.ts",
-          "tests/plan-context.test.ts"
-        ],
-        "phase": "CTX-6 selector reversible de guía, sin activación por defecto",
-        "status": "activa"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -753,6 +740,14 @@
         "advisory": "Advertencia menor de CodeRabbit: un registro histórico firmado v1 que no cumple las nuevas reglas, o uno dañado, bloquea también la continuación de una partición cerrada. Es una limitación conservadora: no se restaura autoridad ni se despacha sucesora con evidencia incompatible; se conservan diario y registro, se expone diagnóstico informativo en métricas. No acredita migración ni recuperación de todos los v1. Mantener sin activar dependencias de S12.",
         "scope": "corte independiente integrado; aceptación global M4 pendiente",
         "globalFull": false
+      },
+      "ctx6Candidate": {
+        "pr": 178,
+        "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
+        "sha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
+        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+        "state": "publicado-espera-ci-revision",
+        "scope": "Selector anterior/nueva solo guía de plan; defecto anterior, G5/G6 pendientes"
       }
     }
   },
@@ -1998,17 +1993,25 @@
       "status": "liberada-tras-publicar",
       "resultSha": "4619661434ca32c8d7dde1573522f3624874603d",
       "reason": "publicada-espera-ci"
+    },
+    {
+      "id": "manual-E-E1-g2-ctx6-reversion-20261202",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
+      "files": [
+        "extensions/asen.ts",
+        "tests/plan-context.test.ts"
+      ],
+      "phase": "CTX-6 selector reversible de guía, sin activación por defecto",
+      "status": "liberada-tras-publicar",
+      "resultSha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
+      "reason": "publicada-espera-ci"
     }
   ],
-  "temporaryOwnership": {
-    "tests/plan-context.test.ts": {
-      "team": "E",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-E-E1-g2-ctx6-reversion-20261202",
-      "scope": "Pruebas del selector de guía en before_agent_start; no modificar diarios ni autoridad"
-    }
-  },
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
