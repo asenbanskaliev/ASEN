@@ -267,18 +267,33 @@ std::string terminalText(const std::string& raw, size_t width, size_t height) {
     }
     return clean;
 }
+// Pi 1.6.0's default selector has separate, spacer-delimited rows.
+constexpr std::string_view consentHints =
+    "\xe2\x86\x91\xe2\x86\x93 navigate  enter select  escape/ctrl+c cancel";
 bool consentRendered(const std::string& raw, const char* title, bool approvedTrial = false) {
     const auto clean = terminalText(raw, approvedTrial ? 160u : 120u, approvedTrial ? 100u : 40u);
-    const auto start = clean.rfind(title);
-    if (start == std::string::npos) return false;
-    const auto yes = clean.find("\xe2\x86\x92 Yes", start + std::string_view(title).size());
-    if (yes == std::string::npos) return false;
-    const auto no = clean.find("No", yes + 7);
-    if (no == std::string::npos) return false;
-    const auto nav = clean.find("navigate", no + 2);
-    if (nav == std::string::npos) return false;
-    const auto select = clean.find("select", nav + 8);
-    return select != std::string::npos && clean.find("cancel", select + 6) != std::string::npos;
+    std::vector<std::string_view> rows;
+    const std::string_view view(clean);
+    for (size_t start = 0, end; (end = view.find('\n', start)) != std::string_view::npos; start = end + 1) {
+        auto row = view.substr(start, end - start);
+        const auto first = row.find_first_not_of(' ');
+        if (first == std::string_view::npos) row = {};
+        else row = row.substr(first, row.find_last_not_of(' ') - first + 1);
+        rows.push_back(row);
+    }
+    for (size_t i = rows.size(); i-- > 0;) {
+        if (rows[i] != title) continue;
+        // Only the latest visible exact title is eligible. Don't search forward
+        // across an unrelated group or accept an earlier stale selector.
+        // showExtensionConfirm renders title and message as one Text; its
+        // message can wrap. The first spacer must immediately precede the options.
+        size_t spacer = i + 1;
+        while (spacer < rows.size() && spacer <= i + 12 && !rows[spacer].empty()) ++spacer;
+        return spacer <= i + 12 && spacer + 4 < rows.size() && rows[spacer].empty() &&
+               rows[spacer + 1] == "\xe2\x86\x92 Yes" && rows[spacer + 2] == "No" &&
+               rows[spacer + 3].empty() && rows[spacer + 4] == consentHints;
+    }
+    return false;
 }
 struct Output {
     HANDLE pipe{};
@@ -612,14 +627,20 @@ int main(int argc, char** argv) {
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
-        // Control negativo antes de cada ensayo: un título borrado no autoriza el selector.
-        const std::string title = "P04 selector", options = "\xe2\x86\x92 Yes No navigate select cancel";
+        // Controles del bloque visible: ni texto suelto ni una fila borrada autorizan.
+        const std::string title = "P04 selector";
+        const std::string labels = "\r\n\r\n \xe2\x86\x92 Yes\r\n   No\r\n\r\n ";
+        const std::string options = labels + std::string(consentHints);
         check(consentRendered(title + options, title.c_str()), "consent parser positive");
+        check(!consentRendered(title + " \xe2\x86\x92 Yes No navigate select cancel", title.c_str()), "consent parser flat status");
+        check(!consentRendered(title + "\r\n\r\n \xe2\x86\x92 Yes\r\n   Not selected\r\n\r\n " + std::string(consentHints), title.c_str()), "consent parser partial label");
+        check(consentRendered(title + "\r\nConfirmation description" + options, title.c_str()), "consent parser confirm message");
+        check(!consentRendered(title + "\r\n\r\nunrelated" + options, title.c_str()), "consent parser unrelated rows");
         check(!consentRendered(title + "\x1b[2J" + options, title.c_str()), "consent parser stale title");
         check(consentRendered(title + "\x1b[2J\r" + title + options, title.c_str()), "consent parser redraw");
         check(!consentRendered(title + "\r\x1b[2K" + options, title.c_str()), "consent parser erased line");
-        check(!consentRendered(title + "\r\nprogress\x1b[A\r\x1b[2K\x1b[B\r" + options, title.c_str()), "consent parser erased earlier row");
-        check(consentRendered(title + "\r\nprogress\r\x1b[2K" + options, title.c_str()), "consent parser incremental redraw");
+        check(!consentRendered(title + "\r\nprogress\x1b[A\r\x1b[2K" + options, title.c_str()), "consent parser erased earlier row");
+        check(consentRendered(title + "\r\nprogress\r\x1b[2K\x1b[A" + options, title.c_str()), "consent parser incremental redraw");
 
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-notification") return supervise(false, false, true, false, false, true);

@@ -364,7 +364,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     const {todoProjectStorageFile,parseTodoFile}=await import('../src/runtime/lifecycle/todo-store.ts');
     const {parseAgentStore}=await import('../src/runtime/agents/agent-store.ts');
     const {SessionManager}=await import('@earendil-works/pi-coding-agent');
-    const parseNativeEntries=path=>readFileSync(path,'utf8').split('\n').filter(line=>line.trim()).map(line=>JSON.parse(line));
+    const parseNativeEntries=source=>source.toString('utf8').split('\n').filter(line=>line.trim()).map(line=>JSON.parse(line));
     const assertActiveDelegation=(manager, entry)=>{
       const matches=manager.buildSessionProjection().entries.filter(p=>p.sourceEntry.id===entry.id);
       assert.equal(matches.length,1,'P04: falta la instrucción delegada en el contexto activo');
@@ -407,29 +407,33 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         const name=unit.writeSurfaces[0];const link=sessions.links.find(t=>t.sourceTodoId===unit.taskId);
         assert.ok(link&&samePhysicalPath(link.childProjectId,unit.worktreeRoot));assert.equal(link.authority,'none');
         assert.ok(link.nativeSessionFile&&existsSync(link.nativeSessionFile));
-        const childManager=SessionManager.open(link.nativeSessionFile);
-        assert.equal(childManager.getSessionId(),link.childSessionId);
-        const nativeEntries=parseNativeEntries(link.nativeSessionFile);
+        // Validate the captured bytes before Pi can migrate or rewrite a session file.
+        const snapshot=readFileSync(link.nativeSessionFile);
+        const nativeEntries=parseNativeEntries(snapshot);
         const header=nativeEntries[0];assert.equal(header?.type,'session');assert.equal(header.version,3);assert.equal(header.id,link.childSessionId);assert.ok(samePhysicalPath(header.cwd,link.childProjectId));
         assert.ok(nativeEntries.slice(1).every(e=>e&&typeof e==='object'&&e.type!=='session'));
         const delegated=nativeEntries.filter(e=>e?.type==='message'&&e.message?.role==='user');
         assert.equal(delegated.length,1,'P04: debe existir exactamente una instrucción delegada');
         assert.equal(typeof delegated[0].message.content,'string');assert.ok(delegated[0].message.content.length>0);
         const delegation=delegated[0];
-        assertActiveDelegation(childManager,delegation);
-        if(testContextOmission&&unit===batch.tasks[0]){
-          const negativeDir=mkdtempSync(join(work,'p04-context-omission-'));
-          const negativeFile=join(negativeDir,'session.jsonl');
-          let id='p04-omission-control';
-          while(nativeEntries.some(e=>e.id===id))id+='-x';
-          const edit={type:'context_edit',id,parentId:childManager.getLeafId(),timestamp:new Date().toISOString(),targetId:delegation.id,replacement:null};
-          try{
+        const inspectionDir=mkdtempSync(join(work,'p04-context-projection-'));
+        const inspectionFile=join(inspectionDir,'session.jsonl');
+        try{
+          writeFileSync(inspectionFile,snapshot,{flag:'wx'});
+          const childManager=SessionManager.open(inspectionFile);
+          assert.equal(childManager.getSessionId(),link.childSessionId);
+          assertActiveDelegation(childManager,delegation);
+          if(testContextOmission&&unit===batch.tasks[0]){
+            const negativeFile=join(inspectionDir,'omitted.jsonl');
+            let id='p04-omission-control';
+            while(nativeEntries.some(e=>e.id===id))id+='-x';
+            const edit={type:'context_edit',id,parentId:childManager.getLeafId(),timestamp:new Date().toISOString(),targetId:delegation.id,replacement:null};
             writeFileSync(negativeFile,[...nativeEntries,edit].map(e=>JSON.stringify(e)).join('\n')+'\n',{flag:'wx'});
-            assert.deepEqual(parseNativeEntries(negativeFile).find(e=>e.id===delegation.id),delegation);
+            assert.deepEqual(parseNativeEntries(readFileSync(negativeFile)).find(e=>e.id===delegation.id),delegation);
             const negativeManager=SessionManager.open(negativeFile);
             assert.throws(()=>assertActiveDelegation(negativeManager,delegation),/debe contribuir al contexto activo/);
-          }finally{rmSync(negativeDir,{recursive:true,force:true});}
-        }
+          }
+        }finally{rmSync(inspectionDir,{recursive:true,force:true});}
         const scope={sessionId:link.childSessionId,projectId:link.childProjectId};
         const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
         assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
