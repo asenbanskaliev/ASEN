@@ -7,13 +7,13 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "bancos-especificos-superados-espera-ci-revision",
+      "state": "ci-gate-bancos-superados-espera-revision",
       "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Esperar evidencia terminal CI y revisión exacta de 46196614 cuando la cuota lo permita. No repetir pruebas P04 ya correctas ni ensayos reales.",
-      "blocker": "CI general y revisión independiente exactas pendientes.",
+      "next": "Primero de cola de CodeRabbit, pedir revisión completa de 46196614 solo tras intervalo de cuota confirmado. Sin repetir solicitudes, pruebas verdes ni ensayos reales. Registrar dictamen exacto e hilos.",
+      "blocker": "Revisión independiente exacta pendiente por cuota compartida.",
       "pr": 169,
       "sha": "4619661434ca32c8d7dde1573522f3624874603d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
@@ -24,7 +24,7 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "46196614: 4/4 bancos P04 correctos (46823055650, 46823055607, 46823055590, 46823055639), Gate 46823063058, arquitectura y rápida correctos. Windows: tres confirmaciones, dos raíces de prueba activas, dos reaperturas sin replay. Linux: cinco pruebas correctas y recibo PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY. CI 46823063014 en curso. Sin proveedor.",
+      "tests": "46196614: CI 46823063014, Gate 46823063058, arquitectura, rápida y cuatro bancos P04 correctos. Linux job 143261489071: 4956/4974 PASS, 0 FAIL, 18 omitidos; bancos adicionales 78/78 y 109/109. No equivalen a ejecución real nueva.",
       "candidatePR": 169,
       "candidateSha": "4619661434ca32c8d7dde1573522f3624874603d"
     },
@@ -133,7 +133,7 @@
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "CTX-3 espera cuota independiente; CTX-6 auditoría estática: composición conservadora reversible en banco CTX-5, falta selector operativo anterior/nueva en cableado real; no activar automáticamente ni modificar extensions/asen.ts sin reserva E. No atribuir ahorro real.",
+      "next": "Segundo de cola de CodeRabbit: #176 SHA 43a87f3c, pedir revisión tras completar P04 y agotarse intervalo de cuota. CTX-6 #178 es de E y ya superó CI/Gate. No editar memoria ni extensión sin defecto y reserva.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -216,8 +216,8 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Cuatro cortes #169/#176/#177/#178 sin solape de archivos; #169 diverge 17 commits respecto a receptor, pero ningún archivo se solapa con cambios del receptor desde ancestro común. RPC validado; P04 bancos específicos correctos y CI/revisión pendientes; CTX-3 revisión limitada; CTX-6 en CI/Gate. Admisión agrupada solo tras controles, sin main ni proveedor.",
-      "blocker": "CI y revisión exacta P04/CTX-6; revisión CTX-3; G5/G6 y aceptación integral pendientes.",
+      "next": "Cuatro cortes CI/Gate verdes, RPC revisado. Coordinar revisiones en orden A/P04, D/CTX-3, E/CTX-6, una solicitud por intervalo incluido, comprobar cobertura exacta y hilos. Agrupar cuatro cambios solo tras revisión; luego CI/Gate y revisión acumulativa. No main, sin proveedor.",
+      "blocker": "Tres revisiones independientes, límite incluido 1/h; G5/G6 y aceptación integral pendientes.",
       "generation": 2,
       "pr": 163,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
@@ -766,7 +766,7 @@
         "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
         "sha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
         "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "state": "rapida-arquitectura-pi12-correctas-espera-ci-gate-revision",
+        "state": "ci-gate-superados-espera-revision",
         "scope": "Selector anterior/nueva solo guía de plan; defecto anterior, G5/G6 pendientes",
         "checks": {
           "quick": 46824665128,
@@ -774,6 +774,26 @@
           "pi12": 46824665094,
           "ci": 46824665163,
           "gate": 46824665105
+        },
+        "tests": {
+          "linuxJob": 143266666176,
+          "test2945": "PASS",
+          "mainSuite": {
+            "tests": 4981,
+            "pass": 4965,
+            "fail": 0,
+            "skipped": 16
+          },
+          "additional": [
+            {
+              "pass": 78,
+              "tests": 78
+            },
+            {
+              "pass": 110,
+              "tests": 110
+            }
+          ]
         }
       }
     }
@@ -6351,5 +6371,38 @@
         "state": "espera-revision-independiente"
       }
     }
+  },
+  "reviewQueue": {
+    "generation": 2,
+    "scope": "Solo revisiones sin facturación adicional; confirmar cuota y HEAD exacto antes de pedir. Una revisión en curso a la vez. No emitir otra solicitud si no hubo cambio material o recuperación de cuota.",
+    "lastIncludedReview": {
+      "pr": 177,
+      "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
+      "requestedAt": "2026-12-02T05:56:50Z",
+      "summaryUpdatedAt": "2026-12-02T06:01:36Z",
+      "summaryId": 7335119293
+    },
+    "pending": [
+      {
+        "team": "A",
+        "pr": 169,
+        "sha": "4619661434ca32c8d7dde1573522f3624874603d",
+        "order": 1
+      },
+      {
+        "team": "D",
+        "pr": 176,
+        "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
+        "order": 2
+      },
+      {
+        "team": "E",
+        "pr": 178,
+        "sha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
+        "order": 3
+      }
+    ],
+    "nextNotBefore": "2026-12-02T07:02:00Z",
+    "note": "Margen conservador de una hora desde el resumen del último review; no garantiza disponibilidad. Revisar cambios de cuota y no adelantar facturación. Los horarios de equipos están separados 12 minutos, pero la cuota de revisión es común."
   }
 }
