@@ -19,7 +19,30 @@ def publish(path, value):
     os.replace(temp, path)
 
 
+def read_proc_state(pid):
+    # /proc puede desaparecer entre open y read: Linux devuelve ENOENT o ESRCH.
+    # Otros errores (permisos, datos inválidos) deben seguir fallando la prueba.
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
 class GuardTest(unittest.TestCase):
+    def test_lectura_proc_distingue_desaparicion_y_errores(self):
+        for error in (FileNotFoundError(), ProcessLookupError()):
+            with self.subTest(error=type(error).__name__), patch.object(Path, 'read_text', side_effect=error):
+                self.assertIsNone(read_proc_state(123))
+        for state in ('R', 'S', 'T', 'Z'):
+            with self.subTest(state=state), patch.object(Path, 'read_text', return_value=f'123 (nombre con espacios) {state} 456'):
+                self.assertEqual(read_proc_state(123), state)
+        with patch.object(Path, 'read_text', side_effect=PermissionError()):
+            with self.assertRaises(PermissionError):
+                read_proc_state(123)
+        with patch.object(Path, 'read_text', return_value='datos invalidos'):
+            with self.assertRaises(IndexError):
+                read_proc_state(123)
+
     def test_acuse_validado_despues_del_plazo_no_ejecuta(self):
         module = types.ModuleType('p04_guard')
         exec(compile(WRAPPER.read_text(), str(WRAPPER), 'exec'), module.__dict__)
@@ -103,12 +126,8 @@ time.sleep(20)
                     parent.wait(timeout=5)
                     deadline = time.monotonic() + 5
                     while time.monotonic() < deadline:
-                        stat = Path(f"/proc/{pid}/stat")
-                        try:
-                            state = stat.read_text().rsplit(")", 1)[1].split()[0]
-                        except FileNotFoundError:
-                            break
-                        if state == "Z":
+                        state = read_proc_state(pid)
+                        if state is None or state == "Z":
                             break
                         time.sleep(.025)
                     else:
