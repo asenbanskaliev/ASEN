@@ -7,27 +7,15 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "manual-A-P04-g2-diagnostico-notificacion-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "055e0004ec678192b687017f083b492805fc3b3d",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "scripts/test-p04-conpty.mjs"
-        ],
-        "phase": "Reparar hito notification-visible y regresión de diagnóstico",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "P04: comprobar los tres selectores renderizados, handle exacto de Pi, código de salida propio y control negativo de salida autónoma. Validación Windows pendiente.",
+      "next": "P04: CI/Gate y pruebas Windows exactas; verificar hilos de selector pendiente/renderizado y diagnóstico notification-visible. Sin proveedor.",
       "blocker": null,
       "pr": 169,
-      "sha": "055e0004ec678192b687017f083b492805fc3b3d",
+      "sha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -36,9 +24,9 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "CI rápida 45774877562, Pi 45774877646 y arquitectura 45774877744 correctos; CI completa y Release Gate omitidos por borrador.",
+      "tests": "Nueva regresión de filtrado publicada; pendiente ejecución exacta.",
       "candidatePR": 169,
-      "candidateSha": "055e0004ec678192b687017f083b492805fc3b3d"
+      "candidateSha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4"
     },
     "B": {
       "state": "publicado-espera-validacion",
@@ -1949,6 +1937,21 @@
       "phase": "Aislar y estabilizar arranque RPC con plazo finito y limpieza",
       "status": "liberada-tras-publicar",
       "resultSha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd"
+    },
+    {
+      "id": "manual-A-P04-g2-diagnostico-notificacion-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "055e0004ec678192b687017f083b492805fc3b3d",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "scripts/test-p04-conpty.mjs"
+      ],
+      "phase": "Reparar hito notification-visible y regresión de diagnóstico",
+      "status": "liberada-tras-publicar",
+      "resultSha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
+      "reason": "publicada-espera-ci"
     }
   ],
   "temporaryOwnership": {},
