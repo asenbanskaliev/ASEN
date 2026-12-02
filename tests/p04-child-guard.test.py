@@ -115,6 +115,7 @@ time.sleep(20)
 """
                 parent = subprocess.Popen([sys.executable, "-c", code, str(WRAPPER), str(receipt), str(ack), str(result), str(ready), str(int(approved))])
                 pid = None
+                child_gone = False
                 try:
                     deadline = time.monotonic() + 5
                     while time.monotonic() < deadline and (not ready.exists() or (approved and not result.exists())):
@@ -128,6 +129,7 @@ time.sleep(20)
                     while time.monotonic() < deadline:
                         state = read_proc_state(pid)
                         if state is None or state == "Z":
+                            child_gone = True
                             break
                         time.sleep(.025)
                     else:
@@ -137,8 +139,8 @@ time.sleep(20)
                     if parent.poll() is None:
                         parent.kill()
                         parent.wait(timeout=5)
-                    # Solo los hijos de este entorno desechable registrados por el padre.
-                    if pid is not None:
+                    # No señalizar un PID que ya desapareció o cuyo proceso ya terminó.
+                    if pid is not None and not child_gone:
                         try:
                             os.kill(pid, signal.SIGKILL)
                         except ProcessLookupError:
