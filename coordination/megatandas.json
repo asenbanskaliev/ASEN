@@ -7,8 +7,20 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "ci-gate-superados-revision-en-curso",
-      "lease": null,
+      "state": "reserva-escritura",
+      "lease": {
+        "id": "manual-A-g2-p04-probe-deadline-20261202",
+        "team": "A",
+        "generation": 2,
+        "package": "A1",
+        "base": "4619661434ca32c8d7dde1573522f3624874603d",
+        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+        "files": [
+          "tests/p04-dual-cleanup.test.mjs"
+        ],
+        "phase": "Corregir prueba de plazo vencido sin cambiar implementación",
+        "status": "activa"
+      },
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
