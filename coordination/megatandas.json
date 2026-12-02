@@ -216,7 +216,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "CTX-6: corrección de captura al cargar host publicada; validar CI/Gate y prueba de entrada pública, resolver hilo con evidencia. P04 revisión exacta siguiente tras cuota de 12:48 UTC. RPC y CTX-3 admitidos; no integrar cambios sin revisión.",
+      "next": "CTX-6 642a0f4f: captura al cargar host y cinco casos de entrada pública. CI 46886287147, Gate 46886287149 pendientes, arquitectura correcta. Cerrar hilo solo con prueba superada. P04 43611657 revisión exacta siguiente tras cuota de 12:48:22 UTC. CTX-3 y RPC admitidos. Cinco tareas habilitadas al consultar, no afirmar ejecuciones futuras. Sin main, sin proveedor.",
       "blocker": "Solo dos revisiones individuales exactas pendientes; después CI/Gate/revisión acumulativa y aceptación G5/G6/M6.",
       "generation": 2,
       "pr": 163,
@@ -766,9 +766,15 @@
         "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
         "sha": "642a0f4f084edbc681858818444a9206b590afac",
         "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "state": "publicado-espera-ci-revision",
+        "state": "publicado-espera-ci-gate-revision",
         "scope": "Selector anterior/nueva solo guía de plan; defecto anterior, G5/G6 pendientes",
-        "checks": null,
+        "checks": {
+          "quick": 46886287125,
+          "architecture": 46886287187,
+          "pi12": 46886287127,
+          "ci": 46886287147,
+          "gate": 46886287149
+        },
         "tests": null,
         "reviewRequest": null,
         "previousSha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
