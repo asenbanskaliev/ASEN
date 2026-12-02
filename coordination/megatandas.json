@@ -7,27 +7,8 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "manual-A-g2-p04-siete-hallazgos-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          ".github/workflows/p04-dual-real-recovery.yml",
-          "odd/tasks/p04-ensayo-dos-writers.md",
-          "scripts/p04-two-real-writers.mjs",
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "tests/p04-dual-cancel.test.mjs",
-          "scripts/p04-dual-cleanup.mjs",
-          "tests/p04-dual-cleanup.test.mjs"
-        ],
-        "phase": "Siete observaciones P04 en una tanda, sin proveedor",
-        "status": "activa"
-      },
+      "state": "revision-siete-hallazgos",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
@@ -251,7 +232,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "CTX-6 642a0f4f CI/Gate y pruebas 2853/2946 correctas, hilo resuelto; falta revisión exacta. P04 revisión solicitada 7351835360; siguiente revisión CTX-6 solo tras cuota incluida. RPC y CTX-3 admitidos. Integrar conjuntamente tras admisión de cuatro; no main ni proveedor.",
+      "next": "P04 siete hallazgos; reparación bloqueada: Error: Patrón no único tests/p04-dual-cancel.test.mjs if(exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});\n   else console.error(\"P04 cancelación: limpieza CTX-6 revisión final siguiente según cuota; RPC y CTX-3 admitidos. No integrar sin puertas.",
       "blocker": "Revisiones independientes exactas P04 y CTX-6 pendientes; aceptación integral G5/G6 pendiente.",
       "generation": 2,
       "pr": 163,
@@ -2131,31 +2112,31 @@
       "status": "liberada-tras-publicar",
       "resultSha": "642a0f4f084edbc681858818444a9206b590afac",
       "reason": "publicada-espera-ci"
+    },
+    {
+      "id": "manual-A-g2-p04-siete-hallazgos-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        ".github/workflows/p04-dual-real-recovery.yml",
+        "odd/tasks/p04-ensayo-dos-writers.md",
+        "scripts/p04-two-real-writers.mjs",
+        "scripts/test-p04-conpty.mjs",
+        "tests/fixtures/p04-conpty-supervisor.cpp",
+        "tests/p04-dual-cancel.test.mjs",
+        "scripts/p04-dual-cleanup.mjs",
+        "tests/p04-dual-cleanup.test.mjs"
+      ],
+      "phase": "Siete observaciones P04 en una tanda, sin proveedor",
+      "status": "liberada-sin-publicar",
+      "resultSha": null,
+      "reason": "Error: Patrón no único tests/p04-dual-cancel.test.mjs if(exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});\n   else console.error(\"P04 cancelación: limpieza"
     }
   ],
-  "temporaryOwnership": {
-    ".github/workflows/p04-dual-real-recovery.yml": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-g2-p04-siete-hallazgos-20261202",
-      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
-    },
-    "odd/tasks/p04-ensayo-dos-writers.md": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-g2-p04-siete-hallazgos-20261202",
-      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
-    },
-    "tests/p04-dual-cancel.test.mjs": {
-      "team": "A",
-      "assignedBy": "E",
-      "generation": 2,
-      "reservation": "manual-A-g2-p04-siete-hallazgos-20261202",
-      "scope": "Corrección P04 siete hallazgos; E cede temporalmente solo workflow P04 sin proveedor, documentación y prueba cancelación"
-    }
-  },
+  "temporaryOwnership": {},
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
