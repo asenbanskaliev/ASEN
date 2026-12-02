@@ -25,7 +25,7 @@ const reopenStageReceipt = reopenStages.map(nativeStageLine).join('');
 function observedNativeStages(stderr) {
   // No mostrar texto libre ni bytes de la terminal; solo hitos conocidos.
   const lines = stderr.split('\r\n');
-  return [...new Set([...nativeStages, ...reopenStages, ...approvedStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
+  return [...new Set([...nativeStages, 'notification-visible', ...reopenStages, ...approvedStages])].filter(stage => lines.includes(`P04_STAGE ${stage}`));
 }
 // Windows puede devolver nombres cortos o distinta capitalización. Exigir que ambos existan y resuelvan al mismo destino físico.
 // Los diagnósticos pueden quedar truncados por TerminateJobObject.
@@ -588,7 +588,11 @@ async function main() {
     }
     writeFileSync(diagnosticFile,JSON.stringify({sessionStarted:true,mode:'tui',privateField:'synthetic-not-for-logs'}));
     assert.deepEqual(diagnosticWitness(diagnosticFile,allowedFields,true),{witnessReadable:true,sessionStarted:true,mode:'tui'});
+    // La notificación visible se conserva en diagnósticos sin aceptar texto libre.
+    assert.deepEqual(observedNativeStages('P04_STAGE ready\r\nP04_STAGE notification-visible\r\nP04_STAGE unknown-secret\r\n'),['ready','notification-visible']);
+    assert.deepEqual(observedNativeStages('prefijo P04_STAGE notification-visible\r\n'),[]);
     console.log('P04 diagnostic-witness=verified malformed=4 missing=1 bounded=true');
+    console.log('P04 diagnostic-stages=verified notification-visible=true bounded=true');
     console.log(`${await supervise(exe, '--normal', work, supervisorEnv)} supervisor=exited:0`);
     await assert.rejects(supervise(exe, '--probe-failure', work, supervisorEnv), (error) => {
       assert.ok(error instanceof ProbeFailure, String(error));
