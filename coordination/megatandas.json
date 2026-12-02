@@ -12,8 +12,8 @@
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "P04: CI/Gate y pruebas Windows exactas; verificar hilos de selector pendiente/renderizado y diagnóstico notification-visible. Sin proveedor.",
-      "blocker": null,
+      "next": "Comprobar 46820517080 y 46820517081; si se repite fallo tras segundo consentimiento, distinguir entrada al tercer confirm de renderizado diferencial antes de corregir. No reducir exigencia de selector ni ampliar tiempo a ciegas. Tres hilos abiertos hasta evidencia exacta.",
+      "blocker": "Tercera confirmación no acreditada en 055e0004; validar nuevo SHA.",
       "pr": 169,
       "sha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
@@ -24,24 +24,24 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "Nueva regresión de filtrado publicada; pendiente ejecución exacta.",
+      "tests": "055e0004: CI/Gate correctos, negativo de notificación y selector pendiente 46811254933 correctos; ensayo tres diálogos 46811254826 falló tras segundo consentimiento. 5a8a6af: arquitectura 46820527857, CI rápida 46820527791, recuperación sin proveedor 46820517089 y retiro 46820517088 correctos; CI/Gate y dos bancos Windows en curso.",
       "candidatePR": 169,
       "candidateSha": "5a8a6af47c2e3d51719747b62a5b880e2f8000c4"
     },
     "B": {
-      "state": "publicado-espera-validacion",
+      "state": "ci-superada-espera-revision",
       "lease": null,
       "package": "B1",
       "scope": "M6 objetivos 1–3, 9–10, 14 y 18: auditar código y evidencias exactas de perfiles/modelos, Clarifier y matriz Pi; no repetir ensayos reales. Si defecto, solicitar reserva nueva en propiedad B.",
       "pr": 177,
       "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
-      "next": "RPC: arranque aislado y máximo 60s de inicio, 15s para interacción; sin reintentos, sin modelos; limpieza acotada. CI y revisión pendientes.",
+      "next": "Revisión independiente de 7ea554ea solicitada con evidencia material nueva, comentario 7336460251; CodeRabbit confirmó inicio 7336461870. No repetir solicitud. Entregar a E tras revisión exacta.",
       "files": [
         "tests/ask-user-rpc.test.ts"
       ],
       "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-      "tests": "CI rápida 45709504351, arquitectura 45709504258 y Pi runtime 45709504245 correctos; CI completa y Release Gate omitidos por borrador.",
-      "blocker": null,
+      "tests": "CI 46811350891, Gate 46811351001, arquitectura y rápida correctos. Prueba 267 Linux job 143222085906, 8552 ms, elección/cancelación sin modelos y credenciales.",
+      "blocker": "Revisión independiente iniciada, sin dictamen aún.",
       "generation": 2,
       "candidatePR": 177,
       "candidateSha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
@@ -113,13 +113,13 @@
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "CTX-3 #176: CI y Gate correctos, dos regresiones confirmadas en log; revisión independiente neutral por cuota en segundo intento. No repetir solicitudes hasta cambio material. CTX-6 pendiente.",
+      "next": "Mantener CTX-3 sin admitir hasta revisión exacta; preparar auditoría de reversibilidad CTX-6 sin modificar el candidato ni repetir llamadas.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
       ],
       "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
-      "tests": "Regresiones nuevas publicadas; CI completa y revisión pendientes.",
+      "tests": "CI 46749945746, Gate 46749945787 correctos; job Linux 143009944576 pruebas 2862 y 2863 correctas. Revisión por cuota no completada.",
       "blocker": null,
       "generation": 2,
       "candidatePR": 176,
@@ -196,8 +196,8 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Integrar tres cortes #169, #176 y #177 una vez estén acreditados CI/Gate y revisión independiente. P04 anterior con pruebas específicas correctas, CI general falló por timeout RPC; no extrapolar al SHA nuevo. Verificar los workflows específicos de P04 en rama y SHA exactos. CTX-3 revisión limitada; no admitir neutral. No main, no NVIDIA.",
-      "blocker": null,
+      "next": "Integración agrupada #169/#176/#177 solo tras CI, Gate, revisión exacta y bancos P04 Windows. RPC revisión iniciada; CTX-3 pendiente cuota; P04 diagnóstico nuevo, tercera confirmación histórica bloqueada. M6 auditar 18+12 en paralelo sin proveedor.",
+      "blocker": "No admitir #169/#176/#177 hasta evidencia completa; no modificar main.",
       "generation": 2,
       "pr": 163,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
@@ -4414,7 +4414,7 @@
     }
   },
   "globalFull": false,
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-02",
   "workHandoff": {
     "state": "validado-candidato-separado",
     "source": "Usuario indica que Work agotó cuota",
