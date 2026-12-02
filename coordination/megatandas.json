@@ -7,12 +7,12 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "ci-gate-bancos-superados-espera-revision",
+      "state": "ci-gate-bancos-superados-revision-solicitada",
       "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "No repetir CI ni ensayos reales. E solicita última revisión exacta de #169 solo tras finalizar CTX-6 y transcurrir cuota incluida de la solicitud 12:48:22 UTC.",
+      "next": "Confirmar dictamen exacto de solicitud 7351835360. No repetir CI ni ensayos.",
       "blocker": "Solo revisión independiente del SHA 43611657; observación 4766474187 resuelta, no confundir revisión anterior con exacta.",
       "pr": 169,
       "sha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
@@ -26,7 +26,23 @@
       ],
       "tests": "43611657: CI 46849589368, Gate 46849589378, rápida y arquitectura correctas; 4/4 bancos P04 correctos. Linux 143350553405: 4956/4974 pass, 18 omitidos, 0 fallos; integradas 449/449 (143350553478); matriz Pi 24/24 en 143350553222/3246/3275. Auditoría 143355707653: 16/17 bloqueados, 18 listo para auditoría, globalFull:false.",
       "candidatePR": 169,
-      "candidateSha": "436116575b410b1fe2e4d087bde360c8d8f3f42d"
+      "candidateSha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+      "reviewRequest": {
+        "id": 7351835360,
+        "sha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
+        "latest": [
+          {
+            "id": 6147978934,
+            "date": "2026-12-02T09:24:33Z",
+            "body": ""
+          },
+          {
+            "id": 7351835360,
+            "date": "2026-12-02T16:21:57Z",
+            "body": "@coderabbitai full review\n\nRevisión exacta final de `436116575b410b1fe2e4d087bde360c8d8f3f42d`, tras superar intervalo de cuota incluida de CTX-6. CI 46849589368, Release Gate 46849589378 y cuatro bancos P04 46849575426/46849575614/46849575688/46849575875 correctos. Último hallazgo de prueba de plazo vencido corregido y resuelto con contador explícito de cero consultas. No activar facturación ni tratar revisión omitida como aprobación. No repetir ensayo real."
+          }
+        ]
+      }
     },
     "B": {
       "state": "validado-espera-integracion",
@@ -216,8 +232,8 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "CTX-6 642a0f4f: captura al cargar host y cinco casos de entrada pública. CI 46886287147, Gate 46886287149 pendientes, arquitectura correcta. Cerrar hilo solo con prueba superada. P04 43611657 revisión exacta siguiente tras cuota de 12:48:22 UTC. CTX-3 y RPC admitidos. Cinco tareas habilitadas al consultar, no afirmar ejecuciones futuras. Sin main, sin proveedor.",
-      "blocker": "Solo dos revisiones individuales exactas pendientes; después CI/Gate/revisión acumulativa y aceptación G5/G6/M6.",
+      "next": "CTX-6 642a0f4f CI/Gate y pruebas 2853/2946 correctas, hilo resuelto; falta revisión exacta. P04 revisión solicitada 7351835360; siguiente revisión CTX-6 solo tras cuota incluida. RPC y CTX-3 admitidos. Integrar conjuntamente tras admisión de cuatro; no main ni proveedor.",
+      "blocker": "Revisiones independientes exactas P04 y CTX-6 pendientes; aceptación integral G5/G6 pendiente.",
       "generation": 2,
       "pr": 163,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
@@ -766,7 +782,7 @@
         "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
         "sha": "642a0f4f084edbc681858818444a9206b590afac",
         "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "state": "publicado-espera-ci-gate-revision",
+        "state": "ci-gate-superados-hilo-resuelto-espera-revision",
         "scope": "Selector anterior/nueva solo guía de plan; defecto anterior, G5/G6 pendientes",
         "checks": {
           "quick": 46886287125,
@@ -775,10 +791,35 @@
           "ci": 46886287147,
           "gate": 46886287149
         },
-        "tests": null,
+        "tests": {
+          "linuxJob": 143478216137,
+          "activationTest2853": "PASS",
+          "reversalTest2946": "PASS",
+          "mainSuite": {
+            "tests": 4982,
+            "pass": 4966,
+            "fail": 0,
+            "skipped": 16
+          },
+          "additional": [
+            {
+              "pass": 78,
+              "tests": 78
+            },
+            {
+              "pass": 110,
+              "tests": 110
+            }
+          ]
+        },
         "reviewRequest": null,
         "previousSha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
-        "reviewFinding": 4769791535
+        "reviewFinding": 4769791535,
+        "resolvedFinding": {
+          "id": 4769791535,
+          "reply": 4772698332,
+          "thread": "PRRT_kwDOUt6rUc6-nJKQ"
+        }
       }
     }
   },
