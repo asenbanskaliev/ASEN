@@ -2,6 +2,7 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
@@ -267,10 +268,19 @@ std::string terminalText(const std::string& raw, size_t width, size_t height) {
     }
     return clean;
 }
-// Pi 1.6.0's default selector has separate, spacer-delimited rows.
+// Pi 1.6.0's selector shows a title/message, a spacer, exact option
+// rows and a separate key-hint row. Long wrapped messages may use any
+// number of rows in this viewport, but never cross a selector border.
 constexpr std::string_view consentHints =
     "\xe2\x86\x91\xe2\x86\x93 navigate  enter select  escape/ctrl+c cancel";
-bool consentRendered(const std::string& raw, const char* title, bool approvedTrial = false) {
+constexpr std::string_view borderCell = "\xe2\x94\x80";
+bool selectorBorder(std::string_view row) {
+    if (row.size() < 12 * borderCell.size()) return false;
+    while (row.substr(0, borderCell.size()) == borderCell) row.remove_prefix(borderCell.size());
+    return row.empty();
+}
+enum class ConsentShape { absent, title, labels, hints, complete };
+ConsentShape consentShape(const std::string& raw, const char* title, bool approvedTrial) {
     const auto clean = terminalText(raw, approvedTrial ? 160u : 120u, approvedTrial ? 100u : 40u);
     std::vector<std::string_view> rows;
     const std::string_view view(clean);
@@ -283,17 +293,25 @@ bool consentRendered(const std::string& raw, const char* title, bool approvedTri
     }
     for (size_t i = rows.size(); i-- > 0;) {
         if (rows[i] != title) continue;
-        // Only the latest visible exact title is eligible. Don't search forward
-        // across an unrelated group or accept an earlier stale selector.
-        // showExtensionConfirm renders title and message as one Text; its
-        // message can wrap. The first spacer must immediately precede the options.
-        size_t spacer = i + 1;
-        while (spacer < rows.size() && spacer <= i + 12 && !rows[spacer].empty()) ++spacer;
-        return spacer <= i + 12 && spacer + 4 < rows.size() && rows[spacer].empty() &&
-               rows[spacer + 1] == "\xe2\x86\x92 Yes" && rows[spacer + 2] == "No" &&
-               rows[spacer + 3].empty() && rows[spacer + 4] == consentHints;
+        auto shape = ConsentShape::title;
+        // A prompt may itself contain blank rows. Search for the contiguous
+        // option-and-hint layout only before the next visible border.
+        for (size_t j = i + 1; j + 4 < rows.size() && !selectorBorder(rows[j]); ++j) {
+            if (!rows[j].empty() || rows[j + 1] != "\xe2\x86\x92 Yes" || rows[j + 2] != "No") continue;
+            shape = ConsentShape::labels;
+            if (!rows[j + 3].empty() || rows[j + 4] != consentHints) continue;
+            if (i < 2 || !rows[i - 1].empty() || !selectorBorder(rows[i - 2])) return ConsentShape::hints;
+            // Do not mistake unrelated output with matching labels for the
+            // real Pi component. Require both framing borders and spacers.
+            return j + 6 < rows.size() && rows[j + 5].empty() && selectorBorder(rows[j + 6])
+                ? ConsentShape::complete : ConsentShape::hints;
+        }
+        return shape;
     }
-    return false;
+    return ConsentShape::absent;
+}
+bool consentRendered(const std::string& raw, const char* title, bool approvedTrial = false) {
+    return consentShape(raw, title, approvedTrial) == ConsentShape::complete;
 }
 struct Output {
     HANDLE pipe{};
@@ -304,6 +322,7 @@ struct Output {
     bool nativeConsent{};
     bool notificationOnly{};
     bool renderedConsent{};
+    std::atomic<ConsentShape> firstShape{ConsentShape::absent}, secondShape{ConsentShape::absent}, writerShape{ConsentShape::absent};
     DWORD end{};
     bool overflow{};
     const char* readyMarker = ready;
@@ -330,7 +349,11 @@ DWORD WINAPI drain(void* context) {
             check(SetEvent(out.readyEvent), "ready event");
             seenReady = true;
         }
-        if (out.nativeConsent && consentRendered(out.bytes, out.responseMarker, out.approvedTrial)) out.renderedConsent = true;
+        if (out.nativeConsent && !out.renderedConsent) {
+            const auto shape = consentShape(out.bytes, out.responseMarker, out.approvedTrial);
+            out.firstShape.store(shape);
+            if (shape == ConsentShape::complete) out.renderedConsent = true;
+        }
         const bool observedResponse = out.notificationOnly
             ? out.bytes.find(out.responseMarker) != std::string::npos && out.bytes.find("P04-NOTIFICATION-ONLY") != std::string::npos
             : out.nativeConsent ? out.renderedConsent : out.bytes.find(out.responseMarker) != std::string::npos;
@@ -339,8 +362,14 @@ DWORD WINAPI drain(void* context) {
             seenResponse = true;
         }
         if (out.approvedTrial) {
-            if (!seenSecond && consentRendered(out.bytes, "Preparar sesiones hijas Pi sin iniciar modelos?", true)) { check(SetEvent(out.secondConsent), "second consent"); seenSecond = true; }
-            if (!seenWriter && consentRendered(out.bytes, "Autorizar las dos escrituras ODD exactas de este lote?", true)) { check(SetEvent(out.writerConsent), "writer consent"); seenWriter = true; }
+            const auto inspect = [&](const char* title, HANDLE event, bool& seen, std::atomic<ConsentShape>& witness) {
+                if (seen) return;
+                const auto shape = consentShape(out.bytes, title, true);
+                witness.store(shape);
+                if (shape == ConsentShape::complete) { check(SetEvent(event), "rendered approved-trial selector"); seen = true; }
+            };
+            inspect("Preparar sesiones hijas Pi sin iniciar modelos?", out.secondConsent, seenSecond, out.secondShape);
+            inspect("Autorizar las dos escrituras ODD exactas de este lote?", out.writerConsent, seenWriter, out.writerShape);
             if (!seenActive && out.bytes.find("P04-APPROVED-ROOTS-ACTIVE") != std::string::npos) { check(SetEvent(out.activeWriters), "active roots"); seenActive = true; }
         }
     }
@@ -352,9 +381,15 @@ void nativeStage(const char* stage) {
     if (std::fflush(stderr) != 0) fail("flush native stage", 0);
 }
 
-void expectEvent(HANDLE event, HANDLE child, const char* operation) {
+void expectEvent(HANDLE event, HANDLE child, const char* operation,
+                 const std::atomic<ConsentShape>* selector = nullptr) {
     const HANDLE handles[] = {child, event};
-    const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, selector ? 30000u : INFINITE);
+    if (wait == WAIT_TIMEOUT && selector) {
+        // Bounded diagnostics: classify the last rendered shape without logging terminal contents.
+        std::fprintf(stderr, "P04 selector-shape=%u\n", static_cast<unsigned>(selector->load()));
+        std::fflush(stderr);
+    }
     if (wait == WAIT_OBJECT_0) {
         DWORD code = 0;
         check(GetExitCodeProcess(child, &code), "get early child exit");
@@ -498,16 +533,16 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
         // La variante aprobada de ensayo tiene marcadores independientes y acotados.
         send(inputWrite, "/p04-observe\r");
         nativeStage("command-sent");
-        expectEvent(out.responseEvent, child.hProcess, "wait for native ASEN consent dialog");
+        expectEvent(out.responseEvent, child.hProcess, "wait for native ASEN consent dialog", nativeApproved ? &out.firstShape : nullptr);
         nativeStage(notificationOnly ? "notification-visible" : "dialog-visible");
         if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("native dialog child not live", 0);
         if (nativeApproved) {
             // Solo la variante de ensayo aislado responde a estos tres diálogos exactos.
             send(inputWrite, "\r");
-            expectEvent(out.secondConsent, child.hProcess, "wait for child preparation consent");
+            expectEvent(out.secondConsent, child.hProcess, "wait for child preparation consent", &out.secondShape);
             nativeStage("second-consent-visible");
             send(inputWrite, "\r");
-            expectEvent(out.writerConsent, child.hProcess, "wait for exact batch consent");
+            expectEvent(out.writerConsent, child.hProcess, "wait for exact batch consent", &out.writerShape);
             nativeStage("writer-consent-visible");
             send(inputWrite, "\r");
             expectEvent(out.activeWriters, child.hProcess, "wait for both admitted fixture runners");
@@ -629,18 +664,24 @@ int main(int argc, char** argv) {
         if (mode == "--child") return syntheticChild();
         // Controles del bloque visible: ni texto suelto ni una fila borrada autorizan.
         const std::string title = "P04 selector";
+        std::string border;
+        for (int i = 0; i < 32; ++i) border += borderCell;
+        const std::string opening = border + "\r\n\r\n";
         const std::string labels = "\r\n\r\n \xe2\x86\x92 Yes\r\n   No\r\n\r\n ";
-        const std::string options = labels + std::string(consentHints);
-        check(consentRendered(title + options, title.c_str()), "consent parser positive");
-        check(!consentRendered(title + " \xe2\x86\x92 Yes No navigate select cancel", title.c_str()), "consent parser flat status");
-        check(!consentRendered(title + "\r\n\r\n \xe2\x86\x92 Yes\r\n   Not selected\r\n\r\n " + std::string(consentHints), title.c_str()), "consent parser partial label");
-        check(consentRendered(title + "\r\nConfirmation description" + options, title.c_str()), "consent parser confirm message");
-        check(!consentRendered(title + "\r\n\r\nunrelated" + options, title.c_str()), "consent parser unrelated rows");
-        check(!consentRendered(title + "\x1b[2J" + options, title.c_str()), "consent parser stale title");
-        check(consentRendered(title + "\x1b[2J\r" + title + options, title.c_str()), "consent parser redraw");
-        check(!consentRendered(title + "\r\x1b[2K" + options, title.c_str()), "consent parser erased line");
-        check(!consentRendered(title + "\r\nprogress\x1b[A\r\x1b[2K" + options, title.c_str()), "consent parser erased earlier row");
-        check(consentRendered(title + "\r\nprogress\r\x1b[2K\x1b[A" + options, title.c_str()), "consent parser incremental redraw");
+        const std::string options = labels + std::string(consentHints) + "\r\n\r\n" + border;
+        check(consentRendered(opening + title + options, title.c_str()), "consent parser positive");
+        check(!consentRendered(opening + title + " \xe2\x86\x92 Yes No navigate select cancel", title.c_str()), "consent parser flat status");
+        check(!consentRendered(opening + title + options.substr(0, options.size() - border.size()), title.c_str()), "consent parser unframed");
+        std::string longDescription = "\r\nConfirmation description\r\n\r\n";
+        for (int i = 0; i < 25; ++i) longDescription += "\r\nWrapped or multiline prompt row";
+        check(consentRendered(opening + title + longDescription + options, title.c_str(), true), "consent parser long confirm message");
+        check(!consentRendered(opening + title + "\r\n\r\n" + border + options, title.c_str()), "consent parser separate block");
+        check(!consentRendered(opening + title + "\r\n\r\n \xe2\x86\x92 Yes\r\n   Not selected\r\n\r\n " + std::string(consentHints) + "\r\n\r\n" + border, title.c_str()), "consent parser partial label");
+        check(!consentRendered(opening + title + "\x1b[2J" + options, title.c_str()), "consent parser stale title");
+        check(consentRendered(opening + title + "\x1b[2J\x1b[H" + opening + title + options, title.c_str()), "consent parser redraw");
+        check(!consentRendered(opening + title + "\r\x1b[2K" + options, title.c_str()), "consent parser erased line");
+        check(!consentRendered(opening + title + "\r\nprogress\x1b[A\r\x1b[2K" + options, title.c_str()), "consent parser erased earlier row");
+        check(consentRendered(opening + title + "\r\nprogress\r\x1b[2K\x1b[A" + options, title.c_str()), "consent parser incremental redraw");
 
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-notification") return supervise(false, false, true, false, false, true);
