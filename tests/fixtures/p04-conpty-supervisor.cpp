@@ -271,6 +271,8 @@ std::string terminalText(const std::string& raw, size_t width, size_t height) {
 // Pi 1.6.0's selector shows a title/message, a spacer, exact option
 // rows and a separate key-hint row. Long wrapped messages may use any
 // number of rows in this viewport, but never cross a selector border.
+constexpr unsigned approvedViewportColumns = 240, approvedViewportRows = 220;
+constexpr unsigned dialogViewportColumns = 120, dialogViewportRows = 40;
 constexpr std::string_view consentHints =
     "\xe2\x86\x91\xe2\x86\x93 navigate  enter select  escape/ctrl+c cancel";
 constexpr std::string_view borderCell = "\xe2\x94\x80";
@@ -279,9 +281,10 @@ bool selectorBorder(std::string_view row) {
     while (row.substr(0, borderCell.size()) == borderCell) row.remove_prefix(borderCell.size());
     return row.empty();
 }
-enum class ConsentShape { absent, title, labels, hints, complete };
+enum class ConsentShape { absent, title, labels, hints, complete, rawTitle, partialTitle };
 ConsentShape consentShape(const std::string& raw, const char* title, bool approvedTrial) {
-    const auto clean = terminalText(raw, approvedTrial ? 160u : 120u, approvedTrial ? 100u : 40u);
+    const auto clean = terminalText(raw, approvedTrial ? approvedViewportColumns : dialogViewportColumns,
+                                    approvedTrial ? approvedViewportRows : dialogViewportRows);
     std::vector<std::string_view> rows;
     const std::string_view view(clean);
     for (size_t start = 0, end; (end = view.find('\n', start)) != std::string_view::npos; start = end + 1) {
@@ -308,7 +311,10 @@ ConsentShape consentShape(const std::string& raw, const char* title, bool approv
         }
         return shape;
     }
-    return ConsentShape::absent;
+    // Keep diagnostics non-authoritative; fragments never trigger a consent.
+    for (const auto row : rows)
+        if (row.find(title) != std::string_view::npos) return ConsentShape::partialTitle;
+    return raw.find(title) == std::string::npos ? ConsentShape::absent : ConsentShape::rawTitle;
 }
 bool consentRendered(const std::string& raw, const char* title, bool approvedTrial = false) {
     return consentShape(raw, title, approvedTrial) == ConsentShape::complete;
@@ -342,7 +348,7 @@ DWORD WINAPI drain(void* context) {
             return 0;
         }
         if (count == 0) continue; // A zero-byte pipe write is not EOF.
-        if (out.bytes.size() + count > (out.approvedTrial ? 262144u : 65536u)) out.overflow = true;
+        if (out.bytes.size() + count > (out.approvedTrial ? 524288u : 65536u)) out.overflow = true;
         if (out.overflow) continue; // Keep draining so ClosePseudoConsole cannot deadlock on output.
         out.bytes.append(chunk, count);
         if (!seenReady && out.bytes.find(out.readyMarker) != std::string::npos) {
@@ -421,7 +427,8 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     // El tercer selector contiene rutas, SHA e instrucciones completas de dos
     // Writers. Dar espacio al ensayo para mostrar título y opciones juntos,
     // sin cambiar el contenido ni aceptar una coincidencia de título sola.
-    const COORD size = nativeApproved ? COORD{160, 100} : COORD{120, 40};
+    const COORD size = nativeApproved ? COORD{approvedViewportColumns, approvedViewportRows}
+                                      : COORD{dialogViewportColumns, dialogViewportRows};
     const HRESULT result = CreatePseudoConsole(size, inputRead, outputWrite, 0, &pseudo);
     if (FAILED(result)) fail("CreatePseudoConsole", static_cast<unsigned long>(result));
     check(CloseHandle(inputRead), "close local ConPTY input end");
