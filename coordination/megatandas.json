@@ -12,8 +12,8 @@
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "P04: validar nueva versión exacta: selector largo, testigo tercer consentimiento y ESRCH en prueba Linux. Los tres hilos anteriores se cerraron con evidencia en 5a8a6af; revisión del nuevo SHA pendiente.",
-      "blocker": "Tercera confirmación no acreditada en 055e0004; validar nuevo SHA.",
+      "next": "Validar 46196614 CI/Gate y cuatro bancos P04; 0 hilos previos tras resolución documentada, nueva revisión exacta pendiente. Si tercer consentimiento falla, distinguir writerConfirmationPending y salida renderizada antes de reparar; sin ampliar permisos ni proveedor.",
+      "blocker": "Prueba de tercer consentimiento pendiente en nueva versión; carrera ESRCH Linux corregida sin validar aún.",
       "pr": 169,
       "sha": "4619661434ca32c8d7dde1573522f3624874603d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
@@ -24,7 +24,7 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "0bef399f: CI rápida y arquitectura correctas, prueba Linux falló por ProcessLookupError al leer /proc tras muerte del hijo. Corregida carrera de lectura con regresión determinista; nuevas pruebas pendientes.",
+      "tests": "5a8a6af: control sin consentimiento y diagnóstico correctos; ensayo aprobado falló tras segundo diálogo. 0bef399f: CI rápida y arquitectura correctas, recuperación Linux falló por ESRCH durante lectura de /proc. 46196614: selector largo y testigo, carrera Linux corregida con prueba; CI y bancos exactos iniciados.",
       "candidatePR": 169,
       "candidateSha": "4619661434ca32c8d7dde1573522f3624874603d"
     },
@@ -40,7 +40,7 @@
         "tests/ask-user-rpc.test.ts"
       ],
       "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-      "tests": "CI 46811350891, Gate 46811351001, arquitectura y rápida correctos. Prueba 267 Linux job 143222085906, 8552 ms, elección/cancelación sin modelos y credenciales.",
+      "tests": "CI 46811350891, Gate 46811351001, arquitectura y rápida correctos. CodeRabbit 7335119293, cobertura exacta 7ea554ea, sin observaciones ni hilos.",
       "blocker": null,
       "generation": 2,
       "candidatePR": 177,
@@ -113,7 +113,7 @@
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "Mantener CTX-3 sin admitir hasta revisión exacta; preparar auditoría de reversibilidad CTX-6 sin modificar el candidato ni repetir llamadas.",
+      "next": "CTX-3 espera cuota independiente; CTX-6 auditoría estática: composición conservadora reversible en banco CTX-5, falta selector operativo anterior/nueva en cableado real; no activar automáticamente ni modificar extensions/asen.ts sin reserva E. No atribuir ahorro real.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
@@ -196,8 +196,8 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Integración agrupada #169/#176/#177 solo tras CI, Gate, revisión exacta y bancos P04 Windows. RPC revisión iniciada; CTX-3 pendiente cuota; P04 diagnóstico nuevo, tercera confirmación histórica bloqueada. M6 auditar 18+12 en paralelo sin proveedor.",
-      "blocker": "No admitir #169/#176/#177 hasta evidencia completa; no modificar main.",
+      "next": "RPC #177 validado individualmente; P04 #169 SHA 46196614 en pruebas con nuevos controles; CTX-3 #176 espera revisión. Integración única tras CI/Gate, revisión exacta y bancos P04; CTX-6 requiere selector operativo y G5/G6. Sin main, sin proveedor.",
+      "blocker": "P04 pruebas exactas y revisión, CTX-3 revisión por cuota, CTX-6 G5/G6 pendientes.",
       "generation": 2,
       "pr": 163,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
