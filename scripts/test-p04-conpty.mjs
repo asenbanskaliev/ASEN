@@ -565,6 +565,15 @@ async function main() {
       await observeNativeDialog(exe,work,supervisorEnv,allowed,true);return;
     }
     if (process.env.P04_NATIVE_DIALOG === '1') {
+      // El puente conserva la vida después de la salida autónoma del proceso.
+      // El supervisor debe rechazar ese caso incluso cuando ve el marcador.
+      const early=join(work,'negative-early-exit');mkdirSync(early);
+      await assert.rejects(supervise(exe,'--native-reopen',early,{...supervisorEnv,...allowed(['PATH','PATHEXT','ComSpec']),P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:'"'+process.execPath+'" -e "process.exit(1)"',P04_NATIVE_EARLY_EXIT_CONTROL:'1'}),error=>{
+        assert.match(String(error),/native Pi already exited: 1/);
+        assert.doesNotMatch(String(error),/stdout="P04 native-reopen=verified/);
+        return true;
+      });
+      console.log('P04 autonomous-exit=correctly-rejected providerCalls=0');
       const negative=join(work,'negative-notification');mkdirSync(negative);
       await observeNativeDialog(exe, negative, supervisorEnv, allowed,false,true);
       await observeNativeDialog(exe, work, supervisorEnv, allowed);

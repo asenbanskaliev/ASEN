@@ -3,6 +3,8 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <cwchar>
 #include <string>
 #include <string_view>
 
@@ -65,7 +67,22 @@ int syntheticChild() {
     return static_cast<int>(childExit);
 }
 
-int nativeConsoleChild() {
+// El puente entrega al supervisor un handle exacto de Pi, antes de reanudarlo.
+// El mapping privado de este ensayo no se hereda por Pi. El valor publicado
+// pertenece a la tabla de handles del supervisor, no es un PID reutilizable.
+struct NativeProcessSlot { PVOID volatile process; };
+std::wstring nativeMappingName(DWORD supervisorPid) {
+    return L"Local\\ASEN-P04-NativeProcess-" + std::to_wstring(supervisorPid);
+}
+int nativeConsoleChild(DWORD supervisorPid) {
+    const HANDLE mapping = OpenFileMappingW(FILE_MAP_WRITE, FALSE, nativeMappingName(supervisorPid).c_str());
+    check(mapping != nullptr, "open native process mapping");
+    const auto slot = static_cast<NativeProcessSlot*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(NativeProcessSlot)));
+    check(slot != nullptr, "map native process slot");
+    const HANDLE supervisor = OpenProcess(PROCESS_DUP_HANDLE, FALSE, supervisorPid);
+    check(supervisor != nullptr, "open exact supervisor");
+    const bool earlyExitControl = GetEnvironmentVariableW(L"P04_NATIVE_EARLY_EXIT_CONTROL", nullptr, 0) != 0;
+    if (earlyExitControl) check(SetEnvironmentVariableW(L"P04_NATIVE_EARLY_EXIT_CONTROL", nullptr), "clear early exit control");
     const HANDLE input = openConsoleDevice(L"CONIN$", "native console input");
     const HANDLE output = openConsoleDevice(L"CONOUT$", "native console output");
     check(SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT), "inherit console input");
@@ -97,17 +114,31 @@ int nativeConsoleChild() {
     startup.lpAttributeList = attrs;
     PROCESS_INFORMATION child{};
     // Sin CREATE_BREAKAWAY_FROM_JOB: Pi hereda el Job y la consola del puente.
-    check(CreateProcessW(app, command, nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT,
+    check(CreateProcessW(app, command, nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED,
                          nullptr, nullptr, &startup.StartupInfo, &child), "launch Pi with console handles");
     DeleteProcThreadAttributeList(attrs);
     LocalFree(attrs);
+    HANDLE remotePi{};
+    check(DuplicateHandle(GetCurrentProcess(), child.hProcess, supervisor, &remotePi,
+                          SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, 0), "duplicate exact Pi handle");
+    if (InterlockedExchangePointer(&slot->process, remotePi) != nullptr) fail("native process already published", 0);
+    check(UnmapViewOfFile(slot), "unmap bridge process slot");
+    check(CloseHandle(mapping), "close bridge mapping");
+    check(CloseHandle(supervisor), "close bridge supervisor handle");
+    if (ResumeThread(child.hThread) != 1) fail("resume exact Pi process", GetLastError());
     check(CloseHandle(child.hThread), "close native thread");
     check(CloseHandle(input), "close bridge input");
-    check(CloseHandle(output), "close bridge output");
     if (WaitForSingleObject(child.hProcess, INFINITE) != WAIT_OBJECT_0) fail("wait native Pi", GetLastError());
     DWORD code = 0;
     check(GetExitCodeProcess(child.hProcess, &code), "native Pi exit");
     check(CloseHandle(child.hProcess), "close native Pi process");
+    if (earlyExitControl) {
+        // Control negativo determinista: Pi ya terminó y el puente sigue vivo.
+        if (code != 1) fail("unexpected early exit control code", code);
+        consoleWrite(output, "P04-REOPEN-VERIFIED\r\n");
+        for (;;) Sleep(INFINITE);
+    }
+    check(CloseHandle(output), "close bridge output");
     ExitProcess(code);
 }
 
@@ -190,8 +221,8 @@ DWORD WINAPI drain(void* context) {
             seenResponse = true;
         }
         if (out.approvedTrial) {
-            if (!seenSecond && out.bytes.find("Preparar sesiones hijas Pi sin iniciar modelos?") != std::string::npos) { check(SetEvent(out.secondConsent), "second consent"); seenSecond = true; }
-            if (!seenWriter && out.bytes.find("Autorizar las dos escrituras ODD exactas de este lote?") != std::string::npos) { check(SetEvent(out.writerConsent), "writer consent"); seenWriter = true; }
+            if (!seenSecond && consentRendered(out.bytes, "Preparar sesiones hijas Pi sin iniciar modelos?")) { check(SetEvent(out.secondConsent), "second consent"); seenSecond = true; }
+            if (!seenWriter && consentRendered(out.bytes, "Autorizar las dos escrituras ODD exactas de este lote?")) { check(SetEvent(out.writerConsent), "writer consent"); seenWriter = true; }
             if (!seenActive && out.bytes.find("P04-APPROVED-ROOTS-ACTIVE") != std::string::npos) { check(SetEvent(out.activeWriters), "active roots"); seenActive = true; }
         }
     }
@@ -284,12 +315,18 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     const DWORD length = GetModuleFileNameW(nullptr, exe, capacity);
     check(length != 0 && length < capacity, "GetModuleFileNameW");
     wchar_t command[32768] = L"p04-conpty-supervisor --child";
+    HANDLE nativeMapping{};
+    NativeProcessSlot* nativeSlot{};
     if (nativeDialog) {
-        // El puente ya nace asociado al ConPTY y al Job privado. Abre los
-        // dispositivos de su consola, no los pipes del supervisor.
-        const wchar_t bridge[] = L"p04-conpty-supervisor --native-child";
-        static_assert(sizeof(bridge) <= sizeof(command));
-        CopyMemory(command, bridge, sizeof(bridge));
+        const DWORD supervisorPid = GetCurrentProcessId();
+        nativeMapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+            static_cast<DWORD>(sizeof(NativeProcessSlot)), nativeMappingName(supervisorPid).c_str());
+        if (!nativeMapping || GetLastError() == ERROR_ALREADY_EXISTS) fail("create unique native process mapping", GetLastError());
+        nativeSlot = static_cast<NativeProcessSlot*>(MapViewOfFile(nativeMapping, FILE_MAP_WRITE, 0, 0, sizeof(NativeProcessSlot)));
+        check(nativeSlot != nullptr, "map supervisor process slot");
+        nativeSlot->process = nullptr;
+        const int commandLength = swprintf_s(command, L"p04-conpty-supervisor --native-child %lu", supervisorPid);
+        if (commandLength <= 0) fail("format bridge command", 0);
     }
     check(CreateProcessW(exe, command, nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT,
                          nullptr, nullptr, &startup.StartupInfo, &child), "CreateProcessW child");
@@ -298,11 +335,40 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     check(CloseHandle(child.hThread), "close child thread handle");
 
     expectEvent(out.readyEvent, child.hProcess, "wait for console readiness");
+    HANDLE piProcess{};
+    if (nativeDialog) {
+        piProcess = InterlockedCompareExchangePointer(&nativeSlot->process, nullptr, nullptr);
+        check(piProcess != nullptr, "missing exact Pi handle");
+        BOOL inJob = FALSE;
+        check(IsProcessInJob(piProcess, job, &inJob) && inJob, "exact Pi must belong to private job");
+        if (GetProcessId(piProcess) == child.dwProcessId) fail("Pi handle refers to bridge", 0);
+        check(UnmapViewOfFile(nativeSlot), "unmap supervisor process slot");
+        check(CloseHandle(nativeMapping), "close supervisor mapping");
+    }
+    const auto requireLivePi = [&]() {
+        const DWORD state = WaitForSingleObject(piProcess, 0);
+        if (state == WAIT_OBJECT_0) {
+            DWORD code = 0;
+            check(GetExitCodeProcess(piProcess, &code), "read autonomous Pi exit");
+            fail("native Pi already exited", code);
+        }
+        if (state != WAIT_TIMEOUT) fail("observe exact Pi liveness", state);
+    };
+    const auto terminateNative = [&](DWORD expectedCode) {
+        requireLivePi();
+        check(TerminateJobObject(job, expectedCode), "terminate native private job");
+        const DWORD waitedPi = WaitForSingleObject(piProcess, 5000);
+        if (waitedPi != WAIT_OBJECT_0) fail("wait exact Pi exit", waitedPi);
+        DWORD piCode = 0;
+        check(GetExitCodeProcess(piProcess, &piCode), "read exact Pi exit status");
+        if (piCode != expectedCode) fail("unexpected exact Pi exit", piCode);
+        check(CloseHandle(piProcess), "close exact Pi process handle");
+    };
     if (nativeReopen) {
         // La reapertura verifica el estado en session_start; no se envía ninguna tecla.
         nativeStage("reopen-verified");
         if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("reopened child not live", 0);
-        check(TerminateJobObject(job, 76), "terminate reopened job");
+        terminateNative(76);
         nativeStage("job-terminated");
     } else if (nativeDialog) {
         nativeStage("ready");
@@ -324,8 +390,8 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
             send(inputWrite, "\r");
             expectEvent(out.activeWriters, child.hProcess, "wait for both admitted fixture runners");
             nativeStage("two-roots-active");
-            check(TerminateJobObject(job, 77), "terminate approved synthetic trial job");
-        } else check(TerminateJobObject(job, 75), "terminate unapproved native dialog job");
+            terminateNative(77);
+        } else terminateNative(75);
         nativeStage("job-terminated");
     } else if (probeFailure) {
         // Fallo deliberado: esperar una respuesta que no puede llegar porque no
@@ -430,10 +496,16 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string_view(argv[1]) == "--native-child") {
+        char* end{};
+        const unsigned long pid = std::strtoul(argv[2], &end, 10);
+        if (!pid || !end || *end) fail("invalid supervisor pid", 0);
+        return nativeConsoleChild(static_cast<DWORD>(pid));
+    }
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
-        if (mode == "--native-child") return nativeConsoleChild();
+
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-notification") return supervise(false, false, true, false, false, true);
         if (mode == "--native-reopen") return supervise(false, false, true, true);
