@@ -8,18 +8,7 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-g2-p04-selector-viewport-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "2033bdc45c99235640ee7918c82f717394610db0",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "phase": "Ajustar viewport Windows para tercer selector Pi íntegro"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
