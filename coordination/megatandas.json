@@ -900,7 +900,8 @@
       "scripts/p04-two-real-writers.mjs",
       "scripts/p04-dual-cleanup.mjs",
       "tests/p04-dual-cleanup.test.mjs",
-      "tests/fixtures/p04-conpty-supervisor.cpp"
+      "tests/fixtures/p04-conpty-supervisor.cpp",
+      "tests/p04-child-guard.test.py"
     ],
     "B": [
       "src/runtime/lifecycle/model-fallback*",
