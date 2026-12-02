@@ -7,13 +7,13 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "ci-gate-bancos-superados-espera-revision",
+      "state": "ci-gate-superados-revision-en-curso",
       "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Primero de cola de CodeRabbit, pedir revisión completa de 46196614 solo tras intervalo de cuota confirmado. Sin repetir solicitudes, pruebas verdes ni ensayos reales. Registrar dictamen exacto e hilos.",
-      "blocker": "Revisión independiente exacta pendiente por cuota compartida.",
+      "next": "Esperar dictamen exacto de CodeRabbit de 46196614, solicitud 7338819752 confirmada 7338821964; no duplicar ni reservar escritura durante revisión.",
+      "blocker": "Revisión exacta iniciada, sin resultado final.",
       "pr": 169,
       "sha": "4619661434ca32c8d7dde1573522f3624874603d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
@@ -216,8 +216,8 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Cuatro cortes CI/Gate verdes, RPC revisado. Coordinar revisiones en orden A/P04, D/CTX-3, E/CTX-6, una solicitud por intervalo incluido, comprobar cobertura exacta y hilos. Agrupar cuatro cambios solo tras revisión; luego CI/Gate y revisión acumulativa. No main, sin proveedor.",
-      "blocker": "Tres revisiones independientes, límite incluido 1/h; G5/G6 y aceptación integral pendientes.",
+      "next": "Confirmar revisión P04 46196614 en curso; después CTX-3 y CTX-6 en orden de cuota. RPC #177 admitible como corte; agrupar cuatro solo tras revisión y revalidación de bases. CI 46748239205 de #163 falló en prueba 267 (get_commands timeout 15 s, job 143003876737); #177 corrige el banco, exige CI acumulativa nueva. Sin main, sin proveedor.",
+      "blocker": "P04 en revisión; CTX-3 y CTX-6 pendientes por cuota; CI acumulativa y aceptación integral pendientes.",
       "generation": 2,
       "pr": 163,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
@@ -6402,7 +6402,17 @@
         "order": 3
       }
     ],
-    "nextNotBefore": "2026-12-02T07:02:00Z",
-    "note": "Margen conservador de una hora desde el resumen del último review; no garantiza disponibilidad. Revisar cambios de cuota y no adelantar facturación. Los horarios de equipos están separados 12 minutos, pero la cuota de revisión es común."
+    "nextNotBefore": "2026-12-02T08:57:22Z",
+    "note": "Margen conservador de una hora desde el resumen del último review; no garantiza disponibilidad. Revisar cambios de cuota y no adelantar facturación. Los horarios de equipos están separados 12 minutos, pero la cuota de revisión es común. P04 iniciado 07:57Z; no pedir otro hasta confirmar terminación y recalcular una hora desde el resumen final.",
+    "activeReview": {
+      "team": "A",
+      "pr": 169,
+      "sha": "4619661434ca32c8d7dde1573522f3624874603d",
+      "requestCommentId": 7338819752,
+      "acknowledgementId": 7338821964,
+      "requestedAt": "2026-12-02T07:57:15Z",
+      "status": "solicitada-confirmada-en-curso",
+      "scope": "Revisión completa incluida; no considerar iniciada como aprobada"
+    }
   }
 }
