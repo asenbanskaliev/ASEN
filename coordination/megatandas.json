@@ -13,7 +13,7 @@
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
       "next": "Validar nuevo SHA: prueba exige cero llamadas con plazo vencido; observación 4766474187 pendiente de evidencia. No cambia implementación ni repetir proveedor.",
-      "blocker": "Revisión exacta iniciada, sin resultado final.",
+      "blocker": "Nueva prueba pendiente de CI y revisión exacta; hilo 4766474187.",
       "pr": 169,
       "sha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
@@ -127,20 +127,20 @@
       }
     },
     "D": {
-      "state": "ci-superada-revision-limitada",
+      "state": "ci-gate-superados-revision-en-curso",
       "lease": null,
       "package": "D1",
       "scope": "CTX-5 offline: comparación pareada de la guía conservadora con optimizada en el mismo modo y herramientas; solo ausencia comprobada del plan. Medir bytes UTF-8 reales, no tokens/coste/velocidad de modelos. Matriz determinista, invariantes y pruebas. CTX-3 solo si duplicación demostrada; CTX-4 opcional.",
       "pr": 176,
       "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
-      "next": "Segundo de cola de CodeRabbit: #176 SHA 43a87f3c, pedir revisión tras completar P04 y agotarse intervalo de cuota. CTX-6 #178 es de E y ya superó CI/Gate. No editar memoria ni extensión sin defecto y reserva.",
+      "next": "CodeRabbit #176 solicitud 7340679966, inicio confirmado 7340682337 (09:18 UTC). No duplicar.",
       "files": [
         "scripts/asen-d-ctx5-offline.ts",
         "tests/asen-d-ctx5-offline.test.ts"
       ],
       "base": "3efb0e649c5e292380bd8d0bd7094f678d3d9f07",
       "tests": "CI 46749945746, Gate 46749945787 correctos; job Linux 143009944576 pruebas 2862 y 2863 correctas. Revisión por cuota no completada.",
-      "blocker": null,
+      "blocker": "Dictamen independiente exacto pendiente.",
       "generation": 2,
       "candidatePR": 176,
       "candidateSha": "43a87f3ce0b276a81f564837e6577d12464c203c",
@@ -216,7 +216,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "Confirmar revisión P04 46196614 en curso; después CTX-3 y CTX-6 en orden de cuota. RPC #177 admitible como corte; agrupar cuatro solo tras revisión y revalidación de bases. CI 46748239205 de #163 falló en prueba 267 (get_commands timeout 15 s, job 143003876737); #177 corrige el banco, exige CI acumulativa nueva. Sin main, sin proveedor.",
+      "next": "P04 43611657: refuerzo de prueba de plazo vencido, CI 46849589368 en cola; CTX-3 revisión iniciada 09:18 UTC; CTX-6 siguiente según cuota. RPC ya validado. Integración agrupada al superar puertas exactas; no main ni proveedor.",
       "blocker": "P04 en revisión; CTX-3 y CTX-6 pendientes por cuota; CI acumulativa y aceptación integral pendientes.",
       "generation": 2,
       "pr": 163,
