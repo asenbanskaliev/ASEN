@@ -7,27 +7,15 @@
   "maximumWriters": 2,
   "teams": {
     "A": {
-      "state": "reserva-escritura",
-      "lease": {
-        "id": "manual-A-g2-p04-probe-deadline-20261202",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "4619661434ca32c8d7dde1573522f3624874603d",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/p04-dual-cleanup.test.mjs"
-        ],
-        "phase": "Corregir prueba de plazo vencido sin cambiar implementación",
-        "status": "activa"
-      },
+      "state": "publicado-espera-validacion",
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
-      "next": "Esperar dictamen exacto de CodeRabbit de 46196614, solicitud 7338819752 confirmada 7338821964; no duplicar ni reservar escritura durante revisión.",
+      "next": "Validar nuevo SHA: prueba exige cero llamadas con plazo vencido; observación 4766474187 pendiente de evidencia. No cambia implementación ni repetir proveedor.",
       "blocker": "Revisión exacta iniciada, sin resultado final.",
       "pr": 169,
-      "sha": "4619661434ca32c8d7dde1573522f3624874603d",
+      "sha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
       "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
       "base": "28a32e5c214e054f5058c3ae9b9c87a04e39ba5c",
       "files": [
@@ -36,9 +24,9 @@
         "tests/p04-native-ui-observation.test.mjs",
         "scripts/p04-two-real-writers.mjs"
       ],
-      "tests": "46196614: CI 46823063014, Gate 46823063058, arquitectura, rápida y cuatro bancos P04 correctos. Linux job 143261489071: 4956/4974 PASS, 0 FAIL, 18 omitidos; bancos adicionales 78/78 y 109/109. No equivalen a ejecución real nueva.",
+      "tests": "46196614: CI/Gate y cuatro bancos P04 correctos; revisión exacta con una observación menor de prueba, corregida en nuevo SHA pendiente de CI.",
       "candidatePR": 169,
-      "candidateSha": "4619661434ca32c8d7dde1573522f3624874603d"
+      "candidateSha": "436116575b410b1fe2e4d087bde360c8d8f3f42d"
     },
     "B": {
       "state": "validado-espera-integracion",
@@ -2067,6 +2055,21 @@
       "phase": "CTX-6 selector reversible de guía, sin activación por defecto",
       "status": "liberada-tras-publicar",
       "resultSha": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
+      "reason": "publicada-espera-ci"
+    },
+    {
+      "id": "manual-A-g2-p04-probe-deadline-20261202",
+      "team": "A",
+      "generation": 2,
+      "package": "A1",
+      "base": "4619661434ca32c8d7dde1573522f3624874603d",
+      "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
+      "files": [
+        "tests/p04-dual-cleanup.test.mjs"
+      ],
+      "phase": "Corregir prueba de plazo vencido sin cambiar implementación",
+      "status": "liberada-tras-publicar",
+      "resultSha": "436116575b410b1fe2e4d087bde360c8d8f3f42d",
       "reason": "publicada-espera-ci"
     }
   ],
