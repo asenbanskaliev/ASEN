@@ -22,7 +22,9 @@ test("P04 limpieza observa también grupos no admitidos y respeta el tiempo com�
  assert.deepEqual(seen,[123,124,123,124]);
  assert.ok(budgets.every(({ms,remaining})=>ms>0&&ms<=remaining));
  assert.equal(await waitP04GroupsGone(groups,200,()=>false,()=>time),true);
- assert.equal(await waitP04GroupsGone(groups,100,()=>{throw Error("no debe consultar");},()=>time),false);
+ let expiredProbeCalls=0;
+ assert.equal(await waitP04GroupsGone(groups,100,()=>{expiredProbeCalls++;throw Error("no debe consultar");},()=>time),false);
+ assert.equal(expiredProbeCalls,0,"El plazo vencido impide iniciar cualquier consulta");
 });
 
 test("P04 una consulta asíncrona rechazada no acredita ausencia",async()=>{
