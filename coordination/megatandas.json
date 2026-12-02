@@ -740,7 +740,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-ctx6-captura-activacion-20261202",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "dbb40dd75cf2086688bbac8ecc15044823ef2faf",
+        "branch": "feat/asen-equipo-E-E1-g2-ctx6-reversion-20261202",
+        "files": [
+          "extensions/asen.ts",
+          "tests/pi-host-preflight.test.ts"
+        ],
+        "phase": "CTX-6 capturar variante al cargar host y probar frontera de activación",
+        "status": "activa"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2081,7 +2094,15 @@
       "reason": "publicada-espera-ci"
     }
   ],
-  "temporaryOwnership": {},
+  "temporaryOwnership": {
+    "tests/pi-host-preflight.test.ts": {
+      "team": "E",
+      "assignedBy": "E",
+      "generation": 2,
+      "reservation": "manual-E-g2-ctx6-captura-activacion-20261202",
+      "scope": "Regresión de entrada pública CTX-6; sin modificar permisos ni registro"
+    }
+  },
   "jointCorrection": {
     "id": "manual-g2-perfil-BE-4701179615",
     "teams": [
