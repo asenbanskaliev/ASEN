@@ -110,7 +110,7 @@ jq -cn --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg cam "$campaig
 ' > "$target.tmp"
 chmod 644 "$target.tmp"
 if [ "$campaign" = investigation-live ] || { [ "$campaign" = positive ] &&
-  [ "${T16_TRUSTED_FIXTURE-}" = 1 ] && [ "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203 ]; }; then
+  [ "${T16_TRUSTED_FIXTURE-}" = 1 ] && [ "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-format-failure-20261203 ]; }; then
   mkdir -p -m 700 "$root/trusted-archives"
   install -m 600 "$selected/extracted" "$root/trusted-archives/$slot.json"
 fi

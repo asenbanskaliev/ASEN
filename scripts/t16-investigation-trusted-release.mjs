@@ -14,18 +14,20 @@ export function packTrustedRelease(result,witness){
  assert.ok(hex.test(witness.readySha256)&&hex.test(witness.archiveSha256)&&hex.test(receipt.reservationSha256));
  const terminal=receipt.state==="verified"&&isHashOnlyFinalResult(receipt.result);
  if(terminal)assert.ok(receipt.status===200&&receipt.projectionSha256===null&&projection===null);
+ const formatFailed=terminal&&receipt.result==="answer-format-invalid";
+ if(formatFailed){assert.match(receipt.slot,/^(?:asen|reference)-3$/u);assert.equal(receipt.answerScore,false);assert.ok(hex.test(receipt.answerSha256));}
  const ready=receipt.state==="verified"&&!terminal;
  assert.ok(ready===Buffer.isBuffer(projection));
  if(ready)assert.ok(projection.length>0&&projection.length<=16384&&sha(projection)===receipt.projectionSha256);
  return pack({schema:"asen.t16.trustee.projection-release/v1",runId:witness.runId,workflowSha:witness.workflowSha,
   slot:witness.slot,readySha256:witness.readySha256,artifactId:witness.artifactId,archiveSha256:witness.archiveSha256,
   attemptSha256:receipt.reservationSha256,publicBodySha256:receipt.publicBodySha256,
-  mode:receipt.mode,state:terminal?"verified-terminal":receipt.state,projectionSha256:ready?receipt.projectionSha256:null,body:ready?projection.toString("base64"):null});
+  mode:receipt.mode,state:formatFailed?"verified-format-failure":terminal?"verified-terminal":receipt.state,projectionSha256:ready?receipt.projectionSha256:null,body:ready?projection.toString("base64"):null});
 }
 export function admitTrustedRelease(bytes,witness,publicBodySha256,mode){
  assert.ok(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=24576&&hex.test(publicBodySha256));
  const value=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
- assert.ok(bytes.equals(pack(value))&&hex.test(value.attemptSha256)&&["verified","verified-terminal","unknown","not-started"].includes(value.state));
+ assert.ok(bytes.equals(pack(value))&&hex.test(value.attemptSha256)&&["verified","verified-terminal","verified-format-failure","unknown","not-started"].includes(value.state));
  const {schema,runId,workflowSha,slot,readySha256,artifactId,archiveSha256,attemptSha256:ignored,
   publicBodySha256:bodySha,mode:actualMode,state,projectionSha256,body}=value;
  assert.deepEqual(Object.keys(value).sort(),["schema","runId","workflowSha","slot","readySha256","artifactId","archiveSha256",
@@ -35,7 +37,7 @@ export function admitTrustedRelease(bytes,witness,publicBodySha256,mode){
    {runId:witness.runId,workflowSha:witness.workflowSha,slot:witness.slot,readySha256:witness.readySha256,
     artifactId:witness.artifactId,archiveSha256:witness.archiveSha256});
  assert.equal(bodySha,publicBodySha256);assert.equal(actualMode,mode);
- if(state!=="verified"){assert.equal(projectionSha256,null);assert.equal(body,null);return null;}
+ if(state!=="verified"){assert.equal(projectionSha256,null);assert.equal(body,null);if(state==="verified-format-failure"){assert.match(slot,/^(?:asen|reference)-3$/u);return state;}return null;}
  assert.ok(hex.test(projectionSha256)&&typeof body==="string");
  const projection=Buffer.from(body,"base64");
  assert.ok(projection.length>0&&projection.length<=16384&&projection.toString("base64")===body&&sha(projection)===projectionSha256);

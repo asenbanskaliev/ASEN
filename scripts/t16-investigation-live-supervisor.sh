@@ -3,7 +3,7 @@ set -euo pipefail
 readonly LIVE_SUPERVISOR_ENABLED=false
 fixture=0
 if [ "${1-}" = trusted-fixture ]; then
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-format-failure-20261203
   fixture=1
 else
   test "$LIVE_SUPERVISOR_ENABLED" = true

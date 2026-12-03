@@ -36,6 +36,7 @@ if(command==="seed"){
  await new Promise(resolve=>setTimeout(resolve,30000));
 }else{
  assert.equal(command,"run-fixture");
+ const formatFixture=E.GITHUB_REF==="refs/heads/test/asen-t16-investigation-format-failure-20261203";
  assert.match(slot,/^(asen|reference)-[123]$/u);
  const witnessBytes=readFileSync(join(witnessDir,slot+".json")),readyBytes=readFileSync(join(artifactDir,slot+".json"));
  const signed={anchor:readFileSync(join(leaseDir,"fixture-public.pem"),"ascii"),bytes:readFileSync(join(leaseDir,"grant.json")),
@@ -48,7 +49,7 @@ if(command==="seed"){
    function:{name:"read",arguments:'{  "path": "'+path+'" }'}}:null;
   const raw=Buffer.from(JSON.stringify({object:"chat.completion",id:"fixture-response-"+id,model:ROUTE.model,
    choices:[{index:0,finish_reason:call?"tool_calls":"stop",message:call?{role:"assistant",content:null,tool_calls:[call]}:
-   {role:"assistant",content:"B 07:40"}}],usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123},fixtureUnknown:"DO_NOT_RETURN"}));
+   {role:"assistant",content:formatFixture&&slot==="asen-3"?"RAW_SENTINEL_UNSTRUCTURED_FORMAT_NEVER_RELEASE":"B 07:40"}}],usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123},fixtureUnknown:"DO_NOT_RETURN"}));
   return {status:200,contentType:"application/json",contentLength:raw.length,chunks:(async function*(){yield raw;})()};
  };
  let tests=0;
@@ -78,7 +79,7 @@ if(command==="seed"){
  if(slot==="reference-1"){
   const isolated=mkdtempSync(join(root,"duplicate-"));
   try{
-   for(const name of ["campaign.claim",...["asen-1","asen-2","asen-3"].flatMap(s=>["attempt","projection","receipt"].map(x=>s+"."+x))]){
+   for(const name of ["campaign.claim",...["asen-1","asen-2","asen-3"].flatMap(s=>["attempt","projection","receipt"].map(x=>s+"."+x))].filter(name=>!(formatFixture&&name==="asen-3.projection"))){
     cpSync(join(root,name),join(isolated,name));
    }
    const rejected=await runTrustedFixtureSlot({...args,root:isolated},fixture("asen-1"));
@@ -89,7 +90,10 @@ if(command==="seed"){
  }
  const result=await runTrustedFixtureSlot(args,fixture());
  assert.equal(result.receipt.state,"verified");
- assert.ok(!result.projection.includes("DO_NOT_RETURN"));
- publishTrustedRelease(releaseDir,slot,packTrustedRelease(result,witness));
+ const release=packTrustedRelease(result,witness);
+ assert.ok(!release.includes("RAW_SENTINEL_UNSTRUCTURED_FORMAT_NEVER_RELEASE"));
+ if(formatFixture&&slot==="asen-3"){assert.equal(result.projection,null);assert.equal(result.receipt.result,"answer-format-invalid");assert.equal(result.receipt.answerScore,false);}
+ else assert.ok(!result.projection.includes("DO_NOT_RETURN"));
+ publishTrustedRelease(releaseDir,slot,release);
  console.log(JSON.stringify({slot,artifactId:witness.artifactId,tests,fixtureOnly:true,providerContact:false}));
 }

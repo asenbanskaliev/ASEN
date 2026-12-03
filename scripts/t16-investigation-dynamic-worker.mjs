@@ -79,7 +79,7 @@ try{
    if(trustedMode){
     const safe=released;
     released=undefined;
-    return safe===null?{status:null}:{status:200,contentType:"application/json",bytes:safe};
+    return safe==="verified-format-failure"?safe:safe===null?{status:null}:{status:200,contentType:"application/json",bytes:safe};
    }
    const p=reserve.ordinal<3?paths[reserve.ordinal-1]:null;
    const call=p?{id:"call_"+randomBytes(12).toString("hex"),type:"function",
@@ -122,6 +122,7 @@ try{
       writeFrame({schema:"asen.t16.dry.investigation.closed/v1",phase:out.phase});
       continue;
    }
+   if(out.formatFailed){writeFrame({schema:"asen.t16.dry.investigation.format-failure/v1",arm:f.arm,ordinal:f.ordinal,requestSha256:f.bodySha256});continue;}
    writeFrame(encodeReply(f.arm,f.ordinal,f.bodySha256,out.response.bytes));
  }
  const result=gate.summary(),files=readdirSync(root).sort();

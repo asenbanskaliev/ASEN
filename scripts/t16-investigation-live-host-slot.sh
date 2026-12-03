@@ -6,7 +6,7 @@ umask 077
 readonly SLOT_PROCESS_ENABLED=false
 fixture=0
 if [ "${T16_TRUSTED_FIXTURE-}" = 1 ]; then
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-format-failure-20261203
   fixture=1
 else
   test "$SLOT_PROCESS_ENABLED" = true

@@ -101,10 +101,12 @@ function provePrefix(root,slot,scope,verified,mode){
   assert.equal(row.grantSha256,verified.grantSha256);
   assert.equal(row.mode,mode);
   if(n===2){
-   assert.ok(["answer-correct","answer-wrong"].includes(row.result));
+   assert.ok(["answer-correct","answer-wrong","answer-format-invalid"].includes(row.result));
    assert.equal(typeof row.answerScore,"boolean");
    assert.equal(row.answerScore,row.result==="answer-correct");
-   assert.match(row.answerSha256,HEX);assert.match(row.projectionSha256,HEX);
+   assert.match(row.answerSha256,HEX);
+   if(row.result==="answer-format-invalid"){assert.equal(row.status,200);assert.equal(row.projectionSha256,null);assert.ok(!exists(root,prior+".projection"));}
+   else assert.match(row.projectionSha256,HEX);
   }else assert.equal(row.result,"tool-request-admitted");
   assert.match(row.providerResponseIdSha256,HEX);
   assert.ok(!responseIds.has(row.providerResponseIdSha256));
@@ -172,7 +174,7 @@ async function runSlot(args,exchange,mode){
  if(out!==null)persist(root,slot+".projection",out.safe);
  // Even a validated wrong final answer retains its original receipt (no replacement).
  persist(root,slot+".receipt",pack(row));
- if(row.state!=="verified"||isHashOnlyFinalResult(row.result)||slot===ORDER.at(-1)){
+ if(row.state!=="verified"||(isHashOnlyFinalResult(row.result)&&row.result!=="answer-format-invalid")||slot===ORDER.at(-1)){
   persist(root,"campaign.terminal",pack({slot,runId:scope.runId,workflowSha:scope.workflowSha,mode,result:row.result}));
  }
  // Callers can release projection only after confirmed receipt fsync. No raw vendor response leaves process.
