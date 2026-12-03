@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
           test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$(git -C proof rev-parse HEAD^)" = 33ca1ed633bfe4dc53650cc0acea8d0c334b8f30
+          test "$(git -C proof rev-parse HEAD^)" = 2951a4d9497eee98a7700fe4814d7c01e25b10bf
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"

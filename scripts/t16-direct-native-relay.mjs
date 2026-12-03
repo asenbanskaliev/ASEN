@@ -89,7 +89,7 @@ const generatedProbe = (prompt) => [
 const git=(repo,...args)=>execFileSync("git",["-C",repo,...args],{encoding:"utf8",timeout:5000}).trim();
 const STAGES=new Set(["HOST_PREFLIGHT","LOOPBACK_LISTEN","LAUNCH","RPC_PREFLIGHT","RPC_ENVIRONMENT","RPC_MODEL","RPC_INPUT",
   "RPC_AGENT_START","RPC_MESSAGE","RPC_AGENT_END","RPC_SETTLED","RPC_EXIT","RPC_TOOL_SURFACE","PROBE_WITNESS",
-  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_READ_RESULTS","BROKER_REPLY","BROKER_SSE_VERIFY","BROKER_JOURNAL","BROKER_READ_PROVENANCE","BROKER_FINAL_ALLOWLIST","BROKER_JSON_RELAY","PAIR_REGISTRY","PAIR_WIRE_OR_POLICY"]);
+  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_READ_RESULTS","BROKER_REPLY","BROKER_SSE_VERIFY","BROKER_JOURNAL","BROKER_READ_PROVENANCE","BROKER_FINAL_ALLOWLIST","BROKER_FINAL_PIN","BROKER_FINAL_ROUNDTRIP","BROKER_FINAL_FIELDS","BROKER_FINAL_MESSAGE_SHAPE","BROKER_FINAL_PATH","BROKER_FINAL_SECRET_PATTERN","BROKER_JSON_RELAY","PAIR_REGISTRY","PAIR_WIRE_OR_POLICY"]);
 const ARMS=new Set(["workflow","asen","reference"]);
 function diag(arm,stage){
   const error=new Error("T16_NATIVE_OFFLINE_BLOCKED");
@@ -216,7 +216,12 @@ function attachSyntheticTransport(journal, controlledArm) {
       const responseId="t16-local-"+requests;
       assert.equal(first,true);assert.equal(paths.length,0);
       stage="BROKER_FINAL_ALLOWLIST";
-      const providerShape=prepareFinal(controlledArm,body,request,systemDigest);
+      let providerShape;
+      try{providerShape=prepareFinal(controlledArm,body,request,systemDigest);}
+      catch(error){
+        stage=({PIN:"BROKER_FINAL_PIN",ROUNDTRIP:"BROKER_FINAL_ROUNDTRIP",FIELDS:"BROKER_FINAL_FIELDS",MESSAGE_SHAPE:"BROKER_FINAL_MESSAGE_SHAPE",PATH:"BROKER_FINAL_PATH",SECRET_PATTERN:"BROKER_FINAL_SECRET_PATTERN"})[error?.gate]??stage;
+        throw error;
+      }
       stage="BROKER_JSON_RELAY";
       slot.finalRequestDigest=shaBytes(providerShape);
       const brokerPhase=process.hrtime.bigint();
