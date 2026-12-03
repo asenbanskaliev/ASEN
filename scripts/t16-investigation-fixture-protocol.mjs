@@ -173,14 +173,17 @@ export function makeInvestigationFixtureArm(arm){
    require(phase==="await-wire-result","T16_INVESTIGATION_WIRE_ORDER");
    const p=pending;
    let match=false;
-   try{match=only(assistant,["role","tool_calls"])&&assistant.role==="assistant"&&
+   try{match=(only(assistant,["role","tool_calls"])||
+     only(assistant,["role","tool_calls","content"])&&(assistant.content===null||assistant.content===""))&&assistant.role==="assistant"&&
      Array.isArray(assistant.tool_calls)&&assistant.tool_calls.length===1&&exactCall(assistant.tool_calls[0],p)&&
-     only(tool,["role","tool_call_id","content"])&&tool.role==="tool"&&tool.tool_call_id===p.id&&tool.content===p.native;}
+     (only(tool,["role","tool_call_id","content"])||
+      only(tool,["role","tool_call_id","content","name"])&&tool.name==="read")&&
+     tool.role==="tool"&&tool.tool_call_id===p.id&&tool.content===p.native;}
    catch{}
    require(match,"T16_INVESTIGATION_WIRE_IDENTITY");
    // Outbound content is constructed from verified public bytes only. The root
    // runtime must inspect/admit the physical native tool event before this seam.
-   messages.push({role:"assistant",tool_calls:[{id:p.id,type:"function",function:{name:"read",arguments:p.arguments}}]},
+   messages.push({role:"assistant",content:null,tool_calls:[{id:p.id,type:"function",function:{name:"read",arguments:p.arguments}}]},
                  {role:"tool",tool_call_id:p.id,content:p.native});
    p.row.readSha256=hash(p.native);p.row.nativeWireBound=true;
    paths.add(p.path);pending=null;phase="ready";

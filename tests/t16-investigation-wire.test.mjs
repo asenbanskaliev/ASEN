@@ -106,7 +106,7 @@ test("native path, ID, exact text, tool and error enforce real lineage",()=>{
 });
 test("native wire tool id/content and preceding assistant call cannot be substituted",()=>{
  const c=call("id",PATHS[0]);
- for(const mutate of [x=>x.tool.tool_call_id="wrong",x=>x.tool.content+=" ",x=>x.assistant.tool_calls=[call("id",PATHS[1])],x=>x.tool.role="user"]){
+ for(const mutate of [x=>x.tool.tool_call_id="wrong",x=>x.tool.content+=" ",x=>x.assistant.tool_calls=[call("id",PATHS[1])],x=>x.tool.role="user",x=>x.tool.name="shell",x=>x.assistant.content="not an empty tool turn"]){
   const a=arm("reference"),t=a.beginTurn();a.recordHttp(t.ticket,toolReply(c));
   a.recordNativeRead(native(c,PATHS[0]));const w=wire(c,PATHS[0]);mutate(w);
   assert.throws(()=>a.bindNativeWire(w));assert.throws(()=>a.beginTurn());
@@ -132,4 +132,17 @@ test("reused HTTP response ID has its own refusal, even with a different read ID
  two.id=one.id;
  assert.deepEqual(a.recordHttp(y.ticket,edge(two)),{action:"stop",reason:"unverifiable-response-id"});
  assert.throws(()=>a.beginTurn());
+});
+
+test("pinned Pi-compatible null/empty assistant content and optional exact tool name",()=>{
+ for(const content of [null,""]){
+  const a=arm("asen"),c=call("runtime-style:1",PATHS[0]),x=a.beginTurn();
+  a.recordHttp(x.ticket,toolReply(c));a.recordNativeRead(native(c,PATHS[0]));
+  const w=wire(c,PATHS[0]);w.assistant.content=content;w.tool.name="read";
+  a.bindNativeWire(w);
+  const next=requestBody(a.beginTurn().body);
+  assert.equal(next.messages.at(-2).content,null);
+  assert.equal(next.messages.at(-1).tool_call_id,c.id);
+  assert.equal(next.messages.at(-1).content,FILES[PATHS[0]]);
+ }
 });

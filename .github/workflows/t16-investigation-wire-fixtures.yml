@@ -22,7 +22,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
           test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$(git rev-parse HEAD^)" = 1040dba51ce77e6cc2d686b8a9bf67d60ccece7a
+          test "$(git rev-parse HEAD^)" = 4ada89fe6fa30eae1bd6fa4edf0cf909fa6caaba
           image='node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
           docker pull "$image"
           docker run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
