@@ -251,8 +251,18 @@ function attachInvestigationTransport(root){
       assert.ok(prior===null||prior.nativeWireBound===true);
       writeFrame({schema:"asen.t16.dry.investigation.integrated-request/v1",frame:request,nativeBinding});
       const workerFrame=readFrame();
-      const workerBytes=verifyReply(workerFrame,slot.arm,count,ticket.requestSha256);
-      const decoded=slot.gate.recordHttp(ticket,{status:200,contentType:"application/json",bytes:workerBytes});
+      const formatFailed=workerFrame?.schema==="asen.t16.dry.investigation.format-failure/v1";
+      let decoded;
+      if(formatFailed){
+        assert.equal(process.env.ASEN_T16_TRUSTED_PROJECTION,"1");assert.equal(count,3);
+        assert.deepEqual(workerFrame,{schema:"asen.t16.dry.investigation.format-failure/v1",arm:slot.arm,ordinal:count,requestSha256:ticket.requestSha256});
+        slot.formatFailed=true;
+        // Fixed LOCAL RPC completion only. No provider answer is replayed.
+        decoded={action:"settled",answer:"Z 00:00",correct:false};
+      }else{
+        const workerBytes=verifyReply(workerFrame,slot.arm,count,ticket.requestSha256);
+        decoded=slot.gate.recordHttp(ticket,{status:200,contentType:"application/json",bytes:workerBytes});
+      }
       let proposed=null;
       if(count<3){
         assert.equal(decoded.action,"read-fixture");assert.equal(decoded.path,READ_PATHS[count-1]);
@@ -274,7 +284,7 @@ function attachInvestigationTransport(root){
         expectedToolIds:process.env.ASEN_T16_TRUSTED_PROJECTION==="1"?ids:null});
       const journaled=slot.gate.summary().receipts.at(-1);
       append(root,"turn-"+count+".reply-prepared",{schema:"asen.t16.dry.investigation-native-reply/v1",...journaled,
-        workerRequestSha256:workerFrame.requestSha256,workerResponseSha256:workerFrame.bodySha256,
+        workerRequestSha256:workerFrame.requestSha256,workerResponseSha256:workerFrame.bodySha256??null,formatFailureControlOnly:formatFailed,
         fixtureSseSha256:shaBytes(bytes),syntheticFinish:proof.finish,actualProviderReceiptObserved:false});
       slot.proposed=proposed;
       stage="BROKER_REPLY";
@@ -311,11 +321,12 @@ function attachInvestigationTransport(root){
     finish(){
       assert.ok(slot&&!fatal&&count===3&&slot.priorWires.length===2&&!slot.proposed);
       const report=slot.gate.summary();
-      assert.equal(report.phase,"complete");assert.equal(typeof report.answerCorrect,"boolean");assert.equal(report.verifiedReads,2);
+      if(!slot.formatFailed){assert.equal(report.phase,"complete");assert.equal(typeof report.answerCorrect,"boolean");}
+      assert.equal(report.verifiedReads,2);
       if(process.env.ASEN_T16_TRUSTED_PROJECTION!=="1")assert.equal(report.answerCorrect,true);
       assert.ok(report.receipts.every(row=>row.fixtureOnly===true));
       assert.equal(new Set(report.receipts.slice(0,2).map(row=>row.toolIdSha256)).size,2);
-      const out={...report,firstPublicBodySha256:slot.firstPublicBodySha256,wireDigest:slot.wireDigest,
+      const out={...report,...(slot.formatFailed?{phase:"format-failed-no-replay",answerCorrect:false,prospectiveTurns:3}:{}),firstPublicBodySha256:slot.firstPublicBodySha256,wireDigest:slot.wireDigest,
         nativeWireResultDigests:slot.priorWires,providerCalls:0,actualProviderReceiptObserved:false};
       append(root,"campaign.terminal",out);
       return out;
@@ -445,7 +456,7 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport,chec
       permissionsDigest:digest(authority(scenario)),platform:process.platform+"/"+process.arch,hostPi:"1.6.0",model:MOCK_MODEL,requestedFutureRealModel:LIGHTNING,
       thinking:"off",observedSubagentToolDispatches:0,elapsedLocalMs:Number(process.hrtime.bigint()-armedAt)/1e6,
       started:true,cleanRpcExit:true,productCommandObserved:true,toolRegistryObserved:true,
-      fixtureReads:finishedReads.size,fixtureUnchanged:true,fixtureAnswerVerified:true,syntheticPromptsSent:1,
+      fixtureReads:finishedReads.size,fixtureUnchanged:true,syntheticPromptsSent:1,
       ...transport.finish(),actualProviderReceiptObserved:false};
   } catch(e) {throw ARMS.has(e?.arm)?e:reportFailure(progress);}
   finally {if(!closed&&child.pid)try{process.kill(-child.pid,"SIGKILL");}catch(e){if(e.code!=="ESRCH")throw e;}}
@@ -486,10 +497,10 @@ async function liveSmoke() {
       {...base,expectedExtension:"gentle:status",argv:(agent,witness)=>[join(gr,"bin","gentle-shell.mjs"),"--home",agent,"--mode","rpc","--no-session","--no-skills","--extension",witness]});
     assert.equal(arm.fixtureReads,2);assert.equal(arm.prospectiveTurns,3);assert.equal(arm.cleanRpcExit,true);
     append(process.env.ASEN_T16_JOURNAL_DIR,"native-side.json",{schema:"asen.t16.dry.investigation-native-arm/v1",arm:arm.arm,verifiedReads:arm.verifiedReads,
-      prospectiveTurns:arm.prospectiveTurns,answerCorrect:arm.answerCorrect,providerCalls:0,actualProviderReceiptObserved:false,
+      prospectiveTurns:arm.prospectiveTurns,answerCorrect:arm.answerCorrect,formatFailureControlOnly:arm.phase==="format-failed-no-replay",providerCalls:0,actualProviderReceiptObserved:false,
       syntheticUsageTotal:arm.receipts.reduce((n,r)=>n+r.usage.total,0),firstPublicBodySha256:arm.firstPublicBodySha256,
       registryDigest:arm.registryDigest,activeDigest:arm.activeDigest,wireDigest:arm.wireDigest,permissionsDigest:arm.permissionsDigest,
-      nativeResultDigests:arm.nativeWireResultDigests,localHarnessRoundTripMs:arm.elapsedLocalMs,fixture:true});
+      nativeResultDigests:arm.nativeWireResultDigests,localHarnessRoundTripMs:arm.phase==="format-failed-no-replay"?null:arm.elapsedLocalMs,fixture:true});
   } finally { await new Promise(resolve=>transport.server.close(resolve)); }
 }
 try {await liveSmoke();}

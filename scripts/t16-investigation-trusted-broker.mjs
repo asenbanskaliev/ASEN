@@ -13,8 +13,8 @@ import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
 const ENABLE_LIVE_BROKER=true;
-const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAzOLn15b+NXX7q46cUo5p5MFF7tsP1kKX/rdeZIwxtk8=\n-----END PUBLIC KEY-----\n";
-const INVESTIGATION_SIGNER_DER_SHA256="25964de0448ec45cd0aaadc1319eef406c67ab0aa57db1cfae989aae42a62707";
+const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAi0cq0vruhMPjqBkQ7RDquFmxHzmzsAePvBix1Z2a6pA=\n-----END PUBLIC KEY-----\n";
+const INVESTIGATION_SIGNER_DER_SHA256="2d4cd491f422e944512f747588a1f4bb11a049d78c886f245d97d3b9507760ff";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
@@ -101,10 +101,12 @@ function provePrefix(root,slot,scope,verified,mode){
   assert.equal(row.grantSha256,verified.grantSha256);
   assert.equal(row.mode,mode);
   if(n===2){
-   assert.ok(["answer-correct","answer-wrong"].includes(row.result));
+   assert.ok(["answer-correct","answer-wrong","answer-format-invalid"].includes(row.result));
    assert.equal(typeof row.answerScore,"boolean");
    assert.equal(row.answerScore,row.result==="answer-correct");
-   assert.match(row.answerSha256,HEX);assert.match(row.projectionSha256,HEX);
+   assert.match(row.answerSha256,HEX);
+   if(row.result==="answer-format-invalid"){assert.equal(row.status,200);assert.equal(row.projectionSha256,null);assert.ok(!exists(root,prior+".projection"));}
+   else assert.match(row.projectionSha256,HEX);
   }else assert.equal(row.result,"tool-request-admitted");
   assert.match(row.providerResponseIdSha256,HEX);
   assert.ok(!responseIds.has(row.providerResponseIdSha256));
@@ -172,7 +174,7 @@ async function runSlot(args,exchange,mode){
  if(out!==null)persist(root,slot+".projection",out.safe);
  // Even a validated wrong final answer retains its original receipt (no replacement).
  persist(root,slot+".receipt",pack(row));
- if(row.state!=="verified"||isHashOnlyFinalResult(row.result)||slot===ORDER.at(-1)){
+ if(row.state!=="verified"||(isHashOnlyFinalResult(row.result)&&row.result!=="answer-format-invalid")||slot===ORDER.at(-1)){
   persist(root,"campaign.terminal",pack({slot,runId:scope.runId,workflowSha:scope.workflowSha,mode,result:row.result}));
  }
  // Callers can release projection only after confirmed receipt fsync. No raw vendor response leaves process.

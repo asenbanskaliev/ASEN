@@ -70,6 +70,6 @@ async function main(){
  const result=await runTrustedLiveSlot({...args,kernelProof,slotWindowPath},readBearerOnce);
  publishTrustedRelease(releaseDir,slot,packTrustedRelease(result,JSON.parse(witnessBytes)));
  console.log(JSON.stringify({slot,runId:scope.runId,state:result.receipt.state,result:result.receipt.result,reason:result.receipt.reason??null}));
- if(result.receipt.state!=="verified"||isHashOnlyFinalResult(result.receipt.result))process.exitCode=1;
+ if(result.receipt.state!=="verified"||(isHashOnlyFinalResult(result.receipt.result)&&result.receipt.result!=="answer-format-invalid"))process.exitCode=1;
 }
 main().catch(()=>{console.error("INVESTIGATION_TRUSTED_HOST_CLOSED");process.exitCode=1;});

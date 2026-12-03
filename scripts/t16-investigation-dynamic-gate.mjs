@@ -75,6 +75,14 @@ export function makeInvestigationFixturePair(root,inject,{authorize=async()=>{},
     await authorize(Object.freeze(reserve));
     dispatchAttempted=true;
     const edge=await boundedFixture(inject,Object.freeze(reserve),body);
+    if(edge==="verified-format-failure"){
+     assert.equal(allowExactWrong,true);assert.equal(ordinal,3);
+     journal(root,key+".receipt",{schema:RECEIPT,arm,ordinal,requestSha256,status:200,phase:"answer-format-invalid",fixtureOnly:true});
+     receiptPersisted=true;verifiedFixtureReceipts++;
+     if(++index===ARMS.length)close("fixture-pair-complete");
+     else {prior=null;ordinal=1;state=makeInvestigationFixtureArm(ARMS[index]);}
+     return {accepted:true,phase:terminal??"fixture-arm-complete",formatFailed:true};
+    }
     const adjudicated=state.recordHttp(ticket,edge);
     const row=state.summary().receipts.at(-1);
     assert.ok(row);
