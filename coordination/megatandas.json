@@ -773,18 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-p04-proof-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
-        "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
-        "files": [
-          ".github/workflows/p04-proof-179-no-provider.yml"
-        ],
-        "phase": "Prueba independiente P04 sin proveedores en Windows/Linux; autorización exclusiva de E al workflow de prueba, sin cambiar candidato."
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -4040,7 +4029,18 @@
         "review": 143714650145,
         "openThreads": 0
       }
-    ]
+    ],
+    "p04ExactProof": {
+      "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
+      "workflowPath": ".github/workflows/p04-proof-179-no-provider.yml",
+      "workflowSha": "0b87a213829287f02209cc8d4d7a260b310c34a2",
+      "testedSha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+      "testedTree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
+      "status": "publicado-espera-validacion",
+      "run": 47074430864,
+      "noProvider": true,
+      "globalFull": false
+    }
   },
   "gentleShell5": {
     "planBranch": "feat/flujo-de-agentes-20261115",
