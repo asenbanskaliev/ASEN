@@ -1,0 +1,46 @@
+name: P04 recuperación de dos Writers sin proveedor
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130
+
+permissions:
+  contents: read
+
+jobs:
+  sin-proveedor:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22.19.0"
+      - env:
+          ASEN_P04_DUAL_REPORT: ${{ runner.temp }}/p04-dual-fixture/receipt.json
+          P04_CANCEL_DIAGNOSTICS: ${{ runner.temp }}/p04-dual-fixture/cancel-failure.json
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check scripts/p04-two-real-writers.mjs
+          node --test tests/p04-retired-provider.test.mjs
+          python3 tests/p04-child-guard.test.py
+          node --test tests/p04-dual-admission.test.mjs tests/p04-dual-cleanup.test.mjs
+          node tests/p04-dual-cancel.test.mjs --diagnostics-self-test
+          # 200 s preparación/admisión, dos observaciones de hasta 3 s, 35 s de cierre y margen.
+          timeout --kill-after=10s 250s node tests/p04-dual-cancel.test.mjs
+          timeout --kill-after=10s 260s node --import tsx scripts/p04-two-real-writers.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: p04-dual-fixture-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/p04-dual-fixture/receipt.json
+            ${{ runner.temp }}/p04-dual-fixture/cancel-failure.json
+          if-no-files-found: warn
+          retention-days: 30

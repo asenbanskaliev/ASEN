@@ -1,0 +1,107 @@
+name: P04 diálogo Pi nativo sin consentimiento
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-M3-g2-p04-native-dialog-20261129
+      - feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130
+
+permissions: {}
+
+jobs:
+  native-dialog:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0
+        with:
+          node-version: "22.19.0"
+      - name: Instalar dependencias exactas sin scripts de instalación
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Preparar MSVC y verificar supervisión sintética ConPTY
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'Preinstalled MSVC not found' }
+          $env:P04_VSDEV = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
+          "P04_VSDEV=$env:P04_VSDEV" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
+          @'
+          @echo off
+          call "%P04_VSDEV%" -no_logo -arch=x64
+          if errorlevel 1 exit /b 1
+          where cl.exe
+          if errorlevel 1 exit /b 1
+          node --check scripts/test-p04-conpty.mjs
+          if errorlevel 1 exit /b 1
+          node scripts/test-p04-conpty.mjs
+          exit /b %errorlevel%
+          '@ | Set-Content -LiteralPath $driver -Encoding ascii
+          $env:P04_NATIVE_DIALOG = '0'
+          & cmd.exe /d /c ('"{0}"' -f $driver)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Observar diálogo y recuperar Pi nativo sin responder
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
+          $env:P04_NATIVE_DIALOG = '1'
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
+          & cmd.exe /d /c ('"{0}"' -f $driver)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  negative-recovery:
+    name: P04 recuperación y negativos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0
+        with:
+          node-version: "22.19.0"
+      - name: Verificar candidato e instalar dependencias
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verificar preparación aislada del ensayo humano sin proveedor
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check scripts/p04-ensayo-humano.mjs
+          node --import tsx scripts/p04-ensayo-humano.mjs verificar-preparacion "$GITHUB_SHA"
+      - name: Validar recibo atómico y compilación del ensayo remoto sin proveedor
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/p04-atomic-receipt.test.mjs tests/p04-writer-diagnostics.test.mjs
+          node_modules/.bin/tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --types node scripts/p04-writer-real-github.ts
+      - name: Validar recuperación, concurrencia y aislamiento sin proveedor
+        shell: bash
+        env:
+          PI_TELEMETRY: "0"
+        run: |
+          set -euo pipefail
+          node --import tsx --test \
+            tests/parallel-parent-supervisor-recovery-negative.test.ts \
+            tests/parallel-parent-supervisor-claims.test.ts \
+            tests/task-agent-recovery-chain.test.ts \
+            tests/parallel-worktree-command.test.ts \
+            tests/parallel-worktree-reconciliation.test.ts \
+            tests/parallel-worktree-change-inspection.test.ts \
+            tests/native-partition-flow.test.ts

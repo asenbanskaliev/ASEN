@@ -1,0 +1,67 @@
+name: P04 dos raíces con consentimiento simulado en terminal Pi
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-M3-p04-tui-2-writers-20261129
+      - feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130
+
+permissions: {}
+
+jobs:
+  native-dialog:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0
+        with:
+          node-version: "22.19.0"
+      - name: Instalar dependencias exactas sin scripts de instalación
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verificar tipos, identidad y bloqueo del supervisor
+        shell: pwsh
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --import tsx --test tests/parallel-parent-link-identity-b.test.ts tests/parallel-parent-supervisor-claims.test.ts tests/parallel-parent-supervisor-recovery-negative.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preparar MSVC y verificar supervisión sintética ConPTY
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'Preinstalled MSVC not found' }
+          $env:P04_VSDEV = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
+          "P04_VSDEV=$env:P04_VSDEV" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
+          @'
+          @echo off
+          call "%P04_VSDEV%" -no_logo -arch=x64
+          if errorlevel 1 exit /b 1
+          where cl.exe
+          if errorlevel 1 exit /b 1
+          node --test tests/p04-native-ui-observation.test.mjs
+          if errorlevel 1 exit /b 1
+          node --check scripts/test-p04-conpty.mjs
+          if errorlevel 1 exit /b 1
+          node --import tsx scripts/test-p04-conpty.mjs
+          exit /b %errorlevel%
+          '@ | Set-Content -LiteralPath $driver -Encoding ascii
+          $env:P04_NATIVE_DIALOG = '0'
+          & cmd.exe /d /c ('"{0}"' -f $driver)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Responder tres diálogos del ensayo, interrumpir dos raíces y reabrir
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong candidate SHA' }
+          $env:P04_NATIVE_APPROVED = '1'
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-conpty.cmd'
+          & cmd.exe /d /c ('"{0}"' -f $driver)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
