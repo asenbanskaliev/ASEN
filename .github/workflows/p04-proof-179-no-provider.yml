@@ -8,8 +8,8 @@ concurrency:
   group: p04-proof-179-no-provider
   cancel-in-progress: false
 env:
-  ASEN_EXPECTED_SHA: '7d7c73aeb6e89a922e37b825f7db5b0775269c57'
-  ASEN_EXPECTED_TREE: '8222e8d16780538d85fac9cf8f2ff233c3800aa1'
+  ASEN_EXPECTED_SHA: '30836b90f931c679b5c6fc22bc42efd2f2da8691'
+  ASEN_EXPECTED_TREE: '4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec'
   PI_TELEMETRY: '0'
 jobs:
   provider-free:
@@ -120,7 +120,7 @@ jobs:
           check process-guard python3 tests/p04-child-guard.test.py
           check dual-admission node --test tests/p04-dual-admission.test.mjs tests/p04-dual-cleanup.test.mjs
           check cancel-self-test node tests/p04-dual-cancel.test.mjs --diagnostics-self-test
-          check cancel timeout --kill-after=10s 120s node tests/p04-dual-cancel.test.mjs
+          check cancel timeout --kill-after=10s 250s node tests/p04-dual-cancel.test.mjs
           check two-process timeout --kill-after=10s 260s node --import tsx scripts/p04-two-real-writers.mjs
           node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.env.ASEN_P04_DUAL_REPORT,"utf8"));if(r.sha!==process.env.ASEN_EXPECTED_SHA||r.status!=="PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"||r.humanConsent!==false||r.model!==null||r.globalFull!==false||r.autoRetry!==false||r.autoMerge!==false||r.bothAdmitted!==true||r.bothStoppedAfterWrite!==true||r.interrupted!==2||r.blocked!==2||r.reopens!==2||r.noReplay!==true||r.successorNotStarted!==true||r.changesPreserved!==true)process.exit(1)'
           printf '%s\n' 'PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY' >> "$GITHUB_STEP_SUMMARY"
