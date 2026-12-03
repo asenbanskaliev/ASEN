@@ -1,0 +1,108 @@
+name: T17 synthetic artifact-first retention (no provider)
+on:
+  push:
+    branches: ['proof/asen-t17-synthetic-arm-terminal']
+    paths:
+      - '.github/workflows/t17-synthetic-arm-terminal.yml'
+      - 'proof/t17/synthetic-outcome/t17-synthetic-arm-terminal.mjs'
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/proof/asen-t17-synthetic-arm-terminal' &&
+      github.run_attempt == 1 && github.run_number == 1
+    name: fixture-${{ matrix.case }}
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [verified-zero, unknown-terminal]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Create pre-key marker in keyless process
+        shell: bash
+        env:
+          FIXTURE_CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA}" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD^)" == 155ec542759f8523c6b44918d88216cea7cff44d ]]
+          mkdir -m 700 -- "$RUNNER_TEMP/t17-arm" "$RUNNER_TEMP/t17-terminal"
+          env -i PATH=/usr/bin:/bin LC_ALL=C "$(command -v node)" proof/t17/synthetic-outcome/t17-synthetic-arm-terminal.mjs \
+            arm "$FIXTURE_CASE" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/t17-arm/receipt.json"
+      - name: Persist immutable pre-key marker before any fixture step
+        id: arm
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-retention-arm-${{ matrix.case }}
+          path: ${{ runner.temp }}/t17-arm/receipt.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Perform one networkless dummy case only after marker upload
+        if: steps.arm.conclusion == 'success' && steps.arm.outputs.artifact-id != ''
+        shell: bash
+        env:
+          FIXTURE_CASE: ${{ matrix.case }}
+          ARM_ID: ${{ steps.arm.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARM_ID" =~ ^[1-9][0-9]{0,20}$ ]]
+          pin='1ac8002d8b65fda0a3870f7711b97a4e65b558d609d2ca20ab851d3d94e3ff3b'
+          printf '%s  %s\n' "$pin" proof/t17/synthetic-outcome/t17-synthetic-outcome-journal.mjs | sha256sum --check --status
+          host_ns="$(readlink /proc/self/ns/net)"
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/unshare --net --pid --fork --mount-proc -- \
+            /usr/bin/setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
+            /bin/bash -euo pipefail -c '
+              [[ "$(id -u)" != 0 && "$(readlink /proc/self/ns/net)" != "$1" ]]
+              [[ -z "$(/usr/sbin/ip -4 route show table all)" && -z "$(/usr/sbin/ip -6 route show table all)" ]]
+              /usr/sbin/ip -j link show | /usr/bin/python3 -I -c "import json,sys; links=json.load(sys.stdin); assert len(links)==1 and links[0][\"ifname\"]==\"lo\" and \"UP\" not in links[0][\"flags\"]"
+              shift
+              exec "$@"
+            ' bash "$host_ns" "$(command -v node)" proof/t17/synthetic-outcome/t17-synthetic-arm-terminal.mjs \
+              simulate "$FIXTURE_CASE" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$ARM_ID" \
+              "$RUNNER_TEMP/t17-arm/receipt.json" "$RUNNER_TEMP/t17-terminal/receipt.json"
+          if [[ "$FIXTURE_CASE" == unknown-terminal ]]; then test ! -e "$RUNNER_TEMP/t17-terminal/receipt.json"; fi
+      - name: Persist exactly one verified terminal record
+        if: matrix.case == 'verified-zero'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-retention-terminal-verified-zero
+          path: ${{ runner.temp }}/t17-terminal/receipt.json
+          if-no-files-found: error
+          retention-days: 1
+  checker:
+    name: independent-read-only-checker
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check official own-run artifact inventory through public read-only GET
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse HEAD^)" == 155ec542759f8523c6b44918d88216cea7cff44d ]]
+          env -i PATH=/usr/bin:/bin LC_ALL=C "$(command -v node)" proof/t17/synthetic-outcome/t17-synthetic-arm-terminal.mjs \
+            verify-control-plane "$GITHUB_RUN_ID" "$GITHUB_SHA"
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          pattern: t17-retention-*
+          path: ${{ runner.temp }}/t17-read-only
+          merge-multiple: false
+      - name: Derive zero vs unknown strictly from retained artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin LC_ALL=C "$(command -v node)" proof/t17/synthetic-outcome/t17-synthetic-arm-terminal.mjs \
+            verify-retained "$RUNNER_TEMP/t17-read-only" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
