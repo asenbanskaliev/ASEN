@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-stock-registry-native-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
-        "files": [
-          "scripts/t16-native-multiunit-preflight.mjs",
-          ".github/workflows/t16-offline-preflight.yml"
-        ],
-        "phase": "Interfaces nativas de trabajo delegado; sin invocar herramientas ni modelos",
-        "startedAt": "2026-12-03T12:36:02.245Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2339,6 +2326,23 @@
       "status": "liberada-tras-publicar",
       "resultSha": "24242a72f7b9c4336244850a812838cde2f603eb",
       "reason": "Prueba local nueva de investigación, no repetir DIRECTO ni proveedor."
+    },
+    {
+      "id": "manual-E-g2-t16-stock-registry-native-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "files": [
+        "scripts/t16-native-multiunit-preflight.mjs",
+        ".github/workflows/t16-offline-preflight.yml"
+      ],
+      "phase": "Interfaces nativas de trabajo delegado; sin invocar herramientas ni modelos",
+      "startedAt": "2026-12-03T12:36:02.245Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "8407a9e910652973651cfc9f13f77500ffef7e88",
+      "reason": "Preflight nuevo; no reejecuta DIRECTO/investigación ni proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -6914,7 +6918,10 @@
       "directPairedSyntheticStatus": "success",
       "directPairedSyntheticRun": 47104833389,
       "nativeInvestigationWorkflowSha": "24242a72f7b9c4336244850a812838cde2f603eb",
-      "nativeInvestigationStatus": "publicada-espera-validacion"
+      "nativeInvestigationStatus": "success",
+      "nativeInvestigationRun": 47105724341,
+      "nativeMultiunitRegistryWorkflowSha": "8407a9e910652973651cfc9f13f77500ffef7e88",
+      "nativeMultiunitRegistryStatus": "publicada-espera-validacion"
     },
     "t17": {
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
