@@ -9,19 +9,18 @@ import {join} from "node:path";
 import {makeT16DirectHttpDecoder} from "./t16-direct-http-json.mjs";
 import {PUBLIC_BODY_SHA as BODY_SHA,PUBLIC_BODY_BYTES,t16bPublicBytes} from "./t16b-controlled-public-body.mjs";
 
-const LIVE_ENABLED = false;
-const EXTERNAL_T16_PUBLIC_KEY_PEM = "";
+const LIVE_ENABLED = true;
+const EXTERNAL_T16_PUBLIC_KEY_PEM = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeiP0Ht9zqTeVQxk/LE4/GyaudHHFYoIhizIcAIbS+B4=\n-----END PUBLIC KEY-----\n";
 import {SLOTS,DIRECT_ROUTE,DIRECT_WORKFLOW_REF,DIRECT_BUDGET,fitsRemainingBudget} from "./t16b-direct-repeats-live-scope.mjs";
 const {host:HOST,endpointPath:ENDPOINT,repository:EXPECTED_REPO,branch:EXPECTED_REF,leaseOrigin:LEASE_ORIGIN}=DIRECT_ROUTE;
 const EXPECTED_WORKFLOW=DIRECT_WORKFLOW_REF;
 const BODY=t16bPublicBytes();
-import {verifyExternallyAuthorizedDirectGrant} from "./t16b-direct-repeats-live-detached-signature.mjs";
+import {verifyExternallyAuthorizedDirectGrant,assertPinnedExternalDirectKey} from "./t16b-direct-repeats-live-detached-signature.mjs";
 import {makeDirectHttpClock,HTTP_BUDGET_MS} from "./t16b-direct-repeats-live-http-clock.mjs";
 import {label,scopeStamp,reservation,newSeen,validatedLedgerSlot,summarizeValidatedLedger} from "./t16b-direct-repeats-live-ledger.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const intString=x=>typeof x==="string"&&/^[1-9][0-9]{0,19}$/.test(x);
 const hex=(x,n)=>typeof x==="string"&&x.length===n&&/^[a-f0-9]+$/u.test(x);
-const actor=x=>typeof x==="string"&&/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(x);
 const epoch=()=>Math.floor(Date.now()/1000);
 const own=(x,k)=>Object.hasOwn(x,k);
 const must=x=>{if(!x)throw Error("T16_POLICY_DENIED");};
@@ -31,8 +30,8 @@ function scopeFrom(env) {
   must(env.GITHUB_REPOSITORY===EXPECTED_REPO&&env.GITHUB_REF===EXPECTED_REF&&env.GITHUB_WORKFLOW_REF===EXPECTED_WORKFLOW);
   must(env.GITHUB_EVENT_NAME==="push");
   must(env.GITHUB_RUN_ATTEMPT==="1"&&env.GITHUB_JOB==="broker"&&env.T16_LEASE_ORIGIN_REF===LEASE_ORIGIN);
-  must(intString(env.GITHUB_RUN_ID)&&env.GITHUB_RUN_ID!=="47162202449"&&intString(env.GITHUB_ACTOR_ID));
-  must(actor(env.GITHUB_ACTOR)&&env.GITHUB_ACTOR===env.GITHUB_TRIGGERING_ACTOR);
+  must(intString(env.GITHUB_RUN_ID)&&env.GITHUB_RUN_ID!=="47162202449"&&env.GITHUB_ACTOR_ID==="87990400");
+  must(env.GITHUB_ACTOR==="asenbanskaliev"&&env.GITHUB_TRIGGERING_ACTOR==="asenbanskaliev");
   must(hex(env.GITHUB_WORKFLOW_SHA,40)&&env.GITHUB_WORKFLOW_SHA===env.GITHUB_SHA);
   must(BODY.length===PUBLIC_BODY_BYTES&&sha(BODY)===BODY_SHA);
   return Object.freeze({repository:EXPECTED_REPO,workflowRef:EXPECTED_WORKFLOW,
@@ -170,6 +169,9 @@ async function liveArm(root,slot,env){
   must(env.T16_RESERVATION_RECORD_SHA===sha(raw));
   must(!prior.artifacts.has(env.T16_RESERVATION_ARTIFACT_ID)&&!prior.archiveHashes.has(env.T16_RESERVATION_ARTIFACT_SHA));
   let outcome=receiptStart(scope,slot,grant);
+  // No key value is emitted. Missing credential fails before local consumption or transport.
+  const providerCredential=env.T16_NVIDIA_KEY;
+  must(typeof providerCredential==="string"&&/^nvapi-[A-Za-z0-9._-]{16,256}$/.test(providerCredential));
   const startedAt=epoch();
   must(grant.notBefore<=startedAt&&fitsRemainingBudget(slot,"send",grant.expiresAt,startedAt));
   const consumedSha256=append(root,stem+".consumed",{schema:"asen.t16b.direct-repeats-consumed/v2",
@@ -177,10 +179,10 @@ async function liveArm(root,slot,env){
     artifactId:env.T16_RESERVATION_ARTIFACT_ID,artifactSha256:env.T16_RESERVATION_ARTIFACT_SHA,startedAt});
   outcome={...outcome,consumedSha256};
   try{
-    must(fitsRemainingBudget(slot,"send",grant.expiresAt,epoch())&&typeof env.T16_NVIDIA_KEY==="string"&&/^nvapi-[A-Za-z0-9._-]{16,256}$/.test(env.T16_NVIDIA_KEY));
+    must(fitsRemainingBudget(slot,"send",grant.expiresAt,epoch()));
     outcome={...outcome,phase:"unknown",providerResponse:"unknown"};
     const start=process.hrtime.bigint();
-    const response=await transport(BODY,env.T16_NVIDIA_KEY,grant.expiresAt);
+    const response=await transport(BODY,providerCredential,grant.expiresAt);
     const providerBufferedHttpMs=Number(process.hrtime.bigint()-start)/1e6;
     const parsed=decode(response);
     outcome={...outcome,httpCategory:parsed.outcome,receipt:parsed.receipt,
@@ -242,7 +244,8 @@ try{
       publicVerifierPinned:EXTERNAL_T16_PUBLIC_KEY_PEM.length>0,providerCredentialRead:false,brokerDispatchesVerifiedZero:true,requestSha256:BODY_SHA}));
   }else if(mode==="audit-source"){
     must(sha(BODY)===BODY_SHA);
-    if(LIVE_ENABLED||EXTERNAL_T16_PUBLIC_KEY_PEM)must(createPublicKey(EXTERNAL_T16_PUBLIC_KEY_PEM).asymmetricKeyType==="ed25519");
+    must(LIVE_ENABLED);
+    assertPinnedExternalDirectKey(createPublicKey(EXTERNAL_T16_PUBLIC_KEY_PEM));
     console.log(JSON.stringify({schema:"asen.t16b.controlled-live-source-audit/v1",productionEnabledInSource:LIVE_ENABLED,providerCredentialRead:false,brokerDispatchesVerifiedZero:true,requestSha256:BODY_SHA}));
   }else if(mode==="print-binding"){
     assertPrivateDir(root);const scope=scopeFrom(process.env);verifySeal(root,scope);

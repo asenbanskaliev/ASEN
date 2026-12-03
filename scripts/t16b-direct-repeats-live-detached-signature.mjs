@@ -27,8 +27,13 @@ function fixtureKey(key){
   return key?.type==="public"&&key.asymmetricKeyType==="ed25519"&&
     key.export({type:"spki",format:"der"}).toString("hex")===PUBLIC_FIXTURE_DER;
 }
-export function verifyExternallyAuthorizedDirectGrant(raw,sig,scope,now,key,{summarizeExpired=false}={}){
+export function assertPinnedExternalDirectKey(key){
+  assert.equal(key?.type,"public");
+  assert.equal(key.asymmetricKeyType,"ed25519");
   assert.ok(!fixtureKey(key),"public fixture signer is permanently rejected");
+}
+export function verifyExternallyAuthorizedDirectGrant(raw,sig,scope,now,key,{summarizeExpired=false}={}){
+  assertPinnedExternalDirectKey(key);
   return Object.freeze(verifyCore(raw,sig,scope,now,key,summarizeExpired));
 }
 export function verifyPublicFixtureGrant(raw,sig,scope,now,key){

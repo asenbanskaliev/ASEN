@@ -1,11 +1,11 @@
 name: T16b Direct repeats inert candidate
 on:
   push:
-    branches: ['test/asen-t16b-direct-detached-fixture-20261203']
+    branches: ['test/asen-t16b-direct-real-ba-ab-20261203']
     paths: ['.github/workflows/t16b-direct-repeats.yml','scripts/t16b-direct-repeats-live-*.mjs']
 permissions: {}
 concurrency:
-  group: t16b-direct-repeats-detached-fixture
+  group: t16b-direct-repeats-real-ba-ab
   cancel-in-progress: false
 
 env:
@@ -49,8 +49,9 @@ jobs:
             GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
             GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
             GITHUB_JOB="$GITHUB_JOB" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            GITHUB_ACTOR_ID="$GITHUB_ACTOR_ID" GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" \
             /bin/sh -eu -c '
-              node /audit/scripts/t16b-direct-repeats-live-broker.mjs probe-inert >&2
+              node /audit/scripts/t16b-direct-repeats-live-broker.mjs audit-source >&2
               node /audit/scripts/t16b-direct-repeats-live-lease-reader.mjs probe-inert >&2
               node /audit/scripts/t16b-direct-repeats-live-scope.test.mjs >&2
               node /audit/scripts/t16b-direct-repeats-live-ledger.test.mjs >&2
@@ -245,16 +246,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   broker:
-    needs: [seal, inert-audit]
-    # Deliberately fail-closed. Independent audit must enable job and binary,
-    # then bind a real key only to the four POST steps. No secrets in this file.
-    if: ${{ false }}
+    needs: [seal, inert-audit, detached-fixture]
+    # Exact first push only. It still cannot run a POST without a valid v2 grant.
+    if: ${{ github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' && github.ref == 'refs/heads/test/asen-t16b-direct-real-ba-ab-20261203' && github.run_attempt == 1 && github.actor == 'asenbanskaliev' && github.triggering_actor == 'asenbanskaliev' && github.actor_id == '87990400' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
       contents: read
     env:
-      T16_LEASE_ORIGIN_REF: refs/heads/coordination/asen-t16b-direct-detached-fixture-unused-20261203
+      T16_LEASE_ORIGIN_REF: refs/heads/coordination/asen-t16b-direct-real-ba-ab-grant-20261203
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -312,7 +312,7 @@ jobs:
         env:
           T16_RESERVATION_ARTIFACT_ID: ${{ steps.reserve1.outputs.artifact-id }}
           T16_RESERVATION_ARTIFACT_SHA: ${{ steps.reserve1.outputs.artifact-digest }}
-          T16_NVIDIA_KEY: ''
+          T16_NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -341,7 +341,7 @@ jobs:
         env:
           T16_RESERVATION_ARTIFACT_ID: ${{ steps.reserve2.outputs.artifact-id }}
           T16_RESERVATION_ARTIFACT_SHA: ${{ steps.reserve2.outputs.artifact-digest }}
-          T16_NVIDIA_KEY: ''
+          T16_NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -370,7 +370,7 @@ jobs:
         env:
           T16_RESERVATION_ARTIFACT_ID: ${{ steps.reserve3.outputs.artifact-id }}
           T16_RESERVATION_ARTIFACT_SHA: ${{ steps.reserve3.outputs.artifact-digest }}
-          T16_NVIDIA_KEY: ''
+          T16_NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -399,7 +399,7 @@ jobs:
         env:
           T16_RESERVATION_ARTIFACT_ID: ${{ steps.reserve4.outputs.artifact-id }}
           T16_RESERVATION_ARTIFACT_SHA: ${{ steps.reserve4.outputs.artifact-digest }}
-          T16_NVIDIA_KEY: ''
+          T16_NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
