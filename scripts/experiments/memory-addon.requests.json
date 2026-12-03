@@ -1,0 +1,202 @@
+[
+  {
+    "id": "qs01",
+    "lang": "es",
+    "stratum": "title",
+    "mode": "current",
+    "context": "banco",
+    "text": "calibrador de cremallera"
+  },
+  {
+    "id": "qs02",
+    "lang": "es",
+    "stratum": "same-title-foreign",
+    "mode": "current",
+    "context": "hornos",
+    "text": "precinto de cerámica verde"
+  },
+  {
+    "id": "qs03",
+    "lang": "es",
+    "stratum": "wrong-context",
+    "mode": "current",
+    "context": "sur",
+    "text": "contador de pulsos"
+  },
+  {
+    "id": "qs04",
+    "lang": "es",
+    "stratum": "unverified",
+    "mode": "current",
+    "context": "taller",
+    "text": "lectura de jaula magnética"
+  },
+  {
+    "id": "qs05",
+    "lang": "es",
+    "stratum": "exact-title-tie",
+    "mode": "current",
+    "context": "muelle",
+    "text": "señal de traslado"
+  },
+  {
+    "id": "qs06",
+    "lang": "es",
+    "stratum": "retired-pair",
+    "mode": "current",
+    "context": "bomba",
+    "text": "relé de evacuación"
+  },
+  {
+    "id": "qs07",
+    "lang": "es",
+    "stratum": "body",
+    "mode": "current",
+    "context": "taller",
+    "text": "llave seca"
+  },
+  {
+    "id": "qs08",
+    "lang": "es",
+    "stratum": "mixed-title-body",
+    "mode": "current",
+    "context": "tablero",
+    "text": "registro maestro de repuestos"
+  },
+  {
+    "id": "qs09",
+    "lang": "es",
+    "stratum": "foreign-only",
+    "mode": "current",
+    "context": "taller",
+    "text": "cuadro de resonancia dórica"
+  },
+  {
+    "id": "qs10",
+    "lang": "es",
+    "stratum": "alias-not-verified",
+    "mode": "current",
+    "context": "laboratorio",
+    "text": "protección térmica ultrafría"
+  },
+  {
+    "id": "qs11",
+    "lang": "es",
+    "stratum": "negative",
+    "mode": "current",
+    "context": "taller",
+    "text": "manual de la turbina de osmio"
+  },
+  {
+    "id": "qs12",
+    "lang": "es",
+    "stratum": "packed-body",
+    "mode": "current",
+    "context": "banco",
+    "text": "informe de torque axial"
+  },
+  {
+    "id": "qe01",
+    "lang": "en",
+    "stratum": "title",
+    "mode": "current",
+    "context": "bench",
+    "text": "ratchet gauge calibration"
+  },
+  {
+    "id": "qe02",
+    "lang": "en",
+    "stratum": "same-title-foreign",
+    "mode": "current",
+    "context": "kiln",
+    "text": "green ceramic seal"
+  },
+  {
+    "id": "qe03",
+    "lang": "en",
+    "stratum": "wrong-context",
+    "mode": "current",
+    "context": "south",
+    "text": "pulse counter register"
+  },
+  {
+    "id": "qe04",
+    "lang": "en",
+    "stratum": "unverified",
+    "mode": "current",
+    "context": "lab",
+    "text": "magnetic cage reading"
+  },
+  {
+    "id": "qe05",
+    "lang": "en",
+    "stratum": "exact-title-tie",
+    "mode": "current",
+    "context": "dock",
+    "text": "transfer indicator"
+  },
+  {
+    "id": "qe06",
+    "lang": "en",
+    "stratum": "retired-pair",
+    "mode": "current",
+    "context": "pump",
+    "text": "evacuation relay"
+  },
+  {
+    "id": "qe07",
+    "lang": "en",
+    "stratum": "body",
+    "mode": "current",
+    "context": "shop",
+    "text": "dry spanner"
+  },
+  {
+    "id": "qe08",
+    "lang": "en",
+    "stratum": "mixed-title-body",
+    "mode": "current",
+    "context": "panel",
+    "text": "master spare parts register"
+  },
+  {
+    "id": "qe09",
+    "lang": "en",
+    "stratum": "foreign-only",
+    "mode": "current",
+    "context": "shop",
+    "text": "Dorian resonance chart"
+  },
+  {
+    "id": "qe10",
+    "lang": "en",
+    "stratum": "alias-not-verified",
+    "mode": "current",
+    "context": "lab",
+    "text": "ultracold thermal shielding"
+  },
+  {
+    "id": "qe11",
+    "lang": "en",
+    "stratum": "negative",
+    "mode": "current",
+    "context": "shop",
+    "text": "instructions for the osmium turbine"
+  },
+  {
+    "id": "qe12",
+    "lang": "en",
+    "stratum": "packed-body",
+    "mode": "current",
+    "context": "bench",
+    "text": "axial torque report"
+  },
+  {
+    "id": "qb01",
+    "lang": "en",
+    "stratum": "byte-budget",
+    "mode": "current",
+    "context": "bench",
+    "text": "ultramarine piezoceramic"
+  }
+]
