@@ -773,22 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-local-broker-net-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "aa78a78b53c9285f320d9255b208bc26a3286ba6",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-net-rehearsal",
-        "files": [
-          "proof/t17/net/t17-broker-net-topology.py",
-          "proof/t17/net/t17-broker-net-topology.sh",
-          "proof/t17/net/t17-broker-net-topology.test.py",
-          ".github/workflows/t17-broker-net-rehearsal.yml"
-        ],
-        "phase": "Rehearsal de filtrado de red mediante destino local de prueba sin proveedor",
-        "startedAt": "2026-12-03T13:38:20.914Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2479,6 +2464,25 @@
       "status": "liberada-tras-verificar",
       "resultSha": "aa78a78b53c9285f320d9255b208bc26a3286ba6",
       "reason": "Paso de GitHub verde: autorización sintética exacta, aislamiento y seis llamadas simuladas; cero proveedor."
+    },
+    {
+      "id": "manual-E-g2-t17-local-broker-net-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "aa78a78b53c9285f320d9255b208bc26a3286ba6",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-net-rehearsal",
+      "files": [
+        "proof/t17/net/t17-broker-net-topology.py",
+        "proof/t17/net/t17-broker-net-topology.sh",
+        "proof/t17/net/t17-broker-net-topology.test.py",
+        ".github/workflows/t17-broker-net-rehearsal.yml"
+      ],
+      "phase": "Rehearsal de filtrado de red mediante destino local de prueba sin proveedor",
+      "startedAt": "2026-12-03T13:38:20.914Z",
+      "status": "liberada-tras-verificar",
+      "resultSha": "1549e9fe6d878c3934c98d6a774b0fd869c04d0b",
+      "reason": "Rehearsal de GitHub verde: filtrado efectivo de red entre namespaces utilizando sólo destinos locales de prueba y cero proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -7088,6 +7092,15 @@
         "status": "verificada-sin-proveedor",
         "providerCalls": 0,
         "originalT17Accepted": false
+      },
+      "localNetworkRehearsal": {
+        "workflowSha": "1549e9fe6d878c3934c98d6a774b0fd869c04d0b",
+        "runId": 47117825834,
+        "jobId": 144293504592,
+        "status": "verificada-sin-proveedor",
+        "noDefaultRoute": true,
+        "noCredentials": true,
+        "realRouteVerified": false
       }
     }
   }
