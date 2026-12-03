@@ -249,7 +249,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "#179 7d7c73aeb6e89a922e37b825f7db5b0775269c57: revisar CI 47072540158 y Release Gate 47072539973 del SHA exacto. Pedir una sola revisión independiente de la combinación si verdes y cuota incluida. Después revalidar matriz 18+12 con B/C, sin proveedores ni main.",
+      "next": "#179 30836b90f931c679b5c6fc22bc42efd2f2da8691: revalidar CI/Gate y prueba P04 exacta sin proveedor. Tras pasar, revisión independiente en misma PR sin repetir por cuota. Sin main, modelos ni aceptación automática.",
       "blocker": "El candidato conjunto aún no tiene validación y revisión completas; no confundir resultados de las cuatro PR fuente con los del candidato.",
       "generation": 2,
       "pr": 163,
@@ -773,31 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-p04-review-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
-        "branch": "feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203",
-        "files": [
-          "scripts/p04-two-real-writers.mjs",
-          "tests/p04-dual-cancel.test.mjs",
-          ".github/workflows/p04-dual-real-recovery.yml",
-          "scripts/p04-dual-cleanup.mjs",
-          "tests/p04-dual-cleanup.test.mjs"
-        ],
-        "phase": "Reparar tres observaciones P04 sobre candidato #179; asignación explícita de E en exclusividad; A sin ejecución activa",
-        "temporaryFromA": [
-          "scripts/p04-two-real-writers.mjs",
-          "scripts/p04-dual-cleanup.mjs",
-          "tests/p04-dual-cleanup.test.mjs"
-        ],
-        "temporaryFromUnassigned": [
-          "tests/p04-dual-cancel.test.mjs"
-        ],
-        "restoreAfterPublish": true
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -921,6 +897,9 @@
       "scripts/test-p04-conpty.mjs",
       "scripts/p04-native-ui-observation.mjs",
       "tests/p04-native-ui-observation.test.mjs",
+      "scripts/p04-two-real-writers.mjs",
+      "scripts/p04-dual-cleanup.mjs",
+      "tests/p04-dual-cleanup.test.mjs",
       "tests/fixtures/p04-conpty-supervisor.cpp"
     ],
     "B": [
@@ -967,11 +946,7 @@
       ".github/workflows/**",
       "package.json",
       "package-lock.json",
-      "integración y registro de coordinación",
-      "scripts/p04-two-real-writers.mjs",
-      "tests/p04-dual-cancel.test.mjs",
-      "scripts/p04-dual-cleanup.mjs",
-      "tests/p04-dual-cleanup.test.mjs"
+      "integración y registro de coordinación"
     ]
   },
   "reconciliation": {
@@ -2235,10 +2210,10 @@
   },
   "consolidation": {
     "pr": 179,
-    "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+    "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
     "mergeSha": null,
     "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-    "status": "candidato combinado abierto; CI, Release Gate y revisión independiente exactas pendientes; no admisión",
+    "status": "reparación P04 publicada en candidato; revalidación CI/Gate/revisión exacta pendiente",
     "previousCandidate": {
       "pr": 159,
       "sha": "f1a6d3b0a072da0dc9154366f4763c1ff5811c25",
@@ -3935,51 +3910,14 @@
       }
     },
     "ci": {
-      "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
-      "latest": [
-        {
-          "id": 47072540068,
-          "name": "Phase 0 Architecture",
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "id": 47072540158,
-          "name": "CI",
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "id": 47072539973,
-          "name": "Release Gate",
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "id": 47072539928,
-          "name": "Pi Free Smoke",
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "id": 47072539930,
-          "name": "Pi 1.2 runtime evidence",
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "id": 47072540077,
-          "name": "CI rápida",
-          "status": "in_progress",
-          "conclusion": null
-        }
-      ]
+      "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "latest": []
     },
     "review": {
-      "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+      "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
       "confirmed": false,
-      "openThreads": null,
-      "scope": "Revisión independiente de la combinación, no heredada de las PR fuente."
+      "openThreads": 3,
+      "scope": "Revisión exacta posterior a 3 reparaciones; no heredar dictamen anterior."
     },
     "globalFull": false,
     "includes": [
@@ -4018,7 +3956,7 @@
       }
     },
     "branch": "feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203",
-    "tree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
+    "tree": "4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec",
     "sourceAdmissions": [
       {
         "pr": 169,
@@ -4061,10 +3999,73 @@
       "workflowSha": "0b87a213829287f02209cc8d4d7a260b310c34a2",
       "testedSha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
       "testedTree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
-      "status": "publicado-espera-validacion",
+      "status": "evidencia-historica-de-7d7c73a-no-transferible",
       "run": 47074430864,
       "noProvider": true,
       "globalFull": false
+    },
+    "previousHeadBeforeP04Followup": {
+      "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+      "tree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
+      "status": "candidato combinado abierto; CI, Release Gate y revisión independiente exactas pendientes; no admisión",
+      "ci": {
+        "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+        "latest": [
+          {
+            "id": 47072540068,
+            "name": "Phase 0 Architecture",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47072540158,
+            "name": "CI",
+            "status": "in_progress",
+            "conclusion": null
+          },
+          {
+            "id": 47072539973,
+            "name": "Release Gate",
+            "status": "in_progress",
+            "conclusion": null
+          },
+          {
+            "id": 47072539928,
+            "name": "Pi Free Smoke",
+            "status": "completed",
+            "conclusion": "skipped"
+          },
+          {
+            "id": 47072539930,
+            "name": "Pi 1.2 runtime evidence",
+            "status": "in_progress",
+            "conclusion": null
+          },
+          {
+            "id": 47072540077,
+            "name": "CI rápida",
+            "status": "in_progress",
+            "conclusion": null
+          }
+        ]
+      },
+      "review": {
+        "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+        "confirmed": false,
+        "openThreads": null,
+        "scope": "Revisión independiente de la combinación, no heredada de las PR fuente."
+      },
+      "proof": {
+        "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
+        "workflowPath": ".github/workflows/p04-proof-179-no-provider.yml",
+        "workflowSha": "0b87a213829287f02209cc8d4d7a260b310c34a2",
+        "testedSha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+        "testedTree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
+        "status": "evidencia-historica-de-7d7c73a-no-transferible",
+        "run": 47074430864,
+        "noProvider": true,
+        "globalFull": false
+      }
     }
   },
   "gentleShell5": {
