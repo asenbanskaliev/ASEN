@@ -1,0 +1,7 @@
+# T16 serial Investigation: separated-process fixture only
+
+Both children run networkless, in separate containers and UIDs. The fake worker sees only four small public-fixture source modules, not the native clients, whole repository, project data, or any secret. The host opens two private FIFO ends and connects them as standard I/O; no FIFO path, host network, Docker socket, shell routing service, or arbitrary request URL is exposed to either container. The receiver reconstructs each permitted public request byte-for-byte, and both sides verify a closed schema with bounded fields, per-arm/ordinal binding and both request/response SHA-256 values.
+
+In positives, the native side actually reads exactly two files. No next frame is written before the prior native text/ID binding and fsynced reservation. In negatives, change one observed result byte in Asen and the observed call ID in Gentle, then require the separate worker to see exactly one fixture request, not simply trust the native-side missing marker. The fake worker's local fixture transcript mirror does not claim to execute a native read.
+
+This is not a real provider or a credential-separation test in production. No credentials were used, and production credential custody and provider-only timing are not established. If a live version cannot independently preserve the same isolation, report controlled provider work and later native replay separately, not as online causal product-in-the-loop measurements.
