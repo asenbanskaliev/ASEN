@@ -1,0 +1,99 @@
+name: T16 hosted synthetic one-use consent binding
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-E1-g2-t16-hosted-synthetic-consent-v2-20261203
+    paths:
+      - .github/workflows/t16-hosted-synthetic-bridge-v2.yml
+      - scripts/t16-hosted-synthetic-bridge-v2.mjs
+permissions: {}
+concurrency:
+  group: t16-hosted-synthetic-consent-v2-20261203
+  cancel-in-progress: false
+env:
+  ASEN_SHA: '30836b90f931c679b5c6fc22bc42efd2f2da8691'
+  ASEN_TREE: '4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec'
+  NODE_IMAGE: 'node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+jobs:
+  t16-broker:
+    name: t16-broker
+    if: github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' && github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: proof
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.ASEN_SHA }}
+          path: asen
+          persist-credentials: false
+      - name: Check exact proof and candidate then expose bounded E coordination window
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
+          test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
+          docker pull --platform linux/amd64 "$NODE_IMAGE"
+          printf 'tested_asen_sha=%s\ntested_asen_tree=%s\nworkflow_sha=%s\ne_external_cas_window=75s\n' \
+            "$ASEN_SHA" "$ASEN_TREE" "$GITHUB_WORKFLOW_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo 'E_BINDING_WINDOW_OPEN: 75s fixed lead, then under 8s read-only polling; no provider.'
+          sleep 75
+      - name: Seal exact signed public read-only binding then open isolated mock broker once
+        shell: bash
+        run: |
+          set -euo pipefail
+          private="$(mktemp -d "$RUNNER_TEMP/t16-hosted-bridge.XXXXXX")"
+          chmod 0700 "$private"
+          trap 'rm -rf -- "$private"' EXIT
+          mkdir -m 700 "$private/seal" "$private/disk"
+          test "$(stat -f -c %T "$private/disk")" != tmpfs
+          identity=(GITHUB_REPOSITORY GITHUB_EVENT_NAME GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_RUN_NUMBER
+                    GITHUB_JOB GITHUB_REF GITHUB_WORKFLOW_REF GITHUB_WORKFLOW_SHA GITHUB_SHA)
+          docker_identity=()
+          for name in "${identity[@]}"; do docker_identity+=(-e "$name"); done
+          # Only fixed public GitHub GET can be sent by seal mode; token and signer not passed.
+          if ! docker run --rm --platform linux/amd64 --read-only \
+            --user "$(id -u):$(id -g)" --pids-limit=96 --cap-drop=ALL --security-opt=no-new-privileges \
+            "${docker_identity[@]}" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/proof,target=/proof,readonly" \
+            --mount "type=bind,source=$private/seal,target=/seal" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+            "$NODE_IMAGE" /usr/local/bin/node /proof/scripts/t16-hosted-synthetic-bridge-v2.mjs --seal /seal/binding.json \
+            > "$private/digest" 2> "$private/seal.stderr"; then
+            grep -xE 'T16_HOSTED_SYNTHETIC_BLOCKED (invalid-fixture-pins|invalid-run-id|unverified-github-run|unverified-proof-branch|public-get-unavailable|public-get-timeout|public-get-transport-failed|github-environment-mismatch|binding-not-observed|bad-binding-signature|binding-identity-mismatch|expired-binding|untrusted-hosted-env|preflight-or-proof-failed)' \
+              "$private/seal.stderr" | tail -n 1 || true
+            exit 1
+          fi
+          digest="$(cat "$private/digest")"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          # No remote network during binding re-verification, durable admission and local mock exercise.
+          if ! docker run --rm --platform linux/amd64 --network=none --read-only \
+            --user "$(id -u):$(id -g)" --pids-limit=96 --cap-drop=ALL --security-opt=no-new-privileges \
+            "${docker_identity[@]}" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/proof,target=/proof,readonly" \
+            --mount "type=bind,source=$private/seal,target=/seal,readonly" \
+            --mount "type=bind,source=$private/disk,target=/custody" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+            "$NODE_IMAGE" /usr/local/bin/node /proof/scripts/t16-hosted-synthetic-bridge-v2.mjs --consume-offline /seal/binding.json "$digest" /custody \
+            > "$private/result" 2> "$private/consume.stderr"; then
+            grep -xE 'T16_HOSTED_SYNTHETIC_BLOCKED (github-environment-mismatch|bad-binding-signature|binding-identity-mismatch|expired-binding|untrusted-hosted-env|campaign-already-consumed|preflight-or-proof-failed)' \
+              "$private/consume.stderr" | tail -n 1 || true
+            exit 1
+          fi
+          jq -e '.hostedSyntheticBinding and .canonicalSnapshotVerified and .boundJob and .wrongTupleDenied and
+            .localGrantReplayDenied and .nativeNodeChildStdio and .mockLoopbackRequests == 1 and
+            .nvidiaCalls == 0 and .actualCompetingHostedRunExecuted == false and .t16Acceptance == false and .globalFull == false' \
+            "$private/result" >/dev/null
+          printf 'external_canonical_binding_verified=true\nexact_job_bound_once=true\nalternate_tuple_and_local_replay_rejected=true\nsynthetic_loopback_requests=1\nprovider_calls=0\nsecond_hosted_run_executed=false\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
+
