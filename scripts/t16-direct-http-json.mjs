@@ -3,6 +3,10 @@
 import {createHash} from "node:crypto";
 
 export const MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+// Closed diagnostic vocabulary. No value controlled by the HTTP reply is retained on rejection.
+export const HTTP_200_REJECTIONS = Object.freeze(["body-size","media-type","encoding","content-length",
+  "utf8","json","envelope","model","choice","finish","message","missing-text","empty-text","text",
+  "tools","reasoning","usage"]);
 const BODY_MAX = 16384, OUTPUT_MAX = 2048, TOKEN_MAX = 10_000_000;
 const DECODER = new TextDecoder("utf-8", {fatal:true, ignoreBOM:true});
 const hash = data => createHash("sha256").update(data).digest("hex");
@@ -70,28 +74,49 @@ export function makeT16DirectHttpDecoder(source) {
       return {outcome:"http_rejected", receipt:{...base,status}};
     if(status!==200)
       return {outcome:"unverified",receipt:{...base,status:Number.isInteger(status)&&status>=100&&status<=599?status:null}};
+    let rejection="body-size";
     try {
       check(bytes instanceof Uint8Array && bytes.byteLength > 0 && bytes.byteLength <= BODY_MAX);
+      rejection="media-type";
       check(typeof contentType === "string" && contentType.length <= 96 &&
         /^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?\s*$/iu.test(contentType));
+      rejection="encoding";
       check(contentEncoding === undefined || (typeof contentEncoding === "string" && contentEncoding.length <= 8 && /^identity$/iu.test(contentEncoding)));
+      rejection="content-length";
       if(contentLength !== undefined)
         check(typeof contentLength === "string" && /^[1-9]\d{0,4}$/u.test(contentLength) &&
           Number(contentLength) === bytes.byteLength);
-      const x=strictJson(DECODER.decode(bytes));
-      check(isRecord(x)&&!own(x,"error")&&x.object==="chat.completion"&&x.model===MODEL&&
+      rejection="utf8";
+      const text=DECODER.decode(bytes);
+      rejection="json";
+      const x=strictJson(text);
+      rejection="envelope";
+      check(isRecord(x)&&!own(x,"error")&&x.object==="chat.completion"&&
         typeof x.id==="string"&&/^[A-Za-z0-9._:-]{1,160}$/u.test(x.id)&&
         (!own(x,"created")||(Number.isSafeInteger(x.created)&&x.created>=0)));
+      rejection="model";
+      check(x.model===MODEL);
+      rejection="choice";
       check(Array.isArray(x.choices)&&x.choices.length===1);
       const c=x.choices[0];
-      check(isRecord(c)&&c.index===0&&(c.finish_reason==null||c.finish_reason==="stop"||c.finish_reason==="length"));
+      check(isRecord(c)&&c.index===0);
+      rejection="finish";
+      check(c.finish_reason==null||c.finish_reason==="stop"||c.finish_reason==="length");
       const m=c.message;
-      check(isRecord(m)&&m.role==="assistant"&&typeof m.content==="string"&&
-        Buffer.byteLength(m.content)>0&&Buffer.byteLength(m.content)<=OUTPUT_MAX&&
-        !/[\uD800-\uDFFF]/u.test(m.content)&&
-        !own(m,"function_call")&&(!own(m,"tool_calls")||m.tool_calls===null||
-        (Array.isArray(m.tool_calls)&&m.tool_calls.length===0))&&
-        (!own(m,"reasoning_content")||m.reasoning_content===null||typeof m.reasoning_content==="string"));
+      rejection="message";
+      check(isRecord(m)&&m.role==="assistant");
+      rejection="missing-text";
+      check(typeof m.content==="string");
+      rejection="empty-text";
+      check(Buffer.byteLength(m.content)>0);
+      rejection="text";
+      check(Buffer.byteLength(m.content)<=OUTPUT_MAX&&!/[\uD800-\uDFFF]/u.test(m.content));
+      rejection="tools";
+      check(!own(m,"function_call")&&(!own(m,"tool_calls")||m.tool_calls===null||
+        (Array.isArray(m.tool_calls)&&m.tool_calls.length===0)));
+      rejection="reasoning";
+      check(!own(m,"reasoning_content")||m.reasoning_content===null||typeof m.reasoning_content==="string");
+      rejection="usage";
       const u=x.usage;
       check(isRecord(u)&&token(u.prompt_tokens)&&u.prompt_tokens>0&&token(u.completion_tokens)&&
         token(u.total_tokens)&&u.total_tokens===u.prompt_tokens+u.completion_tokens);
@@ -103,7 +128,7 @@ export function makeT16DirectHttpDecoder(source) {
       // Persist only receipt; never replace the result with an expected answer.
       return {outcome:"verified_200",output:m.content,settled:finish==="stop",receipt};
     } catch {
-      return {outcome:"unverified",receipt:{...base,status:200}};
+      return {outcome:"unverified",receipt:{...base,status:200,rejection}};
     }
   };
 }
