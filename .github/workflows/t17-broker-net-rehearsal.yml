@@ -1,0 +1,67 @@
+name: T17 broker network rehearsal (provider-free)
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-E1-g2-t17-net-rehearsal
+    paths:
+      - '.github/workflows/t17-broker-net-rehearsal.yml'
+      - 'proof/t17/net/**'
+
+permissions: {}
+concurrency:
+  group: t17-broker-network-rehearsal-proof
+  cancel-in-progress: false
+
+jobs:
+  provider-free:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-net-rehearsal' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: control
+      - name: Verify the kernel broker boundary using only local synthetic endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_REF" == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-net-rehearsal' ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git -C control show -s --format=%P HEAD)" == aa78a78b53c9285f320d9255b208bc26a3286ba6 ]]
+          [[ -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}${GEMINI_API_KEY:-}${GROQ_API_KEY:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17/net"
+          (
+            cd "$proof"
+            sha256sum --check --status <<'SUMS'
+          bd617c2da24700fe71c85100ffcebbae811f0085c49f64cd085dadb363ba515c  t17-broker-net-topology.py
+          9d3714d35f7be986837b3297059ea9f59c4a2eb67617e1279f77324221468f87  t17-broker-net-topology.sh
+          c42da4d80aeb89965e30d0baf6cab183ceceb8fa68da5bff1514839c1512bf48  t17-broker-net-topology.test.py
+          SUMS
+          )
+          private="$(mktemp -d "$RUNNER_TEMP/t17-net.XXXXXX")"
+          trap 'rm -rf -- "$private"' EXIT
+          if ! env -i PATH=/usr/bin:/bin HOME="$private" PYTHONDONTWRITEBYTECODE=1 \
+            /usr/bin/python3 "$proof/t17-broker-net-topology.test.py" >"$private/test.out" 2>&1 ||
+             ! timeout --kill-after=5s 45s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash \
+            "$proof/t17-broker-net-topology.sh" "$proof/t17-broker-net-topology.py" "$(id -u)" "$(id -g)" \
+            bd617c2da24700fe71c85100ffcebbae811f0085c49f64cd085dadb363ba515c >"$private/result" 2>"$private/private.stderr"; then
+            echo 'T17 provider-free network proof blocked; no logs or payloads published.' >&2
+            exit 1
+          fi
+          grep -Fxq 'T17 network rehearsal PASS: isolated worker socket only; broker mock IPv4/443 allowed; alternate IPv4/port/DNS/IPv6 dropped by counters; zero providers.' "$private/result"
+          printf 'workflow_sha=%s\nbase_sha=%s\nrun_id=%s\n%s\n' \
+            "$GITHUB_WORKFLOW_SHA" aa78a78b53c9285f320d9255b208bc26a3286ba6 "$GITHUB_RUN_ID" \
+            'Provider-free broker network boundary verified; only local fixture route and zero providers.' >> "$GITHUB_STEP_SUMMARY"
+
