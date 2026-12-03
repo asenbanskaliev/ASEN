@@ -11,7 +11,7 @@ import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {runTrustedFixtureSlot,runTrustedLiveSlot} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease,admitTrustedRelease} from "./t16-investigation-trusted-release.mjs";
 const enc=o=>Buffer.from(JSON.stringify(o)+"\n");
-for(const finalVariant of ["redirect","length","extra-tool"])test("trusted broker terminal receipt: "+finalVariant,async()=>{
+for(const finalVariant of ["redirect","length","extra-tool","wrong-valid-shape"])test("trusted broker terminal receipt: "+finalVariant,async()=>{
  const root=mkdtempSync(join(tmpdir(),"t16-broker-"));
  try{
   const {publicKey,privateKey}=generateKeyPairSync("ed25519"),anchor=publicKey.export({type:"spki",format:"pem"});
@@ -42,7 +42,7 @@ for(const finalVariant of ["redirect","length","extra-tool"])test("trusted broke
     assert.equal(attempt.reservation.publicBodySha256,sha(req.bytes));
     if(index===3){
      if(finalVariant==="redirect")return {status:302,get chunks(){throw Error("READ_NOT_ALLOWED");}};
-     const message={role:"assistant",content:"B 07:40",tool_calls:finalVariant==="extra-tool"?[{id:"not-authorized"}]:[]};
+     const message={role:"assistant",content:finalVariant==="wrong-valid-shape"?"A 07:20":"B 07:40",tool_calls:finalVariant==="extra-tool"?[{id:"not-authorized"}]:[]};
      const raw=Buffer.from(JSON.stringify({object:"chat.completion",id:"providerish-3",model:ROUTE.model,
       choices:[{index:0,finish_reason:finalVariant==="length"?"length":"stop",message}],
       usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123}}));
@@ -88,14 +88,23 @@ for(const finalVariant of ["redirect","length","extra-tool"])test("trusted broke
   }else if(finalVariant==="extra-tool"){
    assert.equal(persisted.state,"unknown");assert.equal(persisted.status,200);
    assert.equal(persisted.reason,"final-extra-tool");
+  }else if(finalVariant==="wrong-valid-shape"){
+   assert.equal(persisted.state,"verified");assert.equal(persisted.result,"answer-wrong");
+   assert.equal(persisted.status,200);assert.equal(persisted.usage.total,123);
+   assert.equal(persisted.answerScore,false);
+   const p=admitTrustedRelease(packTrustedRelease(denied,last.witness),last.witness,t.ticket.requestSha256,"fixture-only");
+   assert.ok(Buffer.isBuffer(p));
+   assert.equal(JSON.parse(p).choices[0].message.content,"A 07:20");
   }else{
    assert.equal(persisted.state,"verified");assert.equal(persisted.result,"answer-incomplete");
    assert.equal(persisted.status,200);assert.equal(persisted.usage.total,123);
    assert.equal(persisted.answerScore,null);
   }
-  assert.equal(denied.projection,null);
+  if(finalVariant!=="wrong-valid-shape"){
+   assert.equal(denied.projection,null);
+   assert.equal(admitTrustedRelease(packTrustedRelease(denied,last.witness),last.witness,t.ticket.requestSha256,"fixture-only"),null);
+  }
   assert.ok(existsSync(join(root,"campaign.terminal")));
-  assert.equal(admitTrustedRelease(packTrustedRelease(denied,last.witness),last.witness,t.ticket.requestSha256,"fixture-only"),null);
   await assert.rejects(runTrustedFixtureSlot(last.options,exchange));
   await assert.rejects(runTrustedFixtureSlot(inputs(makeInvestigationFixtureArm("reference").beginTurn(),null).options,exchange));
   assert.equal(used,3);assert.ok(!existsSync(join(root,"reference-1.attempt")));

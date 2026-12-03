@@ -1,0 +1,32 @@
+name: T16 Investigation final-response diagnostics only
+on:
+  push:
+    branches: [test/asen-t16-investigation-final-diagnostics-20261203]
+    paths: [.github/workflows/t16-investigation-final-diagnostics.yml, scripts/t16-investigation-trusted-broker.test.mjs]
+permissions: {contents: read}
+jobs:
+  focused-isolated-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate only the response diagnostic and receipt path without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 46ff10e08f2eeacdb1bad9b95a33f949f7ed9938
+          test -z "$(git status --porcelain)"
+          grep -q 'false && github.event_name' .github/workflows/t16-investigation-live.yml
+          ! grep -q 'secrets\.NVIDIA_API_KEY' .github/workflows/t16-investigation-live.yml
+          grep -q 'ENABLE_LIVE_BROKER=false' scripts/t16-investigation-trusted-broker.mjs
+          grep -q 'INVESTIGATION_SIGNER_PUBLIC_KEY=null' scripts/t16-investigation-trusted-broker.mjs
+          docker run --rm --network=none --read-only --user 20000:20000 \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/scripts,target=/fixture,readonly" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=16m,mode=1777 \
+            node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9 \
+            /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
+            node --test /fixture/t16-investigation-final-diagnostics.test.mjs /fixture/t16-investigation-trusted-broker.test.mjs | tee -a "$GITHUB_STEP_SUMMARY"
