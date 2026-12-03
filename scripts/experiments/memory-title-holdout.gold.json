@@ -1,0 +1,230 @@
+[
+  {
+    "lang": "es",
+    "kind": "title",
+    "query": "Aceite de bancada",
+    "gold": [
+      "es01g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "es",
+    "kind": "title",
+    "query": "Vigía del muelle",
+    "gold": [
+      "es02g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "es",
+    "kind": "near",
+    "query": "sello dañado en la escotilla",
+    "gold": [
+      "es03g"
+    ],
+    "forbid": [
+      "es03d"
+    ]
+  },
+  {
+    "lang": "es",
+    "kind": "near",
+    "query": "alarma de depósito vacío",
+    "gold": [
+      "es04g"
+    ],
+    "forbid": [
+      "es04d"
+    ]
+  },
+  {
+    "lang": "es",
+    "kind": "body",
+    "query": "disyuntor térmico",
+    "gold": [
+      "es05g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "es",
+    "kind": "body",
+    "query": "reintento con espera exponencial",
+    "gold": [
+      "es06g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "es",
+    "kind": "absent",
+    "query": "protocolo mnemónico de carámbano",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "lang": "es",
+    "kind": "foreign",
+    "query": "liberación piloto de grúa",
+    "gold": [],
+    "forbid": [
+      "es08x"
+    ]
+  },
+  {
+    "lang": "es",
+    "kind": "stale",
+    "query": "turno de carga nocturna",
+    "gold": [
+      "es09g"
+    ],
+    "forbid": [
+      "es09d"
+    ]
+  },
+  {
+    "lang": "es",
+    "kind": "title",
+    "query": "Mapa de bancos de arena",
+    "gold": [
+      "es10g"
+    ],
+    "forbid": [
+      "es10x"
+    ]
+  },
+  {
+    "lang": "es",
+    "kind": "title",
+    "query": "Conector trifásico",
+    "gold": [
+      "es11g"
+    ],
+    "forbid": [
+      "es11d"
+    ]
+  },
+  {
+    "lang": "es",
+    "kind": "absent",
+    "query": "registro de quillas submarinas",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "lang": "en",
+    "kind": "title",
+    "query": "Bearing preload ledger",
+    "gold": [
+      "en01g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "en",
+    "kind": "title",
+    "query": "Night shift crossover",
+    "gold": [
+      "en02g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "en",
+    "kind": "near",
+    "query": "drip below the access hatch",
+    "gold": [
+      "en03g"
+    ],
+    "forbid": [
+      "en03d"
+    ]
+  },
+  {
+    "lang": "en",
+    "kind": "near",
+    "query": "empty coolant tank alert",
+    "gold": [
+      "en04g"
+    ],
+    "forbid": [
+      "en04d"
+    ]
+  },
+  {
+    "lang": "en",
+    "kind": "body",
+    "query": "paired checksum validation",
+    "gold": [
+      "en05g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "en",
+    "kind": "body",
+    "query": "torsion bracket shim",
+    "gold": [
+      "en06g"
+    ],
+    "forbid": []
+  },
+  {
+    "lang": "en",
+    "kind": "absent",
+    "query": "kestrel foam reverberation",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "lang": "en",
+    "kind": "foreign",
+    "query": "harbor relay commissioning",
+    "gold": [],
+    "forbid": [
+      "en08x"
+    ]
+  },
+  {
+    "lang": "en",
+    "kind": "stale",
+    "query": "overnight dispatch window",
+    "gold": [
+      "en09g"
+    ],
+    "forbid": [
+      "en09d"
+    ]
+  },
+  {
+    "lang": "en",
+    "kind": "title",
+    "query": "Copper seal inventory",
+    "gold": [
+      "en10g"
+    ],
+    "forbid": [
+      "en10x"
+    ]
+  },
+  {
+    "lang": "en",
+    "kind": "title",
+    "query": "Clearance bell sequence",
+    "gold": [
+      "en11g"
+    ],
+    "forbid": [
+      "en11d"
+    ]
+  },
+  {
+    "lang": "en",
+    "kind": "absent",
+    "query": "zeppelin fin paint register",
+    "gold": [],
+    "forbid": []
+  }
+]
