@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-native-matched-loopback-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
-        "files": [
-          ".github/workflows/t16-offline-preflight.yml",
-          "scripts/t16-rpc-sse-fixture.mjs"
-        ],
-        "phase": "Un turno Pi nativo por producto con respuesta local sintética; no proveedor",
-        "startedAt": "2026-12-03T12:02:36.005Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2271,6 +2258,23 @@
       "status": "liberada-tras-publicar",
       "resultSha": "9f686373de182d991a877fffda605f63fc124f82",
       "reason": "Prueba local nueva de Pi; no volver a ejecutar fixture previo ni usar proveedor."
+    },
+    {
+      "id": "manual-E-g2-t16-native-matched-loopback-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "files": [
+        ".github/workflows/t16-offline-preflight.yml",
+        "scripts/t16-rpc-sse-fixture.mjs"
+      ],
+      "phase": "Un turno Pi nativo por producto con respuesta local sintética; no proveedor",
+      "startedAt": "2026-12-03T12:02:36.005Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "b81005ed3a6e8e351541b18c34133a1e543f3618",
+      "reason": "Prueba nueva de un turno sintético por producto; no reejecutar readiness ni usar proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -6836,7 +6840,9 @@
       "providerCalls": 0,
       "originalAdmitted": false,
       "independentHumanAcceptance": false,
-      "mainChanged": false
+      "mainChanged": false,
+      "nativeMatchedLoopbackWorkflowSha": "b81005ed3a6e8e351541b18c34133a1e543f3618",
+      "nativeMatchedLoopbackStatus": "publicada-espera-validacion"
     },
     "t17": {
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
