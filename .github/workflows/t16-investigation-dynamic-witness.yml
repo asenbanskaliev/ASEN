@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
           test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$(git -C proof rev-parse HEAD^)" = bbca6b5536cc002df99553c4d2c6a33d536a03ab
+          test "$(git -C proof rev-parse HEAD^)" = 4e21f83839342bf652bee5b63cbc1453f4b35448
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
@@ -112,7 +112,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare negative asen-1
       - name: Publish exact GitHub slot negative/asen-1
         id: slot-negative-asen-1
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-negative-asen-1
           path: ${{ runner.temp }}/t16-upload/negative/asen-1/reservation.json
@@ -128,7 +128,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive asen-1
       - name: Publish exact GitHub slot positive/asen-1
         id: slot-positive-asen-1
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-positive-asen-1
           path: ${{ runner.temp }}/t16-upload/positive/asen-1/reservation.json
@@ -144,7 +144,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive asen-2
       - name: Publish exact GitHub slot positive/asen-2
         id: slot-positive-asen-2
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-positive-asen-2
           path: ${{ runner.temp }}/t16-upload/positive/asen-2/reservation.json
@@ -160,7 +160,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive asen-3
       - name: Publish exact GitHub slot positive/asen-3
         id: slot-positive-asen-3
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-positive-asen-3
           path: ${{ runner.temp }}/t16-upload/positive/asen-3/reservation.json
@@ -176,7 +176,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive reference-1
       - name: Publish exact GitHub slot positive/reference-1
         id: slot-positive-reference-1
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-positive-reference-1
           path: ${{ runner.temp }}/t16-upload/positive/reference-1/reservation.json
@@ -192,7 +192,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive reference-2
       - name: Publish exact GitHub slot positive/reference-2
         id: slot-positive-reference-2
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-positive-reference-2
           path: ${{ runner.temp }}/t16-upload/positive/reference-2/reservation.json
@@ -208,7 +208,7 @@ jobs:
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive reference-3
       - name: Publish exact GitHub slot positive/reference-3
         id: slot-positive-reference-3
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0cc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t16-positive-reference-3
           path: ${{ runner.temp }}/t16-upload/positive/reference-3/reservation.json
