@@ -1,0 +1,163 @@
+name: T16 controlled Directo pair via both native RPC clients (fixture only)
+on:
+  push:
+    branches:
+      - test/asen-t16-controlled-direct-fixture-20261203
+    paths:
+      - .github/workflows/t16-controlled-direct-fixture.yml
+      - scripts/t16-controlled-direct-rpc.mjs
+      - scripts/t16-controlled-direct-contract.mjs
+      - scripts/t16-direct-fixture-edge.mjs
+      - scripts/t16-direct-http-json.mjs
+
+permissions: {}
+concurrency:
+  group: t16-controlled-direct-fixture-30836b9
+  cancel-in-progress: false
+
+env:
+  ASEN_SHA: '30836b90f931c679b5c6fc22bc42efd2f2da8691'
+  ASEN_TREE: '4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec'
+  GENTLE_SHA: 'ce64a9a708e50c0ca899c8023140e63f29f293e1'
+  GENTLE_TREE: '0ba797c1b15ea43a87b86b1d34a71986984c011c'
+  GENTLE_TAG_OBJECT: 'c28657c7e6cc225a5590131cc2ffea4289d40850'
+  NODE_IMAGE: 'node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+  PNPM_BUILD: 'https://registry.npmjs.org/pnpm/-/pnpm-11.1.1.tgz'
+  PNPM_SRI: '0f319zxhe2T6GlaoHDyN/g6WbjOmAQqiVrUXrne+Idk+Ba/8DeGoOw5PKdVp9otEaujwaM1yR8C7PfD7TXvfmg=='
+
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - name: Fetch proof harness by workflow SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: proof
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Fetch immutable accepted candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.ASEN_SHA }}
+          path: asen
+          persist-credentials: false
+      - name: Fetch official Gentle source tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Gentleman-Programming/gentle-shell
+          ref: refs/tags/v4.9.0
+          path: gentle
+          persist-credentials: false
+      - name: Check provenance and stage package installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test "$(git -C proof rev-parse HEAD^)" = beceecc34dc45b9afbd8fb088ff2e09ed54bdfed
+          test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
+          test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
+          test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
+          test "$(git -C gentle rev-parse 'HEAD^{tree}')" = "$GENTLE_TREE"
+          test "$(git -C gentle rev-parse refs/tags/v4.9.0)" = "$GENTLE_TAG_OBJECT"
+          test "$(git -C gentle rev-parse 'refs/tags/v4.9.0^{commit}')" = "$GENTLE_SHA"
+          for checkout in proof asen gentle; do
+            test -z "$(git -C "$checkout" status --porcelain)"
+          done
+          mkdir stage
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --max-time 120 --output stage/pnpm.tgz "$PNPM_BUILD"
+          test "$(openssl dgst -sha512 -binary stage/pnpm.tgz | openssl base64 -A)" = "$PNPM_SRI"
+          tar --extract --gzip --file stage/pnpm.tgz --directory stage --no-same-owner --no-same-permissions
+          test -f stage/package/bin/pnpm.cjs
+          docker pull --platform linux/amd64 "$NODE_IMAGE"
+          printf 'tested_asen_sha=%s\ntested_asen_tree=%s\ngentle_sha=%s\ngentle_tree=%s\nworkflow_sha=%s\n' \
+            "$ASEN_SHA" "$ASEN_TREE" "$GENTLE_SHA" "$GENTLE_TREE" "$GITHUB_WORKFLOW_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install only locked package inputs without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only registry/artifact provisioning has network. No harness, git executable hook, model prompt or credentials.
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=384 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=2g,mode=1777 \
+            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 \
+            npm_config_userconfig=/dev/null npm_config_globalconfig=/tmp/t16-npm-global \
+            npm_config_registry=https://registry.npmjs.org npm_config_update_notifier=false \
+            /bin/bash -euo pipefail -c '
+              test "$(node --version)" = v22.19.0
+              cd /work/asen
+              npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+              cd /work/gentle
+              test "$(node /work/stage/package/bin/pnpm.cjs --version)" = 11.1.1
+              node /work/stage/package/bin/pnpm.cjs install --frozen-lockfile --ignore-scripts --registry=https://registry.npmjs.org
+              pi_cli=$(node -p "const p=require(\"/work/asen/node_modules/@earendil-works/pi-coding-agent/package.json\");const b=typeof p.bin===\"string\"?p.bin:p.bin.pi;if(p.version!==\"1.6.0\"||typeof b!==\"string\"||!/^[a-zA-Z0-9._/-]+$/.test(b)||b.includes(\"..\"))process.exit(1);\"/work/asen/node_modules/@earendil-works/pi-coding-agent/\"+b")
+              test -f "$pi_cli"
+              (umask 077; set -o noclobber; printf "#!/bin/sh\nexec /usr/local/bin/node %s \"\$@\"\n" "$pi_cli" > /work/stage/pi-pinned)
+              chmod 0700 /work/stage/pi-pinned
+              test -x /work/stage/pi-pinned
+            ' > "$RUNNER_TEMP/t16-provision.log" 2>&1 ||
+            { echo 'Locked dependency provisioning or pinned shim failed (raw log not exported)'; exit 1; }
+      - name: Execute exactly one native A/B Directo fixture pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$(mktemp -d "$RUNNER_TEMP/t16-relay.XXXXXX")"
+          trap 'rm -rf -- "$proof"' EXIT
+          test "$(stat -f -c %T "$proof")" != tmpfs
+          evidence="$RUNNER_TEMP/t16-direct-native-pair.json"
+          printf '%s\n' '{"schema":"asen.t16.dry.controlled-direct-pair/v1","phase":"unknown","productionAvailable":false,"actualProviderReceiptObserved":false,"arms":[]}' > "$evidence"
+          failure=0
+          for arm in asen reference; do
+            mkdir -m 700 "$proof/$arm"
+            jq --arg arm "$arm" '.arms += [{arm:$arm,phase:"unknown",fixtureReservation:"unknown",fixtureOutcome:"unknown"}]' "$evidence" > "$proof/next"; mv "$proof/next" "$evidence"
+            status=0
+            docker run --rm --platform linux/amd64 --network=none --read-only \
+              --user "$(id -u):$(id -g)" --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges \
+              --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
+              --mount "type=bind,source=$proof/$arm,target=/journal" \
+              --tmpfs /tmp:rw,nosuid,nodev,size=1g,mode=1777 \
+              "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 TZ=UTC \
+              GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 ASEN_T16_JOURNAL_DIR=/journal \
+              node /work/proof/scripts/t16-controlled-direct-rpc.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/t16-context "$arm" \
+              >"$proof/result-$arm" 2>"$proof/failure-$arm" || status=$?
+            key="$arm"; if [ "$arm" = reference ]; then key=gentle; fi
+            reservation=unknown; outcome=unknown
+            test ! -f "$proof/$arm/http/$key.reserved" || reservation=observed
+            if [ -f "$proof/$arm/http/$key.outcome" ]; then
+              outcome="$(jq -er '.classification|select(.=="verified_200" or .=="unverified" or .=="http_rejected")' "$proof/$arm/http/$key.outcome")"
+            fi
+            jq --arg r "$reservation" --arg o "$outcome" '.arms[-1] += {fixtureReservation:$r,fixtureOutcome:$o}' "$evidence" > "$proof/next"; mv "$proof/next" "$evidence"
+            if [ "$status" -ne 0 ]; then
+              grep -xE 'T16_DIAG (asen|reference|workflow) [A-Z_]+' "$proof/failure-$arm" | tail -n 1 || true
+              failure=1; continue
+            fi
+            test "$reservation" = observed
+            test "$outcome" = verified_200
+            test "$(find "$proof/$arm" -maxdepth 1 -type f | wc -l)" = 6
+            jq -e --arg arm "$arm" 'select(.phase=="complete" and .arm==$arm and .providerCalls==0 and .canonicalO16==false and .contractControls==11) | {phase,contractControls,registryDigest,activeDigest,wireDigest,permissionsDigest,inputDigest,finalRequestDigest,syntheticReceiptDigest,fixtureUsage,nativeRoundTripLocalMs,fixtureBufferLocalMs}' "$proof/result-$arm" > "$proof/safe"
+            jq --slurpfile safe "$proof/safe" '.arms[-1] += $safe[0]' "$evidence" > "$proof/next"; mv "$proof/next" "$evidence"
+          done
+          if [ "$failure" -ne 0 ]; then exit 1; fi
+          jq -e --arg sha "$GITHUB_WORKFLOW_SHA" '
+            select(.arms|length==2) | select(.arms|all(.phase=="complete" and .fixtureReservation=="observed" and .fixtureOutcome=="verified_200"))
+            | select([.arms[].inputDigest]|unique|length==1)
+            | select([.arms[].wireDigest]|unique|length==1)
+            | select([.arms[].permissionsDigest]|unique|length==1)
+            | select([.arms[].finalRequestDigest]|unique|length==1)
+            | .phase="complete" | .fixtureReservations=2 | .fixtureResponses=2 | .contractControlsPerArm=11 | .identicalPayload=true | .providerCallsVerifiedZero=true | .nativeContextsForwarded=false | .stockComparison=false | .providerLatencyMeasured=false | .workflowSHA=$sha
+            | .buffering="local-full-json-to-sse-not-provider-streaming" | .productionGrant=null | .liveClaim=false
+          ' "$evidence" > "$proof/next"; mv "$proof/next" "$evidence"
+          jq -c '{phase,fixtureReservations,fixtureResponses,contractControlsPerArm,identicalPayload,providerCallsVerifiedZero,nativeContextsForwarded,productionAvailable,liveClaim}' "$evidence" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain sanitized pair phases and hashes
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-controlled-direct-fixture-pair
+          path: ${{ runner.temp }}/t16-direct-native-pair.json
+          retention-days: 7
+          if-no-files-found: warn
