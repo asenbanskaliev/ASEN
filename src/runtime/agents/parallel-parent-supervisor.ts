@@ -2,7 +2,8 @@
  * Children MUST have previously been attached by real Pi TUI sessions and
  * planned with their own ODD, not names forged by this parent controller.
  * Only the existing trusted plan dispatcher may start a scoped Worker. */
-import {realpathSync} from "node:fs";
+import {realpathSync,lstatSync} from "node:fs";
+import {isAbsolute} from "node:path";
 import {createHash} from "node:crypto";
 import type {TodoContext} from "../lifecycle/todo-store.js";
 import type {SourceTodoRow} from "./parallel-todo-bindings.js";
@@ -48,6 +49,7 @@ export type ParentSupervisorResult=Readonly<{
  started:readonly Readonly<{sourceTodoId:string;childTodoId:string;agentId:string}>[];
  dispatchAdmissions:readonly Readonly<{sourceTodoId:string;childTodoId:string;agentId:string}>[];
  nativeExecutionObserved:false;
+ dispatchBlockCode?:ReturnType<typeof classifyChildDispatchBlock>;
  blockers:readonly string[];
  grantsAuthority:false;autoRetry:false;autoMerge:false;
  acceptance:"not-accepted";
@@ -79,6 +81,79 @@ export interface ParentSupervisorInput{
 }
 const same=(a:string,b:string)=>sameWorkspaceIdentityPath(a,b);
 const fingerprint=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+/** El despachador exige el texto exacto del candidato persistido. Solo
+ * conservarlo si corresponde a la misma raíz física ya verificada. */
+export function exactChildDispatchProject(candidate:string,verifiedRoot:string):string|undefined{
+ if(!isAbsolute(candidate)||!isAbsolute(verifiedRoot)||!same(candidate,verifiedRoot))return undefined;
+ try{
+  const entry=lstatSync(candidate);
+  if(!entry.isDirectory()||entry.isSymbolicLink())return undefined;
+  return realpathSync.native(candidate)===realpathSync.native(verifiedRoot)?candidate:undefined;
+ }
+ catch{return undefined;}
+}
+// No publicar motivos libres del despachador ni datos de la petición.
+const childDispatchBlocks=[
+ [
+  "The persisted worker candidate belongs to another project; rebuild the plan.",
+  "candidate-identity"
+ ],
+ [
+  "The current project or ODD basis is not a readable Git candidate; no writer was launched.",
+  "candidate-or-basis"
+ ],
+ [
+  "The project changed after planning; rebuild the plan against the current candidate before authorizing writes.",
+  "candidate-revision"
+ ],
+ [
+  "The saved worker skill selection changed; rebuild the plan before dispatch.",
+  "skill-selection"
+ ],
+ [
+  "The original ODD route does not authorize delegated worker execution.",
+  "delegation-route"
+ ],
+ [
+  "The original ODD route no longer authorizes this worker plan.",
+  "route-rebuild"
+ ],
+ [
+  "The current ODD plan does not produce the exact persisted worker scope.",
+  "scope-rebuild"
+ ],
+ [
+  "The persisted worker does not match a bounded original write request.",
+  "request-identity"
+ ],
+ [
+  "The persisted worker write scope differs from the exact ODD request.",
+  "scope-mismatch"
+ ],
+ [
+  "The complete original worker instruction must match and fit in the Pi authorization dialog; split or rebuild the task.",
+  "instruction-mismatch"
+ ],
+ [
+  "Pi user declined the exact scoped write authorization; the plan was not changed.",
+  "worker-consent"
+ ],
+ [
+  "No persisted plan task is dependency-ready; complete independent verification or resolve the plan clarification first.",
+  "todo-not-ready"
+ ],
+ [
+  "The plan task changed while awaiting authorization; refresh the plan before dispatch.",
+  "todo-changed"
+ ],
+ [
+  "Pi child dispatcher did not start the exact authorized Worker",
+  "unexpected-dispatch-result"
+ ]
+] as const;
+export function classifyChildDispatchBlock(reason:unknown):typeof childDispatchBlocks[number][1]|"unknown"{
+ return childDispatchBlocks.find(([message])=>reason===message)?.[1]??"unknown";
+}
 /** Un único enlace exacto puede sostener la autorización. La identidad
  * completa se compara sin transferir ni generar permisos. */
 export function enlacePiHijoIntacto(
@@ -114,9 +189,9 @@ function sameAuthorizedChildTodo(before:SourceTodoRow|undefined,after:SourceTodo
   JSON.stringify(event)===JSON.stringify(after.current);
 }
 function nonAuthorizing(status:ParentSupervisorResult["status"],batchId:string,
- started:ParentSupervisorResult["started"],blockers:ParentSupervisorResult["blockers"]):ParentSupervisorResult{
+ started:ParentSupervisorResult["started"],blockers:ParentSupervisorResult["blockers"],dispatchBlockCode?:ReturnType<typeof classifyChildDispatchBlock>):ParentSupervisorResult{
  return Object.freeze({status,batchId,started:Object.freeze([...started]),dispatchAdmissions:Object.freeze([...started]),nativeExecutionObserved:false as const,
-  blockers:Object.freeze([...blockers]),grantsAuthority:false as const,
+  blockers:Object.freeze([...blockers]),...(dispatchBlockCode?{dispatchBlockCode}:{}),grantsAuthority:false as const,
   autoRetry:false as const,autoMerge:false as const,acceptance:"not-accepted" as const});
 }
 async function prepare(input:ParentSupervisorInput):Promise<ParentSupervisorPreview>{
@@ -213,13 +288,15 @@ async function prepare(input:ParentSupervisorInput):Promise<ParentSupervisorPrev
    next.plan.writeSurfaces.some((v,i)=>v!==task.writeSurfaces[i])){
    blockers.push(label+"Child ODD has no exact dependency-ready scoped Worker; continue its ODD first");continue;
   }
+  const exactProject=exactChildDispatchProject(candidate.repository,canonical);
+  if(exactProject===undefined){blockers.push(label+"Child candidate is not the verified physical root");continue;}
   const route=inspectPlannedWorkerModelRoute(next.plan.model);
   if(route.status!=="pinned"){
    blockers.push(label+"Worker model is unspecified or not pinned to a concrete provider; no launch");continue;
   }
   tasks.push(Object.freeze({
    batchId:batch.id,sourceTodoId:task.taskId,childTodoId:next.taskId,
-   childSessionId:link.childSessionId,childProjectId:canonical,
+   childSessionId:link.childSessionId,childProjectId:exactProject,
    baseRevision:batch.sourceHead,writeSurfaces:Object.freeze([...task.writeSurfaces]),
    model:route.requested,instruction:next.description,
    sourceFingerprint:fingerprint(source),childFingerprint:fingerprint(next),modelActual:"unknown" as const,
@@ -437,7 +514,7 @@ export async function launchParentApprovedWorkers(input:ParentSupervisorInput):P
    return nonAuthorizing("partial-needs-review",initial.batchId,started,[
     ...declinedIndependent,
     unit.sourceTodoId+": Worker dispatch blocked or ambiguous; inspect persisted Todo/Agent records"
-   ]);
+   ],outcome.status==="blocked"?classifyChildDispatchBlock(outcome.reason):"unknown");
  }
  return declinedIndependent.length?
   nonAuthorizing("partial-needs-review",initial.batchId,started,declinedIndependent):
