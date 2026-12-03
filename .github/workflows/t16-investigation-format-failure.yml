@@ -67,7 +67,7 @@ jobs:
           test "$GITHUB_WORKFLOW_REF" = 'asenbanskaliev/ASEN/.github/workflows/t16-investigation-format-failure.yml@refs/heads/test/asen-t16-investigation-format-failure-20261203'
           test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
           [[ "$GITHUB_ACTOR_ID" =~ ^[1-9][0-9]{0,19}$ ]]
-          test "$(git -C proof rev-parse HEAD^)" = 'a7898ece12f41fc4973f54a8626432a9cd4cbf57'
+          test "$(git -C proof rev-parse HEAD^)" = 'e82dbaf2165af280c3864289b45574626820705f'
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
@@ -287,10 +287,12 @@ jobs:
           jq -s -e '.[0].publicBodySha256==.[1].reservation.publicBodySha256 and .[1].reservation.priorNativeBindingSha256==null' "$root/ledger/asen-1.receipt" "$root/ledger/reference-1.attempt" >/dev/null
           jq -e '.answerScore==false and .usage.total==123 and .projectionSha256==null' "$root/ledger/asen-3.receipt" >/dev/null
           jq -e '.answerScore==true and .usage.total==123' "$root/ledger/reference-3.receipt" >/dev/null
-          jq -e '.answerCorrect==false and .verifiedReads==2 and .prospectiveTurns==3' "$evidence/asen.native.json" >/dev/null
-          jq -e '.answerCorrect==true and .verifiedReads==2 and .prospectiveTurns==3' "$evidence/reference.native.json" >/dev/null
+          install -m 600 "$control/positive/asen/native-side.json" "$evidence/asen.native.json"
+          install -m 600 "$control/positive/reference/native-side.json" "$evidence/reference.native.json"
+          jq -e '.answerCorrect==false and .verifiedReads==2 and .prospectiveTurns==3 and .formatFailureControlOnly==true and .localHarnessRoundTripMs==null' "$evidence/asen.native.json" >/dev/null
+          jq -e '.answerCorrect==true and .verifiedReads==2 and .prospectiveTurns==3 and .formatFailureControlOnly==false and (.localHarnessRoundTripMs|type)=="number"' "$evidence/reference.native.json" >/dev/null
           cp "$root"/ledger/*.receipt "$root"/container-audit/*.json "$evidence/"
-          jq -n '{nativeArms:2,verifiedFixtureSlots:6,validatedTeardowns:7,asenExactWrong:true,referenceCorrect:true,realProviderCalls:0,realPairsObserved:0}' \
+          jq -n '{nativeArms:2,verifiedFixtureSlots:6,validatedTeardowns:7,asenFormatFailure:true,referenceCorrect:true,realProviderCalls:0,realPairsObserved:0}' \
             | tee "$evidence/summary.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain sanitized host receipts and teardown evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
