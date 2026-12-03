@@ -61,7 +61,7 @@ const generatedProbe = (prompt) => [
 const git=(repo,...args)=>execFileSync("git",["-C",repo,...args],{encoding:"utf8",timeout:5000}).trim();
 const STAGES=new Set(["HOST_PREFLIGHT","LOOPBACK_LISTEN","LAUNCH","RPC_PREFLIGHT","RPC_ENVIRONMENT","RPC_MODEL","RPC_INPUT",
   "RPC_AGENT_START","RPC_MESSAGE","RPC_AGENT_END","RPC_SETTLED","RPC_EXIT","RPC_TOOL_SURFACE","PROBE_WITNESS",
-  "BROKER_ARMING","BROKER_HTTP","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_REPLY"]);
+  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_REPLY"]);
 const ARMS=new Set(["workflow","asen","reference"]);
 function diag(arm,stage){
   const error=new Error("T16_NATIVE_OFFLINE_BLOCKED");
@@ -71,6 +71,17 @@ function diag(arm,stage){
 function fixedDiagnostic(error){return "T16_DIAG "+(ARMS.has(error?.arm)?error.arm:"workflow")+" "+(STAGES.has(error?.stage)?error.stage:"HOST_PREFLIGHT");}
 const MOCK_MODEL="t16-matched-rpc";
 const MOCK_AUTH="LOCAL_SYNTHETIC_T16";
+// This bounds only discarded local JSON bytes, never a provider token allowance.
+const OLD_SYNTHETIC_HTTP_BYTES=32768;
+const MAX_SYNTHETIC_HTTP_BYTES=131072;
+function fixedRequestStage(req){
+  if(req.method!=="POST")return "BROKER_METHOD";
+  if(req.url!=="/v1/chat/completions")return "BROKER_PATH";
+  if(req.headers.authorization!=="Bearer "+MOCK_AUTH)return "BROKER_AUTH";
+  const length=req.headers["content-length"];
+  if(length!==undefined&&(!/^[1-9][0-9]{0,5}$/u.test(length)||Number(length)>MAX_SYNTHETIC_HTTP_BYTES))return "BROKER_BODY_LIMIT";
+  return null;
+}
 const PROMPT="Calcula 17 + 26. Responde solo con el número. No uses herramientas ni modifiques archivos.";
 function attachSyntheticTransport() {
   let slot=null, fatal=null, requests=0;
@@ -79,11 +90,15 @@ function attachSyntheticTransport() {
     try{
       assert.ok(slot&&!fatal);assert.ok(!existsSync(slot.admission+".denied"),"fixture denied by probe");
       assert.equal(readFileSync(slot.admission+".armed","utf8"),"armed\n","fixture not armed by probe");
-      stage="BROKER_HTTP";
-      assert.equal(req.method,"POST");assert.equal(req.url,"/v1/chat/completions");
-      assert.equal(req.headers.authorization,"Bearer "+MOCK_AUTH);
+      const invalid=fixedRequestStage(req);
+      if(invalid){stage=invalid;throw Error("synthetic transport admission denied");}
+      stage="BROKER_BODY_READ";
       const parts=[];let n=0;
-      for await(const x of req){n+=x.byteLength;assert.ok(n<=32768,"synthetic body bound");parts.push(x);}
+      for await(const x of req){
+        n+=x.byteLength;
+        if(n>MAX_SYNTHETIC_HTTP_BYTES){stage="BROKER_BODY_LIMIT";throw Error("synthetic body bound");}
+        parts.push(x);
+      }
       stage="BROKER_JSON";
       const body=Buffer.concat(parts);
       const request=JSON.parse(body.toString("utf8"));
@@ -112,7 +127,7 @@ function attachSyntheticTransport() {
   });
   return {server,detail:()=>fatal,start(admission){assert.ok(!fatal&&!slot);slot={admission,calls:0,rawBytes:0,rawDigest:null};},
     finish(){assert.ok(!fatal&&slot?.calls===1&&slot.rawBytes>0&&slot.rawDigest&&!existsSync(slot.admission+".denied"));const x=slot;slot=null;
-      return {requests:x.calls,serializedBytes:x.rawBytes,bodyDigest:x.rawDigest};},
+      return {requests:x.calls,bodyOverOld32KiB:x.rawBytes>OLD_SYNTHETIC_HTTP_BYTES};},
     count:()=>requests};
 }
 async function observe({name,argv,root,expectedExtension,nodePath,transport}) {
@@ -281,7 +296,15 @@ async function offlineUnitTests(){
   const events=[];
   probeModule.default({on:(e,h)=>events.push([e,typeof h])});
   assert.deepEqual(events,[["input","function"],["before_agent_start","function"],["session_start","function"]]);
-  assert.equal(fixedDiagnostic(diag("asen","BROKER_HTTP")),"T16_DIAG asen BROKER_HTTP");
+  const goodRequest={method:"POST",url:"/v1/chat/completions",headers:{authorization:"Bearer "+MOCK_AUTH}};
+  assert.equal(fixedRequestStage(goodRequest),null);
+  assert.equal(fixedRequestStage({...goodRequest,method:"GET"}),"BROKER_METHOD");
+  assert.equal(fixedRequestStage({...goodRequest,url:"/v1/models"}),"BROKER_PATH");
+  assert.equal(fixedRequestStage({...goodRequest,headers:{authorization:"other-fixture"}}),"BROKER_AUTH");
+  assert.equal(fixedRequestStage({...goodRequest,headers:{...goodRequest.headers,"content-length":"131073"}}),"BROKER_BODY_LIMIT");
+  assert.equal(fixedRequestStage({...goodRequest,headers:{...goodRequest.headers,"content-length":"131072"}}),null);
+  assert.equal(fixedRequestStage({...goodRequest,headers:{...goodRequest.headers,"content-length":"32769"}}),null);
+  assert.equal(fixedDiagnostic(diag("reference","BROKER_AUTH")),"T16_DIAG reference BROKER_AUTH");
   assert.equal(fixedDiagnostic(new Error("secret/raw failure")),"T16_DIAG workflow HOST_PREFLIGHT");
   assert.equal(fixedDiagnostic({arm:"reference/path",stage:"bad token"}),"T16_DIAG workflow HOST_PREFLIGHT");
   console.log("pure probe and fixed diagnostic allowlist passed; no native clients started");
