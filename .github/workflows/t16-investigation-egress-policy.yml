@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = a8f1298b0a06290bbf09919fcb331dc7193ff1d7
+          test "$(git rev-parse HEAD^)" = 9536a457bf5e71ae643e52e9d41026ec20c3f278
           for script in scripts/t16-investigation-egress-*.sh scripts/t16-investigation-live-host-slot.sh; do bash -n "$script"; done
           for script in scripts/t16-investigation-egress-*.mjs scripts/t16-investigation-trusted-host.mjs scripts/t16-investigation-trusted-broker.mjs scripts/t16-investigation-https-disabled.mjs; do node --check "$script"; done
           node --test scripts/t16-investigation-egress-policy.test.mjs
@@ -26,4 +26,7 @@ jobs:
             sudo -n apt-get -y install nftables
           fi
       - name: Independently attempt allowed and disallowed paths between two fake namespaces
-        run: bash scripts/t16-investigation-egress-probe.sh | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/t16-investigation-egress-probe.sh | tee -a "$GITHUB_STEP_SUMMARY"

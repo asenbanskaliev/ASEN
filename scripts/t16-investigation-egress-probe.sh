@@ -60,7 +60,7 @@ for ((i=0;i<50;i++)); do
 done
 test -f "$temp/ready"
 cat > "$temp/probe.py" <<'PY'
-import os,socket,sys
+import errno,os,socket,sys
 assert os.geteuid()!=0
 locked=sys.argv[1]=="locked"
 def tcp(addr,port,fam):
@@ -75,6 +75,8 @@ for f in [lambda:tcp("198.18.0.2",444,socket.AF_INET),lambda:tcp("198.18.0.3",44
     try: f()
     except TimeoutError:
         if not locked: raise
+    except PermissionError as e:
+        if not locked or e.errno not in (errno.EPERM, errno.EACCES): raise
     else:
         if locked: raise AssertionError("policy allowed a disallowed route")
 PY
