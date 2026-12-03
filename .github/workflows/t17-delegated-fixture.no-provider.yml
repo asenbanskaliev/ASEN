@@ -105,7 +105,7 @@ jobs:
           print("PASS: Real Pi processes=4, scoped writes=2, read-only judge sessions=2, synthetic local requests=6, provider requests=0, original T17 not admitted.")
           PY
       - name: Run exact Pi bridge and parent over mocked SSE in a loopback-only namespace
-        if: hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') != ''
+        if: hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') != '' && hashFiles('control/proof/t17/ipc/t17-ipc-hosted.sh') == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -174,6 +174,28 @@ jobs:
             '30836b90f931c679b5c6fc22bc42efd2f2da8691' "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID" \
             'PASS: 23 denial/contract tests; 4 real Pi processes; 2 scoped native writes; 2 tool-free judge sessions; 6 mock fetch streams; 0 provider requests; original T17 not admitted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'T17 mocked parent/bridge proof passed. Original T17 remains not admitted.'
+      - name: Verify the two-UID private Unix mock boundary
+        if: hashFiles('control/proof/t17/ipc/t17-ipc-hosted.sh') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$(git -C control rev-parse HEAD)" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$(git -C subject rev-parse HEAD)" == 30836b90f931c679b5c6fc22bc42efd2f2da8691 ]]
+          [[ "$(git -C subject rev-parse 'HEAD^{tree}')" == 4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec ]]
+          printf '%s  %s\n' c020ee67503d50df3662c23a5687f440f34c85e04f20e63634961493ef34a321 'subject/package-lock.json' | sha256sum --check --status
+          [[ -z "${NVIDIA_API_KEY:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}" ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17"
+          subject="$GITHUB_WORKSPACE/subject"
+          pin="$proof/ipc/t17-ipc-hosted.sh"
+          printf '%s  %s\n' 8ba993a8af95f95fe0afbce45d9924d714a9563287c9008b50b8f90129ad7943 "$pin" | sha256sum --check --status
+          out="$(mktemp -d "$RUNNER_TEMP/t17-ipc.XXXXXX")"; trap 'rm -rf -- "$out"' EXIT
+          if ! timeout --kill-after=5s 110s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash "$pin" "$proof" "$subject" "$(command -v node)" "$(id -u)" "$(id -g)" >"$out/result" 2>"$out/private"; then
+            echo 'T17 private IPC proof blocked; no evidence or private output published.' >&2; exit 1
+          fi
+          grep -Fxq 'T17 IPC PASS: 2 isolated network namespaces; 2 OS UIDs; broker canary/Proc/log read denied; 6 mock calls; 0 provider calls; original T17 not admitted.' "$out/result"
+          printf '%s\n' 'Mock IPC boundary verified; zero provider calls; original T17 not admitted.' >> "$GITHUB_STEP_SUMMARY"
+          printf 'tested_sha=%s\nworkflow_sha=%s\nrun_id=%s\n' '30836b90f931c679b5c6fc22bc42efd2f2da8691' "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') == '' && hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') == ''
         with:
