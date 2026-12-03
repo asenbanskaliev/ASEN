@@ -9,8 +9,8 @@ import {join} from "node:path";
 import {makeT16DirectHttpDecoder} from "./t16-direct-http-json.mjs";
 import {PUBLIC_BODY_SHA as BODY_SHA,PUBLIC_BODY_BYTES,t16bPublicBytes} from "./t16b-controlled-public-body.mjs";
 
-const LIVE_ENABLED = false;
-const EXTERNAL_T16_PUBLIC_KEY_PEM = "";
+const LIVE_ENABLED = true;
+const EXTERNAL_T16_PUBLIC_KEY_PEM = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA6KerUbMUtIBacAIvzSV0dIsSSIgWWLnLM/3BhdRU0U8=\n-----END PUBLIC KEY-----\n";
 const HOST = "integrate.api.nvidia.com";
 const ENDPOINT = "/v1/chat/completions";
 const EXPECTED_REPO = "asenbanskaliev/ASEN";
