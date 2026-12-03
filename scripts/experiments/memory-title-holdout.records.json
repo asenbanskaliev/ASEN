@@ -1,0 +1,182 @@
+[
+  {
+    "id": "es01g",
+    "scope": "local",
+    "title": "Aceite de bancada",
+    "body": "La pauta definitiva fija inspección al inicio de cada turno."
+  },
+  {
+    "id": "es02g",
+    "scope": "local",
+    "title": "Vigía del muelle",
+    "body": "La patrulla de cierre tiene el recorrido descrito en la revisión aprobada."
+  },
+  {
+    "id": "es03g",
+    "scope": "local",
+    "title": "Escotilla: junta con fisura",
+    "body": "Se cambia el empaque de goma al terminar la maniobra."
+  },
+  {
+    "id": "es03d",
+    "scope": "local",
+    "title": "Sello dañado en la carcasa",
+    "body": "Aplica exclusivamente a la caja exterior del motor."
+  },
+  {
+    "id": "es04g",
+    "scope": "local",
+    "title": "Depósito sin líquido: aviso naranja",
+    "body": "La notificación agrupa incidencias de nivel bajo."
+  },
+  {
+    "id": "es04d",
+    "scope": "local",
+    "title": "Depósito fiscal: alarma de puerta",
+    "body": "El aviso solo es para el almacén aduanero."
+  },
+  {
+    "id": "es05g",
+    "scope": "local",
+    "title": "Rutina de mantenimiento B",
+    "body": "Antes de tocar el panel, verificar el disyuntor térmico."
+  },
+  {
+    "id": "es06g",
+    "scope": "local",
+    "title": "Estrategia de trabajo 7",
+    "body": "La cola aplica reintento con espera exponencial antes de declarar fallo."
+  },
+  {
+    "id": "es08x",
+    "scope": "foreign",
+    "title": "Liberación piloto de grúa",
+    "body": "El proceso del proyecto vecino usa doble confirmación."
+  },
+  {
+    "id": "es09d",
+    "scope": "local",
+    "title": "Turno de carga nocturna (retirado)",
+    "body": "Histórico: ventana a las 23:00, sustituida por el acuerdo del jueves."
+  },
+  {
+    "id": "es09g",
+    "scope": "local",
+    "title": "Turno de carga nocturna (vigente)",
+    "body": "Acuerdo del jueves: ventana a las 21:00."
+  },
+  {
+    "id": "es10g",
+    "scope": "local",
+    "title": "Mapa de bancos de arena",
+    "body": "El croquis validado está en el paquete costero."
+  },
+  {
+    "id": "es10x",
+    "scope": "foreign",
+    "title": "Mapa de bancos de arena",
+    "body": "Otra zona portuaria y otro calendario de revisión."
+  },
+  {
+    "id": "es11g",
+    "scope": "local",
+    "title": "Conector trifásico",
+    "body": "El plano eléctrico aprobado contiene la referencia definitiva."
+  },
+  {
+    "id": "es11d",
+    "scope": "local",
+    "title": "Mantenimiento del conector",
+    "body": "La nota corresponde únicamente a una unión monofásica."
+  },
+  {
+    "id": "en01g",
+    "scope": "local",
+    "title": "Bearing preload ledger",
+    "body": "The approved workshop record carries the final torque sequence."
+  },
+  {
+    "id": "en02g",
+    "scope": "local",
+    "title": "Night shift crossover",
+    "body": "The handover owner brings the signed checklist to the control room."
+  },
+  {
+    "id": "en03g",
+    "scope": "local",
+    "title": "Access hatch gasket seepage",
+    "body": "Replace the rubber ring after the pressure check."
+  },
+  {
+    "id": "en03d",
+    "scope": "local",
+    "title": "Drip below battery rack",
+    "body": "The residue is caused by tray condensation only."
+  },
+  {
+    "id": "en04g",
+    "scope": "local",
+    "title": "Low coolant reservoir warning",
+    "body": "The yellow indicator remains visible until service."
+  },
+  {
+    "id": "en04d",
+    "scope": "local",
+    "title": "Tank alert replay",
+    "body": "The earlier exercise concerned a forklift fuel gauge."
+  },
+  {
+    "id": "en05g",
+    "scope": "local",
+    "title": "Release intake notes",
+    "body": "Imports require paired checksum validation before promotion."
+  },
+  {
+    "id": "en06g",
+    "scope": "local",
+    "title": "Workshop decision A17",
+    "body": "The approved fixture uses a torsion bracket shim to clear the housing."
+  },
+  {
+    "id": "en08x",
+    "scope": "foreign",
+    "title": "Harbor relay commissioning",
+    "body": "The neighboring team archives the verification receipt separately."
+  },
+  {
+    "id": "en09d",
+    "scope": "local",
+    "title": "Overnight dispatch window (superseded)",
+    "body": "The 02:00 assignment was withdrawn after the December review."
+  },
+  {
+    "id": "en09g",
+    "scope": "local",
+    "title": "Overnight dispatch window (current)",
+    "body": "The December review assigned 04:00."
+  },
+  {
+    "id": "en10g",
+    "scope": "local",
+    "title": "Copper seal inventory",
+    "body": "The approved stock count accompanies the loading docket."
+  },
+  {
+    "id": "en10x",
+    "scope": "foreign",
+    "title": "Copper seal inventory",
+    "body": "The other site uses different parts and an independent count."
+  },
+  {
+    "id": "en11g",
+    "scope": "local",
+    "title": "Clearance bell sequence",
+    "body": "The signed station sheet specifies the definitive pattern."
+  },
+  {
+    "id": "en11d",
+    "scope": "local",
+    "title": "Clearance procedure archive",
+    "body": "The previous paper only covered pedestrian access."
+  }
+]
