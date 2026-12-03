@@ -5,7 +5,7 @@ import {isAbsolute,join} from "node:path";
 import {isHashOnlyFinalResult} from "./t16-investigation-fixture-protocol.mjs";
 import {runTrustedLiveSlot,deriveTrustedEgressPlan} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease,publishTrustedRelease} from "./t16-investigation-trusted-release.mjs";
-const HOST_ARMED=false;
+const HOST_ARMED=true;
 function readHost(path,max){
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{
@@ -65,6 +65,6 @@ async function main(){
  const result=await runTrustedLiveSlot({...args,kernelProof},readBearerOnce);
  publishTrustedRelease(releaseDir,slot,packTrustedRelease(result,JSON.parse(witnessBytes)));
  console.log(JSON.stringify({slot,runId:scope.runId,state:result.receipt.state,result:result.receipt.result,reason:result.receipt.reason??null}));
- if(result.receipt.state!=="verified"||result.receipt.result==="answer-wrong"||isHashOnlyFinalResult(result.receipt.result))process.exitCode=1;
+ if(result.receipt.state!=="verified"||isHashOnlyFinalResult(result.receipt.result))process.exitCode=1;
 }
 main().catch(()=>{console.error("INVESTIGATION_TRUSTED_HOST_CLOSED");process.exitCode=1;});

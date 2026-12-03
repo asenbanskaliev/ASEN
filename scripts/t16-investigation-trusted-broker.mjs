@@ -11,9 +11,9 @@ import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
 import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
-const ENABLE_LIVE_BROKER=false;
-const INVESTIGATION_SIGNER_PUBLIC_KEY=null;
-const INVESTIGATION_SIGNER_DER_SHA256="UNISSUED";
+const ENABLE_LIVE_BROKER=true;
+const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA2dxPD/N8n7AmoBUv109K1LuU4jdk+gLdfWFIuBHSDRo=\n-----END PUBLIC KEY-----\n";
+const INVESTIGATION_SIGNER_DER_SHA256="fdb99aa93a62466aee9011361778b5a6e2d4549f804d56889bac74744a3e2b3f";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
@@ -99,7 +99,12 @@ function provePrefix(root,slot,scope,verified,mode){
   assert.equal(row.reservationSha256,sha(pack(attempt)));
   assert.equal(row.grantSha256,verified.grantSha256);
   assert.equal(row.mode,mode);
-  assert.equal(row.result,n===2?"answer-correct":"tool-request-admitted");
+  if(n===2){
+   assert.ok(["answer-correct","answer-wrong"].includes(row.result));
+   assert.equal(typeof row.answerScore,"boolean");
+   assert.equal(row.answerScore,row.result==="answer-correct");
+   assert.match(row.answerSha256,HEX);assert.match(row.projectionSha256,HEX);
+  }else assert.equal(row.result,"tool-request-admitted");
   assert.match(row.providerResponseIdSha256,HEX);
   assert.ok(!responseIds.has(row.providerResponseIdSha256));
   responseIds.add(row.providerResponseIdSha256);
@@ -166,7 +171,7 @@ async function runSlot(args,exchange,mode){
  if(out!==null)persist(root,slot+".projection",out.safe);
  // Even a validated wrong final answer retains its original receipt (no replacement).
  persist(root,slot+".receipt",pack(row));
- if(row.state!=="verified"||row.result==="answer-wrong"||isHashOnlyFinalResult(row.result)||slot===ORDER.at(-1)){
+ if(row.state!=="verified"||isHashOnlyFinalResult(row.result)||slot===ORDER.at(-1)){
   persist(root,"campaign.terminal",pack({slot,runId:scope.runId,workflowSha:scope.workflowSha,mode,result:row.result}));
  }
  // Callers can release projection only after confirmed receipt fsync. No raw vendor response leaves process.

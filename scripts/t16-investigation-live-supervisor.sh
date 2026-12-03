@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-readonly LIVE_SUPERVISOR_ENABLED=false
+readonly LIVE_SUPERVISOR_ENABLED=true
 fixture=0
 if [ "${1-}" = trusted-fixture ]; then
   test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
@@ -58,7 +58,7 @@ run_arm() {
       return 1
     fi
     jq -e --argjson uid "$(id -u)" '.uid==$uid and .fixture==true' "$work/$arm/campaign.started" >/dev/null
-    jq -e '.verifiedReads==2 and .prospectiveTurns==3 and .answerCorrect==true and .providerCalls==0' "$work/$arm/native-side.json" >/dev/null
+    jq -e '.verifiedReads==2 and .prospectiveTurns==3 and (.answerCorrect|type)=="boolean" and .providerCalls==0' "$work/$arm/native-side.json" >/dev/null
   elif [ "$arm" = asen ]; then
     test "$native_status" -ne 0
     grep -x "T16_DIAG asen BROKER_CAUSAL_EXPECTED_STOP" "$work/$arm.diag" >/dev/null

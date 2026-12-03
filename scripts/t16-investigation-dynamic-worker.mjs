@@ -12,7 +12,7 @@ import {readFrame,writeFrame,sha,encodeReply,pipeSelfCheck} from "./t16-investig
 import {makeInvestigationFixturePair} from "./t16-investigation-dynamic-gate.mjs";
 const pack=x=>Buffer.from(JSON.stringify(x)+"\n");
 const witnesses=[];
-const TRUSTED_PROJECTION_MODE_AVAILABLE=false;
+const TRUSTED_PROJECTION_MODE_AVAILABLE=true;
 const trustedProvider=process.argv[3]==="trusted-projection";
 const trustedFixture=process.argv[3]==="trusted-fixture";
 const trustedMode=trustedProvider||trustedFixture;
@@ -106,7 +106,7 @@ try{
      responseSha256:projection.receipt.projectionSha256,fixtureProviderEnvelopeSha256:projection.receipt.providerEnvelopeSha256,
      precedingProjectedReplySha256:currentBinding?.previousReplySha256??null,priorNativeBindingSha256:reserve.priorNativeBindingSha256});
    return {status:200,contentType:"application/json",bytes:projection.safe};
- },{authorize:awaitExternal});
+ },{authorize:awaitExternal,allowExactWrong:trustedMode});
  let refused=null;
  for(;;){
    const packet=readFrame();

@@ -2,13 +2,13 @@
 # Read-only external grant envelope. Does not read a provider credential.
 set -euo pipefail
 umask 077
-readonly LEASE_READER_ENABLED=false
+readonly LEASE_READER_ENABLED=true
 test "$LEASE_READER_ENABLED" = true
 test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_RUN_ATTEMPT" = 1
 test "$GITHUB_EVENT_NAME" = push
 test "$GITHUB_JOB" = investigation-broker
-test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-live-20261203
+test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat1-20261203
 test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
 test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
 test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"
@@ -16,7 +16,7 @@ test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"
 root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
 d="$root/lease"
 mkdir -m 700 "$d"
-origin=refs/heads/coordination/asen-t16-investigation-once-20261203
+origin=refs/heads/coordination/asen-t16-investigation-repeat1-once-20261203
 deadline=$((SECONDS+75))
 head=""
 while ((SECONDS<deadline)); do

@@ -3,7 +3,7 @@
 set +x
 set -euo pipefail
 umask 077
-readonly SLOT_PROCESS_ENABLED=false
+readonly SLOT_PROCESS_ENABLED=true
 fixture=0
 if [ "${T16_TRUSTED_FIXTURE-}" = 1 ]; then
   test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
@@ -19,7 +19,7 @@ if [ "$fixture" = 1 ]; then
 else
   [[ "$slot" =~ ^(asen|reference)-[123]$ ]]
   test "$GITHUB_JOB" = investigation-broker
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-live-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat1-20261203
   test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
   test "$GITHUB_TRIGGERING_ACTOR" = "$T16_PINNED_ACTOR"
   test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"

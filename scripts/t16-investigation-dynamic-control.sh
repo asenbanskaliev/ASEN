@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="$1" campaign="$2" slot="$3"
-readonly ALLOW_PROVIDER_CAMPAIGN=false
+readonly ALLOW_PROVIDER_CAMPAIGN=true
 if [ "$campaign" = investigation-live ]; then
   test "$ALLOW_PROVIDER_CAMPAIGN" = true
   test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-live-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat1-20261203
   test "$GITHUB_JOB" = investigation-broker
   test "$GITHUB_RUN_ATTEMPT" = 1
 else
