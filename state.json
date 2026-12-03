@@ -1,1 +1,1 @@
-{"schema":"asen.t16.investigation.lease-state/v1","state":"unissued","origin":"refs/heads/coordination/asen-t16-investigation-once-20261203"}
+{"schema":"asen.t16.investigation.lease-state/v1","state":"issued","origin":"refs/heads/coordination/asen-t16-investigation-once-20261203","runId":"47205476814","runAttempt":1,"workflowSha":"9699f85e264157897448e2bab49573c60da0d039"}
