@@ -1,0 +1,94 @@
+name: T17 synthetic sender tree closure (no provider)
+on:
+  push:
+    branches: ['proof/asen-t17-sender-tree-containment']
+    paths:
+      - '.github/workflows/t17-synthetic-sender-tree.yml'
+      - 'proof/t17/synthetic-outcome/t17-sender-containment.py'
+permissions:
+  contents: read
+jobs:
+  containment:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/proof/asen-t17-sender-tree-containment' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin exact source and prepare keyless ARM proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA}" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD^)" == 95a89de8071eccc570f557e923f1aa80fbb8ad4b ]]
+          proof="$PWD/proof/t17/synthetic-outcome/t17-sender-containment.py"
+          printf '%s  %s\n' 5d44ee7fbeb987d9dd440fa3c5b74bc2e55848657377da0b85c446d916131d49 "$proof" | sha256sum --check --status
+          umask 077
+          mkdir -m 700 -- "$RUNNER_TEMP/t17-tree-arm" "$RUNNER_TEMP/t17-tree-terminal"
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$proof" \
+            arm "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/t17-tree-arm/marker.json"
+      - name: Upload immutable marker before issuing the fake capability
+        id: arm
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-tree-arm
+          path: ${{ runner.temp }}/t17-tree-arm/marker.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stop the private dummy namespace and verify sender descendants plus fake pipe EOF
+        if: steps.arm.conclusion == 'success' && steps.arm.outputs.artifact-id != ''
+        shell: bash
+        env:
+          ARM_ID: ${{ steps.arm.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          proof="$PWD/proof/t17/synthetic-outcome/t17-sender-containment.py"
+          printf '%s  %s\n' 5d44ee7fbeb987d9dd440fa3c5b74bc2e55848657377da0b85c446d916131d49 "$proof" | sha256sum --check --status
+          umask 077
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$proof" test-run \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$ARM_ID" \
+            "$RUNNER_TEMP/t17-tree-arm/marker.json" host-root > "$RUNNER_TEMP/t17-tree-terminal/closure.json"
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$proof" verify-retained \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/t17-tree-arm/marker.json" \
+            "$RUNNER_TEMP/t17-tree-terminal/closure.json"
+      - name: Retain sanitized closure outside the runner
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-tree-terminal
+          path: ${{ runner.temp }}/t17-tree-terminal/closure.json
+          if-no-files-found: error
+          retention-days: 1
+  checker:
+    name: separate-read-only-retained-proof-checker
+    needs: containment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          pattern: t17-tree-*
+          path: ${{ runner.temp }}/t17-tree-retained
+          merge-multiple: false
+      - name: Check both scoped same-run artifacts without execution or new upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse HEAD^)" == 95a89de8071eccc570f557e923f1aa80fbb8ad4b ]]
+          proof="$PWD/proof/t17/synthetic-outcome/t17-sender-containment.py"
+          printf '%s  %s\n' 5d44ee7fbeb987d9dd440fa3c5b74bc2e55848657377da0b85c446d916131d49 "$proof" | sha256sum --check --status
+          root="$RUNNER_TEMP/t17-tree-retained"
+          readarray -t files < <(find "$root" -mindepth 1 -type f -printf '%P\n' | sort)
+          [[ "${files[*]}" == 't17-tree-arm/marker.json t17-tree-terminal/closure.json' ]]
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$proof" verify-retained \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$root/t17-tree-arm/marker.json" "$root/t17-tree-terminal/closure.json"
