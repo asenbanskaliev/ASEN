@@ -1,11 +1,11 @@
 name: T16b Direct repeats inert candidate
 on:
   push:
-    branches: ['test/asen-t16b-direct-repeats-inert-20261203']
+    branches: ['test/asen-t16b-direct-audit-keyless-20261203']
     paths: ['.github/workflows/t16b-direct-repeats.yml','scripts/t16b-direct-repeats-live-*.mjs']
 permissions: {}
 concurrency:
-  group: t16b-direct-repeats-inert
+  group: t16b-direct-repeats-independent-inert
   cancel-in-progress: false
 
 env:
@@ -19,6 +19,55 @@ env:
   PNPM_SRI: '0f319zxhe2T6GlaoHDyN/g6WbjOmAQqiVrUXrne+Idk+Ba/8DeGoOw5PKdVp9otEaujwaM1yR8C7PfD7TXvfmg=='
 
 jobs:
+  inert-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Fetch exact independent guard source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: audit
+          persist-credentials: false
+      - name: Correlate exact workflow and test inert timing without networking or credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/audit"
+          test "$(git -C "$source" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$source" rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test -z "$(git -C "$source" status --porcelain)"
+          docker pull --platform linux/amd64 "$NODE_IMAGE"
+          report="$RUNNER_TEMP/t16-direct-independent-inert-audit.json"
+          docker run --rm --platform linux/amd64 --network=none --read-only \
+            --user "$(id -u):$(id -g)" --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges \
+            --mount "type=bind,source=$source,target=/audit,readonly" \
+            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 TZ=UTC \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REF="$GITHUB_REF" \
+            GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            GITHUB_JOB="$GITHUB_JOB" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            /bin/sh -eu -c '
+              node /audit/scripts/t16b-direct-repeats-live-broker.mjs probe-inert >&2
+              node /audit/scripts/t16b-direct-repeats-live-lease-reader.mjs probe-inert >&2
+              node /audit/scripts/t16b-direct-repeats-live-scope.test.mjs >&2
+              node /audit/scripts/t16b-direct-repeats-live-ledger.test.mjs >&2
+              node --check /audit/scripts/t16b-direct-repeats-live-native-rpc.mjs
+              node /audit/scripts/t16b-direct-repeats-live-inert-audit.mjs
+            ' | tee "$report"
+          jq -e --arg sha "$GITHUB_WORKFLOW_SHA" --arg run "$GITHUB_RUN_ID" '
+            .schema=="asen.t16b.direct-repeats-inert-audit/v1" and .workflowSha==$sha and .runId==$run
+            and .authorizedForLive==false and .providerCalls==0 and .leaseLookups==0 and .httpCapMs==18000
+          ' "$report" >/dev/null
+      - name: Keep correlated independent guard proof
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16b-direct-independent-inert-audit
+          path: ${{ runner.temp }}/t16-direct-independent-inert-audit.json
+          retention-days: 7
+          if-no-files-found: error
   seal:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -96,27 +145,6 @@ jobs:
               test -x /work/stage/pi-pinned
             ' > "$RUNNER_TEMP/t16-provision.log" 2>&1 ||
             { echo 'Locked dependency provisioning or pinned shim failed (raw log not exported)'; exit 1; }
-      - name: Validate exact inert broker and phase contracts with networking disabled
-        shell: bash
-        run: |
-          set -euo pipefail
-          source="$GITHUB_WORKSPACE/proof"
-          test "$(git -C "$source" rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C "$source" rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          grep -Fx "$(printf '%s%s' '    if: $' '{{ false }}')" "$source/.github/workflows/t16b-direct-repeats.yml"
-          test "$(grep -Fxc "          T16_NVIDIA_KEY: ''" "$source/.github/workflows/t16b-direct-repeats.yml")" = 4
-          docker run --rm --platform linux/amd64 --network=none --read-only \
-            --user "$(id -u):$(id -g)" --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges \
-            --mount "type=bind,source=$source/scripts,target=/candidate,readonly" \
-            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 TZ=UTC \
-            /bin/sh -eu -c '
-              node /candidate/t16b-direct-repeats-live-broker.mjs probe-inert
-              node /candidate/t16b-direct-repeats-live-lease-reader.mjs probe-inert
-              node /candidate/t16b-direct-repeats-live-scope.test.mjs
-              node /candidate/t16b-direct-repeats-live-ledger.test.mjs
-              node --check /candidate/t16b-direct-repeats-live-native-rpc.mjs
-            '
       - name: Publish four fresh admissions for BA and AB, strictly without replies
         shell: bash
         run: |
@@ -166,7 +194,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   broker:
-    needs: [seal]
+    needs: [seal, inert-audit]
     # Deliberately fail-closed. Independent audit must enable job and binary,
     # then bind a real key only to the four POST steps. No secrets in this file.
     if: ${{ false }}
@@ -175,7 +203,7 @@ jobs:
     permissions:
       contents: read
     env:
-      T16_LEASE_ORIGIN_REF: refs/heads/coordination/asen-t16b-direct-repeats-once-20261203
+      T16_LEASE_ORIGIN_REF: refs/heads/coordination/asen-t16b-direct-audit-unused-20261203
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -188,6 +216,7 @@ jobs:
             /scripts/t16b-direct-repeats-live-scope.mjs
             /scripts/t16b-direct-repeats-live-replay-contract.mjs
             /scripts/t16b-direct-repeats-live-ledger.mjs
+            /scripts/t16b-direct-repeats-live-http-clock.mjs
             /scripts/t16-direct-http-json.mjs
             /scripts/t16b-controlled-public-body.mjs
           persist-credentials: false
@@ -346,8 +375,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   replay:
-    needs: [seal, broker]
-    if: ${{ always() && needs.seal.result == 'success' && (needs.broker.result == 'success' || needs.broker.result == 'failure') }}
+    needs: [seal, inert-audit, broker]
+    if: ${{ always() && needs.seal.result == 'success' && needs.inert-audit.result == 'success' && (needs.broker.result == 'success' || needs.broker.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:

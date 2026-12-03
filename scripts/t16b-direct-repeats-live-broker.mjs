@@ -15,6 +15,7 @@ import {repeatLeaseBytes,SLOTS,DIRECT_ROUTE,DIRECT_WORKFLOW_REF,DIRECT_BUDGET,fi
 const {host:HOST,endpointPath:ENDPOINT,repository:EXPECTED_REPO,branch:EXPECTED_REF,leaseOrigin:LEASE_ORIGIN}=DIRECT_ROUTE;
 const EXPECTED_WORKFLOW=DIRECT_WORKFLOW_REF;
 const BODY=t16bPublicBytes();
+import {makeDirectHttpClock,HTTP_BUDGET_MS} from "./t16b-direct-repeats-live-http-clock.mjs";
 import {label,scopeStamp,reservation,newSeen,validatedLedgerSlot,summarizeValidatedLedger} from "./t16b-direct-repeats-live-ledger.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const intString=x=>typeof x==="string"&&/^[1-9][0-9]{0,19}$/.test(x);
@@ -96,18 +97,15 @@ function transport(bytes,key,deadline){
   // process, fallback or retries. TLS hostname/cert verification remains on.
   return new Promise((ok,fail)=>{
     must(bytes.length===PUBLIC_BODY_BYTES&&sha(bytes)===BODY_SHA);
-    const expiresWallMs=deadline*1000;
-    const remaining=Math.min(DIRECT_BUDGET.httpMaximumSeconds*1000,expiresWallMs-Date.now());
-    must(remaining>=1000);
-    const expiresMonotonic=process.hrtime.bigint()+BigInt(remaining)*1_000_000n;
-    const timeAvailable=()=>Date.now()<expiresWallMs&&process.hrtime.bigint()<expiresMonotonic;
+    must(HTTP_BUDGET_MS===DIRECT_BUDGET.httpMaximumSeconds*1000);
+    const {timerMs,timeAvailable}=makeDirectHttpClock(deadline*1000,Date.now,process.hrtime.bigint);
     let req,completed=false;
     const finish=(error,result)=>{
       if(completed)return;
       completed=true;clearTimeout(timer);
       error?fail(Error("T16_HTTP_UNKNOWN")):ok(result);
     };
-    const timer=setTimeout(()=>{req?.destroy();finish(true);},remaining);
+    const timer=setTimeout(()=>{req?.destroy();finish(true);},timerMs);
     try{
       must(timeAvailable());
       req=request({protocol:"https:",hostname:HOST,port:443,path:ENDPOINT,method:DIRECT_ROUTE.method,
