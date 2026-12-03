@@ -773,22 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-connected-fd-hosted-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "7a8cc645992944698277263b0b9c8ac353472113",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-connected-fd-hosted",
-        "files": [
-          "proof/t17/fd-transfer/t17-local-connected-fd.py",
-          "proof/t17/fd-transfer/t17-hosted-connected-fd.py",
-          "proof/t17/fd-transfer/t17-hosted-connected-fd.sh",
-          ".github/workflows/t17-connected-fd-hosted.yml"
-        ],
-        "phase": "Prueba local de descriptor conectado, sin proveedor ni cambios de red del host",
-        "startedAt": "2026-12-03T14:28:20.480Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2535,6 +2520,25 @@
       "status": "liberada-tras-verificar",
       "resultSha": "7a8cc645992944698277263b0b9c8ac353472113",
       "reason": "Inventario de solo lectura ejecutado; la forma de red requerida no quedó admitida. No se usaron claves ni proveedor."
+    },
+    {
+      "id": "manual-E-g2-t17-connected-fd-hosted-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "7a8cc645992944698277263b0b9c8ac353472113",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-connected-fd-hosted",
+      "files": [
+        "proof/t17/fd-transfer/t17-local-connected-fd.py",
+        "proof/t17/fd-transfer/t17-hosted-connected-fd.py",
+        "proof/t17/fd-transfer/t17-hosted-connected-fd.sh",
+        ".github/workflows/t17-connected-fd-hosted.yml"
+      ],
+      "phase": "Prueba local de descriptor conectado, sin proveedor ni cambios de red del host",
+      "startedAt": "2026-12-03T14:28:20.480Z",
+      "status": "liberada-tras-verificar",
+      "resultSha": "ae51efee727d0159e9430a5d290eb067ef6992c7",
+      "reason": "Descriptor conectado único, broker aislado, TLS en destino local y trabajador denegado; cero proveedor y ninguna credencial."
     }
   ],
   "temporaryOwnership": {},
@@ -7170,6 +7174,15 @@
         "providerCalls": 0,
         "credentialsUsed": false,
         "exactAddressChecked": false
+      },
+      "connectedDescriptorRehearsal": {
+        "workflowSha": "ae51efee727d0159e9430a5d290eb067ef6992c7",
+        "runId": 47127068074,
+        "jobId": 144326291632,
+        "status": "verificada-sin-proveedor",
+        "noRealCredentials": true,
+        "realRouteVerified": false,
+        "hostRulesChanged": false
       }
     }
   }
