@@ -773,41 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-real-delegated-v3b-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "ae51efee727d0159e9430a5d290eb067ef6992c7",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-real-delegated-v3b",
-        "files": [
-          "proof/t17/live-ipc/t17-ipc-guard.py",
-          "proof/t17/live-ipc/t17-ipc-native-integration.mjs",
-          "proof/t17/native-delegated-pi-bridge.mjs",
-          "proof/t17/t17-input-bound-preflight.mjs",
-          "proof/t17/t17-live-audit.py",
-          "proof/t17/t17-live-deadline.mjs",
-          "proof/t17/t17-live-deadline.py",
-          "proof/t17/t17-live-descriptor-broker.mjs",
-          "proof/t17/t17-live-descriptor-host.sh",
-          "proof/t17/t17-live-descriptor-supervisor.py",
-          "proof/t17/t17-live-descriptor-transport.py",
-          "proof/t17/t17-live-host-attest.mjs",
-          "proof/t17/t17-local-connected-fd.py",
-          "proof/t17/t17-no-read-runner-proc.py",
-          "proof/t17/t17-provider-sse.mjs",
-          "proof/t17/t17-real-delegated-grant.mjs",
-          "proof/t17/t17-real-externally-seal.mjs",
-          "proof/t17/t17-strict-json.mjs",
-          "proof/t17/t17-synthetic-conjunction.mjs",
-          "proof/t17/t17-real-descriptor-bundle.sha256",
-          "proof/t17/t17-real-external-approval.pub.pem",
-          ".github/workflows/t17-real-delegated-v3b.yml",
-          ".github/workflows/t17-public-dns-observation-v2.yml"
-        ],
-        "phase": "Ensayo delegado con diagnóstico de prevalidación, DNS independiente y alcance exacto antes de secreto",
-        "startedAt": "2026-12-03T15:28:25.083Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2611,6 +2577,44 @@
       "status": "liberada-tras-verificar",
       "resultSha": "fc7a149a2fefddaaf57506832c3a4fd8bfff0b5c",
       "reason": "El primer ensayo real se detuvo antes de la clave. DNS concordante en helper; autorización técnica no emitida, cero proveedor. No reejecutar."
+    },
+    {
+      "id": "manual-E-g2-t17-real-delegated-v3b-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "ae51efee727d0159e9430a5d290eb067ef6992c7",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-real-delegated-v3b",
+      "files": [
+        "proof/t17/live-ipc/t17-ipc-guard.py",
+        "proof/t17/live-ipc/t17-ipc-native-integration.mjs",
+        "proof/t17/native-delegated-pi-bridge.mjs",
+        "proof/t17/t17-input-bound-preflight.mjs",
+        "proof/t17/t17-live-audit.py",
+        "proof/t17/t17-live-deadline.mjs",
+        "proof/t17/t17-live-deadline.py",
+        "proof/t17/t17-live-descriptor-broker.mjs",
+        "proof/t17/t17-live-descriptor-host.sh",
+        "proof/t17/t17-live-descriptor-supervisor.py",
+        "proof/t17/t17-live-descriptor-transport.py",
+        "proof/t17/t17-live-host-attest.mjs",
+        "proof/t17/t17-local-connected-fd.py",
+        "proof/t17/t17-no-read-runner-proc.py",
+        "proof/t17/t17-provider-sse.mjs",
+        "proof/t17/t17-real-delegated-grant.mjs",
+        "proof/t17/t17-real-externally-seal.mjs",
+        "proof/t17/t17-strict-json.mjs",
+        "proof/t17/t17-synthetic-conjunction.mjs",
+        "proof/t17/t17-real-descriptor-bundle.sha256",
+        "proof/t17/t17-real-external-approval.pub.pem",
+        ".github/workflows/t17-real-delegated-v3b.yml",
+        ".github/workflows/t17-public-dns-observation-v2.yml"
+      ],
+      "phase": "Ensayo delegado con diagnóstico de prevalidación, DNS independiente y alcance exacto antes de secreto",
+      "startedAt": "2026-12-03T15:28:25.083Z",
+      "status": "liberada-tras-verificar",
+      "resultSha": "ae005d36788d6ee154ef985f159cbe787afd03d8",
+      "reason": "Autorización exacta y preparación aceptadas; ejecución falló con código 128 en el paso de entrega. Sin recibos verificados; contacto exacto no inferido. No reejecutar ni renovar."
     }
   ],
   "temporaryOwnership": {},
@@ -7264,6 +7268,16 @@
         "providerCalls": 0,
         "credentialsUsed": false,
         "dnsHelperRunId": 47137766191,
+        "originalT17Accepted": false
+      },
+      "realV3bAttempt": {
+        "workflowSha": "ae005d36788d6ee154ef985f159cbe787afd03d8",
+        "runId": 47139066907,
+        "jobId": 144369244491,
+        "status": "fallo-despues-de-admision",
+        "providerCalls": null,
+        "verifiedReceipts": 0,
+        "dnsHelperRunId": 47139115424,
         "originalT17Accepted": false
       }
     }
