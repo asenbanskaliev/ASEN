@@ -13,8 +13,8 @@ import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
 const ENABLE_LIVE_BROKER=true;
-const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAi0cq0vruhMPjqBkQ7RDquFmxHzmzsAePvBix1Z2a6pA=\n-----END PUBLIC KEY-----\n";
-const INVESTIGATION_SIGNER_DER_SHA256="2d4cd491f422e944512f747588a1f4bb11a049d78c886f245d97d3b9507760ff";
+const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAck8yPgvGMh1wrWVWUCXLozVt2+sH5AuG/EH9a6v6eWw=\n-----END PUBLIC KEY-----\n";
+const INVESTIGATION_SIGNER_DER_SHA256="e921a3497f237e28c73f9ff0eb1b5913d0b69b873c60fc4033cf37f0acf102f5";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;

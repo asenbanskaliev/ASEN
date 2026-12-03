@@ -8,7 +8,7 @@ test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_RUN_ATTEMPT" = 1
 test "$GITHUB_EVENT_NAME" = push
 test "$GITHUB_JOB" = investigation-broker
-test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat5-20261203
+test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-pair2-20261203
 test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
 test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
 test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"
@@ -16,7 +16,7 @@ test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"
 root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
 d="$root/lease"
 mkdir -m 700 "$d"
-origin=refs/heads/coordination/asen-t16-investigation-repeat5-once-20261203
+origin=refs/heads/coordination/asen-t16-investigation-pair2-once-20261203
 timing="proof/scripts/t16-investigation-time-budget.mjs"
 obs="$root/dns-observation/observation.json"
 first_floor="$(node "$timing" first-floor-ms)"
