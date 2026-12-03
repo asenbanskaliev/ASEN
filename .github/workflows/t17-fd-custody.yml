@@ -1,0 +1,67 @@
+name: T17 broker FD custody rehearsal (provider-free)
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-E1-g2-t17-fd-custody
+    paths:
+      - '.github/workflows/t17-fd-custody.yml'
+      - 'proof/t17/custody/**'
+
+permissions: {}
+concurrency:
+  group: t17-provider-free-fd-custody
+  cancel-in-progress: false
+
+jobs:
+  provider-free:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-fd-custody' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: control
+      - name: Verify anonymous broker-only FD and local pinned TLS
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_REF" == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-fd-custody' ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git -C control show -s --format=%P HEAD)" == 1549e9fe6d878c3934c98d6a774b0fd869c04d0b ]]
+          [[ -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}${GEMINI_API_KEY:-}${GROQ_API_KEY:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17/custody"
+          (
+            cd "$proof"
+            sha256sum --check --status <<'SUMS'
+          403443da3db0b9e24235d3cf3bfb9e9a380847157e00596ec0022d0f805fe611  t17-synthetic-fd-custody.py
+          edad4f91a545d813d365a377ce4179a0d9e7b17fe89e888f4bd6b5a348eaa7a4  t17-synthetic-fd-custody.sh
+          03d98b61d7fade145913e5ced34904ac8d3f90e32d751e3583b749658d186679  t17-synthetic-fd-custody.test.py
+          SUMS
+          )
+          private="$(mktemp -d "$RUNNER_TEMP/t17-fd.XXXXXX")"
+          trap 'rm -rf -- "$private"' EXIT
+          if ! env -i PATH=/usr/bin:/bin HOME="$private" PYTHONDONTWRITEBYTECODE=1 \
+            /usr/bin/python3 "$proof/t17-synthetic-fd-custody.test.py" >"$private/unit.log" 2>&1 ||
+             ! timeout --kill-after=5s 45s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash \
+            "$proof/t17-synthetic-fd-custody.sh" "$proof/t17-synthetic-fd-custody.py" "$(id -u)" "$(id -g)" \
+            403443da3db0b9e24235d3cf3bfb9e9a380847157e00596ec0022d0f805fe611 >"$private/result" 2>"$private/private.stderr"; then
+            echo 'T17 local custody proof blocked; nothing private published.' >&2
+            exit 1
+          fi
+          grep -Fxq 'T17 custody rehearsal PASS: synthetic pipe one-use, worker proc/files/direct route denied, local pinned TLS host verified and wrong host rejected, zero provider calls.' "$private/result"
+          printf 'workflow_sha=%s\nbase_sha=%s\nrun_id=%s\n%s\n' \
+            "$GITHUB_WORKFLOW_SHA" 1549e9fe6d878c3934c98d6a774b0fd869c04d0b "$GITHUB_RUN_ID" \
+            'Provider-free anonymous-FD boundary and local pinned TLS verified; zero provider calls.' >> "$GITHUB_STEP_SUMMARY"
+
