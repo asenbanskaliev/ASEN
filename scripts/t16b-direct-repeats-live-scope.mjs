@@ -19,6 +19,7 @@ export const DIRECT_ROUTE=Object.freeze({
   host:"integrate.api.nvidia.com",endpointPath:"/v1/chat/completions",method:"POST",
 });
 export const DIRECT_WORKFLOW_REF=DIRECT_ROUTE.repository+"/"+DIRECT_ROUTE.workflowPath+"@"+DIRECT_ROUTE.branch;
+const DIRECT_GRANT_SCHEMA="asen.t16b.direct-repeats.external-grant/v2";
 export const DIRECT_BUDGET=Object.freeze({
   leaseMaximumSeconds:240, httpMaximumSeconds:18, reservationBudgetSeconds:20, tailMarginSeconds:10,
 });
@@ -39,7 +40,7 @@ export function repeatLeaseBytes({workflowRef,workflowSha,runId,actorId,actor,tr
   assert.match(actor,/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/); assert.equal(triggeringActor,actor);
   assert.ok(hex(workflowSha,40)&&id(runId)&&runId!=="47162202449"&&id(actorId)&&hex(grantId,64));
   assert.ok([notBefore,expiresAt,now].every(millis)&&notBefore<=now&&now<expiresAt&&expiresAt-notBefore<=DIRECT_BUDGET.leaseMaximumSeconds);
-  return canonical({schema:"asen.t16b.direct-repeats.external-grant/v2",audience:"asen.t16b.direct-repeats",
+  return canonical({schema:DIRECT_GRANT_SCHEMA,audience:"asen.t16b.direct-repeats",
     repository:DIRECT_ROUTE.repository,workflowRef,workflowSha,headSha:workflowSha,runId,runAttempt:1,actorId,actor,triggeringActor,job:DIRECT_ROUTE.job,leaseOrigin,
     grantId,notBefore,expiresAt,requestSha256:REQUEST_SHA,method:DIRECT_ROUTE.method,endpoint:"https://"+DIRECT_ROUTE.host+DIRECT_ROUTE.endpointPath,bodyBytes:379,attemptCeiling:SLOTS.length,dispatchBudget:DIRECT_BUDGET,slots:SLOTS});
 }
@@ -50,7 +51,7 @@ export function inspectRepeat(lease, admissions, outcomes, replays) {
     for(const k of ["ordinal","pair","arm"]) assert.equal(row[k],slot[k]);
     for(const [k,v] of Object.entries({runId:scope.runId,workflowSha:scope.workflowSha,grantSha256,requestSha256:REQUEST_SHA})) assert.equal(row[k],v);
   };
-  assert.equal(scope.schema,"asen.t16b.direct-repeats.external-grant/v1");
+  assert.equal(scope.schema,DIRECT_GRANT_SCHEMA);
   assert.ok(lease.equals(repeatLeaseBytes(scope,scope.notBefore)));
   assert.equal(admissions.length,4); assert.ok(outcomes.length<=4&&replays.length<=outcomes.length);
   const ids=new Set(), admissionIds=new Set(), replayIds=new Set();
