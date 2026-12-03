@@ -11,14 +11,10 @@ import {PUBLIC_BODY_SHA as BODY_SHA,PUBLIC_BODY_BYTES,t16bPublicBytes} from "./t
 
 const LIVE_ENABLED = false;
 const EXTERNAL_T16_PUBLIC_KEY_PEM = "";
-const HOST = "integrate.api.nvidia.com";
-const ENDPOINT = "/v1/chat/completions";
-const EXPECTED_REPO = "asenbanskaliev/ASEN";
-const EXPECTED_REF = "refs/heads/test/asen-t16b-direct-repeats-inert-20261203";
-const EXPECTED_WORKFLOW = EXPECTED_REPO+"/.github/workflows/t16b-direct-repeats.yml@"+EXPECTED_REF;
-const LEASE_ORIGIN = "refs/heads/coordination/asen-t16b-direct-repeats-once-20261203";
-const BODY = t16bPublicBytes();
-import {repeatLeaseBytes,SLOTS} from "./t16b-direct-repeats-live-scope.mjs";
+import {repeatLeaseBytes,SLOTS,DIRECT_ROUTE,DIRECT_WORKFLOW_REF,DIRECT_BUDGET,fitsRemainingBudget} from "./t16b-direct-repeats-live-scope.mjs";
+const {host:HOST,endpointPath:ENDPOINT,repository:EXPECTED_REPO,branch:EXPECTED_REF,leaseOrigin:LEASE_ORIGIN}=DIRECT_ROUTE;
+const EXPECTED_WORKFLOW=DIRECT_WORKFLOW_REF;
+const BODY=t16bPublicBytes();
 import {label,scopeStamp,reservation,newSeen,validatedLedgerSlot,summarizeValidatedLedger} from "./t16b-direct-repeats-live-ledger.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const intString=x=>typeof x==="string"&&/^[1-9][0-9]{0,19}$/.test(x);
@@ -101,7 +97,7 @@ function transport(bytes,key,deadline){
   return new Promise((ok,fail)=>{
     must(bytes.length===PUBLIC_BODY_BYTES&&sha(bytes)===BODY_SHA);
     const expiresWallMs=deadline*1000;
-    const remaining=Math.min(18_000,expiresWallMs-Date.now());
+    const remaining=Math.min(DIRECT_BUDGET.httpMaximumSeconds*1000,expiresWallMs-Date.now());
     must(remaining>=1000);
     const expiresMonotonic=process.hrtime.bigint()+BigInt(remaining)*1_000_000n;
     const timeAvailable=()=>Date.now()<expiresWallMs&&process.hrtime.bigint()<expiresMonotonic;
@@ -114,7 +110,7 @@ function transport(bytes,key,deadline){
     const timer=setTimeout(()=>{req?.destroy();finish(true);},remaining);
     try{
       must(timeAvailable());
-      req=request({protocol:"https:",hostname:HOST,port:443,path:ENDPOINT,method:"POST",
+      req=request({protocol:"https:",hostname:HOST,port:443,path:ENDPOINT,method:DIRECT_ROUTE.method,
         servername:HOST,rejectUnauthorized:true,minVersion:"TLSv1.2",agent:false,maxHeaderSize:8192,family:4,autoSelectFamily:false,
         lookup:(hostname,options,callback)=>{
           if(hostname!==HOST||!timeAvailable()){callback(Error("T16_TLS_DEADLINE"));return;}
@@ -185,13 +181,13 @@ async function liveArm(root,slot,env){
   must(!prior.artifacts.has(env.T16_RESERVATION_ARTIFACT_ID)&&!prior.archiveHashes.has(env.T16_RESERVATION_ARTIFACT_SHA));
   let outcome=receiptStart(scope,slot,grant);
   const startedAt=epoch();
-  must(grant.notBefore<=startedAt&&startedAt<grant.expiresAt);
+  must(grant.notBefore<=startedAt&&fitsRemainingBudget(slot,"send",grant.expiresAt,startedAt));
   const consumedSha256=append(root,stem+".consumed",{schema:"asen.t16b.direct-repeats-consumed/v2",
     ...slot,grantSha256:grant.grantSha256,recordSha256:sha(raw),
     artifactId:env.T16_RESERVATION_ARTIFACT_ID,artifactSha256:env.T16_RESERVATION_ARTIFACT_SHA,startedAt});
   outcome={...outcome,consumedSha256};
   try{
-    must(epoch()<grant.expiresAt&&typeof env.T16_NVIDIA_KEY==="string"&&/^nvapi-[A-Za-z0-9._-]{16,256}$/.test(env.T16_NVIDIA_KEY));
+    must(fitsRemainingBudget(slot,"send",grant.expiresAt,epoch())&&typeof env.T16_NVIDIA_KEY==="string"&&/^nvapi-[A-Za-z0-9._-]{16,256}$/.test(env.T16_NVIDIA_KEY));
     outcome={...outcome,phase:"unknown",providerResponse:"unknown"};
     const start=process.hrtime.bigint();
     const response=await transport(BODY,env.T16_NVIDIA_KEY,grant.expiresAt);
@@ -234,6 +230,7 @@ function prepareArm(root,slot,env){
   verifySeal(root,scope);
   const grant=verifiedGrant(root,scope,epoch());
   requirePreviousCompletion(root,slot,scope,grant);
+  must(fitsRemainingBudget(slot,"prepare",grant.expiresAt,epoch()));
   append(root,label(slot)+".reserved",reservation(scope,grant,slot));
 }
 function summarize(root,env){
@@ -259,7 +256,12 @@ try{
     console.log(JSON.stringify({schema:"asen.t16b.controlled-live-source-audit/v1",productionEnabledInSource:LIVE_ENABLED,providerCredentialRead:false,brokerDispatchesVerifiedZero:true,requestSha256:BODY_SHA}));
   }else if(mode==="print-binding"){
     assertPrivateDir(root);const scope=scopeFrom(process.env);verifySeal(root,scope);
-    console.log(JSON.stringify({schema:"asen.t16b.unsigned-run-binding/v1",...scope,slots:SLOTS,attemptCeiling:4,method:"POST",endpoint:"https://"+HOST+ENDPOINT,bodyBytes:BODY.length}));
+    const readAt=Number(process.env.T16_LEASE_READ_AT);
+    const now=epoch();
+    must(Number.isSafeInteger(readAt)&&now<readAt&&readAt-now<=90);
+    console.log(JSON.stringify({schema:"asen.t16b.unsigned-run-binding/v2",...scope,slots:SLOTS,attemptCeiling:SLOTS.length,
+      method:DIRECT_ROUTE.method,endpoint:"https://"+HOST+ENDPOINT,bodyBytes:BODY.length,
+      plannedSingleReadAtEpochSeconds:readAt,dispatchBudget:DIRECT_BUDGET}));
   }else if(mode==="summary"){
     console.log(JSON.stringify(summarize(root,process.env)));
   }else if(mode==="prepare"){

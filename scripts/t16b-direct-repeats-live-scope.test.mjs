@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {MODEL as LIGHTNING} from "./t16-direct-http-json.mjs";
-import {repeatLeaseBytes,inspectRepeat,REQUEST_SHA,SLOTS} from "./t16b-direct-repeats-live-scope.mjs";
+import {repeatLeaseBytes,inspectRepeat,REQUEST_SHA,SLOTS,DIRECT_ROUTE,DIRECT_WORKFLOW_REF,DIRECT_BUDGET,minimumRemainingSeconds,fitsRemainingBudget} from "./t16b-direct-repeats-live-scope.mjs";
 import {trustedDirectRepeat} from "./t16b-direct-repeats-live-replay-contract.mjs";
 const sha=data=>createHash("sha256").update(data).digest("hex");
 const canonical=x=>Buffer.from(JSON.stringify(x));
 
-const lease=repeatLeaseBytes({workflowRef:"asenbanskaliev/ASEN/.github/workflows/t16b-direct-repeats.yml@refs/heads/test/inert",workflowSha:"f".repeat(40),runId:"19",actorId:"23",actor:"sample",triggeringActor:"sample",leaseOrigin:"refs/heads/coordination/asen-t16b-direct-repeats-once-20261203",grantId:"a".repeat(64),notBefore:100,expiresAt:200},100);
+const lease=repeatLeaseBytes({workflowRef:DIRECT_WORKFLOW_REF,workflowSha:"f".repeat(40),runId:"19",actorId:"23",actor:"sample",triggeringActor:"sample",leaseOrigin:DIRECT_ROUTE.leaseOrigin,grantId:"a".repeat(64),notBefore:100,expiresAt:200},100);
 const scope=JSON.parse(lease);
 const rows=SLOTS.map(x=>({...x,workflowSha:scope.workflowSha,runId:scope.runId,grantSha256:sha(lease),requestSha256:REQUEST_SHA}));
 const a=rows.map((x,i)=>({...x,nativeRequests:1,sessionIdSha256:sha("p"+i)}));
@@ -41,3 +41,17 @@ for(const mutate of [(r)=>r.slots[0].phase="unknown",(r)=>r.slots[1].receipt.res
 }
 assert.throws(()=>trustedDirectRepeat(summary,5,stamp));
 console.log("9 broker-replay receipt assertions passed (synthetic only)");
+
+assert.deepEqual(SLOTS.map(x=>minimumRemainingSeconds(x,"prepare")),[162,124,86,48]);
+assert.deepEqual(SLOTS.map(x=>minimumRemainingSeconds(x,"send")),[142,104,66,28]);
+assert.equal(fitsRemainingBudget(SLOTS[0],"prepare",262,100),true);
+assert.equal(fitsRemainingBudget(SLOTS[0],"prepare",261,100),false);
+assert.equal(fitsRemainingBudget(SLOTS[3],"send",128,100),true);
+assert.equal(fitsRemainingBudget(SLOTS[3],"send",127,100),false);
+assert.throws(()=>minimumRemainingSeconds({ordinal:5},"send"));
+assert.doesNotThrow(()=>repeatLeaseBytes({...scope,expiresAt:340},100));
+assert.throws(()=>repeatLeaseBytes({...scope,expiresAt:341},100));
+assert.throws(()=>repeatLeaseBytes({...scope,workflowRef:DIRECT_WORKFLOW_REF+"-lookalike"},100));
+assert.throws(()=>repeatLeaseBytes({...scope,leaseOrigin:DIRECT_ROUTE.leaseOrigin+"-lookalike"},100));
+assert.deepEqual(scope.dispatchBudget,DIRECT_BUDGET);
+console.log("Direct route and one-lease budget: 12 controls passed (synthetic only)");

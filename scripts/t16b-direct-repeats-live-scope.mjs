@@ -11,15 +11,37 @@ export const SLOTS = Object.freeze([
   [2,"reference"],[2,"asen"],[3,"asen"],[3,"reference"]
 ].map(([pair,arm],i)=>Object.freeze({ordinal:i+1,pair,arm})));
 
+export const DIRECT_ROUTE=Object.freeze({
+  repository:"asenbanskaliev/ASEN",job:"broker",
+  branch:"refs/heads/test/asen-t16b-direct-repeats-inert-20261203",
+  workflowPath:".github/workflows/t16b-direct-repeats.yml",
+  leaseOrigin:"refs/heads/coordination/asen-t16b-direct-repeats-once-20261203",
+  host:"integrate.api.nvidia.com",endpointPath:"/v1/chat/completions",method:"POST",
+});
+export const DIRECT_WORKFLOW_REF=DIRECT_ROUTE.repository+"/"+DIRECT_ROUTE.workflowPath+"@"+DIRECT_ROUTE.branch;
+export const DIRECT_BUDGET=Object.freeze({
+  leaseMaximumSeconds:240, httpMaximumSeconds:18, reservationBudgetSeconds:20, tailMarginSeconds:10,
+});
+export function minimumRemainingSeconds(slot,stage){
+  assert.ok(SLOTS.includes(slot)&&["prepare","send"].includes(stage));
+  const pending=SLOTS.length-slot.ordinal+1;
+  return pending*DIRECT_BUDGET.httpMaximumSeconds
+    +(pending-(stage==="send"?1:0))*DIRECT_BUDGET.reservationBudgetSeconds+DIRECT_BUDGET.tailMarginSeconds;
+}
+export function fitsRemainingBudget(slot,stage,expiresAt,now){
+  assert.ok(millis(expiresAt)&&millis(now));
+  return expiresAt-now>=minimumRemainingSeconds(slot,stage);
+}
+
 export function repeatLeaseBytes({workflowRef,workflowSha,runId,actorId,actor,triggeringActor,leaseOrigin,grantId,notBefore,expiresAt},now) {
-  assert.match(workflowRef,/^asenbanskaliev\/ASEN\/\.github\/workflows\/t16b-direct-repeats\.yml@refs\/heads\/[A-Za-z0-9/_-]+$/);
-  assert.equal(leaseOrigin,"refs/heads/coordination/asen-t16b-direct-repeats-once-20261203");
+  assert.equal(workflowRef,DIRECT_WORKFLOW_REF);
+  assert.equal(leaseOrigin,DIRECT_ROUTE.leaseOrigin);
   assert.match(actor,/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/); assert.equal(triggeringActor,actor);
   assert.ok(hex(workflowSha,40)&&id(runId)&&runId!=="47162202449"&&id(actorId)&&hex(grantId,64));
-  assert.ok([notBefore,expiresAt,now].every(millis)&&notBefore<=now&&now<expiresAt&&expiresAt-notBefore<=180);
-  return canonical({schema:"asen.t16b.direct-repeats.external-grant/v1",audience:"asen.t16b.direct-repeats",
-    repository:"asenbanskaliev/ASEN",workflowRef,workflowSha,headSha:workflowSha,runId,runAttempt:1,actorId,actor,triggeringActor,job:"broker",leaseOrigin,
-    grantId,notBefore,expiresAt,requestSha256:REQUEST_SHA,method:"POST",endpoint:"https://integrate.api.nvidia.com/v1/chat/completions",bodyBytes:379,attemptCeiling:4,slots:SLOTS});
+  assert.ok([notBefore,expiresAt,now].every(millis)&&notBefore<=now&&now<expiresAt&&expiresAt-notBefore<=DIRECT_BUDGET.leaseMaximumSeconds);
+  return canonical({schema:"asen.t16b.direct-repeats.external-grant/v2",audience:"asen.t16b.direct-repeats",
+    repository:DIRECT_ROUTE.repository,workflowRef,workflowSha,headSha:workflowSha,runId,runAttempt:1,actorId,actor,triggeringActor,job:DIRECT_ROUTE.job,leaseOrigin,
+    grantId,notBefore,expiresAt,requestSha256:REQUEST_SHA,method:DIRECT_ROUTE.method,endpoint:"https://"+DIRECT_ROUTE.host+DIRECT_ROUTE.endpointPath,bodyBytes:379,attemptCeiling:SLOTS.length,dispatchBudget:DIRECT_BUDGET,slots:SLOTS});
 }
 
 export function inspectRepeat(lease, admissions, outcomes, replays) {

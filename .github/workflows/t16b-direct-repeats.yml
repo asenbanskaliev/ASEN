@@ -204,8 +204,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
           mkdir -m 700 "$RUNNER_TEMP/t16-live"
           install -m 600 "$RUNNER_TEMP/t16-plan/plan.json" "$RUNNER_TEMP/t16-live/plan.json"
-          node scripts/t16b-direct-repeats-live-broker.mjs print-binding "$RUNNER_TEMP/t16-live" | tee -a "$GITHUB_STEP_SUMMARY"
-          sleep 90
+          planned=$(( $(date +%s) + 90 ))
+          T16_LEASE_READ_AT="$planned" node scripts/t16b-direct-repeats-live-broker.mjs print-binding "$RUNNER_TEMP/t16-live" | tee -a "$GITHUB_STEP_SUMMARY"
+          remaining=$(( planned - $(date +%s) ))
+          if [ "$remaining" -gt 0 ]; then sleep "$remaining"; fi
+          test "$(date +%s)" -le "$(( planned + 5 ))"
           node scripts/t16b-direct-repeats-live-lease-reader.mjs read-once "$RUNNER_TEMP/t16-live" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify lease and fsync reference pre-send reservation
         shell: bash
