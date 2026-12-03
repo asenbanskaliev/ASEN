@@ -1,0 +1,76 @@
+name: T17 integrated fake lifecycle (networkless)
+on:
+  push:
+    branches: ['proof/asen-t17-synthetic-lifecycle-integration']
+    paths:
+      - '.github/workflows/t17-synthetic-lifecycle-isolated.yml'
+      - 'proof/t17/synthetic-outcome/t17-synthetic-lifecycle-adapter*.mjs'
+permissions:
+  contents: read
+jobs:
+  isolated-local-fixture:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/proof/asen-t17-synthetic-lifecycle-integration' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a53e07867cb9780eadb8c9778224d6b409869b41
+          fetch-depth: 1
+          path: reviewed
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /proof/t17/native-delegated-pi-bridge.mjs
+            /proof/t17/t17-provider-sse.mjs
+            /proof/t17/t17-strict-json.mjs
+      - name: Pin both trees and run injected fixture in a no-route namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA}" && "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git -C control rev-parse HEAD^)" == 7a56e387a16b34a56f19ed6fa9f911b9dbcd31a9 ]]
+          [[ "$(git -C reviewed rev-parse HEAD)" == a53e07867cb9780eadb8c9778224d6b409869b41 && ! -e reviewed/.github ]]
+          readarray -t archived < <(find reviewed -path reviewed/.git -prune -o -type f -print | sort)
+          [[ "${archived[*]}" == 'reviewed/proof/t17/native-delegated-pi-bridge.mjs reviewed/proof/t17/t17-provider-sse.mjs reviewed/proof/t17/t17-strict-json.mjs' ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17/synthetic-outcome"
+          reviewed="$GITHUB_WORKSPACE/reviewed/proof/t17"
+          nodebin="$(command -v node)"
+          output="$RUNNER_TEMP/t17-integrated-synthetic-counts.json"
+          printf '%s  %s\n' 1ac8002d8b65fda0a3870f7711b97a4e65b558d609d2ca20ab851d3d94e3ff3b "$proof/t17-synthetic-outcome-journal.mjs" | sha256sum --check --status
+          test ! -e "$output"
+          host_ns="$(readlink /proc/self/ns/net)"
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/unshare --net --pid --fork --mount-proc -- \
+            /usr/bin/setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
+            /bin/bash -euo pipefail -c '
+              [[ "$(id -u)" != 0 && "$(readlink /proc/self/ns/net)" != "$1" ]]
+              [[ -z "$(/usr/sbin/ip -4 route show table all)" && -z "$(/usr/sbin/ip -6 route show table all)" ]]
+              /usr/sbin/ip -j link show | /usr/bin/python3 -I -c "import json,sys; links=json.load(sys.stdin); assert len(links)==1 and links[0][\"ifname\"]==\"lo\" and \"UP\" not in links[0][\"flags\"]"
+              export T17_EXACT_OFFLINE_SOURCE_DIR="$2" T17_DUMMY_INTEGRATED_OUTPUT="$5"
+              exec "$3" --test "$4"
+            ' bash "$host_ns" "$reviewed" "$nodebin" "$proof/t17-synthetic-lifecycle-adapter.test.mjs" "$output"
+          /usr/bin/python3 -I - "$output" <<'PY'
+          import json, os, stat, sys
+          p=sys.argv[1]
+          s=os.stat(p, follow_symlinks=False)
+          assert stat.S_ISREG(s.st_mode) and not (s.st_mode & 0o077) and 0 < s.st_size < 512
+          with open(p, encoding="utf-8") as f: r=json.load(f)
+          assert r == {"scope":"synthetic-only","cases":6,"preProviderVerified":1,"readyWithoutAttempt":1,
+            "fakeTlsRefusals":1,"unclosedUpperUnknown":1,"fakeResponsesObserved":2,"fakeReceiptsValidated":1,
+            "fakeBridgeReceiptsAccepted":1,"providerContact":False,"originalT17Admitted":False}
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-networkless-fake-lifecycle-counts
+          path: ${{ runner.temp }}/t17-integrated-synthetic-counts.json
+          if-no-files-found: error
+          retention-days: 1
