@@ -5,30 +5,19 @@ on:
       - feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203
     paths:
       - .github/workflows/t16-offline-preflight.yml
-      - scripts/t16-rpc-smoke.mjs
-      - scripts/t16-rpc-sse-fixture.mjs
-      - scripts/t16-rpc-sse-investigation.mjs
-      - scripts/t16-native-multiunit-preflight.mjs
-
+      - scripts/t16-offline-custody-proof.mjs
 permissions: {}
 concurrency:
   group: t16-offline-preflight-30836b9
   cancel-in-progress: false
-
 env:
   ASEN_SHA: '30836b90f931c679b5c6fc22bc42efd2f2da8691'
   ASEN_TREE: '4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec'
-  GENTLE_SHA: 'ce64a9a708e50c0ca899c8023140e63f29f293e1'
-  GENTLE_TREE: '0ba797c1b15ea43a87b86b1d34a71986984c011c'
-  GENTLE_TAG_OBJECT: 'c28657c7e6cc225a5590131cc2ffea4289d40850'
   NODE_IMAGE: 'node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
-  PNPM_BUILD: 'https://registry.npmjs.org/pnpm/-/pnpm-11.1.1.tgz'
-  PNPM_SRI: '0f319zxhe2T6GlaoHDyN/g6WbjOmAQqiVrUXrne+Idk+Ba/8DeGoOw5PKdVp9otEaujwaM1yR8C7PfD7TXvfmg=='
-
 jobs:
   readiness:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 8
     permissions:
       contents: read
     steps:
@@ -44,14 +33,7 @@ jobs:
           ref: ${{ env.ASEN_SHA }}
           path: asen
           persist-credentials: false
-      - name: Fetch official Gentle source tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Gentleman-Programming/gentle-shell
-          ref: refs/tags/v4.9.0
-          path: gentle
-          persist-credentials: false
-      - name: Check provenance and stage package installer
+      - name: Check provenance and get pinned test runtime
         shell: bash
         run: |
           set -euo pipefail
@@ -59,69 +41,39 @@ jobs:
           test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
-          test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
-          test "$(git -C gentle rev-parse 'HEAD^{tree}')" = "$GENTLE_TREE"
-          test "$(git -C gentle rev-parse refs/tags/v4.9.0)" = "$GENTLE_TAG_OBJECT"
-          test "$(git -C gentle rev-parse 'refs/tags/v4.9.0^{commit}')" = "$GENTLE_SHA"
-          for checkout in proof asen gentle; do
+          for checkout in proof asen; do
             test -z "$(git -C "$checkout" status --porcelain)"
           done
-          mkdir stage
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --max-time 120 --output stage/pnpm.tgz "$PNPM_BUILD"
-          test "$(openssl dgst -sha512 -binary stage/pnpm.tgz | openssl base64 -A)" = "$PNPM_SRI"
-          tar --extract --gzip --file stage/pnpm.tgz --directory stage --no-same-owner --no-same-permissions
-          test -f stage/package/bin/pnpm.cjs
           docker pull --platform linux/amd64 "$NODE_IMAGE"
-          printf 'tested_asen_sha=%s\ntested_asen_tree=%s\ngentle_sha=%s\ngentle_tree=%s\nworkflow_sha=%s\n' \
-            "$ASEN_SHA" "$ASEN_TREE" "$GENTLE_SHA" "$GENTLE_TREE" "$GITHUB_WORKFLOW_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Install only locked package inputs without lifecycle scripts
+          printf 'tested_asen_sha=%s\ntested_asen_tree=%s\nworkflow_sha=%s\n' \
+            "$ASEN_SHA" "$ASEN_TREE" "$GITHUB_WORKFLOW_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise actual disk tombstones and loopback transport offline
         shell: bash
         run: |
           set -euo pipefail
-          # Only registry/artifact provisioning has network. No harness, git executable hook, model prompt or credentials.
-          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
-            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=384 \
-            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work" \
-            --tmpfs /tmp:rw,nosuid,nodev,size=2g,mode=1777 \
+          disk="$(mktemp -d "$RUNNER_TEMP/t16-custody.XXXXXXX")"
+          chmod 0700 "$disk"
+          trap 'rm -rf -- "$disk"' EXIT
+          test "$(stat -f -c %T "$disk")" != tmpfs
+          docker run --rm --platform linux/amd64 --network=none --read-only \
+            --user "$(id -u):$(id -g)" --pids-limit=96 --cap-drop=ALL --security-opt=no-new-privileges \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/proof,target=/proof,readonly" \
+            --mount "type=bind,source=$disk,target=/custody" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
             "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 \
-            npm_config_userconfig=/dev/null npm_config_globalconfig=/tmp/t16-npm-global \
-            npm_config_registry=https://registry.npmjs.org npm_config_update_notifier=false \
+            ASEN_T16_CUSTODY_MODE=offline-custody-proof \
             /bin/bash -euo pipefail -c '
               test "$(node --version)" = v22.19.0
-              cd /work/asen
-              npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-              cd /work/gentle
-              test "$(node /work/stage/package/bin/pnpm.cjs --version)" = 11.1.1
-              node /work/stage/package/bin/pnpm.cjs install --frozen-lockfile --ignore-scripts --registry=https://registry.npmjs.org
-              pi_cli=$(node -p "const p=require(\"/work/asen/node_modules/@earendil-works/pi-coding-agent/package.json\");const b=typeof p.bin===\"string\"?p.bin:p.bin.pi;if(p.version!==\"1.6.0\"||typeof b!==\"string\"||!/^[a-zA-Z0-9._/-]+$/.test(b)||b.includes(\"..\"))process.exit(1);\"/work/asen/node_modules/@earendil-works/pi-coding-agent/\"+b")
-              test -f "$pi_cli"
-              (umask 077; set -o noclobber; printf "#!/bin/sh\nexec /usr/local/bin/node %s \"\$@\"\n" "$pi_cli" > /work/stage/pi-pinned)
-              chmod 0700 /work/stage/pi-pinned
-              test -x /work/stage/pi-pinned
-            ' > "$RUNNER_TEMP/t16-provision.log" 2>&1 ||
-            { echo 'Locked dependency provisioning or pinned shim failed (raw log not exported)'; exit 1; }
-      - name: Read stock multiunit surfaces without any prompt or tool call
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --platform linux/amd64 --network=none --read-only \
-            --user "$(id -u):$(id -g)" --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges \
-            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
-            --tmpfs /tmp:rw,nosuid,nodev,size=1g,mode=1777 \
-            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 \
-            GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 \
-            /bin/bash -euo pipefail -c '
-              node /work/proof/scripts/t16-native-multiunit-preflight.mjs --self-test >&2
-              node /work/proof/scripts/t16-native-multiunit-preflight.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/multiunit-preflight
-            ' > "$RUNNER_TEMP/t16-ready.json" 2> "$RUNNER_TEMP/t16-smoke.log" ||
-            { echo 'T16_MULTIUNIT_PREFLIGHT_BLOCKED'; exit 1; }
-          jq -e --arg a "$ASEN_SHA" --arg g "$GENTLE_SHA" '
-            .candidate == $a and .reference == $g and .capabilityPreflightOnly == true and
-            .hostPi == "1.6.0" and .gentlePinnedPeer == "1.5.2" and .peerParity == false and
-            .providerCalls == 0 and .observedWriterGrants == 0 and .observedSuccessors == 0 and .globalFull == false and
-            ([.asen,.gentle] | all(.started and .cleanRpcExit and .productCommandObserved and .modelPromptsSent == 0 and .toolsInvoked == 0)) and
-            .asen.shape == {explicitDag:true,exactUnitPaths:true,batchResumePresent:true} and
-            .gentle.shape == {scopedLaunchPresent:true,resultPresent:true,todoFlat:true,launchHasNoDependencyField:true,launchHasNoTypedGrantField:true}
-          ' "$RUNNER_TEMP/t16-ready.json" >/dev/null
-          printf 'multiunit_capability_preflight=pass\nasen_typed_dag=true\ngentle_scoped_dispatch_and_result=true\ngentle_todo_flat=true\nno_writer_grants_or_successors_observed=true\nprompts=0\ntools_invoked=0\nprovider_calls=0\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
-
+              node /proof/scripts/t16-offline-custody-proof.mjs --self-test >&2
+              node /proof/scripts/t16-offline-custody-proof.mjs --offline-fixture /custody
+            ' > "$RUNNER_TEMP/t16-custody.json" 2> "$RUNNER_TEMP/t16-custody.log" ||
+            { echo 'T16_OFFLINE_CUSTODY_BLOCKED'; exit 1; }
+          jq -e '
+            .diskProof == true and .coldReopen == true and .sigkillReservationSurvived == true and
+            .duplicateGrantDenied == true and .grantAttemptAndWorkflowChangeDenied == true and
+            .journalAliasDenied == true and .realDiskAdapterFailureStoppedSend == true and
+            .childStdioOnly == true and .childLedgerPermissionDenied == true and .childCredentialsPresent == false and
+            .duplicateRequestStoppedSend == true and .mockLoopbackRequests == 1 and .nvidiaCalls == 0 and
+            .crossGithubRunCustodyVerified == false and .t16Acceptance == false and .globalFull == false
+          ' "$RUNNER_TEMP/t16-custody.json" >/dev/null
+          printf 'host_disk_custody_and_cold_reopen=pass\nstartup_grant_alias_replay_rejected=true\nreal_disk_adapter_failure_prevented_send=true\nchild_environment_clean=true\nlocal_mock_transport_requests=1\nprovider_calls=0\ncross_run_custody=not-tested\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
