@@ -48,7 +48,7 @@ run_arm() {
     --mount "type=bind,source=$work/$arm,target=/journal" \
     --tmpfs /tmp:rw,nosuid,nodev,size=1g,mode=1777 \
     "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 TZ=UTC \
-    GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 ASEN_T16_JOURNAL_DIR=/journal ASEN_T16_CAUSAL_MODE="$native_mode" \
+    GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 ASEN_T16_TRUSTED_PROJECTION=1 ASEN_T16_JOURNAL_DIR=/journal ASEN_T16_CAUSAL_MODE="$native_mode" \
     node /work/proof/scripts/t16-investigation-dynamic-native.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/t16-context "$arm" \
     > "$work/requests" < "$work/replies" 2> "$work/$arm.diag" {hold_req}>&- {hold_resp}>&- || native_status=$?
   test "$(cat "$work/worker.cid")" != "$(cat "$work/$arm.cid")"

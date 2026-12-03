@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 // Scoped serial fixture derivative of t16-synthetic-sse.mjs; no transport/provider.
-function makeSerialVerifier({model, expectedPaths, expectedAnswer}){
+function makeSerialVerifier({model, expectedPaths, expectedAnswer, expectedToolIds=null}){
  assert.ok(typeof model==="string"&&Array.isArray(expectedPaths)&&[0,1].includes(expectedPaths.length));
  assert.equal(new Set(expectedPaths).size,expectedPaths.length);
+ if(expectedToolIds!==null)assert.ok(Array.isArray(expectedToolIds)&&expectedToolIds.length===expectedPaths.length&&
+   new Set(expectedToolIds).size===expectedToolIds.length&&expectedToolIds.every(id=>typeof id==="string"&&/^[A-Za-z0-9._:-]{1,160}$/u.test(id)));
  const decoder=new TextDecoder("utf-8",{fatal:true});let buffer="",size=0,id,finished=null,usage=null,done=false,answer="",roleSeen=false;
  const calls=[];
  function event(line){
@@ -32,7 +34,7 @@ function makeSerialVerifier({model, expectedPaths, expectedAnswer}){
     assert.ok(c.function&&Object.keys(c.function).every(k=>["name","arguments"].includes(k)));
     assert.ok(typeof c.function.arguments==="string");
     if(n===calls.length){
-     assert.ok(/^call_[0-9a-f]{24}$/.test(c.id)&&c.type==="function"&&c.function.name==="read"&&!calls.some(t=>t.id===c.id),"T16_SSE_TOOL_FIRST");
+     assert.ok((expectedToolIds===null?/^call_[0-9a-f]{24}$/.test(c.id):c.id===expectedToolIds[n])&&c.type==="function"&&c.function.name==="read"&&!calls.some(t=>t.id===c.id),"T16_SSE_TOOL_FIRST");
      calls.push({id:c.id,path:expectedPaths[n],args:""});
     }else assert.ok(c.id===undefined&&c.type===undefined&&c.function.name===undefined,"T16_SSE_TOOL_SECOND_ID");
     calls[n].args+=c.function.arguments;assert.ok(calls[n].args.length<=512);

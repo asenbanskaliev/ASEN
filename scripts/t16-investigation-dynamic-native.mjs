@@ -256,7 +256,8 @@ function attachInvestigationTransport(root){
       let proposed=null;
       if(count<3){
         assert.equal(decoded.action,"read-fixture");assert.equal(decoded.path,READ_PATHS[count-1]);
-        assert.match(decoded.toolCallId,/^call_[a-f0-9]{24}$/u);
+        const fromTrustedProjection=process.env.ASEN_T16_TRUSTED_PROJECTION==="1";
+        assert.match(decoded.toolCallId,fromTrustedProjection?/^[A-Za-z0-9._:-]{1,160}$/u:/^call_[a-f0-9]{24}$/u);
         proposed={path:decoded.path,id:decoded.toolCallId};
       }else assert.deepEqual(decoded,{action:"settled",answer:ANSWER,correct:true});
       stage="BROKER_SSE_VERIFY";
@@ -264,7 +265,8 @@ function attachInvestigationTransport(root){
       const responseId="t16-local-"+count;
       const bytes=Buffer.from(encodeFixture(syntheticSse({model:MOCK_MODEL,id:responseId,paths,answer:decoded.answer,ids})));
       const fragments=[...fixtureFragments(bytes)];
-      const proof=verifySerialFixture(fragments,{model:MOCK_MODEL,expectedPaths:paths,expectedAnswer:decoded.answer});
+      const proof=verifySerialFixture(fragments,{model:MOCK_MODEL,expectedPaths:paths,expectedAnswer:decoded.answer,
+        expectedToolIds:process.env.ASEN_T16_TRUSTED_PROJECTION==="1"?ids:null});
       const journaled=slot.gate.summary().receipts.at(-1);
       append(root,"turn-"+count+".reply-prepared",{schema:"asen.t16.dry.investigation-native-reply/v1",...journaled,
         workerRequestSha256:workerFrame.requestSha256,workerResponseSha256:workerFrame.bodySha256,

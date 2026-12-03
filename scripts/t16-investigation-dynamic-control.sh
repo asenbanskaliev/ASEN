@@ -13,7 +13,11 @@ ready="$root/$campaign/ready/$slot.json"
 selected="$RUNNER_TEMP/t16-upload/$campaign/$slot"
 if [ "$mode" = prepare ]; then
   for ((waited=0;waited<500;waited++)); do
-    test ! -f "$root/exit"
+    if [ -f "$root/exit" ]; then
+      printf 'trusted_supervisor_exit=%s\n' "$(cat "$root/exit")"
+      grep -xhE 'T16_DIAG (asen|reference|workflow) [A-Z_]+' "$root/$campaign/"*.diag || true
+      exit 1
+    fi
     if [ -f "$ready" ]; then break; fi
     sleep .2
   done
