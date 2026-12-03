@@ -1,0 +1,31 @@
+name: T16 Investigation fixture-only pair budget
+on:
+  push:
+    branches: ['test/asen-t16-investigation-pair-gate-20261203']
+    paths: ['.github/workflows/t16-investigation-pair-gate.yml','scripts/t16-investigation-fixture-pair-gate.mjs','tests/t16-investigation-fixture-pair-gate.test.mjs']
+permissions: {}
+jobs:
+  no-provider-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Run pair gate in a networkless read-only fixture container
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test "$(git rev-parse HEAD^)" = 60006c9e0e4c3c8c90aa143c8d69a223bdb6aacd
+          image='node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+          docker pull "$image"
+          docker run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            -u 1000:1000 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --mount "type=bind,source=$PWD,target=/candidate,readonly" -w /candidate "$image" \
+            /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin node --test tests/t16-investigation-fixture-pair-gate.test.mjs
