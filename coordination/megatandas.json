@@ -773,7 +773,24 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-t17-private-ipc-179-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+        "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
+        "files": [
+          "proof/t17/ipc/t17-ipc-guard.py",
+          "proof/t17/ipc/t17-ipc-guard.test.py",
+          "proof/t17/ipc/t17-ipc-mock-broker.mjs",
+          "proof/t17/ipc/t17-ipc-native-integration.mjs",
+          "proof/t17/ipc/t17-ipc-hosted.sh",
+          ".github/workflows/t17-delegated-fixture.no-provider.yml"
+        ],
+        "phase": "Prueba aislada con dos usuarios OS y transporte mock; sin proveedor",
+        "startedAt": "2026-12-03T13:14:49.054Z"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
