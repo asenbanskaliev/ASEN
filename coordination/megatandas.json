@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-local-read-native-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
-        "files": [
-          "scripts/t16-rpc-sse-investigation.mjs",
-          ".github/workflows/t16-offline-preflight.yml"
-        ],
-        "phase": "Dos lecturas sintéticas acotadas por brazo y sin proveedor",
-        "startedAt": "2026-12-03T12:26:54.286Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2322,6 +2309,23 @@
       "status": "liberada-tras-publicar",
       "resultSha": "53f7711033a77c14f578fcee1104062dcc657657",
       "reason": "Una clasificación HTTP más concreta en prueba aislada; no proveedor."
+    },
+    {
+      "id": "manual-E-g2-t16-local-read-native-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "files": [
+        "scripts/t16-rpc-sse-investigation.mjs",
+        ".github/workflows/t16-offline-preflight.yml"
+      ],
+      "phase": "Dos lecturas sintéticas acotadas por brazo y sin proveedor",
+      "startedAt": "2026-12-03T12:26:54.286Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "24242a72f7b9c4336244850a812838cde2f603eb",
+      "reason": "Prueba local nueva de investigación, no repetir DIRECTO ni proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -6893,7 +6897,11 @@
       "nativeMatchedDiagnosticWorkflowSha": "3d96934b0e3bc9bb257163ae73f56b93a1fd3a88",
       "nativeMatchedDiagnosticStatus": "publicada-espera-validacion",
       "nativeMatchedHttpWorkflowSha": "53f7711033a77c14f578fcee1104062dcc657657",
-      "nativeMatchedHttpStatus": "publicada-espera-validacion"
+      "nativeMatchedHttpStatus": "publicada-espera-validacion",
+      "directPairedSyntheticStatus": "success",
+      "directPairedSyntheticRun": 47104833389,
+      "nativeInvestigationWorkflowSha": "24242a72f7b9c4336244850a812838cde2f603eb",
+      "nativeInvestigationStatus": "publicada-espera-validacion"
     },
     "t17": {
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
