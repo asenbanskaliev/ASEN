@@ -1,0 +1,378 @@
+{
+  "records": [
+    {
+      "id": "s01",
+      "project": "LOCAL",
+      "context": "banco",
+      "title": "calibrador de cremallera",
+      "body": "La hoja firmada fija la comprobación al inicio del turno.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s02",
+      "project": "LOCAL",
+      "context": "hornos",
+      "title": "precinto de cerámica verde",
+      "body": "La caja correcta está junto a las muestras aprobadas.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s02x",
+      "project": "OTHER",
+      "context": "hornos",
+      "title": "precinto de cerámica verde",
+      "body": "Es una referencia exclusiva del otro proyecto.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s03",
+      "project": "LOCAL",
+      "context": "norte",
+      "title": "contador de pulsos",
+      "body": "El sensor solo se instala en la línea norte.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s04u",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "lectura de jaula magnética",
+      "body": "Una propuesta sin confirmar espera cotejo documental.",
+      "verified": false,
+      "status": "unverified"
+    },
+    {
+      "id": "s05a",
+      "project": "LOCAL",
+      "context": "muelle",
+      "title": "señal de traslado",
+      "body": "La copia litoral usa el indicador rojo.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s05b",
+      "project": "LOCAL",
+      "context": "muelle",
+      "title": "señal de traslado",
+      "body": "La copia interior usa el indicador azul.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s06r",
+      "project": "LOCAL",
+      "context": "bomba",
+      "title": "relé de evacuación",
+      "body": "La revisión histórica usaba el modelo gris.",
+      "verified": true,
+      "status": "retired"
+    },
+    {
+      "id": "s06v",
+      "project": "LOCAL",
+      "context": "bomba",
+      "title": "relé de evacuación",
+      "body": "La revisión aprobada usa el modelo blanco.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s07",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "boletín de operación 52",
+      "body": "La llave seca requiere etiqueta doble antes de un nuevo turno.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s08",
+      "project": "LOCAL",
+      "context": "tablero",
+      "title": "registro maestro de repuestos",
+      "body": "La inspección exige contraste manual.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s08b",
+      "project": "LOCAL",
+      "context": "tablero",
+      "title": "notas de sala",
+      "body": "El registro maestro de repuestos conserva el acta verificada.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s09x",
+      "project": "OTHER",
+      "context": "taller",
+      "title": "cuadro de resonancia dórica",
+      "body": "Pertenece únicamente a las pruebas del otro proyecto.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "s10",
+      "project": "LOCAL",
+      "context": "laboratorio",
+      "title": "aislamiento criogénico",
+      "body": "La ficha firmada exige repetir la medición en frío.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e01",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "ratchet gauge calibration",
+      "body": "The signed sheet fixes the initial inspection window.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e02",
+      "project": "LOCAL",
+      "context": "kiln",
+      "title": "green ceramic seal",
+      "body": "The approved crate sits beside the retained samples.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e02x",
+      "project": "OTHER",
+      "context": "kiln",
+      "title": "green ceramic seal",
+      "body": "This reference belongs only to the other project.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e03",
+      "project": "LOCAL",
+      "context": "north",
+      "title": "pulse counter register",
+      "body": "The sensor is installed solely on the northern line.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e04u",
+      "project": "LOCAL",
+      "context": "lab",
+      "title": "magnetic cage reading",
+      "body": "An unconfirmed note is still awaiting verification.",
+      "verified": false,
+      "status": "unverified"
+    },
+    {
+      "id": "e05a",
+      "project": "LOCAL",
+      "context": "dock",
+      "title": "transfer indicator",
+      "body": "The coastal edition shows a red marker.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e05b",
+      "project": "LOCAL",
+      "context": "dock",
+      "title": "transfer indicator",
+      "body": "The inland edition shows a blue marker.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e06r",
+      "project": "LOCAL",
+      "context": "pump",
+      "title": "evacuation relay",
+      "body": "The historical revision used the grey unit.",
+      "verified": true,
+      "status": "retired"
+    },
+    {
+      "id": "e06v",
+      "project": "LOCAL",
+      "context": "pump",
+      "title": "evacuation relay",
+      "body": "The approved revision uses the white unit.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e07",
+      "project": "LOCAL",
+      "context": "shop",
+      "title": "operation bulletin 52",
+      "body": "The dry spanner requires double labelling before the shift.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e08",
+      "project": "LOCAL",
+      "context": "panel",
+      "title": "master spare parts register",
+      "body": "The inspection requires a manual cross-check.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e08b",
+      "project": "LOCAL",
+      "context": "panel",
+      "title": "control room notes",
+      "body": "The master spare parts register preserves the authenticated minutes.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e09x",
+      "project": "OTHER",
+      "context": "shop",
+      "title": "Dorian resonance chart",
+      "body": "This belongs to validation work in the other project.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "e10",
+      "project": "LOCAL",
+      "context": "lab",
+      "title": "cryogenic insulation",
+      "body": "The signed sheet requires another reading at the cold point.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "sp1",
+      "project": "LOCAL",
+      "context": "banco",
+      "title": "parte turno 1",
+      "body": "El informe de torque axial conserva la lectura al inicio de la jornada.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "sp2",
+      "project": "LOCAL",
+      "context": "banco",
+      "title": "parte turno 2",
+      "body": "El informe de torque axial conserva la lectura después del descanso.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "sp3",
+      "project": "LOCAL",
+      "context": "banco",
+      "title": "parte turno 3",
+      "body": "El informe de torque axial conserva la lectura en la estación secundaria.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "sp4",
+      "project": "LOCAL",
+      "context": "banco",
+      "title": "parte turno 4",
+      "body": "El informe de torque axial conserva la lectura al terminar la jornada.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "sp5",
+      "project": "LOCAL",
+      "context": "banco",
+      "title": "informe de torque axial",
+      "body": "El archivo empastado recoge la pauta firmada en la sala técnica.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "ep1",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "first shift sheet",
+      "body": "The axial torque report preserves the measured value at the start of the shift.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "ep2",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "second shift sheet",
+      "body": "The axial torque report preserves the reading after the first break.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "ep3",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "third shift sheet",
+      "body": "The axial torque report preserves the reading at the auxiliary station.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "ep4",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "fourth shift sheet",
+      "body": "The axial torque report preserves the reading at the end of the shift.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "ep5",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "axial torque report",
+      "body": "The bound archive contains approved workshop instructions.",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "bp1",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "Long incumbent notebook",
+      "body": "ultramarine piezoceramic Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. Validated observation. ",
+      "verified": true,
+      "status": "active"
+    },
+    {
+      "id": "bp2",
+      "project": "LOCAL",
+      "context": "bench",
+      "title": "ultramarine piezoceramic",
+      "body": "Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. Verified laboratory finding. ",
+      "verified": true,
+      "status": "active"
+    }
+  ],
+  "relations": [
+    {
+      "source": "s06v",
+      "target": "s06r",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "e06v",
+      "target": "e06r",
+      "reviewed": true,
+      "trusted": true
+    }
+  ]
+}

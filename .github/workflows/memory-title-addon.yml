@@ -1,0 +1,48 @@
+name: ASEN memory title supplemental shadow
+on:
+  push:
+    branches: [test/asen-memory-title-addon-20261203]
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          path: candidate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: bdc478e2b4f6118c0eb8603f5b1d5517c3051777
+          path: regression
+          sparse-checkout: scripts/experiments
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22.19.0"
+      - name: Assert frozen subject, historical regression and experiment-only diff
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD^)" = 30836b90f931c679b5c6fc22bc42efd2f2da8691
+          test "$(git -C regression rev-parse HEAD)" = bdc478e2b4f6118c0eb8603f5b1d5517c3051777
+          test "$(git -C candidate diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/memory-title-addon.yml scripts/experiments/memory-addon.gold.json scripts/experiments/memory-addon.records.json scripts/experiments/memory-addon.requests.json scripts/experiments/memory-addon.ts)"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: candidate
+      - name: Run three paired processes without provider
+        working-directory: candidate
+        env:
+          NODE_NO_WARNINGS: "1"
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            node --import tsx scripts/experiments/memory-addon.ts scripts/experiments ../regression/scripts/experiments > "$RUNNER_TEMP/title-addon-$i.json"
+            cat "$RUNNER_TEMP/title-addon-$i.json"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: memory-title-addon-synthetic-metrics
+          path: ${{ runner.temp }}/title-addon-*.json
+          retention-days: 7
