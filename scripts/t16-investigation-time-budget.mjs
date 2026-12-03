@@ -6,7 +6,7 @@ import {pathToFileURL} from "node:url";
 
 export const INVESTIGATION_TIMING=Object.freeze({
  slotControlMs:12000, indexReadMs:7000, perRemainingSlotMs:14000, switchArmMs:15000,
- interSlotSafetyMs:10000, signingSlackMs:13000, sameArmReadyMs:2000
+ interSlotSafetyMs:10000, signingSlackMs:13000, firstNativeReadyMs:12000, sameArmReadyMs:2000
 });
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const ID=/^[1-9][0-9]{0,19}$/u, HEX40=/^[a-f0-9]{40}$/u;
@@ -28,7 +28,7 @@ export function remainingPairBudgetMs({clockMs=Date.now(),expiresAtMs,ordinalInd
 export const ISSUE_FLOOR_MS=remainingPairBudgetMs({clockMs:0,expiresAtMs:0,ordinalIndex:0}).requiredMs+INVESTIGATION_TIMING.signingSlackMs;
 export function nativeReadyAllowanceMs(slot){
  assert.ok(ORDER.includes(slot));
- return slot==="asen-1"?100000:slot==="reference-1"?INVESTIGATION_TIMING.switchArmMs:INVESTIGATION_TIMING.sameArmReadyMs;
+ return slot==="asen-1"?INVESTIGATION_TIMING.firstNativeReadyMs:slot==="reference-1"?INVESTIGATION_TIMING.switchArmMs:INVESTIGATION_TIMING.sameArmReadyMs;
 }
 export function slotWindow(slotId,{wall,mono}){
  const id=identity(slotId);

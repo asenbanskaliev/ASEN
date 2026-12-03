@@ -3,7 +3,7 @@
 set +x
 set -euo pipefail
 umask 077
-readonly SLOT_PROCESS_ENABLED=true
+readonly SLOT_PROCESS_ENABLED=false
 fixture=0
 if [ "${T16_TRUSTED_FIXTURE-}" = 1 ]; then
   test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203

@@ -12,9 +12,9 @@ import {ISSUE_FLOOR_MS,assertCurrentSlotWindow} from "./t16-investigation-time-b
 import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
-const ENABLE_LIVE_BROKER=true;
-const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAd2bpYnrYpnRBzO4f4AreRdjCcobSvi+WybVUU6ES0AM=\n-----END PUBLIC KEY-----\n";
-const INVESTIGATION_SIGNER_DER_SHA256="841543eee7362a32e7e452eff2a6bd439892cce5c5bf80ab43736c7a2064f98f";
+const ENABLE_LIVE_BROKER=false;
+const INVESTIGATION_SIGNER_PUBLIC_KEY=null;
+const INVESTIGATION_SIGNER_DER_SHA256="UNISSUED";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
