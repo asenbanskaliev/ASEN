@@ -1,0 +1,34 @@
+name: ASEN memory shadow A-B
+on:
+  push:
+    branches: [test/asen-memory-shadow-ab-20261203]
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22.19.0"
+      - name: Assert single experiment commit over exact ASEN candidate
+        run: test "$(git rev-parse HEAD^)" = 30836b90f931c679b5c6fc22bc42efd2f2da8691
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Measure both arms in SQLite temp memory, three independent processes
+        env:
+          NODE_NO_WARNINGS: "1"
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            node --import tsx scripts/experiments/memory-shadow-ab.ts > "${RUNNER_TEMP}/memory-shadow-${i}.json"
+            cat "${RUNNER_TEMP}/memory-shadow-${i}.json"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: memory-shadow-synthetic-metrics
+          path: ${{ runner.temp }}/memory-shadow-*.json
+          retention-days: 7
