@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-external-synthetic-consent-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-hosted-synthetic-consent-20261203",
-        "files": [
-          "scripts/t16-hosted-synthetic-bridge.mjs",
-          ".github/workflows/t16-new-authorized-campaign.yml"
-        ],
-        "phase": "Autorizar un único run sintético y mock, sin proveedor ni credencial",
-        "startedAt": "2026-12-03T12:58:23.842Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2395,6 +2382,23 @@
       "status": "liberada-tras-publicar",
       "resultSha": "796c887993366c0e9eac8321243455c0479df51c",
       "reason": "Puente con padre simulado, sin proveedor ni repetir pruebas anteriores."
+    },
+    {
+      "id": "manual-E-g2-t16-external-synthetic-consent-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-hosted-synthetic-consent-20261203",
+      "files": [
+        "scripts/t16-hosted-synthetic-bridge.mjs",
+        ".github/workflows/t16-new-authorized-campaign.yml"
+      ],
+      "phase": "Autorizar un único run sintético y mock, sin proveedor ni credencial",
+      "startedAt": "2026-12-03T12:58:23.842Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "69a5a6f978bde0756b1168ba6ab1a5b8d2aa77f9",
+      "reason": "Prueba externa de uso único sintético, sin clave ni proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -6976,7 +6980,9 @@
       "nativeMultiunitRegistryStatus": "success",
       "nativeMultiunitRegistryRun": 47107243830,
       "diskCustodyOfflineWorkflowSha": "6d86ed3b7a6fd755bf3d9ee2125bdac64324ec61",
-      "diskCustodyOfflineStatus": "publicada-espera-validacion"
+      "diskCustodyOfflineStatus": "publicada-espera-validacion",
+      "externalSyntheticCustodySha": "69a5a6f978bde0756b1168ba6ab1a5b8d2aa77f9",
+      "externalSyntheticCustodyStatus": "publicada-espera-validacion"
     },
     "t17": {
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
