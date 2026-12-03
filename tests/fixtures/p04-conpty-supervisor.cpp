@@ -568,8 +568,8 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
         } else {
             if (!notificationOnly) {
                 wchar_t ack[32768]{};
-                const DWORD length = GetEnvironmentVariableW(L"P04_PENDING_ACK", ack, 32768);
-                if (!length || length >= 32768) fail("pending confirmation proof path unavailable", 0);
+                const DWORD ackLength = GetEnvironmentVariableW(L"P04_PENDING_ACK", ack, 32768);
+                if (!ackLength || ackLength >= 32768) fail("pending confirmation proof path unavailable", 0);
                 const ULONGLONG deadline = GetTickCount64() + 12000;
                 for (;;) {
                     requireLivePi();
