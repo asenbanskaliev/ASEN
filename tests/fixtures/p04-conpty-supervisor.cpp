@@ -243,9 +243,14 @@ std::string terminalText(const std::string& raw, size_t width, size_t height) {
                         }
                     }
                     break;
+                case 'X': { // ECH clears cells but does not advance the cursor.
+                    const size_t to = n >= width - x ? width : x + n;
+                    for (size_t col = x; col < to; ++col) screen[y][col].clear();
+                    break;
+                }
                 default: break; // SGR and other non-positioning CSI do not cancel pending wrap.
                 }
-                if (std::string_view("ABCDEFGdfHJK").find(static_cast<char>(ch)) != std::string_view::npos) pendingWrap = false;
+                if (std::string_view("ABCDEFGdfHJKX").find(static_cast<char>(ch)) != std::string_view::npos) pendingWrap = false;
                 break;
             }
         } else if (raw[i] == 'c') {
@@ -320,6 +325,10 @@ ConsentShape consentShape(const std::string& raw, const char* title, bool approv
 bool consentRendered(const std::string& raw, const char* title, bool approvedTrial = false) {
     return consentShape(raw, title, approvedTrial) == ConsentShape::complete;
 }
+bool notificationRendered(const std::string& raw, std::string_view title) {
+    const auto viewport = terminalText(raw, dialogViewportColumns, dialogViewportRows);
+    return viewport.find(title) != std::string::npos && viewport.find("P04-NOTIFICATION-ONLY") != std::string::npos;
+}
 struct Output {
     HANDLE pipe{};
     HANDLE readyEvent{};
@@ -329,6 +338,7 @@ struct Output {
     bool nativeConsent{};
     bool notificationOnly{};
     bool renderedConsent{};
+    bool renderedNotification{};
     std::atomic<ConsentShape> firstShape{ConsentShape::absent}, secondShape{ConsentShape::absent}, writerShape{ConsentShape::absent};
     DWORD end{};
     bool overflow{};
@@ -363,8 +373,10 @@ DWORD WINAPI drain(void* context) {
             out.firstShape.store(shape);
             if (shape == ConsentShape::complete) out.renderedConsent = true;
         }
+        if (out.notificationOnly && !out.renderedNotification && notificationRendered(out.bytes, out.responseMarker))
+            out.renderedNotification = true;
         const bool observedResponse = out.notificationOnly
-            ? out.bytes.find(out.responseMarker) != std::string::npos && out.bytes.find("P04-NOTIFICATION-ONLY") != std::string::npos
+            ? out.renderedNotification
             : out.nativeConsent ? out.renderedConsent : out.bytes.find(out.responseMarker) != std::string::npos;
         if (!seenResponse && observedResponse) {
             check(SetEvent(out.responseEvent), "response event");
@@ -602,6 +614,10 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
                     Sleep(10);
                 }
                 requireCurrentSelector(out.responseMarker, false);
+            } else {
+                const std::lock_guard<std::mutex> viewportLock(out.viewport);
+                if (out.overflow || out.renderedConsent || !notificationRendered(out.bytes, out.responseMarker))
+                    fail("notification no longer visible or consent rendered", 0);
             }
             terminateNative(75);
         }
@@ -640,7 +656,7 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
     check(CloseHandle(inputWrite), "close host input");
     const DWORD drained = WaitForSingleObject(reader, INFINITE);
     if (drained != WAIT_OBJECT_0) fail("wait for output EOF", drained);
-    const bool responseSeen = notificationOnly ? out.bytes.find(out.responseMarker) != std::string::npos && out.bytes.find("P04-NOTIFICATION-ONLY") != std::string::npos
+    const bool responseSeen = notificationOnly ? out.renderedNotification
         : out.nativeConsent ? out.renderedConsent : out.bytes.find(out.responseMarker) != std::string::npos;
     if (notificationOnly && out.renderedConsent) fail("notification-only rendered a consent selector", 0);
     if (out.end != ERROR_BROKEN_PIPE || out.overflow ||
@@ -743,6 +759,14 @@ int main(int argc, char** argv) {
         check(!consentRendered(opening + title + "\r\x1b[2K" + options, title.c_str()), "consent parser erased line");
         check(!consentRendered(opening + title + "\r\nprogress\x1b[A\r\x1b[2K" + options, title.c_str()), "consent parser erased earlier row");
         check(consentRendered(opening + title + "\r\nprogress\r\x1b[2K\x1b[A" + options, title.c_str()), "consent parser incremental redraw");
+        const std::string erasedTitle = opening + title + "\r\x1b[999X" + options;
+        check(!consentRendered(erasedTitle, title.c_str()), "consent parser ECH-erased title");
+        check(terminalText("ABC\r\x1b[X" "Z", 3, 1) == "ZBC\n", "ECH default count and cursor preservation");
+        const std::string widget = "P04-NOTIFICATION-ONLY";
+        check(notificationRendered(title + "\r\n" + widget, title), "notification visible positive");
+        check(!notificationRendered("\x1b]0;" + title + "\a" + widget, title), "notification OSC-only title");
+        check(!notificationRendered(title + "\r\x1b[99X\r\n" + widget, title), "notification erased title");
+        check(!notificationRendered(title + "\r\n\x1b]0;" + widget + "\x1b\\", title), "notification OSC-only widget");
 
         if (mode == "--native-dialog") return supervise(false, false, true);
         if (mode == "--native-notification") return supervise(false, false, true, false, false, true);

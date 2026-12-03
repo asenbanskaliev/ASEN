@@ -1,11 +1,50 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {boundedP04Probe} from "../scripts/p04-dual-cleanup.mjs";
-import {existsSync,mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {publishReceipt} from "../scripts/p04-atomic-receipt.mjs";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join,resolve} from "node:path";
 import {setTimeout as pause} from "node:timers/promises";
 assert.ok(!process.env.NVIDIA_API_KEY&&process.env.P04_DUAL_REAL!=="1");
+const safePid=value=>Number.isSafeInteger(value)&&value>1&&value<=0x7fffffff;
+function readSyntheticReceipt(path, project){
+ try{
+  const stat=lstatSync(path,{throwIfNoEntry:false});
+  if(!stat)return {state:"missing"};
+  if(!stat.isFile()||stat.size>16384)return {state:"invalid"};
+  const row=JSON.parse(readFileSync(path,"utf8"));
+  if(!row||Array.isArray(row)||typeof row!=="object")return {state:"invalid"};
+  return project(row)??{state:"invalid"};
+ }catch{return {state:"unreadable"};}
+}
+function cancellationEvidence(readyPath,reportPath,{exited,shutdownUnverified}){
+ const ready=readSyntheticReceipt(readyPath,row=>safePid(row.host)&&Array.isArray(row.groups)&&row.groups.length===2&&row.groups.every(safePid)
+   ?{state:"recorded",host:row.host,groups:[...row.groups]}:undefined);
+ const recovery=readSyntheticReceipt(reportPath,row=>row.schema==="asen.p04.dual-recovery/v1"&&row.mode==="fixture-no-provider"&&row.humanConsent===false&&row.globalFull===false
+   ?{state:"recorded",blocked:row.status==="BLOCKED",supervisorTerminated:row.failure==="supervisor-terminated",
+    sigterm:row.terminationSignal==="SIGTERM",ownerKilled:row.ownerKilled===true,groupsStopped:row.groupsStopped===true}
+   :undefined);
+ return {schema:"asen.p04.cancel-failure/v1",syntheticOnly:true,exited,shutdownUnverified,ready,recovery};
+}
+if(process.argv[2]==="--diagnostics-self-test"){
+ const sandbox=mkdtempSync(join(tmpdir(),"p04-cancel-diagnostics-"));
+ try{
+  const readyPath=join(sandbox,"ready.json"),reportPath=join(sandbox,"report.json"),artifact=join(sandbox,"artifact.json");
+  assert.equal(cancellationEvidence(readyPath,reportPath,{exited:false,shutdownUnverified:true}).ready.state,"missing");
+  writeFileSync(readyPath,JSON.stringify({host:12,groups:[34,56],raw:"not for upload"}));
+  writeFileSync(reportPath,JSON.stringify({schema:"asen.p04.dual-recovery/v1",mode:"fixture-no-provider",humanConsent:false,globalFull:false,status:"BLOCKED",failure:"supervisor-terminated",terminationSignal:"SIGTERM",ownerKilled:true,groupsStopped:false,debug:"not for upload"}));
+  const evidence=cancellationEvidence(readyPath,reportPath,{exited:true,shutdownUnverified:false});
+  assert.deepEqual(evidence.ready,{state:"recorded",host:12,groups:[34,56]});
+  assert.deepEqual(evidence.recovery,{state:"recorded",blocked:true,supervisorTerminated:true,sigterm:true,ownerKilled:true,groupsStopped:false});
+  publishReceipt(artifact,evidence);
+  assert.doesNotMatch(readFileSync(artifact,"utf8"),/raw|debug|not for upload/);
+  writeFileSync(reportPath,"x".repeat(16385));
+  assert.equal(cancellationEvidence(readyPath,reportPath,{exited:true,shutdownUnverified:false}).recovery.state,"invalid");
+  console.log("P04 cancel diagnostics: allowlist, absent and oversized controls verified");
+ }finally{rmSync(sandbox,{recursive:true,force:true});}
+ process.exit(0);
+}
 const dir=mkdtempSync(join(tmpdir(),"p04-cancel-test-"));
 const ready=join(dir,"ready.json"),report=join(dir,"report.json");
 const child=spawn(process.execPath,["--import","tsx","scripts/p04-two-real-writers.mjs"],{env:{...process.env,P04_DUAL_REAL:"0",P04_DUAL_CANCEL_READY:ready,ASEN_P04_DUAL_REPORT:report},stdio:"ignore"});
@@ -50,6 +89,17 @@ try{
  try{if(!exited&&!shutdownUnverified){child.kill("SIGTERM");await shutdown();}}
  finally{
   if(verified&&exited&&!shutdownUnverified)rmSync(dir,{recursive:true,force:true});
-  else console.error("P04 cancelación: verificación no superada; se conservan los recibos del banco en "+dir);
+  else {
+   const destination=process.env.P04_CANCEL_DIAGNOSTICS;
+   if(destination){
+    try{
+     if(resolve(destination)!==destination)throw Error("ruta no absoluta");
+     mkdirSync(dirname(destination),{recursive:true,mode:0o700});
+     publishReceipt(destination,cancellationEvidence(ready,report,{exited,shutdownUnverified}));
+     console.error("P04 cancelación: diagnóstico sintético filtrado publicado");
+    }catch{console.error("P04 cancelación: no se pudo publicar el diagnóstico sintético filtrado");}
+   }
+   console.error("P04 cancelación: verificación no superada; se conservan los recibos locales del banco");
+  }
  }
 }
