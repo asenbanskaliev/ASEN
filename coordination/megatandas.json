@@ -773,7 +773,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-t16-external-synthetic-consent-179-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+        "branch": "feat/asen-equipo-E-E1-g2-t16-hosted-synthetic-consent-20261203",
+        "files": [
+          "scripts/t16-hosted-synthetic-bridge.mjs",
+          ".github/workflows/t16-new-authorized-campaign.yml"
+        ],
+        "phase": "Autorizar un único run sintético y mock, sin proveedor ni credencial",
+        "startedAt": "2026-12-03T12:58:23.842Z"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
