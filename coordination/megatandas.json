@@ -773,7 +773,19 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-179-confirmar-pruebas-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+        "branch": "coordination/asen-megatandas-20261125",
+        "files": [
+          "coordination/megatandas.json"
+        ],
+        "phase": "Reconciliar el candidato técnico P04 exacto para preparar los ensayos 16 y 17 sin iniciar proveedor",
+        "startedAt": "2026-12-03T11:29:13.558Z"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
