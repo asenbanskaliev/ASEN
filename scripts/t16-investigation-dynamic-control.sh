@@ -31,13 +31,29 @@ test "$mode" = authenticate
 test -n "$GH_TOKEN"
 [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
 artifact="t16-$campaign-$slot"
-gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$selected/meta"
+# GitHub can finalize the upload before its read-side index exposes the immutable ID.
+# Retry only read-only 404s on this ID, never a provider request or an upload.
+read_index() {
+  local where="$1" out="$2" i
+  for ((i=0;i<12;i++)); do
+    if (ulimit -f 32; timeout 3s gh api "$where" > "$out" 2> "$selected/gh.err"); then
+      printf 'github_read_available after_attempt=%s\n' "$((i+1))"
+      return 0
+    fi
+    grep -q 'HTTP 404' "$selected/gh.err" || { echo "GITHUB_READ_REJECTED"; return 1; }
+    sleep 1
+  done
+  echo "GITHUB_ARTIFACT_NOT_VISIBLE_WHILE_PI_LIVE"
+  return 1
+}
+read_index "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" "$selected/meta"
 jq -e --arg sha "$GITHUB_SHA" --arg digest "sha256:$DIGEST" --arg artifact "$artifact" \
   --argjson id "$ARTIFACT_ID" --argjson run "$GITHUB_RUN_ID" '
   .id==$id and .name==$artifact and .expired==false and .digest==$digest and
   .workflow_run.id==$run and .workflow_run.head_sha==$sha and .size_in_bytes<4096
 ' "$selected/meta" >/dev/null
-(ulimit -f 8; gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$selected/archive")
+read_index "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" "$selected/archive"
+test "$(wc -c < "$selected/archive")" -lt 4096
 printf '%s  %s\n' "$DIGEST" "$selected/archive" | sha256sum --check --status
 test "$(unzip -Z1 "$selected/archive")" = reservation.json
 (ulimit -f 8; unzip -p "$selected/archive" reservation.json > "$selected/extracted")
