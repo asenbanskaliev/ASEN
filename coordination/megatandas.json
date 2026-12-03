@@ -8,20 +8,7 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-g2-p04-sanitized-receipts-viewport-20261203",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "94c7d1ff5b239fc041f3e6f27e15ddf428c6f607",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "tests/p04-dual-cancel.test.mjs",
-          ".github/workflows/p04-dual-real-recovery.yml"
-        ],
-        "phase": "Conservar recibos sintéticos filtrados y comprobar viewport P04"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
@@ -913,9 +900,7 @@
       "scripts/p04-two-real-writers.mjs",
       "scripts/p04-dual-cleanup.mjs",
       "tests/p04-dual-cleanup.test.mjs",
-      "tests/fixtures/p04-conpty-supervisor.cpp",
-      "tests/p04-dual-cancel.test.mjs",
-      ".github/workflows/p04-dual-real-recovery.yml"
+      "tests/fixtures/p04-conpty-supervisor.cpp"
     ],
     "B": [
       "src/runtime/lifecycle/model-fallback*",
