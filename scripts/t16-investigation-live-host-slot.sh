@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Single-slot host; never puts the provider token in argv, Docker env, files, or logs.
+set +x
 set -euo pipefail
 umask 077
 readonly SLOT_PROCESS_ENABLED=true
@@ -27,15 +28,9 @@ test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_EVENT_NAME" = push
 test "$GITHUB_RUN_ATTEMPT" = 1
 test -z "${GH_TOKEN-}${GITHUB_TOKEN-}"
+# Demote inherited secret without reading/copying it, so no child inherits it.
+export -n NVIDIA_API_KEY
 unset provider_token
-if [ "$fixture" = 0 ]; then
-  provider_token="${NVIDIA_API_KEY-}"
-  unset NVIDIA_API_KEY
-  [[ "$provider_token" =~ ^[A-Za-z0-9._~+/-]{16,512}={0,2}$ ]]
-  ulimit -c 0
-else
-  test -z "${NVIDIA_API_KEY-}"
-fi
 root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
 shared="$RUNNER_TEMP/t16-dynamic"
 if [ "$expect" = success ]; then
@@ -44,18 +39,10 @@ if [ "$expect" = success ]; then
 fi
 test ! -L "$root/ledger"
 test "$(stat -f -c %T "$root/ledger")" != tmpfs
-read -r first read_contract < <(
-  cd "$root/code"
-  node --input-type=module -e '
-    import {FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
-    import {sha} from "./t16-investigation-pipe-contract.mjs";
-    console.log(sha(makeInvestigationFixtureArm("asen").beginTurn().body),
-      sha(Buffer.from(JSON.stringify(FILES)+"\n")));
-  '
-)
-[[ "$first" =~ ^[a-f0-9]{64}$ && "$read_contract" =~ ^[a-f0-9]{64}$ ]]
+source proof/scripts/t16-investigation-egress-capsule.sh
+compute_investigation_contract
 # Trust domain: no project/native mounts or Actions credential. All env is explicit.
-# The credential variable is not exported and is never passed to preflight.
+# No child inherits the secret. No provisioning is permitted from this step.
 name="t16-host-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$slot"
 label="t16.investigation.run=$GITHUB_RUN_ID"
 mkdir -p -m 700 "$root/container-audit"
@@ -63,9 +50,14 @@ cidfile="$root/container-audit/$slot.cid"
 test ! -e "$cidfile"
 kernel_mount=()
 if [ "$fixture" = 0 ]; then
-  # Scope provisioning only, no credential is available before the kernel policy.
-  source proof/scripts/t16-investigation-egress-capsule.sh
-  prepare_investigation_egress
+  # Read-only checks: the same earlier keyless capsule, grant and slot budget.
+  reuse_verified_investigation_egress
+  provider_token="${NVIDIA_API_KEY-}"
+  unset NVIDIA_API_KEY
+  [[ "$provider_token" =~ ^[A-Za-z0-9._~+/-]{16,512}={0,2}$ ]]
+  ulimit -c 0
+else
+  test -z "${NVIDIA_API_KEY-}"
 fi
 status=0
 started=$SECONDS

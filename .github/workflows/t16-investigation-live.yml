@@ -183,6 +183,8 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-asen-1.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-asen-1.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live asen-1
+      - name: Seal one shared egress capsule without provider credentials
+        run: bash proof/scripts/t16-investigation-live-egress-phase.sh prepare
       - name: Trusted one-slot POST and projected release asen-1
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -287,12 +289,23 @@ jobs:
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-3
+      - name: Verify retirement of the exact shared capsule and all named brokers
+        if: always()
+        run: bash proof/scripts/t16-investigation-live-egress-phase.sh retire
       - name: Preserve independent sanitized receipts including unknowns
         if: always()
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
           mkdir -m 700 "$root/evidence"
+          for name in kernel.json capsule.json; do
+            if [ -f "$root/egress-capsule/$name" ]; then
+              install -m 600 "$root/egress-capsule/$name" "$root/evidence/$name"
+            fi
+          done
+          if [ -f "$root/egress-teardown.json" ]; then
+            install -m 600 "$root/egress-teardown.json" "$root/evidence/egress-teardown.json"
+          fi
           for slot in asen-1 asen-2 asen-3 reference-1 reference-2 reference-3; do
             if [ -f "$root/ledger/$slot.receipt" ]; then
               install -m 600 "$root/ledger/$slot.receipt" "$root/evidence/$slot.receipt"

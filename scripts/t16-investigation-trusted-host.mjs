@@ -37,7 +37,7 @@ async function main(){
  const args={root,scope,signed,egress,slot,readyBytes,witnessBytes};
  if(mode==="egress-plan"){
   const {policy,rules}=deriveTrustedEgressPlan(args);
-  console.log(JSON.stringify({ip:policy.ip,egressSha256:policy.egressSha256,rules}));
+  console.log(JSON.stringify({ip:policy.ip,egressSha256:policy.egressSha256,expiresAtMs:policy.expiresAtMs,rules}));
   return;
  }
  assert.equal(mode,"slot");
