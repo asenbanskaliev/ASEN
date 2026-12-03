@@ -12,7 +12,7 @@ import {readFrame,writeFrame,sha,encodeReply,pipeSelfCheck} from "./t16-investig
 import {makeInvestigationFixturePair} from "./t16-investigation-dynamic-gate.mjs";
 const pack=x=>Buffer.from(JSON.stringify(x)+"\n");
 const witnesses=[];
-const TRUSTED_PROJECTION_MODE_AVAILABLE=true;
+const TRUSTED_PROJECTION_MODE_AVAILABLE=false;
 const trustedProvider=process.argv[3]==="trusted-projection";
 const trustedFixture=process.argv[3]==="trusted-fixture";
 const trustedMode=trustedProvider||trustedFixture;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="$1" campaign="$2" slot="$3"
-readonly ALLOW_PROVIDER_CAMPAIGN=true
+readonly ALLOW_PROVIDER_CAMPAIGN=false
 if [ "$campaign" = investigation-live ]; then
   test "$ALLOW_PROVIDER_CAMPAIGN" = true
   test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN

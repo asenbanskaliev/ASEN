@@ -18,22 +18,32 @@ function persist(dir,name,record){
  try{fsyncSync(d);}finally{closeSync(d);}
 }
 export async function captureBoundedHttp(response,signal,state){
+ const stop=reason=>{state.reason=reason;fail();};
  const status=response?.status;
- if(!Number.isInteger(status)||status<100||status>599)fail();
+ if(!Number.isInteger(status)||status<100||status>599)stop("http-status-shape");
  state.status=status;
- if(status!==200)fail(); // never read Location, never follow or consume reject body
+ if(status!==200)stop("http-status-not-200");
  const {contentType,contentEncoding,contentLength,chunks}=response;
- if(typeof contentType!=="string"||!/^application\/json(?:;\s*charset=utf-8)?$/i.test(contentType)||
-    (contentEncoding!==undefined&&contentEncoding!=="identity")||
-    (contentLength!==undefined&&(!Number.isSafeInteger(contentLength)||contentLength<1||contentLength>MAX))||
-    !chunks?.[Symbol.asyncIterator])fail();
+ if(typeof contentType!=="string"||contentType.length>96||
+    !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?\s*$/iu.test(contentType))stop("http-content-type");
+ if(contentEncoding!==undefined&&(typeof contentEncoding!=="string"||!/^identity$/iu.test(contentEncoding)))stop("http-content-encoding");
+ if(contentLength!==undefined&&(!Number.isSafeInteger(contentLength)||contentLength<1||contentLength>MAX))stop("http-content-length");
+ if(!chunks?.[Symbol.asyncIterator])stop("http-body-stream");
  let size=0,count=0;
  const parts=[];
- for await(const part of chunks){
-  if(signal.aborted||!Buffer.isBuffer(part)||part.length===0||++count>512||(size+=part.length)>MAX)fail();
-  parts.push(Buffer.from(part));
+ try{
+  for await(const part of chunks){
+   if(signal.aborted)stop("http-body-aborted");
+   if(!Buffer.isBuffer(part)||part.length===0||++count>512)stop("http-body-framing");
+   if((size+=part.length)>MAX)stop("http-body-size");
+   parts.push(Buffer.from(part));
+  }
+ }catch{
+  stop(state.reason??"http-body-read");
  }
- if(signal.aborted||size===0||(contentLength!==undefined&&size!==contentLength))fail();
+ if(signal.aborted)stop("http-body-aborted");
+ if(size===0)stop("http-body-empty");
+ if(contentLength!==undefined&&size!==contentLength)stop("http-content-length");
  return {status,contentType,bytes:Buffer.concat(parts,size)};
 }
 

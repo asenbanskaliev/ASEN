@@ -2,7 +2,7 @@
 # Read-only external grant envelope. Does not read a provider credential.
 set -euo pipefail
 umask 077
-readonly LEASE_READER_ENABLED=true
+readonly LEASE_READER_ENABLED=false
 test "$LEASE_READER_ENABLED" = true
 test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_RUN_ATTEMPT" = 1

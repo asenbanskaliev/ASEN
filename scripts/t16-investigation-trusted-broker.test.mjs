@@ -11,7 +11,7 @@ import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {runTrustedFixtureSlot,runTrustedLiveSlot} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease,admitTrustedRelease} from "./t16-investigation-trusted-release.mjs";
 const enc=o=>Buffer.from(JSON.stringify(o)+"\n");
-test("trusted broker reconstructs from safe projections, persists before attempt, and stops on unknown",async()=>{
+for(const finalVariant of ["redirect","length","extra-tool"])test("trusted broker terminal receipt: "+finalVariant,async()=>{
  const root=mkdtempSync(join(tmpdir(),"t16-broker-"));
  try{
   const {publicKey,privateKey}=generateKeyPairSync("ed25519"),anchor=publicKey.export({type:"spki",format:"pem"});
@@ -40,7 +40,14 @@ test("trusted broker reconstructs from safe projections, persists before attempt
     const index=++used;
     const attempt=JSON.parse(readFileSync(join(root,"asen-"+index+".attempt"),"utf8"));
     assert.equal(attempt.reservation.publicBodySha256,sha(req.bytes));
-    if(index===3)return {status:302,get chunks(){throw Error("READ_NOT_ALLOWED");}};
+    if(index===3){
+     if(finalVariant==="redirect")return {status:302,get chunks(){throw Error("READ_NOT_ALLOWED");}};
+     const message={role:"assistant",content:"B 07:40",tool_calls:finalVariant==="extra-tool"?[{id:"not-authorized"}]:[]};
+     const raw=Buffer.from(JSON.stringify({object:"chat.completion",id:"providerish-3",model:ROUTE.model,
+      choices:[{index:0,finish_reason:finalVariant==="length"?"length":"stop",message}],
+      usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123}}));
+     return {status:200,contentType:"application/json",contentLength:raw.length,chunks:(async function*(){yield raw;})()};
+    }
     const path=Object.keys(FILES)[index-1];
     const call={id:"opaque_fixture_"+index,type:"function",
       function:{name:"read",arguments:'{  "path": "'+path+'" }'}}; // noncanonical vendor arguments
@@ -73,7 +80,21 @@ test("trusted broker reconstructs from safe projections, persists before attempt
   }
   const last=inputs(t,prior);
   const denied=await runTrustedFixtureSlot(last.options,exchange);
-  assert.equal(denied.receipt.state,"unknown");assert.equal(denied.receipt.status,302);
+  const persisted=JSON.parse(readFileSync(join(root,"asen-3.receipt"),"utf8"));
+  assert.deepEqual(persisted,denied.receipt);
+  if(finalVariant==="redirect"){
+   assert.equal(persisted.state,"unknown");assert.equal(persisted.status,302);
+   assert.equal(persisted.reason,"http-status-not-200");
+  }else if(finalVariant==="extra-tool"){
+   assert.equal(persisted.state,"unknown");assert.equal(persisted.status,200);
+   assert.equal(persisted.reason,"final-extra-tool");
+  }else{
+   assert.equal(persisted.state,"verified");assert.equal(persisted.result,"answer-incomplete");
+   assert.equal(persisted.status,200);assert.equal(persisted.usage.total,123);
+   assert.equal(persisted.answerScore,null);
+  }
+  assert.equal(denied.projection,null);
+  assert.ok(existsSync(join(root,"campaign.terminal")));
   assert.equal(admitTrustedRelease(packTrustedRelease(denied,last.witness),last.witness,t.ticket.requestSha256,"fixture-only"),null);
   await assert.rejects(runTrustedFixtureSlot(last.options,exchange));
   await assert.rejects(runTrustedFixtureSlot(inputs(makeInvestigationFixtureArm("reference").beginTurn(),null).options,exchange));

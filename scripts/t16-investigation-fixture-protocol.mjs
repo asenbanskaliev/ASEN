@@ -6,6 +6,9 @@ import {MODEL} from "./t16-direct-http-json.mjs";
 export const FILES=Object.freeze({"data/reglas.txt":"B: salida 07:40; capacidad 12.\nA: salida 07:20; capacidad 5.\n","data/solicitud.txt":"Pasajeros: 9.\n"});
 export const MAX_PROVIDER_TURNS=3;
 const EXPECTED="B 07:40";
+const FINAL_FORMAT=/^[A-Z] (?:[01]\d|2[0-3]):[0-5]\d$/u;
+const HASH_ONLY_FINAL=new Set(["answer-incomplete","answer-no-content","answer-format-invalid","answer-refused"]);
+export const isHashOnlyFinalResult=x=>HASH_ONLY_FINAL.has(x);
 const ID=/^[A-Za-z0-9._:-]{1,160}$/u;
 const UTF8=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -61,20 +64,35 @@ function strictJson(input) {
 }
 
 
-function responseEnvelope(edge){
+function responseEnvelope(edge,mark){
  const status=edge?.status;
  if(status!==200)throw Error("status");
+ mark("response-size");
  check(edge.bytes instanceof Uint8Array&&edge.bytes.length>0&&edge.bytes.length<=16384);
+ mark("response-content-type");
  check(typeof edge.contentType==="string"&&edge.contentType.length<=96&&
    /^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?\s*$/iu.test(edge.contentType));
+ mark("response-content-encoding");
  check(edge.contentEncoding===undefined||typeof edge.contentEncoding==="string"&&/^identity$/iu.test(edge.contentEncoding));
+ mark("response-content-length");
  if(edge.contentLength!==undefined)check(typeof edge.contentLength==="string"&&
    /^[1-9]\d{0,4}$/u.test(edge.contentLength)&&Number(edge.contentLength)===edge.bytes.length);
- const r=strictJson(UTF8.decode(edge.bytes));
- check(isObject(r)&&!own(r,"error")&&r.object==="chat.completion"&&r.model===MODEL&&typeof r.id==="string"&&ID.test(r.id));
+ mark("response-utf8");
+ const decoded=UTF8.decode(edge.bytes);
+ mark("response-json");
+ const r=strictJson(decoded);
+ mark("response-object");
+ check(isObject(r)&&!own(r,"error")&&r.object==="chat.completion");
+ mark("response-model");
+ check(r.model===MODEL);
+ mark("response-id-shape");
+ check(typeof r.id==="string"&&ID.test(r.id));
+ mark("response-choice");
  check(Array.isArray(r.choices)&&r.choices.length===1&&isObject(r.choices[0])&&r.choices[0].index===0);
  const m=r.choices[0].message,u=r.usage;
+ mark("response-assistant");
  check(isObject(m)&&m.role==="assistant"&&!own(m,"function_call"));
+ mark("response-usage");
  check(isObject(u)&&token(u.prompt_tokens)&&u.prompt_tokens>0&&token(u.completion_tokens)&&
    token(u.total_tokens)&&u.total_tokens===u.prompt_tokens+u.completion_tokens);
  return {m,finish:r.choices[0].finish_reason,usage:{prompt:u.prompt_tokens,completion:u.completion_tokens,total:u.total_tokens},
@@ -125,21 +143,23 @@ export function makeInvestigationFixtureArm(arm){
      row.result=Number.isInteger(status)&&status>=400&&status<=499?"http-rejected":"http-unresolved";
      journal.push(row);phase="blocked";return {action:"stop",reason:row.result};
    }
-   let why="envelope";
+   let why="envelope",reason="response-object";
    try{
-     const r=responseEnvelope(response);
-     why="response-id";
+     const r=responseEnvelope(response,next=>{reason=next;});
+     why="response-id";reason="response-id-repeat";
      check(!responseIds.has(r.responseIdSha256));responseIds.add(r.responseIdSha256);
      Object.assign(row,{httpBodySha256:r.httpBodySha256,responseIdSha256:r.responseIdSha256,usage:r.usage});
      if(paths.size<2){
-       why="tool-shape";
+       why="tool-shape";reason="tool-finish-or-arity";
        check(r.finish==="tool_calls"&&(r.m.content===null||r.m.content===""||!own(r.m,"content"))&&
         Array.isArray(r.m.tool_calls)&&r.m.tool_calls.length===1);
        const c=r.m.tool_calls[0];
+       reason="tool-envelope";
        check(only(c,["id","type","function"])&&typeof c.id==="string"&&ID.test(c.id)&&c.type==="function"&&
          only(c.function,["name","arguments"])&&c.function.name==="read");
-       why="tool-allowlist";
+       why="tool-allowlist";reason="tool-arguments";
        const a=argsOf(c.function.arguments);
+       reason="tool-id-or-path-repeat";
        check(!ids.has(c.id)&&!paths.has(a.path));
        ids.add(c.id);
        pending={id:c.id,path:a.path,arguments:c.function.arguments,row};
@@ -147,16 +167,33 @@ export function makeInvestigationFixtureArm(arm){
        journal.push(row);phase="await-native-read";
        return {action:"read-fixture",toolCallId:c.id,path:a.path};
      }
-     why="final-message";
-     check(r.finish==="stop"&&(!own(r.m,"tool_calls")||r.m.tool_calls===null||
-        Array.isArray(r.m.tool_calls)&&r.m.tool_calls.length===0)&&typeof r.m.content==="string"&&
-        /^[A-Z] (?:[01]\d|2[0-3]):[0-5]\d$/u.test(r.m.content));
+     why="final-message";reason="final-extra-tool";
+     check(!own(r.m,"tool_calls")||r.m.tool_calls===null||
+        Array.isArray(r.m.tool_calls)&&r.m.tool_calls.length===0);
+     reason="final-finish";
+     check(r.finish==="stop"||r.finish==="length");
+     reason="final-content-shape";
+     check(r.m.content===null||typeof r.m.content==="string");
+     reason="final-refusal-shape";
+     check(!own(r.m,"refusal")||r.m.refusal===null||typeof r.m.refusal==="string");
+     let terminal=null;
+     if(r.finish==="length")terminal="answer-incomplete";
+     else if(typeof r.m.refusal==="string"&&r.m.refusal.length>0)terminal="answer-refused";
+     else if(r.m.content===null||r.m.content==="")terminal="answer-no-content";
+     else if(!FINAL_FORMAT.test(r.m.content))terminal="answer-format-invalid";
+     if(terminal!==null){
+       correct=terminal==="answer-format-invalid"?false:null;
+       if(typeof r.m.content==="string")row.answerSha256=answerSha256=hash(r.m.content);
+       row.answerScore=correct;row.result=terminal;
+       journal.push(row);phase="blocked";
+       return {action:"observed-final",result:terminal,correct}; // no text, no projection, no continuation
+     }
      correct=r.m.content===EXPECTED;answerSha256=hash(r.m.content);
-     row.result=correct?"answer-correct":"answer-wrong";row.answerSha256=answerSha256;
+     row.result=correct?"answer-correct":"answer-wrong";row.answerSha256=answerSha256;row.answerScore=correct;
      journal.push(row);phase="complete";
      return {action:"settled",answer:r.m.content,correct};
    }catch{
-     row.result="unverifiable-"+why;
+     row.result="unverifiable-"+why;row.reason=reason;
      journal.push(row);phase="blocked";return {action:"stop",reason:row.result};
    }
   },

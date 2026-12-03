@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createPublicKey} from "node:crypto";
 import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync,statfsSync,statSync} from "node:fs";
 import {join} from "node:path";
-import {FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
+import {FILES,makeInvestigationFixtureArm,isHashOnlyFinalResult} from "./t16-investigation-fixture-protocol.mjs";
 import {ROUTE,WORKFLOW_REF,verifyInvestigationGrant,exactReservation,projectValidatedReply} from "./t16-investigation-inert-route.mjs";
 import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {sha,encodeRequest} from "./t16-investigation-pipe-contract.mjs";
@@ -11,9 +11,9 @@ import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
 import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
-const ENABLE_LIVE_BROKER=true;
-const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAinu+a6bDxMkWFwHLWYjTul6VwPhvETemCXEc0dIHUms=\n-----END PUBLIC KEY-----\n";
-const INVESTIGATION_SIGNER_DER_SHA256="940e4927f1be4f02ee36e9c00ecb0588d3957a76d42bc9bad9a0b5ad94594b18";
+const ENABLE_LIVE_BROKER=false;
+const INVESTIGATION_SIGNER_PUBLIC_KEY=null;
+const INVESTIGATION_SIGNER_DER_SHA256="UNISSUED";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
@@ -129,37 +129,44 @@ async function runSlot(args,exchange,mode){
  const base={schema:"asen.t16.investigation.slot-receipt/v1",slot,mode,runId:scope.runId,workflowSha:scope.workflowSha,
   grantSha256:verified.grantSha256,artifactId:exact.witness.artifactId,publicBodySha256:exact.proof.publicBodySha256,
   reservationSha256:sha(pack(attempt))};
- const state={status:null};
+ const state={status:null,reason:null};
  const controller=new AbortController();
- let timer,out=null,row=null,attemptInvoked=false,started=null,elapsed=null;
+ let timer,out=null,row=null,attemptInvoked=false,started=null,elapsed=null,reason="dispatch-precondition";
  try{
   const remaining=Math.min(1500,verified.expiresAt*1000-Date.now());
   assert.ok(remaining>0);
-  const stop=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("BROKER_DEADLINE"));},remaining);});
+  const stop=new Promise((_,reject)=>{timer=setTimeout(()=>{reason="dispatch-deadline";controller.abort();reject(Error("BROKER_DEADLINE"));},remaining);});
   const capture=Promise.resolve().then(()=>{
    assert.ok(!controller.signal.aborted&&Date.now()<verified.expiresAt*1000);
-   started=performance.now();attemptInvoked=true;
+   started=performance.now();attemptInvoked=true;reason="transport-no-headers";
    return exchange(Object.freeze({url:ENDPOINT,model:ROUTE.model,method:"POST",redirect:"error",retryLimit:0,
     bytes:Buffer.from(expected.body),signal:controller.signal}));
   }).then(response=>captureBoundedHttp(response,controller.signal,state));
   const edge=await Promise.race([capture,stop]);
   elapsed=performance.now()-started;
+  reason="response-decoder";
   const verdict=expected.validator.recordHttp(expected.ticket,edge);
   const checked=expected.validator.summary().receipts.at(-1);
-  if(verdict.action==="stop")throw Error("BROKER_RESPONSE_INVALID");
+  if(verdict.action==="stop"){reason=checked.reason??"response-decoder";throw Error("BROKER_RESPONSE_INVALID");}
+  reason="response-id-repeat-global";
   assert.match(checked.responseIdSha256,HEX);
   assert.ok(![...receipts.values()].some(p=>p.providerResponseIdSha256===checked.responseIdSha256));
-  out=projectValidatedReply(verdict,checked,ordinal);
-  row={...base,state:"verified",status:200,result:checked.result,providerEnvelopeSha256:out.receipt.providerEnvelopeSha256,
-   providerResponseIdSha256:checked.responseIdSha256,projectionSha256:out.receipt.projectionSha256,usage:out.receipt.usage,exchangeMs:elapsed};
+  reason="response-projection";
+  if(verdict.action==="observed-final"){
+   assert.equal(ordinal,3);assert.ok(isHashOnlyFinalResult(checked.result));
+  }else out=projectValidatedReply(verdict,checked,ordinal);
+  row={...base,state:"verified",status:200,result:checked.result,providerEnvelopeSha256:checked.httpBodySha256,
+   providerResponseIdSha256:checked.responseIdSha256,projectionSha256:out?.receipt.projectionSha256??null,
+   usage:checked.usage,exchangeMs:elapsed};
+  if(ordinal===3)Object.assign(row,{answerScore:checked.answerScore,answerSha256:checked.answerSha256??null});
  }catch{
   row={...base,state:attemptInvoked?"unknown":"not-started",status:state.status,
-   result:"stopped-no-replacement",exchangeMs:elapsed};
+   result:"stopped-no-replacement",reason:reason==="dispatch-deadline"?reason:state.reason??reason,exchangeMs:elapsed};
  }finally{clearTimeout(timer);controller.abort();}
  if(out!==null)persist(root,slot+".projection",out.safe);
  // Even a validated wrong final answer retains its original receipt (no replacement).
  persist(root,slot+".receipt",pack(row));
- if(row.state!=="verified"||row.result==="answer-wrong"||slot===ORDER.at(-1)){
+ if(row.state!=="verified"||row.result==="answer-wrong"||isHashOnlyFinalResult(row.result)||slot===ORDER.at(-1)){
   persist(root,"campaign.terminal",pack({slot,runId:scope.runId,workflowSha:scope.workflowSha,mode,result:row.result}));
  }
  // Callers can release projection only after confirmed receipt fsync. No raw vendor response leaves process.
