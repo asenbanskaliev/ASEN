@@ -1,0 +1,133 @@
+name: T17 independent public DNS observation
+on:
+  push:
+    branches: ['feat/asen-equipo-E-E1-g2-t17-public-dns-observation-v3']
+    paths: ['.github/workflows/t17-public-dns-observation-v3.yml']
+permissions: {}
+jobs:
+  public-dns-only:
+    if: github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' && github.actor == 'asenbanskaliev' && github.triggering_actor == 'asenbanskaliev' && github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Observe two public recursive DNS answers
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_RUN_NUMBER" == 1 ]]
+          if ! summary="$(timeout --kill-after=2s 18s env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -I - "$GITHUB_RUN_ID" "$GITHUB_WORKFLOW_SHA" <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          import ipaddress, json, re, ssl, sys, time
+          from urllib.request import build_opener, ProxyHandler, HTTPSHandler, HTTPRedirectHandler, Request
+
+          HOST = "integrate.api.nvidia.com"
+          SOURCES = {
+              "google": ("https://dns.google/resolve?name=integrate.api.nvidia.com&type=A&do=1&cd=0", "application/json"),
+              "cloudflare": ("https://cloudflare-dns.com/dns-query?name=integrate.api.nvidia.com&type=A&do=1&cd=0", "application/dns-json"),
+          }
+          NAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
+
+          def need(flag):
+              if not flag:
+                  raise ValueError("unverified lookup")
+
+          def no_duplicates(pairs):
+              out = {}
+              for k, v in pairs:
+                  need(k not in out)
+                  out[k] = v
+              return out
+
+          def name(s):
+              need(type(s) is str and 0 < len(s) <= 254 and s.isascii())
+              n = s.lower().removesuffix(".")
+              need(NAME.fullmatch(n) is not None)
+              return n
+
+          class NeverRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  raise ValueError("redirect")
+
+          def ip(s):
+              need(type(s) is str and len(s) <= 15)
+              a = ipaddress.IPv4Address(s)
+              need(str(a) == s and a.is_global and not a.is_multicast and not a.is_reserved)
+              return s
+
+          def resolve(item):
+              source, (url, accept) = item
+              cx = ssl.create_default_context()
+              cx.minimum_version = ssl.TLSVersion.TLSv1_2
+              need(cx.check_hostname and cx.verify_mode == ssl.CERT_REQUIRED)
+              req = Request(url, method="GET", headers={"Accept": accept, "Accept-Encoding":"identity", "Cache-Control":"no-cache", "User-Agent":"ASEN-T17-public-dns-observer"})
+              started = time.time_ns() // 1_000_000
+              opener = build_opener(ProxyHandler({}), HTTPSHandler(context=cx), NeverRedirect())
+              with opener.open(req, timeout=6) as resp:
+                  need(resp.status == 200 and resp.geturl() == url and resp.headers.get_content_type() in ("application/json", "application/dns-json"))
+                  need(resp.headers.get("Content-Encoding","identity").lower() == "identity")
+                  age = resp.headers.get_all("Age") or []
+                  need(len(age) <= 1 and (not age or re.fullmatch(r"[0-9]{1,6}",age[0])))
+                  cache_age = int(age[0]) if age else 0
+                  wire = resp.read(16385)
+              ended = time.time_ns() // 1_000_000
+              need(0 <= ended - started <= 12000 and 0 < len(wire) <= 16384)
+              d = json.loads(wire.decode("utf-8", errors="strict"), object_pairs_hook=no_duplicates,
+                             parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+              q = d.get("Question")
+              need(type(d.get("Status")) is int and d["Status"] == 0 and d.get("TC") is False and d.get("CD",False) is False)
+              need(type(q) is list and len(q) == 1 and name(q[0]["name"]) == HOST and type(q[0]["type"]) is int and q[0]["type"] == 1)
+              answers = d.get("Answer")
+              need(type(answers) is list and 0 < len(answers) <= 32)
+              records = {}
+              for rr in answers:
+                  typ = rr.get("type")
+                  if type(typ) is not int or typ not in (1,5):
+                      continue
+                  owner, ttl = name(rr["name"]), rr["TTL"]
+                  need(type(ttl) is int and 0 <= ttl <= 604800)
+                  value = name(rr["data"]) if typ == 5 else ip(rr["data"])
+                  records.setdefault((owner,typ), []).append((value,ttl))
+              current, visited, chain, remaining = HOST, {HOST}, [], 604800
+              while (current,5) in records:
+                  entry = records[(current,5)]
+                  need(len(chain) < 8 and (current,1) not in records and len(entry) == 1)
+                  nxt, ttl = entry[0]
+                  need(nxt not in visited)
+                  chain.append([current,nxt,ttl])
+                  visited.add(nxt)
+                  remaining = min(remaining,ttl)
+                  current = nxt
+              endpoints = {}
+              for address, ttl in records.get((current,1), []):
+                  # Anchor at request start (not job completion); subtract any HTTP cache age
+                  # and a one-second rounding cushion, each alias TTL constrains the A record.
+                  expiry = started + (min(remaining,ttl) - cache_age - 1) * 1000
+                  if expiry > ended:
+                      endpoints[address] = min(expiry,endpoints.get(address,expiry))
+              need(0 < len(endpoints) <= 16)
+              return source, dict(startedAtMs=started, endedAtMs=ended, httpAgeSeconds=cache_age,
+                                  dnssecValidated=d.get("AD") is True, cname=chain, publicAExpiresAtMs=endpoints)
+
+          try:
+              with ThreadPoolExecutor(max_workers=2) as pool:
+                  observed=dict(pool.map(resolve,SOURCES.items()))
+              now=time.time_ns()//1_000_000
+              g=observed["google"]["publicAExpiresAtMs"]
+              c=observed["cloudflare"]["publicAExpiresAtMs"]
+              common={x:min(g[x],c[x]) for x in sorted(set(g)&set(c)) if min(g[x],c[x])>now}
+              need(bool(common))
+              result=dict(schema="asen.t17.public-dns-observation/v1",runId=sys.argv[1],workflowSha=sys.argv[2],
+                          hostname=HOST,exportedAtMs=now,observations=observed,intersectionExpiresAtMs=common,
+                          providerRequests=0,credentialsUsed=False)
+              summary=json.dumps(result,sort_keys=True,separators=(",",":"))
+              need(len(summary)<=7000)
+              print(summary)
+          except Exception:
+              sys.exit(1)
+          PY
+          )"; then
+            echo "T17_DNS_OBSERVATION_BLOCKED: no fresh public intersection verified." >&2
+            exit 1
+          fi
+          printf 'T17_PUBLIC_DNS %s\n' "$summary" | tee -a "$GITHUB_STEP_SUMMARY"
