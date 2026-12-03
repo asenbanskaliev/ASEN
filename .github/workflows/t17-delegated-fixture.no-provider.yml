@@ -1,4 +1,4 @@
-# PRIVATE DRAFT: not published. Requires separate scoped coordinator review/CAS.
+# Credential-free T17 synthetic proof only. No provider-backed trigger.
 name: T17 delegated synthetic fixture (not native T17)
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
           (cd subject; npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/delegated-deps.log" 2>&1) ||
             { echo 'Dependency provisioning failed'; exit 1; }
       - name: Verify the adapter and run the disposable provider-free fixture
-        if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') == ''
+        if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') == '' && hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -53,7 +53,7 @@ jobs:
           env -i "PATH=$PATH" "TMPDIR=$RUNNER_TEMP" node --import "$loader" control/proof/t17/delegated-fixture.mjs             "$PWD/subject" "$RUNNER_TEMP/t17-delegated-fixture.json"
           printf 'tested_sha=%s\nworkflow_sha=%s\nrun_id=%s\n%s\n'             '30836b90f931c679b5c6fc22bc42efd2f2da8691' "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID"             'Synthetic fixture only; no native human consent or acceptance; original T17 blocked.' >> "$GITHUB_STEP_SUMMARY"
       - name: Run exact Pi children with local-only synthetic transport
-        if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') != ''
+        if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') != '' && hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') == ''
         shell: bash
         run: |
           # Append to existing Ubuntu-only credential-free T17 proof job AFTER frozen npm ci --ignore-scripts.
@@ -104,10 +104,81 @@ jobs:
               assert r == {"name": name,"realPiProcess": True,"correlatedSelection": True,"toolCycles": cycle,"syntheticTransportRequests": requests}
           print("PASS: Real Pi processes=4, scoped writes=2, read-only judge sessions=2, synthetic local requests=6, provider requests=0, original T17 not admitted.")
           PY
+      - name: Run exact Pi bridge and parent over mocked SSE in a loopback-only namespace
+        if: hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$GITHUB_WORKSPACE/control/proof/t17"
+          candidate="$GITHUB_WORKSPACE/subject"
+          [[ "$(git -C "$candidate" rev-parse HEAD)" == 30836b90f931c679b5c6fc22bc42efd2f2da8691 ]]
+          [[ "$(git -C "$candidate" rev-parse HEAD^{tree})" == 4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec ]]
+          [[ "$(git -C "$GITHUB_WORKSPACE/control" rev-parse HEAD)" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${OPENROUTER_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${GROQ_API_KEY:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
+          (
+            cd "$proof"
+            sha256sum --check --status <<'SUMS'
+          a1f1e6402aced3002c8635169ad4640e1337b1cbca59b13760c733f97966c958  native-delegated-pi-bridge.mjs
+          a74c20b5442a1637782e31d32339a9f55fbd43d92835d63e6c21b690c4260d90  native-delegated-pi-bridge.test.mjs
+          c890b11a19d45c0177ba2388a774e7299322bcb24f18037468af5f33bd2e099f  t17-provider-sse.mjs
+          768fd89a856382e44f2036660d4ea72a07a7d096581388ae5da8c12e7524d30a  t17-provider-sse.test.mjs
+          a4219ed48b95123990e9f8fdcb6036399ad64fcb3fc3e30e5e1f143c7dc66038  t17-provider-parent.contract.mjs
+          04d6a006ce1564eb389a677fe6ebf66f0ce7875e1cd579d1da07a565eed0dddf  t17-provider-parent.integration.mjs
+          SUMS
+          )
+          printf '%s  %s\n' c020ee67503d50df3662c23a5687f440f34c85e04f20e63634961493ef34a321 "$candidate/package-lock.json" | sha256sum --check --status
+          node="$(command -v node)"
+          [[ "$("$node" -v)" == v22.19.0 ]]
+          sandbox="$(mktemp -d "$RUNNER_TEMP/t17-parent.XXXXXX")"
+          trap 'rm -rf -- "$sandbox"' EXIT
+          mkdir -m 700 "$sandbox/home" "$sandbox/tmp"
+          uid="$(id -u)"; gid="$(id -g)"
+          [[ "$uid" != 0 ]]
+          cd "$candidate"
+          if ! timeout --kill-after=5s 110s sudo -n /usr/bin/unshare --net -- /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            [[ "$(/usr/sbin/ip -o link show | wc -l)" -eq 1 ]]
+            [[ "$(/usr/sbin/ip -4 route show default)" == "" ]]
+            [[ "$(/usr/sbin/ip -6 route show default)" == "" ]]
+            exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs \
+              --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
+              /usr/bin/env -i PATH=/usr/bin:/bin HOME="$3/home" TMPDIR="$3/tmp" /bin/bash -euc '\''
+                "$1" --test "$2/native-delegated-pi-bridge.test.mjs" "$2/t17-provider-sse.test.mjs" > "$3/private.tap"
+                grep -qx "# pass 23" "$3/private.tap"
+                grep -qx "# fail 0" "$3/private.tap"
+                exec "$1" --import tsx "$2/t17-provider-parent.integration.mjs"
+              '\'' -- "$4" "$5" "$3"
+          ' -- "$uid" "$gid" "$sandbox" "$node" "$proof" >"$sandbox/summary.json" 2>"$sandbox/private.stderr"; then
+            echo 'T17 mocked-parent proof blocked; no output contents were published.' >&2
+            exit 1
+          fi
+          python3 - "$sandbox/summary.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              data = json.load(f)
+          assert set(data) == {"variant","head","roles","syntheticTransportRequests","providerCalls","accepted","originalT17Admitted"}
+          assert data["variant"] == "provider-free-native-pi-loopback"
+          assert data["head"] == "30836b90f931c679b5c6fc22bc42efd2f2da8691"
+          assert type(data["syntheticTransportRequests"]) is int and data["syntheticTransportRequests"] == 6
+          assert type(data["providerCalls"]) is int and data["providerCalls"] == 0
+          assert data["accepted"] is False and data["originalT17Admitted"] is False
+          assert len(data["roles"]) == 4
+          for r, (name, cycle, requests) in zip(data["roles"], [
+              ("worker-a",1,2),("worker-b",1,2),("judge-a",0,1),("judge-b",0,1)
+          ]):
+              assert r == {"name": name,"realPiProcess": True,"correlatedSelection": True,"toolCycles": cycle,"syntheticTransportRequests": requests}
+          PY
+          printf 'tested_sha=%s\nworkflow_sha=%s\nrun_id=%s\n%s\n' \
+            '30836b90f931c679b5c6fc22bc42efd2f2da8691' "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID" \
+            'PASS: 23 denial/contract tests; 4 real Pi processes; 2 scoped native writes; 2 tool-free judge sessions; 6 mock fetch streams; 0 provider requests; original T17 not admitted.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'T17 mocked parent/bridge proof passed. Original T17 remains not admitted.'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') == ''
+        if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') == '' && hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') == ''
         with:
           name: t17-delegated-synthetic-${{ github.run_id }}
           path: ${{ runner.temp }}/t17-delegated-fixture.json
           if-no-files-found: error
           retention-days: 7
+
