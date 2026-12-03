@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-proof-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
-        "files": [
-          ".github/workflows/t16-offline-preflight.yml",
-          "scripts/t16-rpc-smoke.mjs"
-        ],
-        "phase": "Prueba T16 aislada sin proveedor; no es aceptación real",
-        "startedAt": "2026-12-03T11:38:48.876Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2217,6 +2204,23 @@
       "status": "liberada-con-evidencia",
       "resultSha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
       "reason": "Candidato exacto, CI, Gate, prueba P04 y revisión registrados sin uso de proveedor."
+    },
+    {
+      "id": "manual-E-g2-t16-proof-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "files": [
+        ".github/workflows/t16-offline-preflight.yml",
+        "scripts/t16-rpc-smoke.mjs"
+      ],
+      "phase": "Prueba T16 aislada sin proveedor; no es aceptación real",
+      "startedAt": "2026-12-03T11:38:48.876Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "3c82eeb749c9347d1c3f1b8f70e520f183c14a72",
+      "reason": "Rama confirmada; sólo prueba sin proveedor; no aceptación ni cambios del candidato."
     }
   ],
   "temporaryOwnership": {},
@@ -6771,6 +6775,18 @@
       "requestedAt": "2026-12-02T07:57:15Z",
       "status": "solicitada-confirmada-en-curso",
       "scope": "Revisión completa incluida; no considerar iniciada como aprobada"
+    }
+  },
+  "realAcceptancePreparation": {
+    "t16": {
+      "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "workflowSha": "3c82eeb749c9347d1c3f1b8f70e520f183c14a72",
+      "status": "prueba-aislada-no-provider-publicada",
+      "providerCalls": 0,
+      "originalAdmitted": false,
+      "independentHumanAcceptance": false,
+      "mainChanged": false
     }
   }
 }
