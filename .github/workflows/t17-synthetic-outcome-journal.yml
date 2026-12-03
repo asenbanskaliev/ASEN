@@ -1,0 +1,50 @@
+name: T17 synthetic interruption evidence (no provider)
+on:
+  push:
+    branches: ['proof/asen-t17-synthetic-outcome-journal']
+    paths:
+      - '.github/workflows/t17-synthetic-outcome-journal.yml'
+      - 'proof/t17/synthetic-outcome/**'
+permissions:
+  contents: read
+jobs:
+  isolated-synthetic-crash:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/proof/asen-t17-synthetic-outcome-journal' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact checkout and hard interruption evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA}" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD^)" == ae51efee727d0159e9430a5d290eb067ef6992c7 ]]
+          node_bin="$(command -v node)"
+          fixture="$PWD/proof/t17/synthetic-outcome/t17-synthetic-outcome-journal.test.mjs"
+          output="$RUNNER_TEMP/t17-dummy-outcome.json"
+          env -i PATH=/usr/bin:/bin LC_ALL=C T17_DUMMY_SANITIZED_OUTPUT="$output" "$node_bin" --test "$fixture"
+          env -i PATH=/usr/bin:/bin LC_ALL=C "$node_bin" --input-type=module - "$output" <<'JS'
+          import assert from "node:assert/strict";
+          import {lstatSync,readFileSync} from "node:fs";
+          const p=process.argv[2], st=lstatSync(p);
+          assert.ok(st.isFile() && st.size > 0 && st.size < 512 && (st.mode & 0o077) === 0);
+          assert.deepEqual(JSON.parse(readFileSync(p,"utf8")),{
+           scope:"synthetic-only",hardInterruption:"SIGKILL",fixtureSurvived:true,durableReserved:1,
+           durableTlsStarted:1,durableWriteStarted:0,journalVerified:false,httpAttemptUpperBound:null,
+           originalT17Admitted:false,providerContact:false
+          });
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-synthetic-crash-receipt
+          path: ${{ runner.temp }}/t17-dummy-outcome.json
+          if-no-files-found: error
+          retention-days: 1
