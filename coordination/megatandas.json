@@ -249,8 +249,8 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "P04 5a740e77028174b011e995376d1f9decc66ddca2: siete reparaciones publicadas, CI y bancos pendientes. CTX-6 revisión final 7356147939 solicitada. RPC y CTX-3 admitidos; integrar tras puertas exactas.",
-      "blocker": "Revisiones independientes exactas P04 y CTX-6 pendientes; aceptación integral G5/G6 pendiente.",
+      "next": "#179 7d7c73aeb6e89a922e37b825f7db5b0775269c57: revisar CI 47072540158 y Release Gate 47072539973 del SHA exacto. Pedir una sola revisión independiente de la combinación si verdes y cuota incluida. Después revalidar matriz 18+12 con B/C, sin proveedores ni main.",
+      "blocker": "El candidato conjunto aún no tiene validación y revisión completas; no confundir resultados de las cuatro PR fuente con los del candidato.",
       "generation": 2,
       "pr": 163,
       "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
@@ -773,59 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-integracion-p04-ctx-rpc-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-        "branch": "feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203",
-        "files": [
-          ".github/workflows/p04-conpty-evidence.yml",
-          ".github/workflows/p04-dual-real-recovery.yml",
-          ".github/workflows/p04-native-approved-fixture.yml",
-          ".github/workflows/p04-writer-real-github.yml",
-          "odd/tasks/INDEX.md",
-          "odd/tasks/p04-aceptacion-nativa.md",
-          "odd/tasks/p04-ensayo-dos-writers.md",
-          "scripts/p04-atomic-receipt.d.mts",
-          "scripts/p04-atomic-receipt.mjs",
-          "scripts/p04-child-guard.py",
-          "scripts/p04-dual-admission.mjs",
-          "scripts/p04-dual-cleanup.mjs",
-          "scripts/p04-ensayo-humano.mjs",
-          "scripts/p04-native-ui-observation.mjs",
-          "scripts/p04-two-real-writers.mjs",
-          "scripts/p04-writer-diagnostics.d.mts",
-          "scripts/p04-writer-diagnostics.mjs",
-          "scripts/p04-writer-real-github.ts",
-          "scripts/test-p04-conpty.mjs",
-          "src/runtime/agents/parallel-parent-supervisor.ts",
-          "tests/fixtures/p04-conpty-supervisor.cpp",
-          "tests/p04-atomic-receipt.test.mjs",
-          "tests/p04-child-guard.test.py",
-          "tests/p04-dual-admission.test.mjs",
-          "tests/p04-dual-cancel.test.mjs",
-          "tests/p04-dual-cleanup.test.mjs",
-          "tests/p04-native-ui-observation.test.mjs",
-          "tests/p04-retired-provider.test.mjs",
-          "tests/p04-writer-diagnostics.test.mjs",
-          "tests/parallel-parent-link-identity-b.test.ts",
-          "src/memory/pi-integration.ts",
-          "tests/pi-memory-integration.test.ts",
-          "tests/ask-user-rpc.test.ts",
-          "extensions/asen.ts",
-          "tests/pi-host-preflight.test.ts",
-          "tests/plan-context.test.ts"
-        ],
-        "phase": "Reconciliar seis discusiones e integrar #169/#176/#177/#178 en candidato no main",
-        "sourceHeads": {
-          "169": "5c228401ef73a3ea84ae78d30e723779219c7809",
-          "176": "43a87f3ce0b276a81f564837e6577d12464c203c",
-          "177": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
-          "178": "642a0f4f084edbc681858818444a9206b590afac"
-        }
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2261,11 +2209,11 @@
     "sha": "ab17255d9569f874e196407ab12bd321ab827acc"
   },
   "consolidation": {
-    "pr": 163,
-    "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
-    "mergeSha": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
-    "base": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
-    "status": "M1-M2 y cortes M4-M5 integrados; P04 y aceptación integral pendientes",
+    "pr": 179,
+    "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+    "mergeSha": null,
+    "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
+    "status": "candidato combinado abierto; CI, Release Gate y revisión independiente exactas pendientes; no admisión",
     "previousCandidate": {
       "pr": 159,
       "sha": "f1a6d3b0a072da0dc9154366f4763c1ff5811c25",
@@ -3962,28 +3910,126 @@
       }
     },
     "ci": {
-      "run": 46076256326,
-      "result": "success",
-      "release": 46076256308,
-      "quick": 46074079343,
-      "architecture": 46074079371,
-      "pi": 46074079395,
-      "matrix": 46074079376,
-      "g08": 140764559566,
-      "integrated": 140764559332
+      "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+      "latest": [
+        {
+          "id": 47072540068,
+          "name": "Phase 0 Architecture",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47072540158,
+          "name": "CI",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 47072539973,
+          "name": "Release Gate",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 47072539928,
+          "name": "Pi Free Smoke",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 47072539930,
+          "name": "Pi 1.2 runtime evidence",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 47072540077,
+          "name": "CI rápida",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ]
     },
     "review": {
-      "source": "CodeRabbit",
-      "check": "success",
-      "summary": 7216884113,
-      "actionable": 0,
-      "resolved": 66,
-      "open": 0,
-      "mergeRisk": "low-assessed-changes-only",
-      "architectureRisk": "moderate",
-      "limitations": "Path filters excluded changed files; revisión incremental, no auditoría universal. Riesgo residual de clave en workflow modificable por PR y copias temporales tras cierre abrupto; verificar protección independiente y limpieza en M6."
+      "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+      "confirmed": false,
+      "openThreads": null,
+      "scope": "Revisión independiente de la combinación, no heredada de las PR fuente."
     },
-    "globalFull": false
+    "globalFull": false,
+    "includes": [
+      169,
+      176,
+      177,
+      178
+    ],
+    "receiver": {
+      "pr": 163,
+      "sha": "39cbe3178b03be975374cfb1f18c07397c47f503",
+      "mergeSha": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
+      "base": "ca0ff94d62c0f3cf81cf2e2287b5631c1dc38f0c",
+      "status": "M1-M2 y cortes M4-M5 integrados; P04 y aceptación integral pendientes",
+      "ci": {
+        "run": 46076256326,
+        "result": "success",
+        "release": 46076256308,
+        "quick": 46074079343,
+        "architecture": 46074079371,
+        "pi": 46074079395,
+        "matrix": 46074079376,
+        "g08": 140764559566,
+        "integrated": 140764559332
+      },
+      "review": {
+        "source": "CodeRabbit",
+        "check": "success",
+        "summary": 7216884113,
+        "actionable": 0,
+        "resolved": 66,
+        "open": 0,
+        "mergeRisk": "low-assessed-changes-only",
+        "architectureRisk": "moderate",
+        "limitations": "Path filters excluded changed files; revisión incremental, no auditoría universal. Riesgo residual de clave en workflow modificable por PR y copias temporales tras cierre abrupto; verificar protección independiente y limpieza en M6."
+      }
+    },
+    "branch": "feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203",
+    "tree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
+    "sourceAdmissions": [
+      {
+        "pr": 169,
+        "sha": "5c228401ef73a3ea84ae78d30e723779219c7809",
+        "scope": "técnico P04 controlado sin proveedor",
+        "ci": 47029496544,
+        "gate": 47029496375,
+        "review": 144016614171,
+        "openThreads": 0
+      },
+      {
+        "pr": 176,
+        "sha": "43a87f3ce0b276a81f564837e6577d12464c203c",
+        "scope": "CTX-3",
+        "ci": 46749945746,
+        "gate": 46749945787,
+        "openThreads": 0
+      },
+      {
+        "pr": 177,
+        "sha": "7ea554ea6187eb8d3261c972bada107dcc2eefbd",
+        "scope": "RPC",
+        "ci": 46811350891,
+        "gate": 46811351001,
+        "openThreads": 0
+      },
+      {
+        "pr": 178,
+        "sha": "642a0f4f084edbc681858818444a9206b590afac",
+        "scope": "CTX-6",
+        "ci": 46886287147,
+        "gate": 46886287149,
+        "review": 143714650145,
+        "openThreads": 0
+      }
+    ]
   },
   "gentleShell5": {
     "planBranch": "feat/flujo-de-agentes-20261115",
