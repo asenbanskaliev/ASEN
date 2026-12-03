@@ -1,0 +1,53 @@
+name: T16 Investigation shortened budget cutoff
+on:
+  push:
+    branches: [test/asen-t16-investigation-tight-window-20261203]
+    paths: [.github/workflows/t16-investigation-tight-window.yml, scripts/t16-investigation-time-budget*]
+permissions: {contents: read}
+jobs:
+  cutoff-keyless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the exact disabled source and operational script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b8e65684fee593d8522a7a2aa66b8382a9cb4bfd
+          grep -q 'false && github.event_name' .github/workflows/t16-investigation-live.yml
+          ! grep -q 'secrets\.NVIDIA_API_KEY' .github/workflows/t16-investigation-live.yml
+          grep -q 'INVESTIGATION_SIGNER_PUBLIC_KEY=null' scripts/t16-investigation-trusted-broker.mjs
+          for script in scripts/t16-investigation-live-{lease,host-slot,egress-phase}.sh scripts/t16-investigation-dynamic-control.sh; do bash -n "$script"; done
+          for script in scripts/t16-investigation-{trusted-host,trusted-broker,time-budget}.mjs; do node --check "$script"; done
+      - name: Exercise one-use slot timing and real monotonic expiry without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network=none --read-only --user 20000:20000 \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/scripts,target=/fixture,readonly" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=16m,mode=1777 \
+            node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9 \
+            /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT=1 \
+            bash -euo pipefail -c '
+              node --test /fixture/t16-investigation-time-budget.test.mjs /fixture/t16-investigation-egress-policy.test.mjs
+              t=/fixture/t16-investigation-time-budget.mjs
+              p=/tmp/window.json
+              test "$(node "$t" issue-floor-ms)" = 122000
+              test "$(node "$t" first-floor-ms)" = 109000
+              node "$t" open asen-1 "$p"
+              initial="$(node "$t" remaining-read asen-1 "$p")"
+              test "$initial" = 7000
+              if node "$t" open asen-1 "$p"; then exit 1; fi
+              if node "$t" assert asen-2 "$p"; then exit 1; fi
+              test -n "$(node "$t" remaining-read asen-1 "$p")"
+              sleep 12.1
+              if node "$t" remaining-read asen-1 "$p"; then exit 1; fi
+              if node "$t" assert asen-1 "$p"; then exit 1; fi
+              printf "window_before_expiry=accepted wrong_slot=refused cannot_reopen=true after_expiry=refused provider_requests=0\n"
+            ' | tee -a "$GITHUB_STEP_SUMMARY"

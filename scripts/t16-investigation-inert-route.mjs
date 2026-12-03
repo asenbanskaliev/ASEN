@@ -7,7 +7,7 @@ import {sha,verifyRequest} from "./t16-investigation-pipe-contract.mjs";
 
 export const ROUTE=Object.freeze({protocol:"https:",hostname:"integrate.api.nvidia.com",
  path:"/v1/chat/completions",method:"POST",model:MODEL,retryLimit:0,redirectLimit:0,
- maxPerArm:3,maxTotal:6,productionAvailable:true});
+ maxPerArm:3,maxTotal:6,productionAvailable:false});
 export const LEASE_REF="refs/heads/coordination/asen-t16-investigation-repeat2-once-20261203";
 export const WORKFLOW_REF="asenbanskaliev/ASEN/.github/workflows/t16-investigation-live.yml@refs/heads/test/asen-t16-investigation-repeat2-20261203";
 const AUD="asen.t16.investigation.live";

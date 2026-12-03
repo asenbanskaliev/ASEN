@@ -28,15 +28,8 @@ export function publicIpv4(value){
  return value;
 }
 
-export function remainingPairBudgetMs({clockMs=Date.now(),expiresAtMs,ordinalIndex}){
- assert.ok(Number.isSafeInteger(clockMs)&&Number.isSafeInteger(expiresAtMs));
- assert.ok(Number.isSafeInteger(ordinalIndex)&&ordinalIndex>=0&&ordinalIndex<6);
- // 12s total artifact index/read + 8s transfer/runner/TLS per remaining slot,
- // 15s for the still-pending cross-product native launch, 10s reserve.
- const requiredMs=(6-ordinalIndex)*20000+(ordinalIndex<3?15000:0)+10000;
- const remainingMs=expiresAtMs-clockMs;
- return Object.freeze({allowed:remainingMs>=requiredMs,remainingMs,requiredMs});
-}
+// Keep prior import compatibility; tests and live broker share one source.
+export {remainingPairBudgetMs} from "./t16-investigation-time-budget.mjs";
 
 export function verifyInvestigationEgress(bytes,signatureBase64Url,anchor,{runId,workflowSha,grantSha256,grantNotBefore,grantExpiresAt},now){
  assert.ok(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=4096);

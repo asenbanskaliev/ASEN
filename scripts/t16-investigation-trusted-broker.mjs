@@ -8,12 +8,13 @@ import {ROUTE,WORKFLOW_REF,verifyInvestigationGrant,exactReservation,projectVali
 import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {sha,encodeRequest} from "./t16-investigation-pipe-contract.mjs";
 import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
+import {ISSUE_FLOOR_MS} from "./t16-investigation-time-budget.mjs";
 import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
-const ENABLE_LIVE_BROKER=true;
-const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAryoy1aKuWzO7PMuAR47X4eD9EMOuX0LJV4RQvwGXgeU=\n-----END PUBLIC KEY-----\n";
-const INVESTIGATION_SIGNER_DER_SHA256="d8a6a431c4a4f2a8a54577c36d88140c1476190a6ea07b2e4438772eeec12db4";
+const ENABLE_LIVE_BROKER=false;
+const INVESTIGATION_SIGNER_PUBLIC_KEY=null;
+const INVESTIGATION_SIGNER_DER_SHA256="UNISSUED";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
@@ -194,6 +195,7 @@ export function deriveTrustedEgressPlan(args){
  // Reverify to bind exact TLS deadline before constructing the adapter. No credential lookup here.
  const pinned={...args,signed:{...args.signed,anchor:INVESTIGATION_SIGNER_PUBLIC_KEY}};
  const t=verifyInvestigationGrant(pinned.signed.bytes,pinned.signed.sig,pinned.signed.anchor,pinned.scope,Math.floor(Date.now()/1000));
+ assert.ok((t.expiresAt-JSON.parse(pinned.signed.bytes).notBefore)*1000>=ISSUE_FLOOR_MS);
  const policy=verifyInvestigationEgress(pinned.egress.bytes,pinned.egress.sig,INVESTIGATION_SIGNER_PUBLIC_KEY,
   {...s,grantSha256:t.grantSha256,grantNotBefore:JSON.parse(pinned.signed.bytes).notBefore,grantExpiresAt:t.expiresAt},Math.floor(Date.now()/1000));
  assert.ok(remainingPairBudgetMs({expiresAtMs:policy.expiresAtMs,ordinalIndex:ORDER.indexOf(args.slot)}).allowed);

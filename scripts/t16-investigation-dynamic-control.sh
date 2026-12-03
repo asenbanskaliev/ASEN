@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="$1" campaign="$2" slot="$3"
-readonly ALLOW_PROVIDER_CAMPAIGN=true
+readonly ALLOW_PROVIDER_CAMPAIGN=false
 if [ "$campaign" = investigation-live ]; then
   test "$ALLOW_PROVIDER_CAMPAIGN" = true
   test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
@@ -15,15 +15,21 @@ fi
 root="$RUNNER_TEMP/t16-dynamic"
 ready="$root/$campaign/ready/$slot.json"
 selected="$RUNNER_TEMP/t16-upload/$campaign/$slot"
+timing="proof/scripts/t16-investigation-time-budget.mjs"
+window="$selected/slot-window.json"
+mono_ms(){ awk '{printf "%.0f\n",$1*1000}' /proc/uptime; }
 if [ "$mode" = prepare ]; then
-  for ((waited=0;waited<500;waited++)); do
+  ready_limit=100000
+  if [ "$campaign" = investigation-live ]; then ready_limit="$(node "$timing" native-ready-ms "$slot")"; fi
+  ready_deadline=$(($(mono_ms)+ready_limit))
+  until [ -f "$ready" ]; do
+    if (($(mono_ms)>=ready_deadline)); then echo "INVESTIGATION_NATIVE_READY_WINDOW_CLOSED"; exit 1; fi
     if [ -f "$root/exit" ]; then
       printf 'trusted_supervisor_exit=%s\n' "$(cat "$root/exit")"
       grep -xhE 'T16_DIAG (asen|reference|workflow) [A-Z_]+' "$root/$campaign/"*.diag || true
       exit 1
     fi
-    if [ -f "$ready" ]; then break; fi
-    sleep .2
+    sleep .1
   done
   test -f "$ready" && test ! -L "$ready" && test "$(wc -c < "$ready")" -lt 2048
   jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg cam "$campaign" --arg slot "$slot" '
@@ -39,6 +45,10 @@ if [ "$mode" = prepare ]; then
   ' "$ready" >/dev/null
   mkdir -p -m 700 "$selected"
   install -m 600 "$ready" "$selected/reservation.json"
+  # The first window opens only after DoH and external lease acquisition.
+  if [ "$campaign" = investigation-live ] && [ "$slot" != asen-1 ]; then
+    node "$timing" open "$slot" "$window"
+  fi
   exit
 fi
 test "$mode" = authenticate
@@ -48,19 +58,28 @@ artifact="t16-$campaign-$slot"
 # GitHub can finalize the upload before its read-side index exposes the immutable ID.
 # Retry only read-only 404s on this ID, never a provider request or an upload.
 # A single control-plane window covers both metadata and ZIP; it cannot extend the signed POST window.
-index_deadline=$((SECONDS+12))
+index_budget="$(node "$timing" index-limit-ms)"
+if [ "$campaign" = investigation-live ]; then
+  index_budget="$(node "$timing" remaining-read "$slot" "$window")"
+fi
+index_deadline=$(($(mono_ms)+index_budget))
 read_index() {
-  local where="$1" out="$2" i remaining
+  local where="$1" out="$2" i remaining duration
   for ((i=0;i<12;i++)); do
-    remaining=$((index_deadline-SECONDS))
+    remaining=$((index_deadline-$(mono_ms)))
     if (( remaining <= 0 )); then break; fi
-    if (( remaining > 3 )); then remaining=3; fi
-    if (ulimit -f 32; timeout "${remaining}s" gh api "$where" > "$out" 2> "$selected/gh.err"); then
+    if (( remaining > 3000 )); then remaining=3000; fi
+    duration="$(printf '%d.%03ds' "$((remaining/1000))" "$((remaining%1000))")"
+    if (ulimit -f 32; timeout "$duration" gh api "$where" > "$out" 2> "$selected/gh.err"); then
       printf 'github_read_available after_attempt=%s\n' "$((i+1))"
       return 0
     fi
     grep -q 'HTTP 404' "$selected/gh.err" || { echo "GITHUB_READ_REJECTED"; return 1; }
-    sleep 1
+    # Never sleep beyond the common immutable-ID read envelope.
+    remaining=$((index_deadline-$(mono_ms)))
+    if ((remaining<=0)); then break; fi
+    if ((remaining>500)); then remaining=500; fi
+    sleep "$(printf '%d.%03ds' "$((remaining/1000))" "$((remaining%1000))")"
   done
   echo "GITHUB_ARTIFACT_NOT_VISIBLE_WHILE_PI_LIVE"
   return 1
@@ -92,5 +111,6 @@ if [ "$campaign" = investigation-live ] || { [ "$campaign" = positive ] &&
   mkdir -p -m 700 "$root/trusted-archives"
   install -m 600 "$selected/extracted" "$root/trusted-archives/$slot.json"
 fi
+if [ "$campaign" = investigation-live ]; then node "$timing" assert "$slot" "$window"; fi
 mv "$target.tmp" "$target"
 printf 'authenticated_slot=%s/%s artifact=%s archive=%s\n' "$campaign" "$slot" "$ARTIFACT_ID" "$DIGEST"

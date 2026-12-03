@@ -11,8 +11,12 @@ shared="$RUNNER_TEMP/t16-dynamic"
 mode="${1:?missing scope operation}"
 if [ "$mode" = prepare ]; then
   slot=asen-1
+  timing="proof/scripts/t16-investigation-time-budget.mjs"
+  window="$RUNNER_TEMP/t16-upload/investigation-live/asen-1/slot-window.json"
+  node "$timing" assert "$slot" "$window"
   compute_investigation_contract
   prepare_investigation_egress
+  node "$timing" assert "$slot" "$window"
   printf 'egress_capsule_sealed=true capsule_sha256=%s\n' "$(sha256sum "$root/egress-capsule/capsule.json" | cut -d' ' -f1)"
   exit
 fi

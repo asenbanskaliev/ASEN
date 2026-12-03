@@ -3,7 +3,7 @@
 set +x
 set -euo pipefail
 umask 077
-readonly SLOT_PROCESS_ENABLED=true
+readonly SLOT_PROCESS_ENABLED=false
 fixture=0
 if [ "${T16_TRUSTED_FIXTURE-}" = 1 ]; then
   test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
@@ -52,6 +52,8 @@ kernel_mount=()
 if [ "$fixture" = 0 ]; then
   # Read-only checks: the same earlier keyless capsule, grant and slot budget.
   reuse_verified_investigation_egress
+  window="$RUNNER_TEMP/t16-upload/investigation-live/$slot/slot-window.json"
+  node proof/scripts/t16-investigation-time-budget.mjs assert "$slot" "$window"
   provider_token="${NVIDIA_API_KEY-}"
   unset NVIDIA_API_KEY
   [[ "$provider_token" =~ ^[A-Za-z0-9._~+/-]{16,512}={0,2}$ ]]
@@ -68,7 +70,8 @@ if [ "$fixture" = 1 ]; then
     arg=(run-fixture /broker-ledger /witness /archive /lease /release "$slot")
   fi
 else
-  arg=(/broker-ledger /witness /archive /lease /release "$slot" slot /egress-kernel.json)
+  arg=(/broker-ledger /witness /archive /lease /release "$slot" slot /egress-kernel.json /slot-window.json)
+  kernel_mount+=(--mount "type=bind,source=$window,target=/slot-window.json,readonly")
 fi
 stdin_mode=()
 if [ "$fixture" = 0 ]; then stdin_mode=(-i --ulimit core=0); fi

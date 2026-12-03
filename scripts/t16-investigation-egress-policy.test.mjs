@@ -25,8 +25,8 @@ test("strict signed exact route, no DNS, one absolute pair window",()=>{
  assert.throws(()=>publicIpv4("198.18.0.2"));
  assert.match(renderKernelPolicy("198.18.0.2",{fixtureOnly:true}),/ip daddr 198\.18\.0\.2 tcp dport 443/);
  const expiresAtMs=now*1000+180000;
- assert.equal(remainingPairBudgetMs({clockMs:now*1000+35000,expiresAtMs,ordinalIndex:0}).requiredMs,145000);
- assert.ok(remainingPairBudgetMs({clockMs:now*1000+35000,expiresAtMs,ordinalIndex:0}).allowed);
- assert.ok(!remainingPairBudgetMs({clockMs:now*1000+36000,expiresAtMs,ordinalIndex:0}).allowed);
- assert.ok(!remainingPairBudgetMs({clockMs:now*1000+151000,expiresAtMs,ordinalIndex:5}).allowed);
+ assert.equal(remainingPairBudgetMs({clockMs:now*1000+71000,expiresAtMs,ordinalIndex:0}).requiredMs,109000);
+ assert.ok(remainingPairBudgetMs({clockMs:now*1000+71000,expiresAtMs,ordinalIndex:0}).allowed);
+ assert.ok(!remainingPairBudgetMs({clockMs:now*1000+71001,expiresAtMs,ordinalIndex:0}).allowed);
+ assert.ok(!remainingPairBudgetMs({clockMs:now*1000+156001,expiresAtMs,ordinalIndex:5}).allowed);
 });
