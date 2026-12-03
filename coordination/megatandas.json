@@ -773,25 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-hosted-mock-parent-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
-        "files": [
-          "proof/t17/native-delegated-pi-bridge.mjs",
-          "proof/t17/native-delegated-pi-bridge.test.mjs",
-          "proof/t17/t17-provider-sse.mjs",
-          "proof/t17/t17-provider-sse.test.mjs",
-          "proof/t17/t17-provider-parent.contract.mjs",
-          "proof/t17/t17-provider-parent.integration.mjs",
-          ".github/workflows/t17-delegated-fixture.no-provider.yml"
-        ],
-        "phase": "Cuatro Pi nativos con padre mock, seis llamadas locales, nunca proveedor",
-        "startedAt": "2026-12-03T12:56:30.528Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2378,6 +2360,28 @@
       "status": "liberada-tras-publicar",
       "resultSha": "6d86ed3b7a6fd755bf3d9ee2125bdac64324ec61",
       "reason": "Prueba nueva de durabilidad sin repetir casos nativos ni proveedor."
+    },
+    {
+      "id": "manual-E-g2-t17-hosted-mock-parent-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
+      "files": [
+        "proof/t17/native-delegated-pi-bridge.mjs",
+        "proof/t17/native-delegated-pi-bridge.test.mjs",
+        "proof/t17/t17-provider-sse.mjs",
+        "proof/t17/t17-provider-sse.test.mjs",
+        "proof/t17/t17-provider-parent.contract.mjs",
+        "proof/t17/t17-provider-parent.integration.mjs",
+        ".github/workflows/t17-delegated-fixture.no-provider.yml"
+      ],
+      "phase": "Cuatro Pi nativos con padre mock, seis llamadas locales, nunca proveedor",
+      "startedAt": "2026-12-03T12:56:30.528Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "796c887993366c0e9eac8321243455c0479df51c",
+      "reason": "Puente con padre simulado, sin proveedor ni repetir pruebas anteriores."
     }
   ],
   "temporaryOwnership": {},
@@ -6971,7 +6975,9 @@
       "independentHumanAcceptance": false,
       "mainChanged": false,
       "nativeLoopbackWorkflowSha": "9f686373de182d991a877fffda605f63fc124f82",
-      "nativeLoopbackStatus": "publicada-espera-validacion"
+      "nativeLoopbackStatus": "publicada-espera-validacion",
+      "nativeMockParentWorkflowSha": "796c887993366c0e9eac8321243455c0479df51c",
+      "nativeMockParentStatus": "publicada-espera-validacion"
     }
   }
 }
