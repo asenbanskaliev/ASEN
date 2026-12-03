@@ -773,7 +773,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-p04-proof-179-followup-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "0b87a213829287f02209cc8d4d7a260b310c34a2",
+        "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
+        "files": [
+          ".github/workflows/p04-proof-179-no-provider.yml"
+        ],
+        "phase": "Retestar solamente P04 del SHA #179, reutilizando la rama de prueba sin PR ni proveedores."
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
