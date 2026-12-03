@@ -773,30 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-conjunction-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
-        "files": [
-          ".github/workflows/t17-delegated-fixture.no-provider.yml",
-          "proof/t17/t17-external-test-signing.pub.pem",
-          "proof/t17/t17-synthetic-conjunction.test.mjs",
-          "proof/t17/t17-synthetic-conjunction.mjs",
-          "proof/t17/t17-external-synthetic-sealer.test.mjs",
-          "proof/t17/t17-external-synthetic-sealer.mjs",
-          "proof/t17/ipc/t17-synthetic-handoff-stdio.test.mjs",
-          "proof/t17/ipc/t17-ipc-hosted.sh",
-          "proof/t17/ipc/t17-ipc-native-integration.mjs",
-          "proof/t17/ipc/t17-ipc-mock-broker.mjs",
-          "proof/t17/ipc/t17-ipc-guard.py",
-          "proof/t17/ipc/prepare-t17-synthetic-handoff.mjs"
-        ],
-        "phase": "Conjunción sintética del permiso de una sola ejecución con IPC aislado; sin proveedor",
-        "startedAt": "2026-12-03T13:27:26.580Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2460,6 +2437,33 @@
       "status": "liberada-tras-publicar",
       "resultSha": "f53d539713889a4a2c7eeb8505823e528308f762",
       "reason": "Nuevo aislamiento no-provider, sin repetir padre mock anterior."
+    },
+    {
+      "id": "manual-E-g2-t17-conjunction-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
+      "files": [
+        ".github/workflows/t17-delegated-fixture.no-provider.yml",
+        "proof/t17/t17-external-test-signing.pub.pem",
+        "proof/t17/t17-synthetic-conjunction.test.mjs",
+        "proof/t17/t17-synthetic-conjunction.mjs",
+        "proof/t17/t17-external-synthetic-sealer.test.mjs",
+        "proof/t17/t17-external-synthetic-sealer.mjs",
+        "proof/t17/ipc/t17-synthetic-handoff-stdio.test.mjs",
+        "proof/t17/ipc/t17-ipc-hosted.sh",
+        "proof/t17/ipc/t17-ipc-native-integration.mjs",
+        "proof/t17/ipc/t17-ipc-mock-broker.mjs",
+        "proof/t17/ipc/t17-ipc-guard.py",
+        "proof/t17/ipc/prepare-t17-synthetic-handoff.mjs"
+      ],
+      "phase": "Conjunción sintética del permiso de una sola ejecución con IPC aislado; sin proveedor",
+      "startedAt": "2026-12-03T13:27:26.580Z",
+      "status": "liberada-tras-verificar",
+      "resultSha": "aa78a78b53c9285f320d9255b208bc26a3286ba6",
+      "reason": "Paso de GitHub verde: autorización sintética exacta, aislamiento y seis llamadas simuladas; cero proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -7061,7 +7065,15 @@
       "nativeMockParentWorkflowSha": "796c887993366c0e9eac8321243455c0479df51c",
       "nativeMockParentStatus": "publicada-espera-validacion",
       "privateIpcWorkflowSha": "f53d539713889a4a2c7eeb8505823e528308f762",
-      "privateIpcStatus": "publicada-espera-validacion"
+      "privateIpcStatus": "publicada-espera-validacion",
+      "syntheticConjunction": {
+        "workflowSha": "aa78a78b53c9285f320d9255b208bc26a3286ba6",
+        "runId": 47115939876,
+        "jobId": 144286832566,
+        "status": "verificada-sin-proveedor",
+        "providerCalls": 0,
+        "originalT17Accepted": false
+      }
     }
   }
 }
