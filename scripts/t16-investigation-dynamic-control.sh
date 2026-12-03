@@ -73,7 +73,7 @@ cmp -- "$ready" "$selected/extracted"
 sha="$(sha256sum "$selected/extracted" | cut -d ' ' -f1)"
 target="$root/$campaign/witness/$slot.json"
 test ! -e "$target"
-jq -n --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg cam "$campaign" --arg slot "$slot" \
+jq -cn --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg cam "$campaign" --arg slot "$slot" \
   --arg readySha "$sha" --arg artifactId "$ARTIFACT_ID" --arg digest "$DIGEST" '
  {schema:"asen.t16.fixture.dynamic-witness/v1",runId:$run,workflowSha:$commit,runAttempt:1,campaign:$cam,slot:$slot,
  readySha256:$readySha,artifactId:$artifactId,archiveSha256:$digest}

@@ -7,7 +7,7 @@ on:
 permissions: {}
 concurrency:
   group: t16-investigation-trusted-wiring
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   T16_TRUSTED_FIXTURE: '1'
