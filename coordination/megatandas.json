@@ -773,21 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-egress-readiness-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "3f1ae0d81a9e4f42bd8a98491104016af8aa814d",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-readonly-egress-readiness",
-        "files": [
-          "proof/t17/readiness/t17-egress-readiness.py",
-          "proof/t17/readiness/t17-egress-readiness.test.py",
-          ".github/workflows/t17-readonly-egress-readiness.yml"
-        ],
-        "phase": "Inventario de solo lectura de rutas y filtrado; cero proveedor",
-        "startedAt": "2026-12-03T14:18:43.192Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2516,6 +2502,24 @@
       "status": "liberada-tras-verificar",
       "resultSha": "3f1ae0d81a9e4f42bd8a98491104016af8aa814d",
       "reason": "Custodia por descriptor anónimo y TLS fijado verificados en GitHub con valor y destino sintéticos; cero proveedor."
+    },
+    {
+      "id": "manual-E-g2-t17-egress-readiness-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "3f1ae0d81a9e4f42bd8a98491104016af8aa814d",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-readonly-egress-readiness",
+      "files": [
+        "proof/t17/readiness/t17-egress-readiness.py",
+        "proof/t17/readiness/t17-egress-readiness.test.py",
+        ".github/workflows/t17-readonly-egress-readiness.yml"
+      ],
+      "phase": "Inventario de solo lectura de rutas y filtrado; cero proveedor",
+      "startedAt": "2026-12-03T14:18:43.192Z",
+      "status": "liberada-tras-verificar",
+      "resultSha": "7a8cc645992944698277263b0b9c8ac353472113",
+      "reason": "Inventario de solo lectura ejecutado; la forma de red requerida no quedó admitida. No se usaron claves ni proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -7142,6 +7146,15 @@
         "status": "verificada-sin-proveedor",
         "noRealCredentials": true,
         "realRouteVerified": false
+      },
+      "readOnlyHostedNetworkReadiness": {
+        "workflowSha": "7a8cc645992944698277263b0b9c8ac353472113",
+        "runId": 47125238366,
+        "jobId": 144319705807,
+        "status": "no-admitida",
+        "providerCalls": 0,
+        "credentialsUsed": false,
+        "exactAddressChecked": false
       }
     }
   }
