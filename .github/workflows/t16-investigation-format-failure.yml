@@ -67,7 +67,7 @@ jobs:
           test "$GITHUB_WORKFLOW_REF" = 'asenbanskaliev/ASEN/.github/workflows/t16-investigation-format-failure.yml@refs/heads/test/asen-t16-investigation-format-failure-20261203'
           test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
           [[ "$GITHUB_ACTOR_ID" =~ ^[1-9][0-9]{0,19}$ ]]
-          git -C proof merge-base --is-ancestor 3ed1dce90b5d7b735e9f24389f3d752fc8361275 "$GITHUB_SHA"
+          test "$(git -C proof rev-parse HEAD^)" = 'f9df915a47f1b81ecd11f78361aefcd67bcc936d'
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
