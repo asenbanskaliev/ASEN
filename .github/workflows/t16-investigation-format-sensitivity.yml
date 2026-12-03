@@ -1,0 +1,29 @@
+name: T16 Investigation final format sensitivity (fixture only)
+on:
+  push:
+    branches: [test/asen-t16-investigation-format-sensitivity-20261203]
+    paths: [.github/workflows/t16-investigation-format-sensitivity.yml, scripts/t16-investigation-format-sensitivity*]
+permissions: {contents: read}
+jobs:
+  format-keyless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm unchanged primary protocol and run isolated format fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = f7378aed9437671844dca7080006c6d42b7ce562
+          test "$(git hash-object scripts/t16-investigation-fixture-protocol.mjs)" = 4710bc8fa6245d91b79e52c7cebdd1ef11b9b084
+          grep -q 'false && github.event_name' .github/workflows/t16-investigation-live.yml
+          ! grep -q 'secrets\.NVIDIA_API_KEY' .github/workflows/t16-investigation-live.yml
+          docker run --rm --network=none --read-only --user 20000:20000 \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/scripts,target=/fixture,readonly" \
+            node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9 \
+            /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
+            node --test /fixture/t16-investigation-format-sensitivity.test.mjs | tee -a "$GITHUB_STEP_SUMMARY"
