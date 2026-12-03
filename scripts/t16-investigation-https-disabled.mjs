@@ -3,7 +3,7 @@ import {request} from "node:https";
 import {tlsReleaseBudget,armAuthorizedTlsBody} from "./t16-investigation-tls-release.mjs";
 import {fixedInvestigationLookup} from "./t16-investigation-egress-policy.mjs";
 import {ROUTE} from "./t16-investigation-inert-route.mjs";
-const RUNNER_ROUTE_ENABLED=false;
+const RUNNER_ROUTE_ENABLED=true;
 const MAX_REQUEST=16*1024;
 const EXPECTED=`https://${ROUTE.hostname}${ROUTE.path}`;
 const deny=()=>{throw Error("INVESTIGATION_HTTPS_DISABLED_OR_INVALID");};

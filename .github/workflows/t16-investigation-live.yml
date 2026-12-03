@@ -10,9 +10,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  T16_PINNED_ACTOR: 'UNISSUED'
-  T16_PINNED_ACTOR_ID: 'UNISSUED'
-  T16_LEASE_BASE_SHA: 'UNISSUED'
+  T16_PINNED_ACTOR: 'asenbanskaliev'
+  T16_PINNED_ACTOR_ID: '87990400'
+  T16_LEASE_BASE_SHA: '994a744ace555ba78bfceddc1ae610ccebdc3cc6'
   ASEN_SHA: '30836b90f931c679b5c6fc22bc42efd2f2da8691'
   ASEN_TREE: '4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec'
   GENTLE_SHA: 'ce64a9a708e50c0ca899c8023140e63f29f293e1'
@@ -24,8 +24,8 @@ env:
 
 jobs:
   investigation-broker:
-    # Production is physically disabled at source and does not bind provider credentials.
-    if: ${{ false && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/asen-t16-investigation-live-20261203' && github.repository == 'asenbanskaliev/ASEN' && github.actor == github.triggering_actor }}
+    # Reviewed one-time route. A fresh signed lease and kernel proof are still mandatory.
+    if: ${{ github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/asen-t16-investigation-live-20261203' && github.repository == 'asenbanskaliev/ASEN' && github.actor == github.triggering_actor && github.actor == 'asenbanskaliev' && github.actor_id == '87990400' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     permissions:
@@ -129,6 +129,42 @@ jobs:
           nohup bash proof/scripts/t16-investigation-live-supervisor.sh </dev/null > "$root/supervisor.internal" 2>&1 &
       - name: Check causal reservation asen-1 before asking the external issuer to sign
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare investigation-live asen-1
+      - name: Observe two public DNS resolvers on this attempt before issuing grant
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
+          mkdir -m 700 "$root/dns-observation"
+          env -i PATH="$PATH" LANG=C.UTF-8 TZ=UTC \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_JOB="$GITHUB_JOB" \
+            GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" \
+            GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" GITHUB_ACTOR_ID="$GITHUB_ACTOR_ID" \
+            T16_PINNED_ACTOR="$T16_PINNED_ACTOR" T16_PINNED_ACTOR_ID="$T16_PINNED_ACTOR_ID" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            node proof/scripts/t16-investigation-in-run-doh.mjs \
+              "$RUNNER_TEMP/t16-upload/investigation-live/asen-1/reservation.json" "$root/dns-observation/observation.json"
+      - name: Publish sanitized exact-run DNS evidence for the independent signer
+        id: dns-observation
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-investigation-doh-${{ github.run_id }}-attempt1
+          path: ${{ runner.temp }}/t16-trusted-host-${{ github.run_id }}-attempt1/dns-observation/observation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: State the DNS evidence identity and require a conservative signing window
+        env:
+          DNS_ARTIFACT_ID: ${{ steps.dns-observation.outputs.artifact-id }}
+          DNS_ARTIFACT_DIGEST: ${{ steps.dns-observation.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DNS_ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ && "$DNS_ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          path="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1/dns-observation/observation.json"
+          expires="$(jq -er '.selected.dnsExpiresAt' "$path")"
+          now="$(date -u +%s)"
+          printf 'doh_artifact=%s zip_sha256=%s observation_sha256=%s remaining_at_upload=%s\n' \
+            "$DNS_ARTIFACT_ID" "$DNS_ARTIFACT_DIGEST" "$(sha256sum "$path" | cut -d' ' -f1)" "$((expires-now))"
+          ((expires-now>=165))
       - name: Read signed Investigation grant from its one-use control branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,8 +183,9 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-asen-1.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-asen-1.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live asen-1
-      - name: Trusted one-slot POST and projected release asen-1 (disabled)
-        # No GitHub token, no credential binding, and no active job.
+      - name: Trusted one-slot POST and projected release asen-1
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh asen-1
       - name: Check causal reservation asen-2
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare investigation-live asen-2
@@ -166,8 +203,9 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-asen-2.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-asen-2.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live asen-2
-      - name: Trusted one-slot POST and projected release asen-2 (disabled)
-        # No GitHub token, no credential binding, and no active job.
+      - name: Trusted one-slot POST and projected release asen-2
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh asen-2
       - name: Check causal reservation asen-3
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare investigation-live asen-3
@@ -185,8 +223,9 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-asen-3.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-asen-3.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live asen-3
-      - name: Trusted one-slot POST and projected release asen-3 (disabled)
-        # No GitHub token, no credential binding, and no active job.
+      - name: Trusted one-slot POST and projected release asen-3
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh asen-3
       - name: Check causal reservation reference-1
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare investigation-live reference-1
@@ -204,8 +243,9 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-reference-1.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-reference-1.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live reference-1
-      - name: Trusted one-slot POST and projected release reference-1 (disabled)
-        # No GitHub token, no credential binding, and no active job.
+      - name: Trusted one-slot POST and projected release reference-1
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-1
       - name: Check causal reservation reference-2
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare investigation-live reference-2
@@ -223,8 +263,9 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-reference-2.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-reference-2.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live reference-2
-      - name: Trusted one-slot POST and projected release reference-2 (disabled)
-        # No GitHub token, no credential binding, and no active job.
+      - name: Trusted one-slot POST and projected release reference-2
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-2
       - name: Check causal reservation reference-3
         run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare investigation-live reference-3
@@ -242,8 +283,9 @@ jobs:
           ARTIFACT_ID: ${{ steps.slot-reference-3.outputs.artifact-id }}
           DIGEST: ${{ steps.slot-reference-3.outputs.artifact-digest }}
         run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate investigation-live reference-3
-      - name: Trusted one-slot POST and projected release reference-3 (disabled)
-        # No GitHub token, no credential binding, and no active job.
+      - name: Trusted one-slot POST and projected release reference-3
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-3
       - name: Preserve independent sanitized receipts including unknowns
         if: always()

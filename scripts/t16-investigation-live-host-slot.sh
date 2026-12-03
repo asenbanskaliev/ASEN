@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Disabled trusted, single-slot boundary. Not a secret binding.
+# Single-slot host; never puts the provider token in argv, Docker env, files, or logs.
 set -euo pipefail
 umask 077
-readonly SLOT_PROCESS_ENABLED=false
+readonly SLOT_PROCESS_ENABLED=true
 fixture=0
 if [ "${T16_TRUSTED_FIXTURE-}" = 1 ]; then
   test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
@@ -27,6 +27,15 @@ test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_EVENT_NAME" = push
 test "$GITHUB_RUN_ATTEMPT" = 1
 test -z "${GH_TOKEN-}${GITHUB_TOKEN-}"
+unset provider_token
+if [ "$fixture" = 0 ]; then
+  provider_token="${NVIDIA_API_KEY-}"
+  unset NVIDIA_API_KEY
+  [[ "$provider_token" =~ ^[A-Za-z0-9._~+/-]{16,512}={0,2}$ ]]
+  ulimit -c 0
+else
+  test -z "${NVIDIA_API_KEY-}"
+fi
 root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
 shared="$RUNNER_TEMP/t16-dynamic"
 if [ "$expect" = success ]; then
@@ -46,7 +55,7 @@ read -r first read_contract < <(
 )
 [[ "$first" =~ ^[a-f0-9]{64}$ && "$read_contract" =~ ^[a-f0-9]{64}$ ]]
 # Trust domain: no project/native mounts or Actions credential. All env is explicit.
-# The separate broker/TLS/host switches and credential binding remain absent.
+# The credential variable is not exported and is never passed to preflight.
 name="t16-host-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$slot"
 label="t16.investigation.run=$GITHUB_RUN_ID"
 mkdir -p -m 700 "$root/container-audit"
@@ -69,7 +78,10 @@ if [ "$fixture" = 1 ]; then
 else
   arg=(/broker-ledger /witness /archive /lease /release "$slot" slot /egress-kernel.json)
 fi
-timeout --kill-after=2s "$wall" docker run --rm --name "$name" --label "$label" --cidfile "$cidfile" --platform linux/amd64 --network="$net" --read-only \
+stdin_mode=()
+if [ "$fixture" = 0 ]; then stdin_mode=(-i --ulimit core=0); fi
+run_isolated_slot(){
+ timeout --kill-after=2s "$wall" docker run --rm "${stdin_mode[@]}" --name "$name" --label "$label" --cidfile "$cidfile" --platform linux/amd64 --network="$net" --read-only \
   --user "$(id -u):$(id -g)" --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges \
   --mount "type=bind,source=$root/code,target=/trusted-code,readonly" \
   --mount "type=bind,source=$root/ledger,target=/broker-ledger" \
@@ -84,7 +96,14 @@ timeout --kill-after=2s "$wall" docker run --rm --name "$name" --label "$label" 
   GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_ACTOR_ID="$GITHUB_ACTOR_ID" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" \
   T16_PINNED_ACTOR_ID="$T16_PINNED_ACTOR_ID" T16_PINNED_ACTOR="$T16_PINNED_ACTOR" \
   T16_FIRST_PUBLIC_BODY_SHA256="$first" T16_READ_CONTRACT_SHA256="$read_contract" \
-  node "/trusted-code/t16-investigation-$command.mjs" "${arg[@]}" || status=$?
+  node "/trusted-code/t16-investigation-$command.mjs" "${arg[@]}"
+}
+if [ "$fixture" = 0 ]; then
+  run_isolated_slot < <(printf '%s' "$provider_token") || status=$?
+  unset provider_token
+else
+  run_isolated_slot || status=$?
+fi
 
 # Timeout is not proof of teardown. Remove only the exact labeled CID, then
 # independently prove that the name and CID are absent from this Docker daemon.

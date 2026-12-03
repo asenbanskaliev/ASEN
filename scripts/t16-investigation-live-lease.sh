@@ -2,7 +2,7 @@
 # Read-only external grant envelope. Does not read a provider credential.
 set -euo pipefail
 umask 077
-readonly LEASE_READER_ENABLED=false
+readonly LEASE_READER_ENABLED=true
 test "$LEASE_READER_ENABLED" = true
 test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_RUN_ATTEMPT" = 1
@@ -44,5 +44,18 @@ done
 jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg origin "$origin" '
  .=={schema:"asen.t16.investigation.lease-state/v1",state:"issued",origin:$origin,runId:$run,runAttempt:1,workflowSha:$sha}
 ' "$d/state.json" >/dev/null
+# Bind the issuer's independent artifact review back to the exact local bytes uploaded before this read.
+obs="$root/dns-observation/observation.json"
+sha="$(sha256sum "$obs" | cut -d' ' -f1)"
+jq -e --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg actor "$T16_PINNED_ACTOR_ID" '
+ .schema=="asen.t16.investigation.doh-observation/v1" and .runId==$run and .workflowSha==$commit and
+ .runAttempt==1 and .actorId==$actor and .providerContact==false and
+ (.nonce|test("^[a-f0-9]{32}$")) and .selected.ip!=null
+' "$obs" >/dev/null
+jq -e --arg sha "$sha" --slurpfile o "$obs" '
+ .dnsObservationSha256==$sha and .observedAt==$o[0].observedAt and
+ .ipv4==$o[0].selected.ip and .dnsExpiresAt==$o[0].selected.dnsExpiresAt
+' "$d/egress.json" >/dev/null
+jq -e --slurpfile o "$obs" '.firstPublicBodySha256==$o[0].firstPublicBodySha256' "$d/grant.json" >/dev/null
 # The broker independently verifies the signature, exact raw bytes, audience and absolute expiry.
 printf 'investigation_lease_origin_sha=%s run=%s\n' "$head" "$GITHUB_RUN_ID"

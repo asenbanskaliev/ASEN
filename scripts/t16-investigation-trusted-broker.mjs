@@ -1,5 +1,6 @@
 // Isolated host broker review candidate. Keep this out of both native containers.
 import assert from "node:assert/strict";
+import {createPublicKey} from "node:crypto";
 import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync,statfsSync,statSync} from "node:fs";
 import {join} from "node:path";
 import {FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
@@ -10,8 +11,9 @@ import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
 import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
-const ENABLE_LIVE_BROKER=false;
-const INVESTIGATION_SIGNER_PUBLIC_KEY=null; // separate trust anchor; deliberately unprovisioned
+const ENABLE_LIVE_BROKER=true;
+const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAinu+a6bDxMkWFwHLWYjTul6VwPhvETemCXEc0dIHUms=\n-----END PUBLIC KEY-----\n";
+const INVESTIGATION_SIGNER_DER_SHA256="940e4927f1be4f02ee36e9c00ecb0588d3957a76d42bc9bad9a0b5ad94594b18";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
@@ -176,6 +178,7 @@ export function deriveTrustedEgressPlan(args){
  assert.match(s.pinnedActorId,ID);assert.equal(s.actorId,s.pinnedActorId);assert.equal(s.actor,s.pinnedActor);
  assert.equal(s.triggeringActor,s.pinnedActor);
  assert.ok(ORDER.includes(args.slot));
+ assert.equal(sha(createPublicKey(INVESTIGATION_SIGNER_PUBLIC_KEY).export({type:"spki",format:"der"})),INVESTIGATION_SIGNER_DER_SHA256);
  // Reverify to bind exact TLS deadline before constructing the adapter. No credential lookup here.
  const pinned={...args,signed:{...args.signed,anchor:INVESTIGATION_SIGNER_PUBLIC_KEY}};
  const t=verifyInvestigationGrant(pinned.signed.bytes,pinned.signed.sig,pinned.signed.anchor,pinned.scope,Math.floor(Date.now()/1000));
@@ -186,6 +189,7 @@ export function deriveTrustedEgressPlan(args){
 }
 export async function runTrustedLiveSlot(args,getAuthorization){
  const {pinned,policy,rules}=deriveTrustedEgressPlan(args);
+ assert.match(readFileSync("/proc/self/status","utf8"),/^CapEff:\s+0+$/m);
  assert.equal(args.root,"/broker-ledger"); // unique durable host mount
  assert.notEqual(statfsSync(args.root).type,0x01021994);
  const proof=args.kernelProof;

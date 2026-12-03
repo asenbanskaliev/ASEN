@@ -1,10 +1,10 @@
-// Inactive host entry. This is not a GitHub secret binding or a live trigger.
+// Joined trusted host. A fresh signed one-use lease is required for every slot.
 import assert from "node:assert/strict";
-import {constants,fsyncSync,closeSync,openSync,fstatSync,fchmodSync,readFileSync,writeFileSync,lstatSync,linkSync,unlinkSync} from "node:fs";
+import {constants,fsyncSync,closeSync,openSync,fstatSync,fchmodSync,readSync,readFileSync,writeFileSync,lstatSync,linkSync,unlinkSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
 import {runTrustedLiveSlot,deriveTrustedEgressPlan} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease,publishTrustedRelease} from "./t16-investigation-trusted-release.mjs";
-const HOST_ARMED=false;
+const HOST_ARMED=true;
 function readHost(path,max){
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{
@@ -24,7 +24,7 @@ async function main(){
  assert.equal(process.env.GITHUB_ACTOR,process.env.GITHUB_TRIGGERING_ACTOR);
  assert.equal(process.env.GITHUB_EVENT_NAME,"push");
  assert.equal(process.env.GITHUB_JOB,"investigation-broker");
- assert.ok(!process.env.GH_TOKEN&&!process.env.GITHUB_TOKEN);
+ assert.ok(!process.env.GH_TOKEN&&!process.env.GITHUB_TOKEN&&!process.env.NVIDIA_API_KEY);
  const scope={repository:process.env.GITHUB_REPOSITORY,workflowRef:process.env.GITHUB_WORKFLOW_REF,
   ref:process.env.GITHUB_REF,eventName:process.env.GITHUB_EVENT_NAME,jobId:process.env.GITHUB_JOB,runAttempt:process.env.GITHUB_RUN_ATTEMPT,
   pinnedActorId:process.env.T16_PINNED_ACTOR_ID,pinnedActor:process.env.T16_PINNED_ACTOR,
@@ -43,8 +43,25 @@ async function main(){
  assert.equal(mode,"slot");
  assert.ok(isAbsolute(kernelPath));
  const kernelProof=JSON.parse(readHost(kernelPath,4096));
- const credentialNotBound=()=>{throw Error("INVESTIGATION_CREDENTIAL_BINDING_NOT_INSTALLED");};
- const result=await runTrustedLiveSlot({...args,kernelProof},credentialNotBound);
+ let used=false;
+ // The adapter invokes this supplier only after exact authorized TLS.
+ function readBearerOnce(){
+  assert.ok(!used);used=true;
+  const bytes=Buffer.alloc(1025);
+  try{
+   let count=0;
+   while(count<bytes.length){
+    const n=readSync(0,bytes,count,bytes.length-count,null);
+    if(n===0)break;
+    count+=n;
+   }
+   assert.ok(count>=16&&count<=514);
+   const token=new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,count));
+   assert.match(token,/^[A-Za-z0-9._~+\/-]{16,512}={0,2}$/u);
+   return "Bearer "+token;
+  }finally{bytes.fill(0);}
+ }
+ const result=await runTrustedLiveSlot({...args,kernelProof},readBearerOnce);
  publishTrustedRelease(releaseDir,slot,packTrustedRelease(result,JSON.parse(witnessBytes)));
  console.log(JSON.stringify({slot,runId:scope.runId,state:result.receipt.state,result:result.receipt.result}));
  if(result.receipt.state!=="verified"||result.receipt.result==="answer-wrong")process.exitCode=1;
