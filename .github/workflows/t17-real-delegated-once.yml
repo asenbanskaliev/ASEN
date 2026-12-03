@@ -1,0 +1,142 @@
+# Private draft only. Do not stage with unresolved real E pins or unverified hosted egress.
+name: T17 real delegated disposable fixture (never original T17)
+on:
+  push:
+    branches: ['feat/asen-equipo-E-E1-g2-t17-real-delegated-v3']
+    paths:
+      - '.github/workflows/t17-real-delegated-once.yml'
+      - 'proof/t17/**'
+permissions: {}
+concurrency:
+  group: t17-real-delegated-once
+  cancel-in-progress: false
+
+jobs:
+  delegated-fixture:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-real-delegated-v3' &&
+      github.actor == 'asenbanskaliev' && github.triggering_actor == 'asenbanskaliev' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions:
+      contents: read
+    env:
+      T17_REAL_GRANT_ID: '89bc2ad3e1b6776b610e27a9e207119e959ec1ea96bbd258455493d0c5f64ed5'
+      T17_REAL_NONCE: '9d58ff6758ee1cc3bbb93607e8d93f0e5c85a8d1dffdefb86c22892f0ddc9644'
+      T17_REAL_KEY_SHA256: '6bb005610ba3db370974508b458d2d743150abdb00ab24d4e1d3207ef3c6040a'
+      T17_OLD_SYNTHETIC_KEY_SHA256: 'd05d651e0ec691ec33883732dfe45a0073a45c285d06f67fa22c1610395047ea'
+      T17_CONTROL_HASH: 'be18e7a54b13576f0f9b684250f7bac367e88e9a0cd0e724d58945d2b3cad659'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 30836b90f931c679b5c6fc22bc42efd2f2da8691
+          path: subject
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.19.0'
+      - id: pre
+        name: No-key input proof, exact E seal and lo-only UID admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA}" && "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git -C control show -s --format=%P HEAD)" == ae51efee727d0159e9430a5d290eb067ef6992c7 ]]
+          [[ "$(git -C subject rev-parse HEAD)" == 30836b90f931c679b5c6fc22bc42efd2f2da8691 ]]
+          [[ "$(git -C subject rev-parse 'HEAD^{tree}')" == 4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec ]]
+          for value in "$T17_REAL_GRANT_ID" "$T17_REAL_NONCE" "$T17_REAL_KEY_SHA256" "$T17_OLD_SYNTHETIC_KEY_SHA256"; do
+            [[ "$value" =~ ^[a-f0-9]{64}$ ]]
+          done
+          [[ "$T17_REAL_KEY_SHA256" != "$T17_OLD_SYNTHETIC_KEY_SHA256" && "$T17_REAL_GRANT_ID" != "$T17_REAL_NONCE" ]]
+          [[ -z "${NVIDIA_API_KEY:-}${T17_REPO_VALUE:-}${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17"; subject="$GITHUB_WORKSPACE/subject"
+          (
+            cd "$proof"
+            printf '%s  %s\n' "$T17_CONTROL_HASH" t17-real-descriptor-bundle.sha256 | sha256sum --check --status
+            sha256sum --check --status t17-real-descriptor-bundle.sha256
+            printf '%s  %s\n' "$T17_REAL_KEY_SHA256" t17-real-external-approval.pub.pem | sha256sum --check --status
+          )
+          printf '%s  %s\n' c020ee67503d50df3662c23a5687f440f34c85e04f20e63634961493ef34a321 "$subject/package-lock.json" | sha256sum --check --status
+          node="$(command -v node)"
+          if ! env -i PATH=/usr/bin:/bin "$node" "$proof/t17-input-bound-preflight.mjs" preflight; then
+            echo 'T17 exact public prototype fixture mismatch; secret step skipped.' >&2; exit 1
+          fi
+          private="$(mktemp -d "$RUNNER_TEMP/t17-real-seal.XXXXXX")"; trap  'rm -rf -- "$private"' EXIT
+          if ! (cd "$subject"; npm ci --ignore-scripts --no-audit --no-fund > "$private/deps" 2>&1); then
+            echo 'T17 candidate immutable packages unavailable; no secret.' >&2; exit 1
+          fi
+          echo 'T17_REAL_E_WINDOW_OPEN: waiting at most 240s for immutable external authorization; no key/provider.'
+          identity=(GITHUB_REPOSITORY GITHUB_EVENT_NAME GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_RUN_NUMBER
+                    GITHUB_JOB GITHUB_REF GITHUB_WORKFLOW_REF GITHUB_WORKFLOW_SHA GITHUB_SHA GITHUB_ACTOR GITHUB_TRIGGERING_ACTOR)
+          tuple=()
+          for k in "${identity[@]}"; do tuple+=("$k=${!k}"); done
+          node="$(command -v node)"
+          if ! env -i PATH=/usr/bin:/bin HOME="$private" "${tuple[@]}" "$node" "$proof/t17-real-externally-seal.mjs" \
+             "$private/seal.json" "$proof/t17-real-external-approval.pub.pem" "$T17_REAL_GRANT_ID" "$T17_REAL_NONCE" \
+             "$T17_REAL_KEY_SHA256" "$T17_OLD_SYNTHETIC_KEY_SHA256" >"$private/seal.out" 2>"$private/seal.err"; then
+            echo 'T17 real exact external admission unavailable. No provider/secret.' >&2; exit 1
+          fi
+          if ! timeout --kill-after=5s 45s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash "$proof/t17-live-descriptor-host.sh" \
+             prepare "$GITHUB_RUN_ID" "$GITHUB_WORKFLOW_SHA" "$(id -u)" "$proof" "$private/seal.json" "$subject" "$node" "$T17_CONTROL_HASH" \
+             >"$private/host.out" 2>"$private/host.err"; then
+            echo 'T17 exact signed route metadata or hosted descriptor isolation unavailable. Secret step skipped.' >&2; exit 1
+          fi
+          echo 'key_authorized=true' >> "$GITHUB_OUTPUT"
+      - name: Run exact one-shot fixture with narrowly delivered broker-only anonymous FD
+        if: steps.pre.conclusion == 'success' && steps.pre.outputs.key_authorized == 'true'
+        shell: bash
+        env:
+          T17_REPO_VALUE: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set +x
+          set -euo pipefail
+          # GitHub and this initial trusted runner shell hold the value. Unexporting
+          # prevents child inheritance; it cannot erase initial environment memory.
+          export -n T17_REPO_VALUE
+          [[ -n "$T17_REPO_VALUE" ]] || { echo 'Existing repository secret unavailable; zero provider requests.' >&2; exit 1; }
+          proof="$GITHUB_WORKSPACE/control/proof/t17"
+          private="$(mktemp -d "$RUNNER_TEMP/t17-real-result.XXXXXX")"; trap 'rm -rf -- "$private"' EXIT
+          (
+            cd "$proof"
+            printf '%s  %s\n' "$T17_CONTROL_HASH" t17-real-descriptor-bundle.sha256 | sha256sum --check --status
+            sha256sum --check --status t17-real-descriptor-bundle.sha256
+          )
+          readonly trusted_runner_pid="$BASHPID"
+          [[ "$trusted_runner_pid" =~ ^[1-9][0-9]*$ ]]
+          rc=0
+          builtin printf '%s' "$T17_REPO_VALUE" |
+            timeout --kill-after=5s 115s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash "$proof/t17-live-descriptor-host.sh" \
+              run "$GITHUB_RUN_ID" "$GITHUB_WORKFLOW_SHA" "$(id -u)" "$trusted_runner_pid" >"$private/sanitized.json" 2>"$private/private.stderr" || rc=$?
+          unset T17_REPO_VALUE
+          /usr/bin/python3 - "$private/sanitized.json" "$GITHUB_STEP_SUMMARY" "$GITHUB_RUN_ID" "$GITHUB_WORKFLOW_SHA" <<'PY'
+          import json,re,sys
+          p,summary,run,sha=sys.argv[1:]
+          with open(p) as f: content=f.read(8193)
+          with open(summary,"a") as out:
+              if not content:
+                  out.write("Blocked before a complete host summary; no success or exact provider count inferred.\n")
+              else:
+                  assert len(content)<=8192
+                  r=json.loads(content)
+                  assert r["schema"]=="asen.t17.real-delegated-host-summary/v3" and r["runId"]==run and r["workflowSha"]==sha
+                  assert r["globalFull"] is False and r["originalT17Admitted"] is False and r["billingVerified"] is False and r["accountEntitlementVerified"] is False
+                  out.write("```json\n"+json.dumps(r)+"\n```\n")
+          PY
+          exit "$rc"
+      - name: Clean exact private namespaces and custody
+        if: always() && steps.pre.conclusion != 'skipped'
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$GITHUB_WORKSPACE/control/proof/t17"
+          (cd "$proof"; printf '%s  %s\n' "$T17_CONTROL_HASH" t17-real-descriptor-bundle.sha256 | sha256sum --check --status; sha256sum --check --status t17-real-descriptor-bundle.sha256)
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash "$proof/t17-live-descriptor-host.sh" cleanup "$GITHUB_RUN_ID" "$GITHUB_WORKFLOW_SHA" "$(id -u)"
+
