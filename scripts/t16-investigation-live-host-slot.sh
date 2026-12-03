@@ -19,7 +19,7 @@ if [ "$fixture" = 1 ]; then
 else
   [[ "$slot" =~ ^(asen|reference)-[123]$ ]]
   test "$GITHUB_JOB" = investigation-broker
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat1-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat2-20261203
   test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
   test "$GITHUB_TRIGGERING_ACTOR" = "$T16_PINNED_ACTOR"
   test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"

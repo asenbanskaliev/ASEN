@@ -84,7 +84,7 @@ async function main(){
  const e=process.env;
  assert.equal(e.GITHUB_REPOSITORY,"asenbanskaliev/ASEN");
  assert.equal(e.GITHUB_EVENT_NAME,"push");assert.equal(e.GITHUB_JOB,"investigation-broker");
- assert.equal(e.GITHUB_REF,"refs/heads/test/asen-t16-investigation-repeat1-20261203");
+ assert.equal(e.GITHUB_REF,"refs/heads/test/asen-t16-investigation-repeat2-20261203");
  assert.equal(e.GITHUB_ACTOR,e.T16_PINNED_ACTOR);assert.equal(e.GITHUB_TRIGGERING_ACTOR,e.T16_PINNED_ACTOR);
  assert.equal(e.GITHUB_ACTOR_ID,e.T16_PINNED_ACTOR_ID);
  assert.equal(e.GITHUB_RUN_ATTEMPT,"1");
