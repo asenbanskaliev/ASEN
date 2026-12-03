@@ -67,7 +67,7 @@ jobs:
           test "$GITHUB_WORKFLOW_REF" = 'asenbanskaliev/ASEN/.github/workflows/t16-investigation-format-failure.yml@refs/heads/test/asen-t16-investigation-format-failure-20261203'
           test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
           [[ "$GITHUB_ACTOR_ID" =~ ^[1-9][0-9]{0,19}$ ]]
-          test "$(git -C proof rev-parse HEAD^)" = 'f9df915a47f1b81ecd11f78361aefcd67bcc936d'
+          test "$(git -C proof rev-parse HEAD^)" = '5ce12dd3e7a5ee0d19e1542adb321895911c4558'
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
@@ -131,7 +131,7 @@ jobs:
           root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
           mkdir -m 700 "$root" "$root/ledger" "$root/code" "$root/lease"
           test "$(stat -f -c %T "$root/ledger")" != tmpfs
-          for m in trusted-fixture-host trusted-host trusted-broker trusted-release egress-policy tls-release https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
+          for m in trusted-fixture-host trusted-host trusted-broker trusted-release time-budget egress-policy tls-release https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
             install -m 600 "proof/scripts/t16-investigation-$m.mjs" "$root/code/"
           done
           install -m 600 proof/scripts/t16-direct-http-json.mjs "$root/code/t16-direct-http-json.mjs"
