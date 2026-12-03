@@ -773,7 +773,31 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-p04-review-179-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+        "branch": "feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203",
+        "files": [
+          "scripts/p04-two-real-writers.mjs",
+          "tests/p04-dual-cancel.test.mjs",
+          ".github/workflows/p04-dual-real-recovery.yml",
+          "scripts/p04-dual-cleanup.mjs",
+          "tests/p04-dual-cleanup.test.mjs"
+        ],
+        "phase": "Reparar tres observaciones P04 sobre candidato #179; asignación explícita de E en exclusividad; A sin ejecución activa",
+        "temporaryFromA": [
+          "scripts/p04-two-real-writers.mjs",
+          "scripts/p04-dual-cleanup.mjs",
+          "tests/p04-dual-cleanup.test.mjs"
+        ],
+        "temporaryFromUnassigned": [
+          "tests/p04-dual-cancel.test.mjs"
+        ],
+        "restoreAfterPublish": true
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -897,9 +921,6 @@
       "scripts/test-p04-conpty.mjs",
       "scripts/p04-native-ui-observation.mjs",
       "tests/p04-native-ui-observation.test.mjs",
-      "scripts/p04-two-real-writers.mjs",
-      "scripts/p04-dual-cleanup.mjs",
-      "tests/p04-dual-cleanup.test.mjs",
       "tests/fixtures/p04-conpty-supervisor.cpp"
     ],
     "B": [
@@ -946,7 +967,11 @@
       ".github/workflows/**",
       "package.json",
       "package-lock.json",
-      "integración y registro de coordinación"
+      "integración y registro de coordinación",
+      "scripts/p04-two-real-writers.mjs",
+      "tests/p04-dual-cancel.test.mjs",
+      "scripts/p04-dual-cleanup.mjs",
+      "tests/p04-dual-cleanup.test.mjs"
     ]
   },
   "reconciliation": {
