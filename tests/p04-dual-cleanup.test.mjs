@@ -1,6 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,boundedP04Git,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "../scripts/p04-dual-cleanup.mjs";
+import {registerP04Child,possiblyLiveGroup,waitP04GroupsGone,boundedP04Probe,boundedP04Git,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit,resolveP04Python,P04_ADMISSION_WINDOW_MS,P04_CANCEL_READY_WINDOW_MS} from "../scripts/p04-dual-cleanup.mjs";
+import {chmodSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {delimiter,join} from "node:path";
+test("P04 selecciona Python ejecutable de PATH y no busca en directorios relativos", {skip:process.platform==="win32"}, t=>{
+ const sandbox=mkdtempSync(join(tmpdir(),"p04-python-path-"));
+ t.after(()=>rmSync(sandbox,{recursive:true,force:true}));
+ const first=join(sandbox,"first"),second=join(sandbox,"second");
+ mkdirSync(first);mkdirSync(second);
+ writeFileSync(join(first,"python3"),"",{mode:0o600});
+ const expected=join(second,"python3");
+ writeFileSync(expected,"",{mode:0o700});chmodSync(expected,0o700);
+ assert.equal(resolveP04Python(["", ".", first, second].join(delimiter)),expected);
+ assert.throws(()=>resolveP04Python(["", ".", first].join(delimiter)),/falta un Python 3 ejecutable/);
+});
+test("P04 espera de cancelación abarca preparación y admisión",()=>{
+ assert.equal(P04_ADMISSION_WINDOW_MS,90_000);
+ assert.ok(P04_CANCEL_READY_WINDOW_MS>=P04_ADMISSION_WINDOW_MS+100_000);
+});
 test("P04 acuse fallido conserva PID de limpieza pero no admite arranque",()=>{
  const verified=new Map(),acknowledged=new Set(),receipt={pid:123};
  assert.throws(()=>registerP04Child(verified,acknowledged,"a.txt",receipt,()=>{throw Error("fallo");}),/fallo/);

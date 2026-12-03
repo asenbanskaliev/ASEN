@@ -32,8 +32,8 @@ jobs:
           python3 tests/p04-child-guard.test.py
           node --test tests/p04-dual-admission.test.mjs tests/p04-dual-cleanup.test.mjs
           node tests/p04-dual-cancel.test.mjs --diagnostics-self-test
-          # 60 s de preparación + 3 s por observación paralela + 35 s de cierre + margen.
-          timeout --kill-after=10s 120s node tests/p04-dual-cancel.test.mjs
+          # 200 s preparación/admisión, dos observaciones de hasta 3 s, 35 s de cierre y margen.
+          timeout --kill-after=10s 250s node tests/p04-dual-cancel.test.mjs
           timeout --kill-after=10s 260s node --import tsx scripts/p04-two-real-writers.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()

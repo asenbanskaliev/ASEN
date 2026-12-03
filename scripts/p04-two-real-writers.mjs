@@ -26,7 +26,7 @@ import {selectSkills} from "../src/skills/registry.js";
 import {publishReceipt} from "./p04-atomic-receipt.mjs";
 import {classifyWriterFailure} from "./p04-writer-diagnostics.mjs";
 import {matchesP04Admission} from "./p04-dual-admission.mjs";
-import {registerP04Child,waitP04GroupsGone,boundedP04Probe,boundedP04Git,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit} from "./p04-dual-cleanup.mjs";
+import {registerP04Child,waitP04GroupsGone,boundedP04Probe,boundedP04Git,assertUnusedP04Report,assertDistinctP04Receipts,observeP04HostExit,resolveP04Python,P04_ADMISSION_WINDOW_MS} from "./p04-dual-cleanup.mjs";
 const root=realpathSync(process.cwd()),sha=process.env.ASEN_EXPECTED_SHA;
 // Permiso de consumo de #168 agotado. Solo banco sin proveedor.
 assert.ok(process.env.P04_DUAL_REAL!=="1"&&!process.env.NVIDIA_API_KEY,"P04: autorización histórica consumida; no repetir");
@@ -41,8 +41,8 @@ const git=async(cwd,...args)=>{
 };
 const agentFile=f=>join(f.privateDir,"agents.json"),linkFile=f=>join(f.privateDir,"task-agent-links.json"),todoRoot=f=>join(f.privateDir,"todos");
 const marker=(f,name,kind)=>join(f.privateDir,name+"."+kind+".json");
-const guard=join(root,"scripts","p04-child-guard.py"),python="/usr/bin/python3";
-assert.ok(existsSync(python)&&existsSync(guard));
+const guard=join(root,"scripts","p04-child-guard.py"),python=resolveP04Python(process.env.PATH);
+assert.ok(existsSync(guard));
 const reportPath=process.env.ASEN_P04_DUAL_REPORT;
 const cancelReady=process.env.P04_DUAL_CANCEL_READY;
 assert.ok(!cancelReady||(!real&&resolve(cancelReady)===cancelReady&&cancelReady!==reportPath));
@@ -65,12 +65,13 @@ async function setup(){
  for(const skill of selectSkills(selection)){const target=join(project,skill.path);mkdirSync(dirname(target),{recursive:true});copyFileSync(join(root,skill.path),target);}
  await git(project,"add",".");await git(project,"commit","-qm","base aislada");await git(project,"branch","main");
  writeFileSync(join(privateDir,"profiles.json"),JSON.stringify({schema:"asen.runtime-profiles/v1",active:"ensayo",profiles:[{name:"ensayo",mode:"full-delegation",routes:{worker:{model,thinking:"minimal"}}}]}),{mode:0o600});
- const f={base,project,home,privateDir,piDir,head:await git(project,"rev-parse","HEAD")};
+ const f={base,project,home,privateDir,piDir,python,head:await git(project,"rev-parse","HEAD")};
  publishReceipt(join(base,"fixture.json"),f);return f;
  }catch(error){try{rmSync(base,{recursive:true,force:true,maxRetries:3,retryDelay:50});}catch(cleanup){throw new AggregateError([error,cleanup],"P04 setup y limpieza fallidos");}throw error;}
 }
 async function worker(f){
  assert.equal(process.env.PI_CODING_AGENT_DIR,f.piDir);
+ assert.equal(python,f.python,"P04: el host y los hijos deben resolver el mismo Python");
  const todos=await SessionTodoStore.openProjectScoped(todoRoot(f),join(f.privateDir,"todos.json"));
  const parent=SessionManager.create(f.project,join(f.base,"parent-sessions"));
  parent.appendMessage({role:"user",content:"Ensayo aislado P04 de dos unidades",timestamp:Date.now()});
@@ -206,9 +207,10 @@ async function supervise(){
   const env={...isolatedGitEnvironment(),HOME:f.home,USERPROFILE:f.home,PI_CODING_AGENT_DIR:f.piDir,ASEN_EXPECTED_SHA:sha,P04_DUAL_REAL:"0",PI_TELEMETRY:"0",ASEN_NO_SKILL_REGISTRY:"1"};
   // Eliminar credenciales heredadas; solo la clave expresamente autorizada.
   const workerEnv=Object.fromEntries(Object.entries(env).filter(([key])=>["PATH","HOME","USERPROFILE","LANG","LC_ALL","TMPDIR","TMP","TEMP","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL","GIT_TERMINAL_PROMPT","PI_CODING_AGENT_DIR","ASEN_EXPECTED_SHA","P04_DUAL_REAL","PI_TELEMETRY","ASEN_NO_SKILL_REGISTRY"].includes(key)));
+  checkTermination();
   host=spawn(python,[guard,"--host",String(process.pid),process.execPath,"--import","tsx",fileURLToPath(import.meta.url),"worker",join(f.base,"fixture.json")],{cwd:root,env:workerEnv,stdio:"ignore",detached:true});
   hostState=observeP04HostExit(host);
-  const deadline=performance.now()+90000;
+  const deadline=performance.now()+P04_ADMISSION_WINDOW_MS;
   while(performance.now()<deadline&&!hostState.exited){
    checkTermination();await discover();checkTermination();
    if(cancelReady&&acknowledged.size===2){

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {boundedP04Probe} from "../scripts/p04-dual-cleanup.mjs";
+import {boundedP04Probe,P04_CANCEL_READY_WINDOW_MS} from "../scripts/p04-dual-cleanup.mjs";
 import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {publishReceipt} from "../scripts/p04-atomic-receipt.mjs";
 import {tmpdir} from "node:os";
@@ -76,8 +76,9 @@ const live=async pid=>{
  return output.trim().split("\n").some(line=>{const [p,g,state]=line.trim().split(/\s+/u);return (Number(p)===pid||Number(g)===pid)&&!state.startsWith("Z");});
 };
 try{
- const deadline=performance.now()+60000;while(!existsSync(ready)&&!exited&&performance.now()<deadline)await pause(50);
- assert.ok(existsSync(ready)&&!exited);
+ const deadline=performance.now()+P04_CANCEL_READY_WINDOW_MS;
+ while(!existsSync(ready)&&!exited&&performance.now()<deadline)await pause(50);
+ assert.ok(existsSync(ready)&&!exited&&performance.now()<deadline,"P04: acuse de preparación ausente o fuera de plazo");
  const {host,groups}=JSON.parse(readFileSync(ready,"utf8"));assert.equal(groups.length,2);assert.ok(Number.isSafeInteger(host)&&host>1&&groups.every(x=>Number.isSafeInteger(x)&&x>1));
  assert.ok((await Promise.all([host,...groups].map(live))).every(Boolean));
  assert.ok(child.kill("SIGTERM"));const result=await shutdown();assert.deepEqual(result,{code:1,signal:null});

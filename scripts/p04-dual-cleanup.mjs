@@ -1,6 +1,24 @@
 import {execFile} from "node:child_process";
-import {lstatSync,realpathSync} from "node:fs";
-import {basename,dirname,join} from "node:path";
+import {accessSync,constants,lstatSync,realpathSync,statSync} from "node:fs";
+import {basename,delimiter,dirname,isAbsolute,join} from "node:path";
+
+// La preparación tiene diez consultas Git acotadas (incluye la comprobación
+// inicial) más margen local. La espera del test cubre también toda la admisión.
+export const P04_ADMISSION_WINDOW_MS=90_000;
+export const P04_CANCEL_READY_WINDOW_MS=P04_ADMISSION_WINDOW_MS+110_000;
+
+export function resolveP04Python(pathEnv){
+ for(const directory of (pathEnv??"").split(delimiter)){
+  if(!isAbsolute(directory))continue; // No buscar en el worktree ni en el cwd.
+  const executable=join(directory,"python3");
+  try{
+   if(!statSync(executable).isFile())continue;
+   accessSync(executable,constants.X_OK);
+   return executable;
+  }catch{/* Seguir el orden PATH sin ejecutar candidatos para probarlos. */}
+ }
+ throw Error("P04: falta un Python 3 ejecutable en PATH absoluto");
+}
 /** Solo para el banco de pruebas P04: conservar propiedad de limpieza aunque falle el acuse. */
 export function registerP04Child(verified,acknowledged,path,receipt,publish){
  if(verified.has(path)||acknowledged.has(path))throw Error("P04 registro duplicado");
