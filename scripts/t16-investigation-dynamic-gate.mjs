@@ -37,9 +37,9 @@ async function boundedFixture(inject,reserve,body){
   ]);
  }finally{clearTimeout(timer);}
 }
-export function makeInvestigationFixturePair(root,inject,{authorize=async()=>{}}={}){
+export function makeInvestigationFixturePair(root,inject,{authorize=async()=>{},allowExactWrong=false}={}){
  assert.equal(typeof inject,"function");
- assert.equal(typeof authorize,"function");
+ assert.equal(typeof authorize,"function");assert.equal(typeof allowExactWrong,"boolean");
  const st=lstatSync(root);
  assert.ok(st.isDirectory()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&(st.mode&0o077)===0);
  journal(root,"pair.started",{schema:"asen.t16.dry.investigation.pair-start/v1",maxPerArm:3,maxTotal:6,fixtureOnly:true});
@@ -81,7 +81,7 @@ export function makeInvestigationFixturePair(root,inject,{authorize=async()=>{}}
     journal(root,key+".receipt",{schema:RECEIPT,arm,ordinal,requestSha256,status:row.status,phase:row.result,
       responseSha256:row.httpBodySha256??null,usage:row.usage??null,fixtureOnly:true});
     receiptPersisted=true;
-    if(adjudicated.action==="stop"){close("fixture-reply-rejected");return {accepted:false,phase:terminal};}
+    if(adjudicated.action==="stop"||adjudicated.action==="observed-final"){close("fixture-reply-rejected");return {accepted:false,phase:terminal};}
     verifiedFixtureReceipts++;
     if(adjudicated.action==="read-fixture"){
      const text=FILES[adjudicated.path];
@@ -96,7 +96,8 @@ export function makeInvestigationFixturePair(root,inject,{authorize=async()=>{}}
      return {accepted:true,phase:"fixture-tool",response:edge};
     }
     assert.equal(adjudicated.action,"settled");assert.equal(ordinal,3);
-    if(!adjudicated.correct){close("fixture-answer-wrong");return {accepted:false,phase:terminal};}
+    assert.equal(typeof adjudicated.correct,"boolean");
+    if(!adjudicated.correct&&!allowExactWrong){close("fixture-answer-wrong");return {accepted:false,phase:terminal};}
     if(++index===ARMS.length){close("fixture-pair-complete");return {accepted:true,phase:terminal,response:edge};}
     prior=null;ordinal=1;state=makeInvestigationFixtureArm(ARMS[index]);
     return {accepted:true,phase:"fixture-arm-complete",response:edge};

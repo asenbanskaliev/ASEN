@@ -11,7 +11,7 @@ import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {runTrustedFixtureSlot,runTrustedLiveSlot} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease,admitTrustedRelease} from "./t16-investigation-trusted-release.mjs";
 const enc=o=>Buffer.from(JSON.stringify(o)+"\n");
-for(const finalVariant of ["redirect","length","extra-tool","wrong-valid-shape"])test("trusted broker terminal receipt: "+finalVariant,async()=>{
+for(const finalVariant of ["redirect","length","extra-tool","wrong-valid-shape","wrong-format"])test("trusted broker terminal receipt: "+finalVariant,async()=>{
  const root=mkdtempSync(join(tmpdir(),"t16-broker-"));
  try{
   const {publicKey,privateKey}=generateKeyPairSync("ed25519"),anchor=publicKey.export({type:"spki",format:"pem"});
@@ -42,7 +42,7 @@ for(const finalVariant of ["redirect","length","extra-tool","wrong-valid-shape"]
     assert.equal(attempt.reservation.publicBodySha256,sha(req.bytes));
     if(index===3){
      if(finalVariant==="redirect")return {status:302,get chunks(){throw Error("READ_NOT_ALLOWED");}};
-     const message={role:"assistant",content:finalVariant==="wrong-valid-shape"?"A 07:20":"B 07:40",tool_calls:finalVariant==="extra-tool"?[{id:"not-authorized"}]:[]};
+     const message={role:"assistant",content:finalVariant==="wrong-valid-shape"?"A 07:20":finalVariant==="wrong-format"?"B 07:40\n":"B 07:40",tool_calls:finalVariant==="extra-tool"?[{id:"not-authorized"}]:[]};
      const raw=Buffer.from(JSON.stringify({object:"chat.completion",id:"providerish-3",model:ROUTE.model,
       choices:[{index:0,finish_reason:finalVariant==="length"?"length":"stop",message}],
       usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123}}));
@@ -95,6 +95,10 @@ for(const finalVariant of ["redirect","length","extra-tool","wrong-valid-shape"]
    const p=admitTrustedRelease(packTrustedRelease(denied,last.witness),last.witness,t.ticket.requestSha256,"fixture-only");
    assert.ok(Buffer.isBuffer(p));
    assert.equal(JSON.parse(p).choices[0].message.content,"A 07:20");
+  }else if(finalVariant==="wrong-format"){
+   assert.equal(persisted.state,"verified");assert.equal(persisted.result,"answer-format-invalid");
+   assert.equal(persisted.status,200);assert.equal(persisted.usage.total,123);
+   assert.equal(persisted.answerScore,false);
   }else{
    assert.equal(persisted.state,"verified");assert.equal(persisted.result,"answer-incomplete");
    assert.equal(persisted.status,200);assert.equal(persisted.usage.total,123);
@@ -104,9 +108,26 @@ for(const finalVariant of ["redirect","length","extra-tool","wrong-valid-shape"]
    assert.equal(denied.projection,null);
    assert.equal(admitTrustedRelease(packTrustedRelease(denied,last.witness),last.witness,t.ticket.requestSha256,"fixture-only"),null);
   }
-  assert.ok(existsSync(join(root,"campaign.terminal")));
-  await assert.rejects(runTrustedFixtureSlot(last.options,exchange));
-  await assert.rejects(runTrustedFixtureSlot(inputs(makeInvestigationFixtureArm("reference").beginTurn(),null).options,exchange));
-  assert.equal(used,3);assert.ok(!existsSync(join(root,"reference-1.attempt")));
+  await assert.rejects(runTrustedFixtureSlot(last.options,exchange)); // no replay even for an exact wrong answer
+  const next=inputs(makeInvestigationFixtureArm("reference").beginTurn(),null);
+  if(finalVariant==="wrong-valid-shape"){
+   assert.ok(!existsSync(join(root,"campaign.terminal")));
+   const result=await runTrustedFixtureSlot(next.options,async()=>{
+    assert.ok(existsSync(join(root,"reference-1.attempt")));
+    const p=Object.keys(FILES)[0];
+    const raw=Buffer.from(JSON.stringify({object:"chat.completion",id:"providerish-ref-1",model:ROUTE.model,
+     choices:[{index:0,finish_reason:"tool_calls",message:{role:"assistant",content:null,
+      tool_calls:[{id:"fixture-ref-1",type:"function",function:{name:"read",arguments:JSON.stringify({path:p})}}]}}],
+     usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123}}));
+    return {status:200,contentType:"application/json",contentLength:raw.length,chunks:(async function*(){yield raw;})()};
+   });
+   assert.equal(result.receipt.state,"verified");
+   assert.equal(result.receipt.result,"tool-request-admitted");
+  }else{
+   assert.ok(existsSync(join(root,"campaign.terminal")));
+   await assert.rejects(runTrustedFixtureSlot(next.options,exchange));
+   assert.ok(!existsSync(join(root,"reference-1.attempt")));
+  }
+  assert.equal(used,3);
  }finally{rmSync(root,{recursive:true,force:true});}
 });

@@ -106,7 +106,7 @@ try{
      responseSha256:projection.receipt.projectionSha256,fixtureProviderEnvelopeSha256:projection.receipt.providerEnvelopeSha256,
      precedingProjectedReplySha256:currentBinding?.previousReplySha256??null,priorNativeBindingSha256:reserve.priorNativeBindingSha256});
    return {status:200,contentType:"application/json",bytes:projection.safe};
- },{authorize:awaitExternal});
+ },{authorize:awaitExternal,allowExactWrong:trustedMode});
  let refused=null;
  for(;;){
    const packet=readFrame();

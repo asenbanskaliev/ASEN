@@ -14,7 +14,8 @@ const scope={runId:E.GITHUB_RUN_ID,workflowSha:E.GITHUB_WORKFLOW_SHA,headSha:E.G
  actor:"fixture",triggeringActor:"fixture",
  firstPublicBodySha256:sha(makeInvestigationFixtureArm("asen").beginTurn().body),readContractSha256:sha(pack(FILES))};
 const fixedRef="refs/heads/test/asen-t16-investigation-trusted-wiring-20261203";
-assert.equal(E.GITHUB_REF,fixedRef);assert.equal(E.GITHUB_RUN_ATTEMPT,"1");
+const measuredWrong=E.GITHUB_REF==="refs/heads/test/asen-t16-investigation-measured-wrong-20261203";
+ assert.ok(E.GITHUB_REF===fixedRef||measuredWrong);assert.equal(E.GITHUB_RUN_ATTEMPT,"1");
 assert.equal(E.GITHUB_WORKFLOW_SHA,E.GITHUB_SHA);
 assert.ok(!Object.keys(E).some(k=>/(?:API_KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PROXY)/iu.test(k)));
 const [command,root,witnessDir,artifactDir,leaseDir,releaseDir,slot]=process.argv.slice(2);
@@ -48,7 +49,7 @@ if(command==="seed"){
    function:{name:"read",arguments:'{  "path": "'+path+'" }'}}:null;
   const raw=Buffer.from(JSON.stringify({object:"chat.completion",id:"fixture-response-"+id,model:ROUTE.model,
    choices:[{index:0,finish_reason:call?"tool_calls":"stop",message:call?{role:"assistant",content:null,tool_calls:[call]}:
-   {role:"assistant",content:"B 07:40"}}],usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123},fixtureUnknown:"DO_NOT_RETURN"}));
+   {role:"assistant",content:measuredWrong&&slot==="asen-3"?"A 07:20":"B 07:40"}}],usage:{prompt_tokens:120,completion_tokens:3,total_tokens:123},fixtureUnknown:"DO_NOT_RETURN"}));
   return {status:200,contentType:"application/json",contentLength:raw.length,chunks:(async function*(){yield raw;})()};
  };
  let tests=0;

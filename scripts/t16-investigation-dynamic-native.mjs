@@ -259,7 +259,12 @@ function attachInvestigationTransport(root){
         const fromTrustedProjection=process.env.ASEN_T16_TRUSTED_PROJECTION==="1";
         assert.match(decoded.toolCallId,fromTrustedProjection?/^[A-Za-z0-9._:-]{1,160}$/u:/^call_[a-f0-9]{24}$/u);
         proposed={path:decoded.path,id:decoded.toolCallId};
-      }else assert.deepEqual(decoded,{action:"settled",answer:ANSWER,correct:true});
+      }else{
+        assert.equal(decoded.action,"settled");
+        assert.equal(decoded.correct,decoded.answer===ANSWER);
+        if(process.env.ASEN_T16_TRUSTED_PROJECTION!=="1")assert.equal(decoded.correct,true);
+        slot.exactFinal=decoded.answer; // already validated fixture grammar, never the raw provider envelope
+      }
       stage="BROKER_SSE_VERIFY";
       const paths=proposed?[decoded.path]:[],ids=proposed?[decoded.toolCallId]:[];
       const responseId="t16-local-"+count;
@@ -286,6 +291,9 @@ function attachInvestigationTransport(root){
       slot={arm,admission,processId,wireDigest:null,systemDigest:null,priorWires:[],priorBindingSha256:null,nativeObserved:false,proposed:null,
         gate:makeInvestigationFixtureArm(arm),processing:false};
     },
+    isExpectedFinal(answer){
+      return count===3&&typeof slot?.exactFinal==="string"&&slot.exactFinal===answer;
+    },
     isExpectedRead(id,index){
       return slot?.proposed?.id===id&&READ_PATHS[index]===slot.proposed.path;
     },
@@ -303,7 +311,8 @@ function attachInvestigationTransport(root){
     finish(){
       assert.ok(slot&&!fatal&&count===3&&slot.priorWires.length===2&&!slot.proposed);
       const report=slot.gate.summary();
-      assert.equal(report.phase,"complete");assert.equal(report.answerCorrect,true);assert.equal(report.verifiedReads,2);
+      assert.equal(report.phase,"complete");assert.equal(typeof report.answerCorrect,"boolean");assert.equal(report.verifiedReads,2);
+      if(process.env.ASEN_T16_TRUSTED_PROJECTION!=="1")assert.equal(report.answerCorrect,true);
       assert.ok(report.receipts.every(row=>row.fixtureOnly===true));
       assert.equal(new Set(report.receipts.slice(0,2).map(row=>row.toolIdSha256)).size,2);
       const out={...report,firstPublicBodySha256:slot.firstPublicBodySha256,wireDigest:slot.wireDigest,
@@ -389,8 +398,9 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport,chec
           }
           if(obj?.type==="message_end"&&obj.message?.role==="assistant"&&sent){
             const m=obj.message;
-            const answer=(Array.isArray(m.content)?m.content:[]).filter(x=>x.type==="text").map(x=>x.text).join("").trim();
-            final=m.provider===provider&&m.model===MOCK_MODEL&&m.stopReason==="stop"&&answer===ANSWER;
+            const answer=(Array.isArray(m.content)?m.content:[]).filter(x=>x.type==="text").map(x=>x.text).join("");
+            const exact=process.env.ASEN_T16_TRUSTED_PROJECTION==="1"?transport.isExpectedFinal(answer):answer.trim()===ANSWER;
+            final=m.provider===provider&&m.model===MOCK_MODEL&&m.stopReason==="stop"&&exact;
           }
           if(obj?.type==="agent_settled"&&sent){
             if(obj.aborted!==false||!(acked&&start&&ended&&final)||startedReads.size!==READ_PATHS.length||finishedReads.size!==READ_PATHS.length){done(reportFailure(final?"RPC_SETTLED":"RPC_MESSAGE"));return;}
