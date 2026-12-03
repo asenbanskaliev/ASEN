@@ -5,7 +5,7 @@ check_live_capsule_context(){
   test "$GITHUB_EVENT_NAME" = push
   test "$GITHUB_JOB" = investigation-broker
   test "$GITHUB_RUN_ATTEMPT" = 1
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat5-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-pair3-20261203
   test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
   test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
   test "$GITHUB_TRIGGERING_ACTOR" = "$T16_PINNED_ACTOR"
