@@ -8,19 +8,7 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-g2-p04-live-witness-and-root-20261203",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "cd6adf97ed3c2e768f92c3506d6f5a0c014b3880",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "scripts/test-p04-conpty.mjs",
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "phase": "Cerrar tres observaciones P04: raíz exacta, observación fresca y selector vivo"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
