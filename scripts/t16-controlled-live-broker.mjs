@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {constants,closeSync,fstatSync,fsyncSync,lstatSync,openSync,readFileSync,writeSync} from "node:fs";
 import {request} from "node:https";
+import {lookup} from "node:dns";
 import {join} from "node:path";
 import {MODEL,makeT16DirectHttpDecoder} from "./t16-direct-http-json.mjs";
 
@@ -32,7 +33,7 @@ const decode=makeT16DirectHttpDecoder("broker");
 
 function scopeFrom(env) {
   must(env.GITHUB_REPOSITORY===EXPECTED_REPO&&env.GITHUB_REF===EXPECTED_REF&&env.GITHUB_WORKFLOW_REF===EXPECTED_WORKFLOW);
-  must(env.GITHUB_EVENT_NAME==="push"||env.GITHUB_EVENT_NAME==="workflow_dispatch");
+  must(env.GITHUB_EVENT_NAME==="push");
   must(env.GITHUB_RUN_ATTEMPT==="1"&&env.GITHUB_JOB==="broker"&&env.T16_LEASE_ORIGIN_REF===LEASE_ORIGIN);
   must(intString(env.GITHUB_RUN_ID)&&intString(env.GITHUB_ACTOR_ID));
   must(actor(env.GITHUB_ACTOR)&&env.GITHUB_ACTOR===env.GITHUB_TRIGGERING_ACTOR);
@@ -97,15 +98,18 @@ function requirePreviousCompletion(root,arm,scope,grant){
   if(arm==="asen")return;
   const {value:previous}=canonicalFile(root,"asen.outcome");
   must(previous.arm==="asen"&&previous.phase==="complete"&&previous.runId===scope.runId&&
-    previous.workflowSha===scope.workflowSha&&previous.requestSha256===BODY_SHA&&previous.grantSha256===grant.grantSha256&&previous.verifiedProviderResult===true);
+    previous.workflowSha===scope.workflowSha&&previous.requestSha256===BODY_SHA&&previous.grantSha256===grant.grantSha256&&previous.verifiedProviderResult===true&&previous.safeDecimal==="43");
 }
 function transport(bytes,key,deadline){
   // The only network implementation. No redirects, proxies, polling, child
   // process, fallback or retries. TLS hostname/cert verification remains on.
   return new Promise((ok,fail)=>{
     must(bytes.length===327&&sha(bytes)===BODY_SHA);
-    const remaining=Math.min(18_000,(deadline-epoch())*1000);
+    const expiresWallMs=deadline*1000;
+    const remaining=Math.min(18_000,expiresWallMs-Date.now());
     must(remaining>=1000);
+    const expiresMonotonic=process.hrtime.bigint()+BigInt(remaining)*1_000_000n;
+    const timeAvailable=()=>Date.now()<expiresWallMs&&process.hrtime.bigint()<expiresMonotonic;
     let req,completed=false;
     const finish=(error,result)=>{
       if(completed)return;
@@ -114,8 +118,16 @@ function transport(bytes,key,deadline){
     };
     const timer=setTimeout(()=>{req?.destroy();finish(true);},remaining);
     try{
+      must(timeAvailable());
       req=request({protocol:"https:",hostname:HOST,port:443,path:ENDPOINT,method:"POST",
-        servername:HOST,rejectUnauthorized:true,minVersion:"TLSv1.2",agent:false,maxHeaderSize:8192,
+        servername:HOST,rejectUnauthorized:true,minVersion:"TLSv1.2",agent:false,maxHeaderSize:8192,family:4,autoSelectFamily:false,
+        lookup:(hostname,options,callback)=>{
+          if(hostname!==HOST||!timeAvailable()){callback(Error("T16_TLS_DEADLINE"));return;}
+          lookup(hostname,options,(err,address,family)=>{
+            if(err||!timeAvailable()){callback(Error("T16_TLS_DEADLINE"));return;}
+            callback(null,address,family);
+          });
+        },
         headers:{"Authorization":"Bearer "+key,"Accept":"application/json","Accept-Encoding":"identity",
           "Content-Type":"application/json","Content-Length":String(bytes.length),"Connection":"close"}},res=>{
         let headerAllowed=true;
@@ -141,24 +153,30 @@ function transport(bytes,key,deadline){
         res.on("error",()=>finish(true));
         res.on("aborted",()=>finish(true));
         res.on("end",()=>{
-          if(!res.complete){finish(true);return;}
+          if(!res.complete||!timeAvailable()){finish(true);return;}
           finish(false,{status:res.statusCode,bytes:Buffer.concat(chunks,total),contentLength:size,
             contentType:tracked.get("content-type"),contentEncoding:tracked.get("content-encoding")});
         });
       });
       req.on("error",()=>finish(true));
-      req.end(bytes);
+      req.once("socket",socket=>{
+        socket.once("secureConnect",()=>{
+          if(!timeAvailable()||socket.authorized!==true){req.destroy();finish(true);return;}
+          req.end(bytes);
+        });
+      });
     }catch{req?.destroy();finish(true);}
   });
 }
 function receiptStart(scope,arm,grant){
   return {schema:"asen.t16.controlled-live-outcome/v1",arm,runId:scope.runId,
-    workflowSha:scope.workflowSha,requestSha256:scope.requestSha256,grantSha256:grant.grantSha256,phase:"not-sent",
+    workflowSha:scope.workflowSha,actorId:scope.actorId,requestSha256:scope.requestSha256,grantSha256:grant.grantSha256,phase:"not-sent",
     providerResponse:"none-verified",verifiedProviderResult:false,metric:"buffered-provider-http-round-trip"};
 }
 async function liveArm(root,arm,env){
   assertPrivateDir(root);must(ARMS.includes(arm));
   const scope=scopeFrom(env);
+  verifySeal(root,scope);
   const grant=verifiedGrant(root,scope,epoch());
   requirePreviousCompletion(root,arm,scope,grant);
   const expected=reservation(scope,grant,arm);
@@ -200,9 +218,15 @@ async function liveArm(root,arm,env){
   }
   must(outcome.phase==="complete");
 }
+function verifySeal(root,scope){
+ const {value}=canonicalFile(root,"plan.json");
+ assert.deepEqual(value,{schema:"asen.t16.controlled-plan/v1",runId:scope.runId,attempt:1,workflowSHA:scope.workflowSha,
+   actorId:scope.actorId,requestSha256:BODY_SHA,arms:ARMS,attemptCeiling:2,fixture:true,nativeAdmissions:2});
+}
 function prepareArm(root,arm,env){
   assertPrivateDir(root);must(ARMS.includes(arm));
   const scope=scopeFrom(env);
+  verifySeal(root,scope);
   const grant=verifiedGrant(root,scope,epoch());
   requirePreviousCompletion(root,arm,scope,grant);
   append(root,arm+".reserved",reservation(scope,grant,arm));
@@ -226,7 +250,7 @@ function summarize(root,env){
     row.providerResponse==="complete-provider-result");
   const count=arms.filter(row=>row.providerResponse==="http-response-observed"||row.providerResponse==="complete-provider-result").length;
   return {schema:"asen.t16.controlled-live-summary/v1",runId:scope.runId,workflowSha:scope.workflowSha,
-    stockComparison:false,nativeReplayIncluded:false,requestSha256:BODY_SHA,arms,
+    stockComparison:false,nativeReplayIncluded:false,actorId:scope.actorId,attempt:1,requestSha256:BODY_SHA,arms,
     verifiedProviderHTTPResponses:count,exactProviderHTTPResponseCount:definitive?count:null,
     verifiedCompleteResults:arms.filter(x=>x.verifiedProviderResult===true).length};
 }
@@ -237,8 +261,12 @@ try{
     must(!LIVE_ENABLED&&createPublicKey(EXTERNAL_T16_PUBLIC_KEY_PEM).asymmetricKeyType==="ed25519"&&sha(BODY)===BODY_SHA);
     console.log(JSON.stringify({schema:"asen.t16.controlled-live-candidate/v1",productionAvailable:false,
       publicVerifierPinned:true,providerCredentialRead:false,brokerDispatchesVerifiedZero:true,requestSha256:BODY_SHA}));
+  }else if(mode==="audit-source"){
+    must(sha(BODY)===BODY_SHA&&createPublicKey(EXTERNAL_T16_PUBLIC_KEY_PEM).asymmetricKeyType==="ed25519");
+    console.log(JSON.stringify({schema:"asen.t16.controlled-live-source-audit/v1",productionEnabledInSource:LIVE_ENABLED,providerCredentialRead:false,brokerDispatchesVerifiedZero:true,requestSha256:BODY_SHA}));
   }else if(mode==="print-binding"){
-    console.log(JSON.stringify({schema:"asen.t16.unsigned-run-binding/v1",...scopeFrom(process.env)}));
+    assertPrivateDir(root);const scope=scopeFrom(process.env);verifySeal(root,scope);
+    console.log(JSON.stringify({schema:"asen.t16.unsigned-run-binding/v1",...scope}));
   }else if(mode==="summary"){
     console.log(JSON.stringify(summarize(root,process.env)));
   }else if(mode==="prepare"){
