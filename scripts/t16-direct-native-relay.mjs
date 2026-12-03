@@ -9,10 +9,11 @@ import {createServer} from "node:http";
 import {createHash,randomUUID,randomBytes} from "node:crypto";
 import {encodeFixture,fixtureFragments,syntheticSse,testSyntheticSse,verifyFixture} from "./t16-synthetic-sse.mjs";
 import {makeT16FixtureEdge} from "./t16-direct-fixture-edge.mjs";
-import {prepareFinal,fixtureReply} from "./t16-direct-native-contract.mjs";
+import {prepareFinal,fixtureReply,verifyFixtureDocsPolicy} from "./t16-direct-native-contract.mjs";
 import {createLocalPairedJournal} from "./t16-local-paired-journal.mjs";
 import {CASES,LIGHTNING,MAX_ATTEMPTS,PROTOCOL,authority,digest,externalInput,order,requirePairShape,runtimeView,shaBytes,stable,wireView} from "./t16-comparable-manifest.mjs";
 import {join,resolve} from "node:path";
+import {pathToFileURL} from "node:url";
 const ACCEPTED="30836b90f931c679b5c6fc22bc42efd2f2da8691";
 const REFERENCE="ce64a9a708e50c0ca899c8023140e63f29f293e1";
 const GENTLE_TREE="0ba797c1b15ea43a87b86b1d34a71986984c011c";
@@ -138,7 +139,7 @@ function attestReturnedRead({id,path,fixtureText,nativeText,wireText}) {
   assert.ok(nativeText.includes(fixtureText.trimEnd()));
   return digest({id,path,fixtureFileDigest:shaBytes(fixtureText),nativeAndWireTextDigest:shaBytes(nativeText)});
 }
-function attachSyntheticTransport(journal, controlledArm) {
+function attachSyntheticTransport(journal, controlledArm, docsBlock) {
   let slot=null, fatal=null, requests=0;
   const server=createServer(async (req,res)=>{
     let stage="BROKER_ARMING";
@@ -217,7 +218,7 @@ function attachSyntheticTransport(journal, controlledArm) {
       assert.equal(first,true);assert.equal(paths.length,0);
       stage="BROKER_FINAL_ALLOWLIST";
       let providerShape;
-      try{providerShape=prepareFinal(controlledArm,body,request,systemDigest);}
+      try{providerShape=prepareFinal(controlledArm,body,request,systemDigest,docsBlock);}
       catch(error){
         stage=({PIN:"BROKER_FINAL_PIN",ROUNDTRIP:"BROKER_FINAL_ROUNDTRIP",FIELDS:"BROKER_FINAL_FIELDS",MESSAGE_SHAPE:"BROKER_FINAL_MESSAGE_SHAPE",PATH:"BROKER_FINAL_PATH",SECRET_PATTERN:"BROKER_FINAL_SECRET_PATTERN"})[error?.gate]??stage;
         throw error;
@@ -403,7 +404,9 @@ async function liveSmoke() {
   assert.ok(existsSync(pi));
   mkdirSync(root,{mode:0o700});
   const journal=createLocalPairedJournal(process.env.ASEN_T16_JOURNAL_DIR,controlledArm??null);
-  const transport=attachSyntheticTransport(journal,controlledArm);
+  const piModule=await import(pathToFileURL(join(piRoot,"dist","core","system-prompt.js")).href);
+  const docsBlock=verifyFixtureDocsPolicy(piRoot,piModule.buildSystemPromptSections({cwd:"/tmp/t16-context/project",selectedTools:[]}).docs);
+  const transport=attachSyntheticTransport(journal,controlledArm,docsBlock);
   await new Promise((resolve,reject)=>{transport.server.once("error",()=>reject(diag("workflow","LOOPBACK_LISTEN")));transport.server.listen(controlledArm?17896:0,"127.0.0.1",resolve);});
   try {
   if(controlledArm){
@@ -414,7 +417,7 @@ async function liveSmoke() {
       {...base,expectedExtension:"gentle:status",argv:(agent,witness)=>[join(gr,"bin","gentle-shell.mjs"),"--home",agent,"--mode","rpc","--no-session","--no-skills","--extension",witness]});
     assert.equal(transport.count(),1);
     const journalReceipt=journal.finalize();
-    console.log(JSON.stringify({schema:"asen.t16.dry.direct-native-relay-arm/v1",phase:"complete",fixtureBufferLocalMs:arm.fixtureBufferLocalMs,fixtureUsage:arm.fixtureUsage,finalRequestDigest:arm.finalRequestDigest,candidate:ACCEPTED,reference:REFERENCE,providerCalls:0,canonicalO16:false,
+    console.log(JSON.stringify({schema:"asen.t16.dry.direct-native-relay-arm/v1",phase:"complete",fixtureDocsNegativeControls:11,fixtureBufferLocalMs:arm.fixtureBufferLocalMs,fixtureUsage:arm.fixtureUsage,finalRequestDigest:arm.finalRequestDigest,candidate:ACCEPTED,reference:REFERENCE,providerCalls:0,canonicalO16:false,
       hostPi:"1.6.0",gentlePinnedPeer:gentlePeer,scenario:"directo",arm:controlledArm,contextMode:"fixed-path-isolated-container",
       processId:arm.processId,registryDigest:arm.registryDigest,activeDigest:arm.activeDigest,wireDigest:arm.wireDigest,permissionsDigest:arm.permissionsDigest,
       inputDigest:arm.inputDigest,systemDigest:arm.wireSystemDigests[0],requestBodyDigest:arm.requestBodyDigests[0],syntheticReceiptDigest:journalReceipt.receiptTraceDigest}));

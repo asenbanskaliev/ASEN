@@ -18,7 +18,56 @@ function fixtureText(msg){
     return p.text;
   }).join("");
 }
-export function prepareFinal(arm,body,request,systemDigest){
+// Compare the entire docs section with the exact source-derived dependency
+// section. Do not mask an arbitrary install prefix, user text, or second block.
+function pathTokens(text) {
+  return [...text.matchAll(/(?:^|[\s(\x60"'=])((?:\/{1,2})[^\s\x60"'()<>\[\],;:!?]+)/gu)].map(row=>row[1]);
+}
+function fixturePath(path) {
+  return (path==="/tmp/t16-context"||path.startsWith("/tmp/t16-context/")) &&
+    !path.split("/").some(part=>part===".."||part===".") && !/[@%~\\]/u.test(path);
+}
+function packedDocsSection(piRoot,docs) {
+  check(piRoot==="/work/asen/node_modules/@earendil-works/pi-coding-agent","PATH");
+  check(typeof docs==="string"&&docs.startsWith("<docs>\n")&&docs.endsWith("\n</docs>")&&!docs.slice(6).includes("<docs>"),"PATH");
+  const paths=pathTokens(docs);
+  assert.deepEqual(paths,[piRoot+"/README.md",piRoot+"/docs",piRoot+"/examples"]);
+  return docs;
+}
+function assertPathPolicy(role,txt,docs){
+  if(role==="system"){
+    const i=txt.indexOf(docs);
+    if(i!==-1){
+      check((i===0||txt[i-1]==="\n")&&(i+docs.length===txt.length||txt[i+docs.length]==="\n"),"PATH");
+      // Only scan slices for validation. Never construct a prompt from slices.
+      const otherPaths=pathTokens(txt.slice(0,i)).concat(pathTokens(txt.slice(i+docs.length)));
+      check(otherPaths.every(fixturePath),"PATH");
+      return 1;
+    }
+  }
+  check(pathTokens(txt).every(fixturePath),"PATH");
+  return 0;
+}
+export function verifyFixtureDocsPolicy(piRoot,docText) {
+  const block=packedDocsSection(piRoot,docText);
+  const marker=piRoot+"/README.md";
+  const bad=[
+    ["user",block],["developer",block],
+    ["system",block+"\n"+block],["system",block+"\n"+marker],
+    ["system",block.replace(marker,marker+"@suffix")],
+    ["system",block.replace(marker,marker+"/unreviewed")],
+    ["system",block.replace(marker,piRoot+"/wrong.md")],
+    ["system",block+"\n /home/example/file"],
+    ["system",block+"\n /tmp/t16-context/../elsewhere"],
+    ["system",block+"\n /tmp/t16-context/%2e%2e/opaque"],
+    ["system",block+"\n /tmp/t16-context/@unexpected"],
+  ];
+  for(const [role,msg] of bad) assert.throws(()=>assertPathPolicy(role,msg,block),{gate:"PATH"});
+  assert.equal(assertPathPolicy("system","preamble\n"+block+"\n /tmp/t16-context/project",block),1);
+  return block;
+}
+
+export function prepareFinal(arm,body,request,systemDigest,docs){
   check(Object.hasOwn(pins,arm)&&pins[arm].raw===sha(body)&&pins[arm].system===systemDigest,"PIN");
   check(sha(JSON.stringify(request))===sha(body),"ROUNDTRIP");
   check(Object.keys(request).every(k=>FIELDS.has(k)),"FIELDS");
@@ -31,13 +80,13 @@ export function prepareFinal(arm,body,request,systemDigest){
   assert.ok(request.store===undefined||request.store===false);
   assert.ok(request.temperature===undefined||Number.isFinite(request.temperature)&&request.temperature>=0&&request.temperature<=2);
   if(request.stream_options!==undefined)assert.deepEqual(request.stream_options,{include_usage:true});
+  let docsMatches=0;
   for(const row of request.messages) {
     let txt;try{txt=fixtureText(row);}catch{check(false,"MESSAGE_SHAPE");}
     check(!/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|Bearer\s+[A-Za-z0-9._-]{16,}|(?:nvapi-|gh[pousr]_|github_pat_|sk-(?:proj-)?)\w{16,})/iu.test(txt),"SECRET_PATTERN");
-    // Reject absolute POSIX references unless under the controlled fixture root.
-    const re=/(?:^|[\s(`"'=])((?:\/(?!\/)[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_.-]+)+)/gu;
-    for(const [,path] of txt.matchAll(re))check((path==="/tmp/t16-context"||path.startsWith("/tmp/t16-context/"))&&!path.split("/").some(part=>part===".."||part==="."),"PATH");
+    docsMatches+=assertPathPolicy(row.role,txt,docs);
   }
+  check(docsMatches===1,"PATH");
   // JSON.stringify round-tripped the exact native JSON above. The only modified
   // members are the public model and stream controls. The message segment is unchanged.
   const final={...request,model:MODEL,stream:false};

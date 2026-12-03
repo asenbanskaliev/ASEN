@@ -2,7 +2,7 @@ name: T16 one native Directo pair through JSON relay (fixture only)
 on:
   push:
     branches:
-      - test/asen-t16-direct-native-relay-20261203
+      - test/asen-t16-direct-native-docs-20261203
     paths:
       - .github/workflows/t16-direct-native-relay.yml
       - scripts/t16-direct-native-relay.mjs
@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
           test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$(git -C proof rev-parse HEAD^)" = 2951a4d9497eee98a7700fe4814d7c01e25b10bf
+          test "$(git -C proof rev-parse HEAD^)" = 377b63b6a3bdff4a17bc76d0336bc5142ca98201
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
@@ -139,7 +139,7 @@ jobs:
             test "$reservation" = observed
             test "$outcome" = verified_200
             test "$(find "$proof/$arm" -maxdepth 1 -type f | wc -l)" = 6
-            jq -e --arg arm "$arm" 'select(.phase=="complete" and .arm==$arm and .providerCalls==0 and .canonicalO16==false) | {phase,registryDigest,activeDigest,wireDigest,permissionsDigest,inputDigest,systemDigest,requestBodyDigest,finalRequestDigest,syntheticReceiptDigest,fixtureUsage,fixtureBufferLocalMs}' "$proof/result-$arm" > "$proof/safe"
+            jq -e --arg arm "$arm" 'select(.phase=="complete" and .arm==$arm and .providerCalls==0 and .canonicalO16==false and .fixtureDocsNegativeControls==11) | {phase,fixtureDocsNegativeControls,registryDigest,activeDigest,wireDigest,permissionsDigest,inputDigest,systemDigest,requestBodyDigest,finalRequestDigest,syntheticReceiptDigest,fixtureUsage,fixtureBufferLocalMs}' "$proof/result-$arm" > "$proof/safe"
             jq --slurpfile safe "$proof/safe" '.arms[-1] += $safe[0]' "$evidence" > "$proof/next"; mv "$proof/next" "$evidence"
           done
           if [ "$failure" -ne 0 ]; then exit 1; fi
@@ -148,10 +148,10 @@ jobs:
             | select([.arms[].inputDigest]|unique|length==1)
             | select([.arms[].wireDigest]|unique|length==1)
             | select([.arms[].permissionsDigest]|unique|length==1)
-            | .phase="complete" | .fixtureReservations=2 | .fixtureResponses=2 | .workflowSHA=$sha
+            | .phase="complete" | .fixtureReservations=2 | .fixtureResponses=2 | .fixtureDocsNegativeControlsPerArm=11 | .workflowSHA=$sha
             | .buffering="local-full-json-to-sse-not-provider-streaming" | .productionGrant=null | .liveClaim=false
           ' "$evidence" > "$proof/next"; mv "$proof/next" "$evidence"
-          jq -c '{phase,fixtureReservations,fixtureResponses,productionAvailable,liveClaim}' "$evidence" >> "$GITHUB_STEP_SUMMARY"
+          jq -c '{phase,fixtureReservations,fixtureResponses,fixtureDocsNegativeControlsPerArm,productionAvailable,liveClaim}' "$evidence" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain sanitized pair phases and hashes
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
