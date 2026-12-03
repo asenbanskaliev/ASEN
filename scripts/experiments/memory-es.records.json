@@ -1,0 +1,211 @@
+{
+  "records": [
+    {
+      "id": "rs01",
+      "project": "LOCAL",
+      "context": "mecanica",
+      "status": "active",
+      "title": "La cubierta del torno",
+      "body": "El acta firmada confirma una inspección antes del relevo.",
+      "verified": true
+    },
+    {
+      "id": "rs02",
+      "project": "LOCAL",
+      "context": "logistica",
+      "status": "active",
+      "title": "Las guías de carga",
+      "body": "El operador revisa embalajes al inicio del turno.",
+      "verified": true
+    },
+    {
+      "id": "rs03",
+      "project": "LOCAL",
+      "context": "senalizacion",
+      "status": "active",
+      "title": "Baliza costera violeta",
+      "body": "El tablero confirma luz intermitente durante el ensayo.",
+      "verified": true
+    },
+    {
+      "id": "rs04",
+      "project": "LOCAL",
+      "context": "calidad",
+      "status": "active",
+      "title": "Calibración óptica ámbar",
+      "body": "El registro firmado fija una tolerancia de dos micras.",
+      "verified": true
+    },
+    {
+      "id": "rs05",
+      "project": "LOCAL",
+      "context": "mecanica",
+      "status": "active",
+      "title": "Junta del compresor",
+      "body": "El documento autorizado propone un repuesto aprobado.",
+      "verified": true
+    },
+    {
+      "id": "rs05x",
+      "project": "OTHER",
+      "context": "mecanica",
+      "status": "active",
+      "title": "Junta del compresor",
+      "body": "La fábrica vecina conserva un recambio de otra medida.",
+      "verified": true
+    },
+    {
+      "id": "rs06",
+      "project": "OTHER",
+      "context": "optica",
+      "status": "active",
+      "title": "Interferómetro polar portátil",
+      "body": "El interferómetro polar portátil solo está autorizado en el taller externo.",
+      "verified": true
+    },
+    {
+      "id": "rs07",
+      "project": "LOCAL",
+      "context": "laboratorio-norte",
+      "status": "active",
+      "title": "Banco térmico estático",
+      "body": "La ficha corresponde exclusivamente al recinto norte.",
+      "verified": true
+    },
+    {
+      "id": "rs08",
+      "project": "LOCAL",
+      "context": "muelle",
+      "status": "active",
+      "title": "Turno de maniobras",
+      "body": "El giro inverso se verifica en la plataforma exterior antes de energizar.",
+      "verified": true
+    },
+    {
+      "id": "rs09",
+      "project": "LOCAL",
+      "context": "almacen",
+      "status": "active",
+      "title": "Inventario de herramientas",
+      "body": "Registrar el casquete de cobre en la hoja de control tras completar la prueba.",
+      "verified": true
+    },
+    {
+      "id": "rs10",
+      "project": "LOCAL",
+      "context": "tablero",
+      "status": "active",
+      "title": "Panel de alarmas gemelas",
+      "body": "El módulo térmico quedó aprobado por el comité.",
+      "verified": true
+    },
+    {
+      "id": "rs10b",
+      "project": "LOCAL",
+      "context": "tablero",
+      "status": "active",
+      "title": "Acuerdos de seguridad",
+      "body": "El panel de alarmas gemelas conserva el acta de revisión.",
+      "verified": true
+    },
+    {
+      "id": "rs11",
+      "project": "LOCAL",
+      "context": "muelle",
+      "status": "unverified",
+      "title": "Luz auxiliar carmesí",
+      "body": "Propuesta pendiente de validación documental.",
+      "verified": false
+    },
+    {
+      "id": "re01",
+      "project": "LOCAL",
+      "context": "assembly",
+      "status": "active",
+      "title": "Copper shim gauge",
+      "body": "The signed workshop sheet sets the inspection interval.",
+      "verified": true
+    },
+    {
+      "id": "re02",
+      "project": "LOCAL",
+      "context": "docking",
+      "status": "active",
+      "title": "Notes for the landing cradle",
+      "body": "The accepted checklist identifies two restraints and an interlock.",
+      "verified": true
+    },
+    {
+      "id": "re03",
+      "project": "LOCAL",
+      "context": "lab",
+      "status": "active",
+      "title": "Shift handoff sheet",
+      "body": "Apply the silicon gasket check before the enclosure is closed.",
+      "verified": true
+    },
+    {
+      "id": "re04",
+      "project": "OTHER",
+      "context": "lab",
+      "status": "active",
+      "title": "Quartz gantry ledger",
+      "body": "The quartz gantry ledger is exclusive to the neighboring project.",
+      "verified": true
+    },
+    {
+      "id": "rv01",
+      "project": "LOCAL",
+      "context": "fundicion",
+      "status": "active",
+      "title": "La matriz de bronce",
+      "body": "El acta de conformidad fija una inspección antes de calentar el equipo.",
+      "verified": true
+    },
+    {
+      "id": "rv02",
+      "project": "LOCAL",
+      "context": "muelle",
+      "status": "active",
+      "title": "El cabo del cabrestante",
+      "body": "La ficha firmada exige guardar dos repuestos junto al armario de seguridad.",
+      "verified": true
+    },
+    {
+      "id": "rv03",
+      "project": "LOCAL",
+      "context": "laboratorio",
+      "status": "active",
+      "title": "Válvula criogénica auxiliar",
+      "body": "La calibración debe repetirse después del primer ciclo térmico.",
+      "verified": true
+    },
+    {
+      "id": "rv04",
+      "project": "LOCAL",
+      "context": "mecanica",
+      "status": "active",
+      "title": "Cubierta del eje intermedio",
+      "body": "La orden aprobada deja pendiente comprobar el par de apriete.",
+      "verified": true
+    },
+    {
+      "id": "rv05",
+      "project": "LOCAL",
+      "context": "ventilacion",
+      "status": "active",
+      "title": "El filtro de retorno",
+      "body": "El protocolo de mantenimiento indica una revisión trimestral.",
+      "verified": true
+    },
+    {
+      "id": "rv06",
+      "project": "LOCAL",
+      "context": "optica",
+      "status": "active",
+      "title": "Regla óptica de cuarzo",
+      "body": "El inventario identifica una pieza marcada con una franja carmesí.",
+      "verified": true
+    }
+  ]
+}
