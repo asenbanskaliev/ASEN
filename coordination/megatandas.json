@@ -900,7 +900,9 @@
       "scripts/p04-two-real-writers.mjs",
       "scripts/p04-dual-cleanup.mjs",
       "tests/p04-dual-cleanup.test.mjs",
-      "tests/fixtures/p04-conpty-supervisor.cpp"
+      "tests/fixtures/p04-conpty-supervisor.cpp",
+      "tests/p04-dual-cancel.test.mjs",
+      ".github/workflows/p04-dual-real-recovery.yml"
     ],
     "B": [
       "src/runtime/lifecycle/model-fallback*",
