@@ -1,0 +1,99 @@
+name: T16 Investigation same-run slot witness
+on:
+  push:
+    branches: [test/asen-t16-investigation-same-run-witness-20261203]
+    paths: [.github/workflows/t16-investigation-same-run-witness.yml, scripts/t16-investigation-https-disabled.mjs, scripts/t16-investigation-same-run-witness.mjs]
+permissions: {}
+jobs:
+  reserve:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read}
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = b141bec6e41283a4dfbc3e7c8fda7fec5471cdab
+          mkdir -m 700 "$RUNNER_TEMP/t16-reservation"
+          node scripts/t16-investigation-same-run-witness.mjs produce "$RUNNER_TEMP/t16-reservation" "$GITHUB_RUN_ID" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: upload
+        with:
+          name: t16-figure-reservation-asen-1
+          path: ${{ runner.temp }}/t16-reservation/asen-1.reserved
+          retention-days: 7
+          if-no-files-found: error
+  authenticate-and-use:
+    if: github.run_attempt == 1
+    needs: reserve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authenticate immutable same-run reservation before releasing it downstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.reserve.outputs.id }}
+          DIGEST: ${{ needs.reserve.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
+          d="$RUNNER_TEMP/t16-authenticated"
+          mkdir -m 700 "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$d/run"
+          jq -e --arg sha "$GITHUB_SHA" --arg actor "$GITHUB_ACTOR" --argjson run "$GITHUB_RUN_ID" '
+            .id==$run and .run_attempt==1 and .head_sha==$sha and .actor.login==$actor
+            and .triggering_actor.login==$actor and .event=="push"
+            and .head_branch=="test/asen-t16-investigation-same-run-witness-20261203"
+            and .path==".github/workflows/t16-investigation-same-run-witness.yml"
+          ' "$d/run" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/1/jobs" > "$d/jobs"
+          jq -e --arg sha "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" '
+            [.jobs[]|select(.name=="reserve" and .head_sha==$sha and .run_id==$run and .conclusion=="success")]
+            | length==1
+          ' "$d/jobs" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$d/meta"
+          jq -e --arg sha "$GITHUB_SHA" --arg digest "sha256:$DIGEST" --argjson run "$GITHUB_RUN_ID" --argjson id "$ARTIFACT_ID" '
+            .id==$id and .name=="t16-figure-reservation-asen-1" and .expired==false and .digest==$digest
+            and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .size_in_bytes<4096
+          ' "$d/meta" >/dev/null
+          (ulimit -f 8; gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$d/archive")
+          printf '%s  %s\n' "$DIGEST" "$d/archive" | sha256sum --check --status
+          test "$(unzip -Z1 "$d/archive")" = asen-1.reserved
+          (ulimit -f 8; unzip -p "$d/archive" asen-1.reserved > "$d/asen-1.reserved")
+          test "$(wc -c < "$d/asen-1.reserved")" -lt 2048
+          printf '%s %s\n' "$ARTIFACT_ID" "$DIGEST" > "$d/verified"
+      - name: Prove the exact reservation in the no-network transport container
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/t16-authenticated"
+          read -r artifact digest < "$d/verified"
+          stage="$RUNNER_TEMP/t16-control-stage"
+          mkdir -m 755 "$stage"
+          install -m 644 "$d/asen-1.reserved" "$stage/"
+          for m in t16-investigation-same-run-witness t16-investigation-https-disabled t16-investigation-transport t16-investigation-inert-route t16-investigation-pipe-contract t16-investigation-fixture-protocol t16-direct-http-json; do
+            install -m 644 "scripts/$m.mjs" "$stage/"
+          done
+          docker run --rm --network=none --read-only --user 20000:20000 \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 \
+            --mount "type=bind,source=$stage,target=/fixture,readonly" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=16m,mode=1777 \
+            node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9 \
+            /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
+            node /fixture/t16-investigation-same-run-witness.mjs verify /fixture "$GITHUB_RUN_ID" "$GITHUB_SHA" "$artifact" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
