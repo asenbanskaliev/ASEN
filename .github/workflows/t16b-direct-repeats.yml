@@ -114,6 +114,7 @@ jobs:
               node /candidate/t16b-direct-repeats-live-broker.mjs probe-inert
               node /candidate/t16b-direct-repeats-live-lease-reader.mjs probe-inert
               node /candidate/t16b-direct-repeats-live-scope.test.mjs
+              node /candidate/t16b-direct-repeats-live-ledger.test.mjs
               node --check /candidate/t16b-direct-repeats-live-native-rpc.mjs
             '
       - name: Publish four fresh admissions for BA and AB, strictly without replies
@@ -186,6 +187,7 @@ jobs:
             /scripts/t16b-direct-repeats-live-lease-reader.mjs
             /scripts/t16b-direct-repeats-live-scope.mjs
             /scripts/t16b-direct-repeats-live-replay-contract.mjs
+            /scripts/t16b-direct-repeats-live-ledger.mjs
             /scripts/t16-direct-http-json.mjs
             /scripts/t16b-controlled-public-body.mjs
           persist-credentials: false

@@ -28,10 +28,18 @@ export function trustedDirectRepeat(summary,ordinal,scope){
  assert.equal(summary.stockComparison,false);assert.equal(summary.nativeReplayIncluded,false);
  assert.equal(summary.attempt,1);assert.equal(summary.requestSha256,REQUEST_SHA);assert.equal(summary.slots.length,4);
  assert.ok(Number.isInteger(ordinal)&&ordinal>=1&&ordinal<=4);
- const ids=new Set();let grant;
+ const ids=new Set(),artifacts=new Set(),archives=new Set();let grant;
  for(let i=0;i<ordinal;++i){
-  const row=validatedSlotResult(summary.slots[i],SLOTS[i],scope,grant);
-  grant=row.grantSha256;assert.ok(!ids.has(row.receipt.responseIdSha256));ids.add(row.receipt.responseIdSha256);
+  const {provenance,...outcome}=summary.slots[i];
+  const row=validatedSlotResult(outcome,SLOTS[i],scope,grant);
+  assert.equal(provenance.schema,"asen.t16b.direct-repeats-validated-ledger/v1");
+  assert.ok(/^\d{1,20}$/.test(provenance.artifactId)&&provenance.artifactId[0]!=="0");
+  assert.ok([provenance.recordSha256,provenance.artifactSha256,provenance.consumedSha256,provenance.outcomeSha256].every(hex));
+  assert.equal(provenance.consumedSha256,row.consumedSha256);
+  assert.equal(provenance.outcomeSha256,sha(JSON.stringify(outcome)+"\n"));
+  grant=row.grantSha256;
+  assert.ok(!ids.has(row.receipt.responseIdSha256)&&!artifacts.has(provenance.artifactId)&&!archives.has(provenance.artifactSha256));
+  ids.add(row.receipt.responseIdSha256);artifacts.add(provenance.artifactId);archives.add(provenance.artifactSha256);
  }
  return summary.slots[ordinal-1];
 }

@@ -19,9 +19,7 @@ const EXPECTED_WORKFLOW = EXPECTED_REPO+"/.github/workflows/t16b-direct-repeats.
 const LEASE_ORIGIN = "refs/heads/coordination/asen-t16b-direct-repeats-once-20261203";
 const BODY = t16bPublicBytes();
 import {repeatLeaseBytes,SLOTS} from "./t16b-direct-repeats-live-scope.mjs";
-import {validatedSlotResult} from "./t16b-direct-repeats-live-replay-contract.mjs";
-const label=slot=>slot.ordinal+"."+slot.arm;
-const scopeStamp=({runId,workflowSha,actorId})=>({runId,workflowSha,actorId});
+import {label,scopeStamp,reservation,newSeen,validatedLedgerSlot,summarizeValidatedLedger} from "./t16b-direct-repeats-live-ledger.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const intString=x=>typeof x==="string"&&/^[1-9][0-9]{0,19}$/.test(x);
 const hex=(x,n)=>typeof x==="string"&&x.length===n&&/^[a-f0-9]+$/u.test(x);
@@ -58,7 +56,7 @@ function canonicalFile(root,name,max=4096,allowFinalLF=true){
     return {value,raw};
   }finally{closeSync(fd);}
 }
-function verifiedGrant(root,scope,now){
+function verifiedGrant(root,scope,now,{summarizeExpired=false}={}){
   // The externally owned public key must be pinned in reviewed source, never
   // taken from the grant/inputs/env. Exact bytes must be a canonical UTF-8 object.
   must(LIVE_ENABLED&&EXTERNAL_T16_PUBLIC_KEY_PEM.startsWith("-----BEGIN PUBLIC KEY-----"));
@@ -70,9 +68,11 @@ function verifiedGrant(root,scope,now){
   const signature=Buffer.from(sig.ed25519,"base64url");
   must(signature.length===64&&signature.toString("base64url")===sig.ed25519);
   must(verify(null,raw,key,signature));
-  const expected=repeatLeaseBytes({...scope,grantId:lease.grantId,notBefore:lease.notBefore,expiresAt:lease.expiresAt},now);
+  if(summarizeExpired)must(Number.isSafeInteger(lease.notBefore)&&lease.notBefore<=now);
+  const expected=repeatLeaseBytes({...scope,grantId:lease.grantId,notBefore:lease.notBefore,expiresAt:lease.expiresAt},
+    summarizeExpired?lease.notBefore:now);
   must(raw.equals(expected));
-  return Object.freeze({grantSha256:sha(raw),expiresAt:lease.expiresAt});
+  return Object.freeze({grantSha256:sha(raw),notBefore:lease.notBefore,expiresAt:lease.expiresAt});
 }
 function append(root,name,v){
   must(/^[a-z0-9.-]{1,70}$/.test(name));
@@ -82,30 +82,18 @@ function append(root,name,v){
   try{must(writeSync(fd,bytes)===bytes.length);fsyncSync(fd);}finally{closeSync(fd);}
   const dir=openSync(root,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
   try{fsyncSync(dir);}finally{closeSync(dir);}
+  return sha(bytes);
 }
 function assertPrivateDir(root){
   const st=lstatSync(root);
   must(st.isDirectory()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&(st.mode&0o077)===0);
 }
-function reservation(scope,grant,slot){
-  return {schema:"asen.t16b.direct-repeats-pre-send/v1",...scope,grantSha256:grant.grantSha256,
-    ...slot,bodyBytes:BODY.length};
-}
 function requirePreviousCompletion(root,slot,scope,grant){
-  const receipts=new Set(), artifacts=new Set();
-  for(const previous of SLOTS.slice(0,slot.ordinal-1)){
-    const {value}=canonicalFile(root,label(previous)+".outcome");
-    validatedSlotResult(value,previous,scopeStamp(scope),grant.grantSha256);
-    const {value:used}=canonicalFile(root,label(previous)+".consumed");
-    assert.deepEqual(used,{...previous,grantSha256:grant.grantSha256,recordSha256:used.recordSha256,
-      artifactId:used.artifactId,artifactSha256:used.artifactSha256});
-    const {raw,value:record}=canonicalFile(root,label(previous)+".reserved");
-    assert.deepEqual(record,reservation(scope,grant,previous));
-    must(used.recordSha256===sha(raw)&&intString(used.artifactId)&&hex(used.artifactSha256,64));
-    must(!artifacts.has(used.artifactId)&&!receipts.has(value.receipt.responseIdSha256));
-    artifacts.add(used.artifactId);receipts.add(value.receipt.responseIdSha256);
-  }
-  return {receipts,artifacts};
+ const seen=newSeen();
+ for(const previous of SLOTS.slice(0,slot.ordinal-1)){
+   validatedLedgerSlot(name=>canonicalFile(root,name),scope,grant,previous,seen);
+ }
+ return seen;
 }
 function transport(bytes,key,deadline){
   // The only network implementation. No redirects, proxies, polling, child
@@ -194,10 +182,14 @@ async function liveArm(root,slot,env){
   // This is an interlock, not by itself proof of cross-run one-use issuance.
   must(intString(env.T16_RESERVATION_ARTIFACT_ID)&&hex(env.T16_RESERVATION_ARTIFACT_SHA,64));
   must(env.T16_RESERVATION_RECORD_SHA===sha(raw));
-  must(!prior.artifacts.has(env.T16_RESERVATION_ARTIFACT_ID));
+  must(!prior.artifacts.has(env.T16_RESERVATION_ARTIFACT_ID)&&!prior.archiveHashes.has(env.T16_RESERVATION_ARTIFACT_SHA));
   let outcome=receiptStart(scope,slot,grant);
-  append(root,stem+".consumed",{...slot,grantSha256:grant.grantSha256,recordSha256:sha(raw),
-    artifactId:env.T16_RESERVATION_ARTIFACT_ID,artifactSha256:env.T16_RESERVATION_ARTIFACT_SHA});
+  const startedAt=epoch();
+  must(grant.notBefore<=startedAt&&startedAt<grant.expiresAt);
+  const consumedSha256=append(root,stem+".consumed",{schema:"asen.t16b.direct-repeats-consumed/v2",
+    ...slot,grantSha256:grant.grantSha256,recordSha256:sha(raw),
+    artifactId:env.T16_RESERVATION_ARTIFACT_ID,artifactSha256:env.T16_RESERVATION_ARTIFACT_SHA,startedAt});
+  outcome={...outcome,consumedSha256};
   try{
     must(epoch()<grant.expiresAt&&typeof env.T16_NVIDIA_KEY==="string"&&/^nvapi-[A-Za-z0-9._-]{16,256}$/.test(env.T16_NVIDIA_KEY));
     outcome={...outcome,phase:"unknown",providerResponse:"unknown"};
@@ -208,7 +200,7 @@ async function liveArm(root,slot,env){
     outcome={...outcome,httpCategory:parsed.outcome,receipt:parsed.receipt,
       providerBufferedHttpMs,
       providerResponse:"http-response-observed"};
-    if(parsed.outcome==="verified_200"&&parsed.settled&&!prior.receipts.has(parsed.receipt.responseIdSha256)){
+    if(parsed.outcome==="verified_200"&&parsed.settled&&!prior.responses.has(parsed.receipt.responseIdSha256)){
       outcome.verifiedProviderResult=true;
       outcome.providerResponse="complete-provider-result";
       if(/^[0-9]{1,16}$/u.test(parsed.output)){
@@ -245,26 +237,13 @@ function prepareArm(root,slot,env){
   append(root,label(slot)+".reserved",reservation(scope,grant,slot));
 }
 function summarize(root,env){
-  assertPrivateDir(root);
-  const scope=scopeFrom(env);
-  const slots=SLOTS.map(slot=>{
-    try{
-      const {value:x}=canonicalFile(root,label(slot)+".outcome");
-      must(x.schema==="asen.t16b.direct-repeats-outcome/v1"&&x.arm===slot.arm&&x.pair===slot.pair&&
-        x.ordinal===slot.ordinal&&x.runId===scope.runId&&x.actorId===scope.actorId&&x.workflowSha===scope.workflowSha&&x.requestSha256===BODY_SHA);
-      must(["not-sent","unknown","complete","replay-withheld"].includes(x.phase));
-      return x;
-    }catch{
-      return {...slot,phase:"unknown",providerResponse:"unknown",verifiedProviderResult:false};
-    }
-  });
-  const definitive=slots.every(row=>row.phase==="not-sent"||row.providerResponse==="http-response-observed"||
-    row.providerResponse==="complete-provider-result");
-  const count=slots.filter(row=>row.providerResponse==="http-response-observed"||row.providerResponse==="complete-provider-result").length;
-  return {schema:"asen.t16b.direct-repeats-summary/v1",...scopeStamp(scope),
-    stockComparison:false,nativeReplayIncluded:false,attempt:1,requestSha256:BODY_SHA,slots,
-    verifiedProviderHTTPResponses:count,exactProviderHTTPResponseCount:definitive?count:null,
-    verifiedCompleteResults:slots.filter(x=>x.verifiedProviderResult===true).length};
+ assertPrivateDir(root);
+ const scope=scopeFrom(env);
+ // Reverify original detached grant and four native seals even after lease expiry.
+ // This read-only summary never re-enables or spends a grant.
+ let grant;
+ try{verifySeal(root,scope);grant=verifiedGrant(root,scope,epoch(),{summarizeExpired:true});}catch{}
+ return summarizeValidatedLedger(name=>canonicalFile(root,name),scope,grant);
 }
 
 try{

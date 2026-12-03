@@ -28,7 +28,12 @@ const broker=o.map(x=>({...stamp,...x,schema:"asen.t16b.direct-repeats-outcome/v
  providerResponse:"complete-provider-result",httpCategory:"verified_200",safeDecimal:x.decimal,correct:x.decimal==="43",providerBufferedHttpMs:1.75,
  receipt:{schema:"asen.t16.direct-http/v1",source:"broker",fixture:false,status:200,model:LIGHTNING,finish:"stop",
  responseIdSha256:x.responseIdSha256,httpBodySha256:sha("http"+x.ordinal),outputSha256:x.outputSha256,usage:x.usage}}));
-const summary={...stamp,schema:"asen.t16b.direct-repeats-summary/v1",stockComparison:false,nativeReplayIncluded:false,attempt:1,requestSha256:REQUEST_SHA,slots:broker};
+const proved=broker.map(x=>{
+ const outcome={...x,consumedSha256:sha("consumption"+x.ordinal)};
+ return {...outcome,provenance:{schema:"asen.t16b.direct-repeats-validated-ledger/v1",recordSha256:sha("r"+x.ordinal),
+   consumedSha256:outcome.consumedSha256,outcomeSha256:sha(JSON.stringify(outcome)+"\n"),artifactId:String(x.ordinal),artifactSha256:sha("a"+x.ordinal)}};
+});
+const summary={...stamp,schema:"asen.t16b.direct-repeats-summary/v1",stockComparison:false,nativeReplayIncluded:false,attempt:1,requestSha256:REQUEST_SHA,slots:proved};
 assert.equal(trustedDirectRepeat(summary,4,stamp).safeDecimal,"43");
 assert.equal(trustedDirectRepeat(summary,1,stamp).correct,false);
 for(const mutate of [(r)=>r.slots[0].phase="unknown",(r)=>r.slots[1].receipt.responseIdSha256=r.slots[0].receipt.responseIdSha256,(r)=>r.slots[3].correct=false,(r)=>r.slots[2].receipt.fixture=true,(r)=>r.slots[0].grantSha256=sha("old"),(r)=>r.slots[1].actorId="100"]){
