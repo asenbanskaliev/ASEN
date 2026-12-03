@@ -773,22 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-broker-fd-custody-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "1549e9fe6d878c3934c98d6a774b0fd869c04d0b",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-fd-custody",
-        "files": [
-          "proof/t17/custody/t17-synthetic-fd-custody.py",
-          "proof/t17/custody/t17-synthetic-fd-custody.sh",
-          "proof/t17/custody/t17-synthetic-fd-custody.test.py",
-          ".github/workflows/t17-fd-custody.yml"
-        ],
-        "phase": "Prueba independiente de custodia de un valor sintético y TLS de destino local; sin proveedor",
-        "startedAt": "2026-12-03T13:47:19.337Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2498,6 +2483,25 @@
       "status": "liberada-tras-verificar",
       "resultSha": "1549e9fe6d878c3934c98d6a774b0fd869c04d0b",
       "reason": "Rehearsal de GitHub verde: filtrado efectivo de red entre namespaces utilizando sólo destinos locales de prueba y cero proveedor."
+    },
+    {
+      "id": "manual-E-g2-t17-broker-fd-custody-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "1549e9fe6d878c3934c98d6a774b0fd869c04d0b",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-fd-custody",
+      "files": [
+        "proof/t17/custody/t17-synthetic-fd-custody.py",
+        "proof/t17/custody/t17-synthetic-fd-custody.sh",
+        "proof/t17/custody/t17-synthetic-fd-custody.test.py",
+        ".github/workflows/t17-fd-custody.yml"
+      ],
+      "phase": "Prueba independiente de custodia de un valor sintético y TLS de destino local; sin proveedor",
+      "startedAt": "2026-12-03T13:47:19.337Z",
+      "status": "liberada-tras-verificar",
+      "resultSha": "3f1ae0d81a9e4f42bd8a98491104016af8aa814d",
+      "reason": "Custodia por descriptor anónimo y TLS fijado verificados en GitHub con valor y destino sintéticos; cero proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -7115,6 +7119,14 @@
         "status": "verificada-sin-proveedor",
         "noDefaultRoute": true,
         "noCredentials": true,
+        "realRouteVerified": false
+      },
+      "syntheticFDCustody": {
+        "workflowSha": "3f1ae0d81a9e4f42bd8a98491104016af8aa814d",
+        "runId": 47119424055,
+        "jobId": 144299131577,
+        "status": "verificada-sin-proveedor",
+        "noRealCredentials": true,
         "realRouteVerified": false
       }
     }
