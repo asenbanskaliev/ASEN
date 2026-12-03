@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-http-only-diagnosis-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
-        "files": [
-          "scripts/t16-rpc-sse-fixture.mjs",
-          ".github/workflows/t16-offline-preflight.yml"
-        ],
-        "phase": "Diagnóstico nuevo: separar admisión HTTP y acotar tamaño sintético; no proveedor",
-        "startedAt": "2026-12-03T12:21:27.743Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2305,6 +2292,23 @@
       "status": "liberada-tras-publicar",
       "resultSha": "3d96934b0e3bc9bb257163ae73f56b93a1fd3a88",
       "reason": "Un diagnóstico nuevo y acotado de sintético, no reintentar idéntico ni proveedor."
+    },
+    {
+      "id": "manual-E-g2-t16-http-only-diagnosis-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "files": [
+        "scripts/t16-rpc-sse-fixture.mjs",
+        ".github/workflows/t16-offline-preflight.yml"
+      ],
+      "phase": "Diagnóstico nuevo: separar admisión HTTP y acotar tamaño sintético; no proveedor",
+      "startedAt": "2026-12-03T12:21:27.743Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "53f7711033a77c14f578fcee1104062dcc657657",
+      "reason": "Una clasificación HTTP más concreta en prueba aislada; no proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -6874,7 +6878,9 @@
       "nativeMatchedLoopbackWorkflowSha": "b81005ed3a6e8e351541b18c34133a1e543f3618",
       "nativeMatchedLoopbackStatus": "publicada-espera-validacion",
       "nativeMatchedDiagnosticWorkflowSha": "3d96934b0e3bc9bb257163ae73f56b93a1fd3a88",
-      "nativeMatchedDiagnosticStatus": "publicada-espera-validacion"
+      "nativeMatchedDiagnosticStatus": "publicada-espera-validacion",
+      "nativeMatchedHttpWorkflowSha": "53f7711033a77c14f578fcee1104062dcc657657",
+      "nativeMatchedHttpStatus": "publicada-espera-validacion"
     },
     "t17": {
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
