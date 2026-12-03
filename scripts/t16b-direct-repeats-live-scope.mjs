@@ -13,9 +13,9 @@ export const SLOTS = Object.freeze([
 
 export const DIRECT_ROUTE=Object.freeze({
   repository:"asenbanskaliev/ASEN",job:"broker",
-  branch:"refs/heads/test/asen-t16b-direct-audit-keyless-20261203",
+  branch:"refs/heads/test/asen-t16b-direct-detached-fixture-20261203",
   workflowPath:".github/workflows/t16b-direct-repeats.yml",
-  leaseOrigin:"refs/heads/coordination/asen-t16b-direct-audit-unused-20261203",
+  leaseOrigin:"refs/heads/coordination/asen-t16b-direct-detached-fixture-unused-20261203",
   host:"integrate.api.nvidia.com",endpointPath:"/v1/chat/completions",method:"POST",
 });
 export const DIRECT_WORKFLOW_REF=DIRECT_ROUTE.repository+"/"+DIRECT_ROUTE.workflowPath+"@"+DIRECT_ROUTE.branch;

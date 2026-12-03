@@ -1,7 +1,7 @@
 // Trusted-only T16 controlled Directo broker. Production intentionally cannot
 // arm in this commit. No dependency installs and no native product imports.
 import assert from "node:assert/strict";
-import {createHash,createPublicKey,verify} from "node:crypto";
+import {createHash,createPublicKey} from "node:crypto";
 import {constants,closeSync,fstatSync,fsyncSync,lstatSync,openSync,readFileSync,writeSync} from "node:fs";
 import {request} from "node:https";
 import {lookup} from "node:dns";
@@ -11,10 +11,11 @@ import {PUBLIC_BODY_SHA as BODY_SHA,PUBLIC_BODY_BYTES,t16bPublicBytes} from "./t
 
 const LIVE_ENABLED = false;
 const EXTERNAL_T16_PUBLIC_KEY_PEM = "";
-import {repeatLeaseBytes,SLOTS,DIRECT_ROUTE,DIRECT_WORKFLOW_REF,DIRECT_BUDGET,fitsRemainingBudget} from "./t16b-direct-repeats-live-scope.mjs";
+import {SLOTS,DIRECT_ROUTE,DIRECT_WORKFLOW_REF,DIRECT_BUDGET,fitsRemainingBudget} from "./t16b-direct-repeats-live-scope.mjs";
 const {host:HOST,endpointPath:ENDPOINT,repository:EXPECTED_REPO,branch:EXPECTED_REF,leaseOrigin:LEASE_ORIGIN}=DIRECT_ROUTE;
 const EXPECTED_WORKFLOW=DIRECT_WORKFLOW_REF;
 const BODY=t16bPublicBytes();
+import {verifyExternallyAuthorizedDirectGrant} from "./t16b-direct-repeats-live-detached-signature.mjs";
 import {makeDirectHttpClock,HTTP_BUDGET_MS} from "./t16b-direct-repeats-live-http-clock.mjs";
 import {label,scopeStamp,reservation,newSeen,validatedLedgerSlot,summarizeValidatedLedger} from "./t16b-direct-repeats-live-ledger.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex");
@@ -58,18 +59,9 @@ function verifiedGrant(root,scope,now,{summarizeExpired=false}={}){
   // taken from the grant/inputs/env. Exact bytes must be a canonical UTF-8 object.
   must(LIVE_ENABLED&&EXTERNAL_T16_PUBLIC_KEY_PEM.startsWith("-----BEGIN PUBLIC KEY-----"));
   const key=createPublicKey(EXTERNAL_T16_PUBLIC_KEY_PEM);
-  must(key.asymmetricKeyType==="ed25519");
-  const {raw,value:lease}=canonicalFile(root,"lease.json",4096,false);
+  const {raw}=canonicalFile(root,"lease.json",4096,false);
   const {value:sig}=canonicalFile(root,"lease-signature.json");
-  must(Object.keys(sig).length===1&&typeof sig.ed25519==="string"&&/^[A-Za-z0-9_-]{86}$/.test(sig.ed25519));
-  const signature=Buffer.from(sig.ed25519,"base64url");
-  must(signature.length===64&&signature.toString("base64url")===sig.ed25519);
-  must(verify(null,raw,key,signature));
-  if(summarizeExpired)must(Number.isSafeInteger(lease.notBefore)&&lease.notBefore<=now);
-  const expected=repeatLeaseBytes({...scope,grantId:lease.grantId,notBefore:lease.notBefore,expiresAt:lease.expiresAt},
-    summarizeExpired?lease.notBefore:now);
-  must(raw.equals(expected));
-  return Object.freeze({grantSha256:sha(raw),notBefore:lease.notBefore,expiresAt:lease.expiresAt});
+  return verifyExternallyAuthorizedDirectGrant(raw,sig,scope,now,key,{summarizeExpired});
 }
 function append(root,name,v){
   must(/^[a-z0-9.-]{1,70}$/.test(name));
