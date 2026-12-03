@@ -8,18 +8,7 @@
   "teams": {
     "A": {
       "state": "publicado-espera-validacion",
-      "lease": {
-        "id": "manual-A-g2-p04-msvc-ack-length-20261203",
-        "team": "A",
-        "generation": 2,
-        "package": "A1",
-        "base": "83e275fe6c14e5598496b1804d9da4b74234e252",
-        "branch": "feat/asen-equipo-E-M3-g2-p04-cierre-consolidado-20261130",
-        "files": [
-          "tests/fixtures/p04-conpty-supervisor.cpp"
-        ],
-        "phase": "Resolver C4456 de la prueba del testigo pendiente"
-      },
+      "lease": null,
       "package": "A1",
       "scope": "Transferencia formal E: #169. Corregir conservación de claim de lote y diálogo nativo pendiente, con regresiones sin proveedor. CI Linux falló por timeout RPC; no relajar controles; repetir en nuevo SHA. Entregar a E.",
       "generation": 2,
