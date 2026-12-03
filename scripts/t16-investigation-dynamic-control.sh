@@ -39,10 +39,15 @@ test -n "$GH_TOKEN"
 artifact="t16-$campaign-$slot"
 # GitHub can finalize the upload before its read-side index exposes the immutable ID.
 # Retry only read-only 404s on this ID, never a provider request or an upload.
+# A single control-plane window covers both metadata and ZIP; it cannot extend the signed POST window.
+index_deadline=$((SECONDS+12))
 read_index() {
-  local where="$1" out="$2" i
+  local where="$1" out="$2" i remaining
   for ((i=0;i<12;i++)); do
-    if (ulimit -f 32; timeout 3s gh api "$where" > "$out" 2> "$selected/gh.err"); then
+    remaining=$((index_deadline-SECONDS))
+    if (( remaining <= 0 )); then break; fi
+    if (( remaining > 3 )); then remaining=3; fi
+    if (ulimit -f 32; timeout "${remaining}s" gh api "$where" > "$out" 2> "$selected/gh.err"); then
       printf 'github_read_available after_attempt=%s\n' "$((i+1))"
       return 0
     fi

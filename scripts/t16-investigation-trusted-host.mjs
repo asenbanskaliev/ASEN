@@ -1,6 +1,6 @@
 // Inactive host entry. This is not a GitHub secret binding or a live trigger.
 import assert from "node:assert/strict";
-import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync,linkSync,unlinkSync} from "node:fs";
+import {constants,fsyncSync,closeSync,openSync,fstatSync,fchmodSync,readFileSync,writeFileSync,lstatSync,linkSync,unlinkSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
 import {runTrustedLiveSlot} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease} from "./t16-investigation-trusted-release.mjs";
@@ -18,7 +18,7 @@ function release(root,slot,bytes){
  assert.ok(st.isDirectory()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&(st.mode&0o022)===0);
  const target=join(root,slot+".release"),tmp=target+".pending";
  const fd=openSync(tmp,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o644);
- try{writeFileSync(fd,bytes);fsyncSync(fd);}finally{closeSync(fd);}
+ try{writeFileSync(fd,bytes);fchmodSync(fd,0o644);fsyncSync(fd);}finally{closeSync(fd);}
  linkSync(tmp,target); // atomic no-clobber publication to the worker's read-only mount
  unlinkSync(tmp);
  const d=openSync(root,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
@@ -33,8 +33,13 @@ async function main(){
  assert.equal(process.env.GITHUB_WORKFLOW_SHA,process.env.GITHUB_SHA);
  assert.equal(process.env.GITHUB_RUN_ATTEMPT,"1");
  assert.equal(process.env.GITHUB_ACTOR,process.env.GITHUB_TRIGGERING_ACTOR);
+ assert.equal(process.env.GITHUB_EVENT_NAME,"push");
+ assert.equal(process.env.GITHUB_JOB,"investigation-broker");
  assert.ok(!process.env.GH_TOKEN&&!process.env.GITHUB_TOKEN);
- const scope={runId:process.env.GITHUB_RUN_ID,workflowSha:process.env.GITHUB_WORKFLOW_SHA,headSha:process.env.GITHUB_SHA,
+ const scope={repository:process.env.GITHUB_REPOSITORY,workflowRef:process.env.GITHUB_WORKFLOW_REF,
+  ref:process.env.GITHUB_REF,eventName:process.env.GITHUB_EVENT_NAME,jobId:process.env.GITHUB_JOB,runAttempt:process.env.GITHUB_RUN_ATTEMPT,
+  pinnedActorId:process.env.T16_PINNED_ACTOR_ID,pinnedActor:process.env.T16_PINNED_ACTOR,
+  runId:process.env.GITHUB_RUN_ID,workflowSha:process.env.GITHUB_WORKFLOW_SHA,headSha:process.env.GITHUB_SHA,
   actorId:process.env.GITHUB_ACTOR_ID,actor:process.env.GITHUB_ACTOR,triggeringActor:process.env.GITHUB_TRIGGERING_ACTOR,
   firstPublicBodySha256:process.env.T16_FIRST_PUBLIC_BODY_SHA256,readContractSha256:process.env.T16_READ_CONTRACT_SHA256};
  const readyBytes=readHost(join(artifactDir,slot+".json"),4096),witnessBytes=readHost(join(witnessDir,slot+".json"),4096);

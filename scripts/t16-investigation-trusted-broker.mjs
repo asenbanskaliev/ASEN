@@ -1,9 +1,9 @@
 // Isolated host broker review candidate. Keep this out of both native containers.
 import assert from "node:assert/strict";
-import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync} from "node:fs";
+import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync,statfsSync} from "node:fs";
 import {join} from "node:path";
 import {FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
-import {ROUTE,verifyInvestigationGrant,exactReservation,projectValidatedReply} from "./t16-investigation-inert-route.mjs";
+import {ROUTE,WORKFLOW_REF,verifyInvestigationGrant,exactReservation,projectValidatedReply} from "./t16-investigation-inert-route.mjs";
 import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {sha,encodeRequest} from "./t16-investigation-pipe-contract.mjs";
 import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
@@ -54,6 +54,7 @@ function restore({root,scope,verified,mode,receipts,arm,ordinal}){
   const turn=validator.recordHttp(partial.ticket,{status:200,contentType:"application/json",bytes});
   assert.equal(turn.action,"read-fixture");
   const raw=JSON.parse(bytes),call=raw.choices[0].message.tool_calls[0],text=FILES[turn.path];
+  assert.equal(raw.id,"projected-"+row.providerResponseIdSha256);
   prior=sha(JSON.stringify(buildReadBinding(n,turn,sha(text),sha(bytes))));
   validator.recordNativeRead({toolCallId:turn.toolCallId,toolName:"read",args:{path:turn.path},
    content:[{type:"text",text}],isError:false});
@@ -83,7 +84,7 @@ function gates({readyBytes,witnessBytes,scope,expected,verified,slot,mode}){
  return {proof,witness};
 }
 function provePrefix(root,slot,scope,verified,mode){
- const i=ORDER.indexOf(slot),receipts=new Map();
+ const i=ORDER.indexOf(slot),receipts=new Map(),responseIds=new Set();
  assert.ok(i>=0&&!exists(root,"campaign.terminal"));
  for(let n=0;n<i;n++){
   const prior=ORDER[n],attempt=cleanRecord(read(root,prior+".attempt"));
@@ -96,6 +97,9 @@ function provePrefix(root,slot,scope,verified,mode){
   assert.equal(row.grantSha256,verified.grantSha256);
   assert.equal(row.mode,mode);
   assert.equal(row.result,n===2?"answer-correct":"tool-request-admitted");
+  assert.match(row.providerResponseIdSha256,HEX);
+  assert.ok(!responseIds.has(row.providerResponseIdSha256));
+  responseIds.add(row.providerResponseIdSha256);
   receipts.set(prior,row);
  }
  assert.ok(!exists(root,slot+".attempt")&&!exists(root,slot+".receipt"));
@@ -139,9 +143,11 @@ async function runSlot(args,exchange,mode){
   const verdict=expected.validator.recordHttp(expected.ticket,edge);
   const checked=expected.validator.summary().receipts.at(-1);
   if(verdict.action==="stop")throw Error("BROKER_RESPONSE_INVALID");
+  assert.match(checked.responseIdSha256,HEX);
+  assert.ok(![...receipts.values()].some(p=>p.providerResponseIdSha256===checked.responseIdSha256));
   out=projectValidatedReply(verdict,checked,ordinal);
   row={...base,state:"verified",status:200,result:checked.result,providerEnvelopeSha256:out.receipt.providerEnvelopeSha256,
-   projectionSha256:out.receipt.projectionSha256,usage:out.receipt.usage,exchangeMs:elapsed};
+   providerResponseIdSha256:checked.responseIdSha256,projectionSha256:out.receipt.projectionSha256,usage:out.receipt.usage,exchangeMs:elapsed};
  }catch{
   row={...base,state:attemptInvoked?"unknown":"not-started",status:state.status,
    result:"stopped-no-replacement",exchangeMs:elapsed};
@@ -161,6 +167,14 @@ async function runSlot(args,exchange,mode){
 export const runTrustedFixtureSlot=(args,exchange)=>runSlot(args,exchange,"fixture-only");
 export async function runTrustedLiveSlot(args,getAuthorization){
  if(!ENABLE_LIVE_BROKER||!ROUTE.productionAvailable||!INVESTIGATION_SIGNER_PUBLIC_KEY)throw Error("INVESTIGATION_TRUSTED_LIVE_DISABLED");
+ const s=args.scope;
+ assert.equal(s.eventName,"push");assert.equal(s.repository,"asenbanskaliev/ASEN");
+ assert.equal(s.workflowRef,WORKFLOW_REF);assert.equal(s.ref,WORKFLOW_REF.split("@")[1]);
+ assert.equal(s.jobId,"investigation-broker");assert.equal(s.runAttempt,"1");
+ assert.match(s.pinnedActorId,ID);assert.equal(s.actorId,s.pinnedActorId);assert.equal(s.actor,s.pinnedActor);
+ assert.equal(s.triggeringActor,s.pinnedActor);
+ assert.equal(args.root,"/broker-ledger"); // one durable, private bind mount for all six slot processes
+ assert.notEqual(statfsSync(args.root).type,0x01021994); // never tmpfs
  // Reverify to bind exact TLS deadline before constructing the adapter. No credential lookup here.
  const pinned={...args,signed:{...args.signed,anchor:INVESTIGATION_SIGNER_PUBLIC_KEY}};
  const t=verifyInvestigationGrant(pinned.signed.bytes,pinned.signed.sig,pinned.signed.anchor,pinned.scope,Math.floor(Date.now()/1000));
