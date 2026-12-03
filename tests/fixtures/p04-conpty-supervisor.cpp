@@ -8,6 +8,7 @@
 #include <cwchar>
 #include <string>
 #include <string_view>
+#include <mutex>
 #include <vector>
 
 namespace {
@@ -334,6 +335,7 @@ struct Output {
     const char* readyMarker = ready;
     const char* responseMarker = response;
     std::string bytes;
+    std::mutex viewport;
 };
 
 DWORD WINAPI drain(void* context) {
@@ -348,6 +350,7 @@ DWORD WINAPI drain(void* context) {
             return 0;
         }
         if (count == 0) continue; // A zero-byte pipe write is not EOF.
+        const std::lock_guard<std::mutex> viewportLock(out.viewport);
         if (out.bytes.size() + count > (out.approvedTrial ? 524288u : 65536u)) out.overflow = true;
         if (out.overflow) continue; // Keep draining so ClosePseudoConsole cannot deadlock on output.
         out.bytes.append(chunk, count);
@@ -528,6 +531,13 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
         if (piCode != expectedCode) fail("unexpected exact Pi exit", piCode);
         check(CloseHandle(piProcess), "close exact Pi process handle");
     };
+    const auto requireCurrentSelector = [&](const char* title, bool answer) {
+        const std::lock_guard<std::mutex> viewportLock(out.viewport);
+        if (out.overflow || !consentRendered(out.bytes, title, nativeApproved))
+            fail("consent selector no longer visible", 0);
+        requireLivePi();
+        if (answer) send(inputWrite, "\r");
+    };
     if (nativeReopen) {
         // La reapertura verifica el estado en session_start; no se envía ninguna tecla.
         nativeStage("reopen-verified");
@@ -545,17 +555,33 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
         if (WaitForSingleObject(child.hProcess, 0) != WAIT_TIMEOUT) fail("native dialog child not live", 0);
         if (nativeApproved) {
             // Solo la variante de ensayo aislado responde a estos tres diálogos exactos.
-            send(inputWrite, "\r");
+            requireCurrentSelector(out.responseMarker, true);
             expectEvent(out.secondConsent, child.hProcess, "wait for child preparation consent", &out.secondShape);
             nativeStage("second-consent-visible");
-            send(inputWrite, "\r");
+            requireCurrentSelector("Preparar sesiones hijas Pi sin iniciar modelos?", true);
             expectEvent(out.writerConsent, child.hProcess, "wait for exact batch consent", &out.writerShape);
             nativeStage("writer-consent-visible");
-            send(inputWrite, "\r");
+            requireCurrentSelector("Autorizar las dos escrituras ODD exactas de este lote?", true);
             expectEvent(out.activeWriters, child.hProcess, "wait for both admitted fixture runners");
             nativeStage("two-roots-active");
             terminateNative(77);
-        } else terminateNative(75);
+        } else {
+            if (!notificationOnly) {
+                wchar_t ack[32768]{};
+                const DWORD length = GetEnvironmentVariableW(L"P04_PENDING_ACK", ack, 32768);
+                if (!length || length >= 32768) fail("pending confirmation proof path unavailable", 0);
+                const ULONGLONG deadline = GetTickCount64() + 12000;
+                for (;;) {
+                    requireLivePi();
+                    const DWORD attributes = GetFileAttributesW(ack);
+                    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) break;
+                    if (GetTickCount64() >= deadline) fail("fresh pending confirmation proof unavailable", 0);
+                    Sleep(10);
+                }
+                requireCurrentSelector(out.responseMarker, false);
+            }
+            terminateNative(75);
+        }
         nativeStage("job-terminated");
     } else if (probeFailure) {
         // Fallo deliberado: esperar una respuesta que no puede llegar porque no

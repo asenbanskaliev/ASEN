@@ -57,7 +57,7 @@ function supervise(exe, mode, cwd, env) {
     let timedOut = false;
     let killed = false;
     let reap;
-    let reapDeadline;
+    let reapDeadline, pendingRequestSent = false;
     function collect(buffer, chunk) {
       if (buffer.length + chunk.length <= 4096) return buffer + chunk;
       overflow = true;
@@ -68,7 +68,15 @@ function supervise(exe, mode, cwd, env) {
       stdout = collect(stdout, chunk);
       if (!timedOut && !overflow && stdout === expected && performance.now() < deadline) receiptOnTime = true;
     });
-    child.stderr?.setEncoding('utf8').on('data', (chunk) => { stderr = collect(stderr, chunk); });
+    child.stderr?.setEncoding('utf8').on('data', (chunk) => {
+      stderr = collect(stderr, chunk);
+      if (mode === '--native-dialog' && env.P04_PENDING_REQUEST && !overflow && !pendingRequestSent &&
+          stderr.split('\r\n').includes('P04_STAGE dialog-visible')) {
+        pendingRequestSent = true;
+        try { writeFileSync(env.P04_PENDING_REQUEST, 'freeze-pending\n', {flag:'wx'}); }
+        catch (error) { failure ??= error; child.kill('SIGKILL'); }
+      }
+    });
     const timer = setTimeout(() => {
       timedOut = true;
       killed = child.kill('SIGKILL'); // On Windows, terminates this exact process handle.
@@ -123,6 +131,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
   const project = join(work, 'project'), home = join(work, 'home'), probe = join(work, 'probe.ts');
   const blocked = join(work, 'forbidden-dispatch');
   const witness = join(work, 'startup.json');
+  const pendingRequest=join(work,'pending-request'),pendingAck=join(work,'pending-ack');
   const identityFile = join(work, 'identity.json'), snapshotFile = join(work, 'before-reopen.json');
   const sessionFile = join(work, 'p04-session.jsonl');
   const interruptedFile = join(work,'interrupted-fixture.json');
@@ -178,6 +187,16 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' const approved='+JSON.stringify(approved)+',notificationOnly='+JSON.stringify(notificationOnly)+'; const active=new Set();let bothActive;const activeBarrier=new Promise(resolve=>{bothActive=resolve;});',
     ' const report={extensionLoaded:true,stdinTTY:process.stdin.isTTY===true,stdoutTTY:process.stdout.isTTY===true,stderrTTY:process.stderr.isTTY===true};',
     ' const record=()=>writeFileSync('+JSON.stringify(witness)+',JSON.stringify(report));',
+    ' const requestPath='+JSON.stringify(pendingRequest)+',ackPath='+JSON.stringify(pendingAck)+';',
+    ' const watchPending=observer=>setInterval(()=>{if(!existsSync(requestPath))return;try{',
+    '  observer.assertRecorded();',
+    '  assert.equal(report.firstConfirmationPending,true,"P04 confirmation no longer pending");',
+    '  assert.notEqual(report.worktreeConfirmedAnswered,true);assert.notEqual(report.unexpectedDialog,true);',
+    '  report.pendingProofFrozen=true;record();',
+    '  writeFileSync(ackPath,"pending and frozen\\n",{flag:"wx"});',
+    '  // No Pi callback can run after this ACK and before exact Job termination.',
+    '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20000);',
+    ' }catch{process.exit(79);}process.exit(79);},10);',
     ' record();',
     // Probar el contrato puro antes de enviar cualquier entrada a Pi.
     ' const planArgs='+JSON.stringify(JSON.stringify(facts))+';',
@@ -225,7 +244,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     ' }};',
     ' createPiExtension({homeDir:()=>'+JSON.stringify(home)+',packageRoot:'+JSON.stringify(repo)+',profilesFile:'+JSON.stringify(profilesFile)+',enableMemoryRuntime:false,enableWorkspaceRuntime:false,enableAgentRuntime:true,enableTodoRuntime:true,autoAdvancePlans:true,agentMaxConcurrency:2,agentRunner:fixtureRunner})(adapter);',
     ' report.adapterRegistered=true;record();',
-    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore;try{restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();if(notificationOnly){ctx.ui.notify("Preparar dos carpetas Git aisladas?","info");ctx.ui.setWidget("p04-notification",["P04-NOTIFICATION-ONLY"]);await new Promise(()=>{});return;}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);restore.assertRecorded();assert.equal(report.confirmationsComplete,true,"P04 requires exactly three ordered affirmative confirmations");assert.notEqual(report.unexpectedDialog,true,"P04 unexpected confirmation");report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{restore?.();record();}}});',
+    ' pi.registerCommand("p04-observe",{description:"P04 disposable plan, no consent",handler:async(_args,ctx)=>{if(reopening||invoked||!plan||!ctx.hasUI)throw Error("P04_PLAN_UNAVAILABLE");invoked=true;report.commandEntered=true;record();ctx.ui.setWidget("p04-ready",undefined);let restore,pendingWatcher;try{restore=observeP04Ui(ctx.ui,fields=>{Object.assign(report,fields);record();});report.uiObservationInstalled=true;record();if(!approved&&!notificationOnly)pendingWatcher=watchPending(restore);if(notificationOnly){ctx.ui.notify("Preparar dos carpetas Git aisladas?","info");ctx.ui.setWidget("p04-notification",["P04-NOTIFICATION-ONLY"]);await new Promise(()=>{});return;}await plan(planArgs,ctx);restore?.assertRecorded();report.commandReturned=true;record();if(approved){assert.equal(report.worktreeConfirmed,true,"P04 worktree consent not observed");assert.equal(report.childSessionsConfirmed,true,"P04 sessions consent not observed");assert.equal(report.writerBatchConfirmed,true,"P04 final consent not observed");assert.equal(report.supervisorStarted,true,"P04 supervisor did not start");assert.equal(report.twoAdmitted,true,"P04 two admissions not observed");let timer;try{await Promise.race([activeBarrier,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("P04 fixture runners not active")),20000);})]);}finally{clearTimeout(timer);}assert.equal(active.size,2);restore.assertRecorded();assert.equal(report.confirmationsComplete,true,"P04 requires exactly three ordered affirmative confirmations");assert.notEqual(report.unexpectedDialog,true,"P04 unexpected confirmation");report.twoFixtureRunnersActive=true;record();ctx.ui.setWidget("p04-active",["P04-APPROVED-ROOTS-ACTIVE"]);}}catch(error){report.commandFailed=true;throw error;}finally{clearInterval(pendingWatcher);restore?.();record();}}});',
     ' pi.on("session_start",async(_event,ctx)=>{',
     '  report.sessionStarted=true;report.mode=["tui","rpc","json","print"].includes(ctx.mode)?ctx.mode:"other";report.hasUI=ctx.hasUI===true;report.planRegistered=typeof plan==="function";record();',
     '  try{assert.ok(plan&&ctx.hasUI&&ctx.mode==="tui");assert.equal(typeof ctx.ui.setWidget,"function");',
@@ -334,7 +353,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
   assert.ok(args.every(a=>!a.includes('"')&&!a.includes('\r')&&!a.includes('\n')));
   let result;
   try{
-    result=await supervise(exe,notificationOnly?'--native-notification':approved?'--native-approved':'--native-dialog',project,{...env,P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
+    result=await supervise(exe,notificationOnly?'--native-notification':approved?'--native-approved':'--native-dialog',project,{...env,...(!approved&&!notificationOnly?{P04_PENDING_REQUEST:pendingRequest,P04_PENDING_ACK:pendingAck}:{}),P04_NATIVE_EXE:process.execPath,P04_NATIVE_COMMAND:args.map(a=>'"'+a+'"').join(' ')});
   }finally{
     // Solo campos acotados de un test descartable; no mostrar salida, rutas ni credenciales.
     if(approved){
@@ -349,7 +368,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
       const counts=Object.fromEntries(states.map(state=>[state,agents?.filter(e=>e.record?.state===state).length??null]));
       console.log('P04_DURABLE '+JSON.stringify({prepared:batches?.filter(b=>b.state==='prepared').length??null,childSessions:sessions?.length??null,supervisorClaims:claims?.length??null,taskAgentLinks:links?.length??null,agentStates:counts}));
     }
-    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','uiObservationInstalled','firstConfirmationPending','writerConfirmationPending','worktreeConfirmed','worktreeConfirmedAnswered','childSessionsConfirmed','childSessionsConfirmedAnswered','writerBatchConfirmed','writerBatchConfirmedAnswered','unexpectedDialog','confirmationsComplete','supervisorReported','supervisorStarted','supervisorDeclined','supervisorBlocked','supervisorPartial','twoAdmitted','changedDuringConsent','claimBlocked','childIdentityBlocked','dispatchAmbiguous','dispatchBlocked',...p04DispatchWitnessKeys,'candidateBlocked','recordsBlocked','unclassifiedBlocker','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
+    console.log('P04_STARTUP '+JSON.stringify(diagnosticWitness(witness,['extensionLoaded','stdinTTY','stdoutTTY','stderrTTY','contractChecked','adapterRegistered','sessionStarted','hasUI','planRegistered','readyWidgetSet','commandEntered','commandReturned','commandFailed','uiObservationInstalled','firstConfirmationPending','pendingProofFrozen','writerConfirmationPending','worktreeConfirmed','worktreeConfirmedAnswered','childSessionsConfirmed','childSessionsConfirmedAnswered','writerBatchConfirmed','writerBatchConfirmedAnswered','unexpectedDialog','confirmationsComplete','supervisorReported','supervisorStarted','supervisorDeclined','supervisorBlocked','supervisorPartial','twoAdmitted','changedDuringConsent','claimBlocked','childIdentityBlocked','dispatchAmbiguous','dispatchBlocked',...p04DispatchWitnessKeys,'candidateBlocked','recordsBlocked','unclassifiedBlocker','runnerEntered','runnerScopeChecked','runnerWorktreeChecked','runnerSessionChecked','rootAActive','rootBActive','runnerFailed','twoFixtureRunnersActive','recoveryChecked','recoveryFailed','sessionShutdown'],true)));
   }
   const startup=JSON.parse(readFileSync(witness,'utf8'));
   assert.equal(startup.stdinTTY,true);assert.equal(startup.stdoutTTY,true);
@@ -416,6 +435,10 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         assert.equal(delegated.length,1,'P04: debe existir exactamente una instrucción delegada');
         assert.equal(typeof delegated[0].message.content,'string');assert.ok(delegated[0].message.content.length>0);
         const delegation=delegated[0];
+        const expectedRoot=facts.taskUnits.find(task=>task.dependsOn.length===0&&task.writePaths.length===1&&task.writePaths[0]===name);
+        assert.ok(expectedRoot,'P04: raíz de referencia ausente del plan sembrado');
+        const expectedInstruction='Unidad ODD: '+expectedRoot.objective+'. Petición original (contexto; no amplía el ámbito de escritura): '+facts.instruction;
+        assert.equal(delegation.message.content,expectedInstruction,'P04: la instrucción delegada debe pertenecer a la raíz exacta');
         const inspectionDir=mkdtempSync(join(work,'p04-context-projection-'));
         const inspectionFile=join(inspectionDir,'session.jsonl');
         try{
@@ -477,6 +500,8 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
   }
   assert.notEqual(startup.commandReturned,true);assert.notEqual(startup.commandFailed,true);
   assert.equal(startup.uiObservationInstalled,true);assert.equal(startup.firstConfirmationPending,true,'P04: debe existir una confirmación nativa pendiente, no solo el título');
+  assert.equal(startup.pendingProofFrozen,true,'P04: se requiere un testigo fresco y congelado');
+  assert.equal(readFileSync(pendingAck,'utf8'),'pending and frozen\n');
   assert.equal(startup.unexpectedDialog,false);assert.notEqual(startup.worktreeConfirmedAnswered,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
