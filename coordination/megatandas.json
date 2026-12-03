@@ -249,7 +249,7 @@
         ],
         "openReviewThreads": 0
       },
-      "next": "#179 30836b90f931c679b5c6fc22bc42efd2f2da8691: revalidar CI/Gate y prueba P04 exacta sin proveedor. Tras pasar, revisión independiente en misma PR sin repetir por cuota. Sin main, modelos ni aceptación automática.",
+      "next": "Candidato técnico vigente #179 validado. Preparar y verificar por separado ensayos reales 16 y 17 según autorización del propietario, con coste y ruta autorizada verificados; no reusar excepciones ni cambiar política por defecto. Sin main ni aceptación automática.",
       "blocker": "El candidato conjunto aún no tiene validación y revisión completas; no confundir resultados de las cuatro PR fuente con los del candidato.",
       "generation": 2,
       "pr": 163,
@@ -773,19 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-179-confirmar-pruebas-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "coordination/asen-megatandas-20261125",
-        "files": [
-          "coordination/megatandas.json"
-        ],
-        "phase": "Reconciliar el candidato técnico P04 exacto para preparar los ensayos 16 y 17 sin iniciar proveedor",
-        "startedAt": "2026-12-03T11:29:13.558Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2200,6 +2188,22 @@
       "status": "liberada-tras-publicar",
       "resultSha": "5a740e77028174b011e995376d1f9decc66ddca2",
       "reason": "Publicación confirmada; liberación recuperada tras límite de llamadas"
+    },
+    {
+      "id": "manual-E-g2-179-confirmar-pruebas-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "coordination/asen-megatandas-20261125",
+      "files": [
+        "coordination/megatandas.json"
+      ],
+      "phase": "Reconciliar el candidato técnico P04 exacto para preparar los ensayos 16 y 17 sin iniciar proveedor",
+      "startedAt": "2026-12-03T11:29:13.558Z",
+      "status": "liberada-con-evidencia",
+      "resultSha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "reason": "Candidato exacto, CI, Gate, prueba P04 y revisión registrados sin uso de proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -2225,7 +2229,7 @@
     "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
     "mergeSha": null,
     "base": "39cbe3178b03be975374cfb1f18c07397c47f503",
-    "status": "reparación P04 publicada en candidato; revalidación CI/Gate/revisión exacta pendiente",
+    "status": "P04 y candidato técnico exacto verificados; aceptación integral y ensayos 16/17 pendientes",
     "previousCandidate": {
       "pr": 159,
       "sha": "f1a6d3b0a072da0dc9154366f4763c1ff5811c25",
@@ -3960,13 +3964,24 @@
           "status": "completed",
           "conclusion": "success"
         }
-      ]
+      ],
+      "run": 47091521579,
+      "result": "success",
+      "release": 47091521566,
+      "quick": 47091521538,
+      "architecture": 47091521588,
+      "pi": 47091521695
     },
     "review": {
       "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-      "confirmed": false,
-      "openThreads": 3,
-      "scope": "Revisión exacta posterior a 3 reparaciones; no heredar dictamen anterior."
+      "confirmed": true,
+      "source": "CodeRabbit",
+      "check": "success",
+      "checkRun": 144211147487,
+      "summary": 7373155780,
+      "actionable": 0,
+      "openThreads": 0,
+      "scope": "Revisión del corte combinado anterior y revisión incremental de los cinco cambios P04 en este SHA; no equivale a aceptación humana."
     },
     "globalFull": false,
     "includes": [
@@ -4048,8 +4063,8 @@
       "workflowSha": "73fdd7e13c695807a56189013dc92eb608bf1b0e",
       "testedSha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
       "testedTree": "4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec",
-      "status": "publicado-espera-validacion",
-      "run": null,
+      "status": "success-sin-proveedor",
+      "run": 47091691693,
       "noProvider": true,
       "globalFull": false,
       "previous": {
@@ -4062,7 +4077,10 @@
         "run": 47074430864,
         "noProvider": true,
         "globalFull": false
-      }
+      },
+      "ubuntu": 144202013139,
+      "windows": 144202013712,
+      "humanConsent": false
     },
     "previousHeadBeforeP04Followup": {
       "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
