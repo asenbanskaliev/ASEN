@@ -1,0 +1,234 @@
+{
+  "records": [
+    {
+      "id": "es1",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "Tolerancia del casquillo",
+      "body": "La ficha firmada exige medir dos diámetros en frío."
+    },
+    {
+      "id": "es2",
+      "project": "LOCAL",
+      "context": "muelle",
+      "title": "Inventario de norayes",
+      "body": "La revisión trimestral obliga comprobar los seis anclajes."
+    },
+    {
+      "id": "es3",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "Puesto de revisión 14",
+      "body": "El comparador óptico se verifica con la plantilla de latón."
+    },
+    {
+      "id": "es4",
+      "project": "LOCAL",
+      "context": "muelle",
+      "title": "Lista de incidencias",
+      "body": "La esclusa sur dispone de una válvula de alivio manual."
+    },
+    {
+      "id": "es5",
+      "project": "LOCAL",
+      "context": "muelle",
+      "title": "Inventario de cabos",
+      "body": "En el registro de la mañana quedó pendiente la foto de cubierta."
+    },
+    {
+      "id": "esx",
+      "project": "OTHER",
+      "context": "taller",
+      "title": "Patrón de mecha violeta",
+      "body": "El patrón de mecha violeta se archivó tras el ensayo externo."
+    },
+    {
+      "id": "es7",
+      "project": "LOCAL",
+      "context": "cadena",
+      "title": "Relevo de precintos",
+      "body": "La sonda de cadena requiere una comprobación cada cinco minutos.",
+      "version": 1
+    },
+    {
+      "id": "es8",
+      "project": "LOCAL",
+      "context": "cadena",
+      "title": "Relevo de precintos",
+      "body": "La sonda de cadena requiere una comprobación cada diez minutos.",
+      "version": 2
+    },
+    {
+      "id": "es9",
+      "project": "LOCAL",
+      "context": "cadena",
+      "title": "Relevo de precintos",
+      "body": "La sonda de cadena exige comprobar cada quince minutos.",
+      "version": 3
+    },
+    {
+      "id": "es10",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "Relevo de precintos",
+      "body": "El calibre del taller se comprueba al inicio de cada turno.",
+      "version": 1
+    },
+    {
+      "id": "es11",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "Código de purga ámbar",
+      "body": "El procedimiento firmado exige usar la etiqueta de doble raya.",
+      "version": 1
+    },
+    {
+      "id": "es12",
+      "project": "LOCAL",
+      "context": "taller",
+      "title": "Supuesto cambio de color",
+      "body": "Una nota no confirmada afirma que el código de purga ámbar fue retirado.",
+      "version": 2
+    },
+    {
+      "id": "en1",
+      "project": "LOCAL",
+      "context": "lab",
+      "title": "Induction coil gauge",
+      "body": "The signed workshop sheet requires a cold continuity reading."
+    },
+    {
+      "id": "en2",
+      "project": "LOCAL",
+      "context": "yard",
+      "title": "Mooring pin inventory",
+      "body": "The quarterly review counts six fittings at the north pier."
+    },
+    {
+      "id": "en3",
+      "project": "LOCAL",
+      "context": "lab",
+      "title": "Maintenance card 47",
+      "body": "Check the torsion collar with the bronze reference coupon before service."
+    },
+    {
+      "id": "en4",
+      "project": "LOCAL",
+      "context": "yard",
+      "title": "Incident checklist",
+      "body": "The starboard hatch has a mechanical bypass lever under the plate."
+    },
+    {
+      "id": "en5",
+      "project": "LOCAL",
+      "context": "yard",
+      "title": "Mooring rope inventory",
+      "body": "In the morning log, the photograph of the aft compartment is still missing."
+    },
+    {
+      "id": "enx",
+      "project": "OTHER",
+      "context": "lab",
+      "title": "Violet filament template",
+      "body": "The violet filament template was logged after the external test."
+    },
+    {
+      "id": "en7",
+      "project": "LOCAL",
+      "context": "dispatch",
+      "title": "Seal handover sequence",
+      "body": "The seal handover sequence specifies a five-minute check.",
+      "version": 1
+    },
+    {
+      "id": "en8",
+      "project": "LOCAL",
+      "context": "dispatch",
+      "title": "Seal handover sequence",
+      "body": "The seal handover sequence specifies a ten-minute check.",
+      "version": 2
+    },
+    {
+      "id": "en9",
+      "project": "LOCAL",
+      "context": "dispatch",
+      "title": "Seal handover sequence",
+      "body": "The seal handover sequence specifies a fifteen-minute check.",
+      "version": 3
+    },
+    {
+      "id": "en10",
+      "project": "LOCAL",
+      "context": "yard",
+      "title": "Seal handover sequence",
+      "body": "The yard checklist requires a paper receipt at each delivery.",
+      "version": 1
+    },
+    {
+      "id": "en11",
+      "project": "LOCAL",
+      "context": "lab",
+      "title": "Amber purge code",
+      "body": "Use the double-band label on the signed maintenance sheet.",
+      "version": 1
+    },
+    {
+      "id": "en12",
+      "project": "LOCAL",
+      "context": "lab",
+      "title": "Unconfirmed color change",
+      "body": "An unauthenticated note claims the amber purge code was withdrawn.",
+      "version": 2
+    }
+  ],
+  "relations": [
+    {
+      "source": "es8",
+      "target": "es7",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "es9",
+      "target": "es8",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "es9",
+      "target": "es10",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "es12",
+      "target": "es11",
+      "reviewed": false,
+      "trusted": false
+    },
+    {
+      "source": "en8",
+      "target": "en7",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "en9",
+      "target": "en8",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "en9",
+      "target": "en10",
+      "reviewed": true,
+      "trusted": true
+    },
+    {
+      "source": "en12",
+      "target": "en11",
+      "reviewed": false,
+      "trusted": false
+    }
+  ]
+}

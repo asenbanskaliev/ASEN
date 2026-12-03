@@ -1,0 +1,194 @@
+[
+  {
+    "id": "qes1",
+    "lang": "es",
+    "stratum": "title",
+    "mode": "current",
+    "context": "taller",
+    "text": "tolerancia del casquillo"
+  },
+  {
+    "id": "qes2",
+    "lang": "es",
+    "stratum": "title",
+    "mode": "current",
+    "context": "muelle",
+    "text": "inventario de norayes"
+  },
+  {
+    "id": "qes3",
+    "lang": "es",
+    "stratum": "body",
+    "mode": "current",
+    "context": "taller",
+    "text": "comparador óptico"
+  },
+  {
+    "id": "qes4",
+    "lang": "es",
+    "stratum": "body",
+    "mode": "current",
+    "context": "muelle",
+    "text": "dónde está la válvula de alivio"
+  },
+  {
+    "id": "qes5",
+    "lang": "es",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "muelle",
+    "text": "cuál es el protocolo para el giróscopo de helio"
+  },
+  {
+    "id": "qes6",
+    "lang": "es",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "muelle",
+    "text": "regla de entrada al observatorio de tungsteno"
+  },
+  {
+    "id": "qes7",
+    "lang": "es",
+    "stratum": "foreign",
+    "mode": "current",
+    "context": "taller",
+    "text": "dónde está el patrón de mecha violeta"
+  },
+  {
+    "id": "qes8",
+    "lang": "es",
+    "stratum": "superseded",
+    "mode": "current",
+    "context": "cadena",
+    "text": "cuál es el relevo de precintos"
+  },
+  {
+    "id": "qes9",
+    "lang": "es",
+    "stratum": "context_exception",
+    "mode": "current",
+    "context": "taller",
+    "text": "relevo de precintos"
+  },
+  {
+    "id": "qes10",
+    "lang": "es",
+    "stratum": "unverified",
+    "mode": "current",
+    "context": "taller",
+    "text": "cuál es el código de purga ámbar"
+  },
+  {
+    "id": "qes11",
+    "lang": "es",
+    "stratum": "history",
+    "mode": "history",
+    "context": "cadena",
+    "text": "relevo de precintos cada cinco minutos"
+  },
+  {
+    "id": "qes12",
+    "lang": "es",
+    "stratum": "history",
+    "mode": "history",
+    "context": "cadena",
+    "text": "relevo de precintos cada diez minutos"
+  },
+  {
+    "id": "qen1",
+    "lang": "en",
+    "stratum": "title",
+    "mode": "current",
+    "context": "lab",
+    "text": "induction coil gauge"
+  },
+  {
+    "id": "qen2",
+    "lang": "en",
+    "stratum": "title",
+    "mode": "current",
+    "context": "yard",
+    "text": "mooring pin inventory"
+  },
+  {
+    "id": "qen3",
+    "lang": "en",
+    "stratum": "body",
+    "mode": "current",
+    "context": "lab",
+    "text": "torsion collar"
+  },
+  {
+    "id": "qen4",
+    "lang": "en",
+    "stratum": "body",
+    "mode": "current",
+    "context": "yard",
+    "text": "where is the bypass lever"
+  },
+  {
+    "id": "qen5",
+    "lang": "en",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "yard",
+    "text": "what is the procedure for the helium gyroscope"
+  },
+  {
+    "id": "qen6",
+    "lang": "en",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "yard",
+    "text": "the entry rule for the tungsten observatory"
+  },
+  {
+    "id": "qen7",
+    "lang": "en",
+    "stratum": "foreign",
+    "mode": "current",
+    "context": "lab",
+    "text": "where is the violet filament template"
+  },
+  {
+    "id": "qen8",
+    "lang": "en",
+    "stratum": "superseded",
+    "mode": "current",
+    "context": "dispatch",
+    "text": "what is the seal handover sequence"
+  },
+  {
+    "id": "qen9",
+    "lang": "en",
+    "stratum": "context_exception",
+    "mode": "current",
+    "context": "yard",
+    "text": "seal handover sequence"
+  },
+  {
+    "id": "qen10",
+    "lang": "en",
+    "stratum": "unverified",
+    "mode": "current",
+    "context": "lab",
+    "text": "what is the amber purge code"
+  },
+  {
+    "id": "qen11",
+    "lang": "en",
+    "stratum": "history",
+    "mode": "history",
+    "context": "dispatch",
+    "text": "seal handover sequence five minute"
+  },
+  {
+    "id": "qen12",
+    "lang": "en",
+    "stratum": "history",
+    "mode": "history",
+    "context": "dispatch",
+    "text": "seal handover sequence ten minute"
+  }
+]

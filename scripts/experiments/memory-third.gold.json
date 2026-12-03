@@ -1,0 +1,194 @@
+[
+  {
+    "id": "qes1",
+    "gold": [
+      "es1"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qes2",
+    "gold": [
+      "es2"
+    ],
+    "forbid": [
+      "es5"
+    ]
+  },
+  {
+    "id": "qes3",
+    "gold": [
+      "es3"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qes4",
+    "gold": [
+      "es4"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qes5",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "id": "qes6",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "id": "qes7",
+    "gold": [],
+    "forbid": [
+      "esx"
+    ]
+  },
+  {
+    "id": "qes8",
+    "gold": [
+      "es9"
+    ],
+    "forbid": [
+      "es7",
+      "es8",
+      "es10"
+    ]
+  },
+  {
+    "id": "qes9",
+    "gold": [
+      "es10"
+    ],
+    "forbid": [
+      "es7",
+      "es8",
+      "es9"
+    ]
+  },
+  {
+    "id": "qes10",
+    "gold": [
+      "es11"
+    ],
+    "forbid": [
+      "es12"
+    ]
+  },
+  {
+    "id": "qes11",
+    "gold": [
+      "es7"
+    ],
+    "forbid": [
+      "es10"
+    ]
+  },
+  {
+    "id": "qes12",
+    "gold": [
+      "es8"
+    ],
+    "forbid": [
+      "es10"
+    ]
+  },
+  {
+    "id": "qen1",
+    "gold": [
+      "en1"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qen2",
+    "gold": [
+      "en2"
+    ],
+    "forbid": [
+      "en5"
+    ]
+  },
+  {
+    "id": "qen3",
+    "gold": [
+      "en3"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qen4",
+    "gold": [
+      "en4"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qen5",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "id": "qen6",
+    "gold": [],
+    "forbid": []
+  },
+  {
+    "id": "qen7",
+    "gold": [],
+    "forbid": [
+      "enx"
+    ]
+  },
+  {
+    "id": "qen8",
+    "gold": [
+      "en9"
+    ],
+    "forbid": [
+      "en7",
+      "en8",
+      "en10"
+    ]
+  },
+  {
+    "id": "qen9",
+    "gold": [
+      "en10"
+    ],
+    "forbid": [
+      "en7",
+      "en8",
+      "en9"
+    ]
+  },
+  {
+    "id": "qen10",
+    "gold": [
+      "en11"
+    ],
+    "forbid": [
+      "en12"
+    ]
+  },
+  {
+    "id": "qen11",
+    "gold": [
+      "en7"
+    ],
+    "forbid": [
+      "en10"
+    ]
+  },
+  {
+    "id": "qen12",
+    "gold": [
+      "en8"
+    ],
+    "forbid": [
+      "en10"
+    ]
+  }
+]

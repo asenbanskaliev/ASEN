@@ -1,4 +1,4 @@
-name: ASEN memory title holdout
+name: ASEN memory shadow evidence and relation
 on:
   push:
     branches: [test/asen-memory-shadow-ab-20261203]
@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "22.19.0"
@@ -21,7 +21,7 @@ jobs:
           set -euo pipefail
           base=30836b90f931c679b5c6fc22bc42efd2f2da8691
           git merge-base --is-ancestor "$base" HEAD
-          test "$(git diff --name-only "$base" HEAD)" = "$(printf '%s\n' .github/workflows/memory-shadow-ab.yml scripts/experiments/memory-shadow-ab.ts scripts/experiments/memory-title-holdout.gold.json scripts/experiments/memory-title-holdout.records.json scripts/experiments/memory-title-holdout.ts)"
+          test "$(git diff --name-only "$base" HEAD)" = "$(printf '%s\n' .github/workflows/memory-shadow-ab.yml scripts/experiments/memory-shadow-ab.ts scripts/experiments/memory-third.gold.json scripts/experiments/memory-third.records.json scripts/experiments/memory-third.requests.json scripts/experiments/memory-third.ts scripts/experiments/memory-title-holdout.gold.json scripts/experiments/memory-title-holdout.records.json scripts/experiments/memory-title-holdout.ts)"
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Measure both arms in SQLite temp memory, three independent processes
         env:
@@ -29,11 +29,11 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3; do
-            node --import tsx scripts/experiments/memory-title-holdout.ts > "${RUNNER_TEMP}/memory-title-holdout-${i}.json"
-            cat "${RUNNER_TEMP}/memory-title-holdout-${i}.json"
+            node --import tsx scripts/experiments/memory-third.ts > "${RUNNER_TEMP}/memory-third-${i}.json"
+            cat "${RUNNER_TEMP}/memory-third-${i}.json"
           done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: memory-title-holdout-synthetic-metrics
-          path: ${{ runner.temp }}/memory-title-holdout-*.json
+          name: memory-third-synthetic-metrics
+          path: ${{ runner.temp }}/memory-third-*.json
           retention-days: 7
