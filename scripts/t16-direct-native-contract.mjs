@@ -105,3 +105,63 @@ export function fixtureReply(ticket,finalBytes,answer,arm){
     choices:[{index:0,message:{role:"assistant",content:answer},finish_reason:"stop"}],usage}));
   return {status:200,contentType:"application/json",contentLength:String(bytes.length),bytes};
 }
+
+// Diagnostic-only classifier. These private raw comparisons are never receipts.
+function exactStockLines(assetsSource,guideSource,gentleRoot){
+  const one=rows=>{assert.equal(rows.length,1);return rows[0];};
+  assert.equal(gentleRoot,"/work/gentle");
+  const lines=assetsSource.split("\n");
+  const temp=one(lines.filter(x=>x.startsWith("- Keep session work inside the project root")&&x.includes("OS temp directory")));
+  assert.deepEqual(pathTokens(temp),["/tmp","/var/tmp"]);
+  const assets=one(lines.filter(x=>x.startsWith("Package assets root:")&&x.includes("{{GENTLE_PI_ASSETS_ROOT}}")));
+  const expanded=assets.replace("{{GENTLE_PI_ASSETS_ROOT}}",gentleRoot+"/assets");
+  assert.deepEqual(pathTokens(expanded),[gentleRoot+"/assets"]);
+  const re=/^export const GUIDE_PROMPT_HINT = \x60([^\x60]+)\x60;$/mu;
+  const guide=guideSource.match(re)?.[1]?.replace("\x24{GUIDE_TOOL_NAME}","gentle_guide");
+  assert.ok(guide&&guide.startsWith("Gentle Shell guided tour:")&&guide.includes("/gentle:guide;"));
+  assert.deepEqual(pathTokens(guide),["/gentle"]);
+  return Object.freeze({temp,assets:expanded,guide});
+}
+function classifySystem(rows,docs,stock) {
+  const count={docsSection:0,stockTempRule:0,stockAssetsRoot:0,stockGuideCommand:0,otherOutOfFixture:0};
+  for(const row of rows){
+    const txt=fixtureText(row);
+    let atAddendum=false;
+    const i=row.role==="system"?txt.indexOf(docs):-1;
+    const exactDocs=i!==-1&&txt.indexOf(docs,i+1)===-1&&
+      (i===0||txt[i-1]==="\n")&&(i+docs.length===txt.length||txt[i+docs.length]==="\n");
+    if(exactDocs)count.docsSection++;
+    // Split only to audit, not to replace, remove, or reconstruct any outbound prompt.
+    const fragments=exactDocs?[txt.slice(0,i),txt.slice(i+docs.length)]:[txt];
+    for(const fragment of fragments)for(const line of fragment.split("\n")){
+      if(row.role==="system"&&line==="<addendum>"){atAddendum=true;continue;}
+      if(line==="</addendum>"){atAddendum=false;continue;}
+      if(atAddendum&&line===stock.temp){count.stockTempRule++;continue;}
+      if(atAddendum&&line===stock.assets){count.stockAssetsRoot++;continue;}
+      if(atAddendum&&line===stock.guide){count.stockGuideCommand++;continue;}
+      count.otherOutOfFixture+=pathTokens(line).filter(p=>!fixturePath(p)).length;
+    }
+  }
+  return count;
+}
+export function diagnoseGentleOnly(arm,body,request,systemDigest,docs,assetsSource,guideSource,gentleRoot) {
+  check(arm==="reference"&&pins.reference.raw===sha(body)&&pins.reference.system===systemDigest,"PIN");
+  check(sha(JSON.stringify(request))===sha(body),"ROUNDTRIP");
+  check(Object.keys(request).every(k=>FIELDS.has(k)),"FIELDS");
+  const stock=exactStockLines(assetsSource,guideSource,gentleRoot);
+  const sys=(lines)=>[{role:"system",content:lines.join("\n")}];
+  const addendum=(...lines)=>["<addendum>",...lines,"</addendum>"];
+  const audit=(...lines)=>classifySystem(sys(lines),docs,stock);
+  const positive=audit(docs,...addendum(stock.temp,stock.assets,stock.guide));
+  assert.deepEqual(positive,{docsSection:1,stockTempRule:1,stockAssetsRoot:1,stockGuideCommand:1,otherOutOfFixture:0});
+  assert.equal(audit(docs,stock.temp).stockTempRule,0);
+  assert.equal(audit(docs,stock.temp).otherOutOfFixture,2);
+  assert.equal(audit(docs,...addendum(stock.assets+"@other")).stockAssetsRoot,0);
+  assert.equal(audit(docs,...addendum(stock.assets+"@other")).otherOutOfFixture,1);
+  assert.equal(audit(docs,...addendum(stock.guide.replace(":guide",":other"))).stockGuideCommand,0);
+  assert.equal(audit(docs,...addendum(stock.guide.replace(":guide",":other"))).otherOutOfFixture,1);
+  assert.equal(classifySystem([{role:"user",content:addendum(stock.temp).join("\n")}],docs,stock).stockTempRule,0);
+  assert.equal(audit(docs+"\n"+docs).docsSection,0);
+  assert.equal(audit(docs,...addendum("/tmp/t16-context/../other")).otherOutOfFixture,1);
+  return {classification:"reference-static-path-characterization",controls:10,...classifySystem(request.messages,docs,stock)};
+}
