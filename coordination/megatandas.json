@@ -773,23 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t17-proof-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
-        "files": [
-          "proof/t17/preflight.mjs",
-          "proof/t17/preflight.test.mjs",
-          "proof/t17/delegated-fixture.mjs",
-          "proof/t17/delegated-fixture.test.mjs",
-          ".github/workflows/t17-delegated-fixture.no-provider.yml"
-        ],
-        "phase": "Prueba T17 aislada sin proveedor; no es aceptación real",
-        "startedAt": "2026-12-03T11:39:03.493Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2236,6 +2220,26 @@
       "startedAt": "2026-12-03T11:38:48.876Z",
       "status": "liberada-tras-publicar",
       "resultSha": "3c82eeb749c9347d1c3f1b8f70e520f183c14a72",
+      "reason": "Rama confirmada; sólo prueba sin proveedor; no aceptación ni cambios del candidato."
+    },
+    {
+      "id": "manual-E-g2-t17-proof-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
+      "files": [
+        "proof/t17/preflight.mjs",
+        "proof/t17/preflight.test.mjs",
+        "proof/t17/delegated-fixture.mjs",
+        "proof/t17/delegated-fixture.test.mjs",
+        ".github/workflows/t17-delegated-fixture.no-provider.yml"
+      ],
+      "phase": "Prueba T17 aislada sin proveedor; no es aceptación real",
+      "startedAt": "2026-12-03T11:39:03.493Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "66248e7d65b2e57c3cc55060587f7f9c9a4192a5",
       "reason": "Rama confirmada; sólo prueba sin proveedor; no aceptación ni cambios del candidato."
     }
   ],
@@ -6798,6 +6802,16 @@
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
       "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
       "workflowSha": "3c82eeb749c9347d1c3f1b8f70e520f183c14a72",
+      "status": "prueba-aislada-no-provider-publicada",
+      "providerCalls": 0,
+      "originalAdmitted": false,
+      "independentHumanAcceptance": false,
+      "mainChanged": false
+    },
+    "t17": {
+      "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t17-delegated-proof-179",
+      "workflowSha": "66248e7d65b2e57c3cc55060587f7f9c9a4192a5",
       "status": "prueba-aislada-no-provider-publicada",
       "providerCalls": 0,
       "originalAdmitted": false,
