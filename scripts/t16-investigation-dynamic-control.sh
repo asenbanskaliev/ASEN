@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="$1" campaign="$2" slot="$3"
-[[ "$campaign" =~ ^(positive|negative)$ && "$slot" =~ ^(asen|reference)-[123]$ ]]
+readonly ALLOW_PROVIDER_CAMPAIGN=false
+if [ "$campaign" = investigation-live ]; then
+  test "$ALLOW_PROVIDER_CAMPAIGN" = true
+else
+  [[ "$campaign" =~ ^(positive|negative)$ ]]
+fi
+[[ "$slot" =~ ^(asen|reference)-[123]$ ]]
 root="$RUNNER_TEMP/t16-dynamic"
 ready="$root/$campaign/ready/$slot.json"
 selected="$RUNNER_TEMP/t16-upload/$campaign/$slot"
@@ -15,7 +21,7 @@ if [ "$mode" = prepare ]; then
   jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg cam "$campaign" --arg slot "$slot" '
     (keys|sort)==["campaign","reserve","runAttempt","runId","schema","slot","workflowSha"]
     and .schema=="asen.t16.fixture.dynamic-ready/v1" and .runId==$run and .workflowSha==$sha
-    and .runAttempt==1 and .campaign==$cam and .slot==$slot and .reserve.fixtureOnly==true
+    and .runAttempt==1 and .campaign==$cam and .slot==$slot and .reserve.fixtureOnly==($cam!="investigation-live")
     and (.reserve|keys|sort)==["arm","fixtureOnly","ordinal","priorNativeBindingSha256","requestSha256","schema"]
     and .reserve.schema=="asen.t16.dry.investigation.pair-reservation/v1"
     and (.reserve.arm+"-"+(.reserve.ordinal|tostring))==$slot
@@ -68,5 +74,9 @@ jq -n --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg cam "$campaign
  readySha256:$readySha,artifactId:$artifactId,archiveSha256:$digest}
 ' > "$target.tmp"
 chmod 644 "$target.tmp"
+if [ "$campaign" = investigation-live ]; then
+  mkdir -p -m 700 "$root/trusted-archives"
+  install -m 600 "$selected/extracted" "$root/trusted-archives/$slot.json"
+fi
 mv "$target.tmp" "$target"
 printf 'authenticated_slot=%s/%s artifact=%s archive=%s\n' "$campaign" "$slot" "$ARTIFACT_ID" "$DIGEST"

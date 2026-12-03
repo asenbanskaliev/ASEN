@@ -5,7 +5,7 @@ import {makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.
 import {ROUTE, exactReservation, verifyFinalizedSlot, projectValidatedReply} from "./t16-investigation-inert-route.mjs";
 import {sha} from "./t16-investigation-pipe-contract.mjs";
 
-const MAX=65536, DEADLINE=1500;
+const MAX=16384, DEADLINE=1500;
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ARMS=["asen","reference"];
 const pack=x=>Buffer.from(JSON.stringify(x)+"\n");
@@ -17,7 +17,7 @@ function persist(dir,name,record){
  const d=openSync(dir,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
  try{fsyncSync(d);}finally{closeSync(d);}
 }
-async function capture(response,signal,state){
+export async function captureBoundedHttp(response,signal,state){
  const status=response?.status;
  if(!Number.isInteger(status)||status<100||status>599)fail();
  state.status=status;
@@ -78,7 +78,7 @@ export function createInvestigationTransport({mode,dir,scope,grant,fixtureExchan
      attemptStarted=true;
      pending=Promise.resolve().then(()=>fixtureExchange(Object.freeze({url:ENDPOINT,method:"POST",
       redirect:"error",retryLimit:0,model:ROUTE.model,headers:Object.freeze({"content-type":"application/json"}),
-      bytes:Buffer.from(turn.body),signal:controller.signal}))).then(response=>capture(response,controller.signal,observed));
+      bytes:Buffer.from(turn.body),signal:controller.signal}))).then(response=>captureBoundedHttp(response,controller.signal,observed));
      edge=await Promise.race([pending,timed]);
     }finally{clearTimeout(timer);controller.abort();}
     const verdict=v.recordHttp(turn.ticket,edge);

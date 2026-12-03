@@ -6,17 +6,21 @@ import {mkdirSync,readFileSync,readdirSync,writeFileSync,renameSync,statSync} fr
 import {join} from "node:path";
 import {MODEL} from "./t16-direct-http-json.mjs";
 import {FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
+import {admitTrustedRelease} from "./t16-investigation-trusted-release.mjs";
 import {projectValidatedReply} from "./t16-investigation-inert-route.mjs";
 import {readFrame,writeFrame,sha,encodeReply,pipeSelfCheck} from "./t16-investigation-pipe-contract.mjs";
 import {makeInvestigationFixturePair} from "./t16-investigation-dynamic-gate.mjs";
 const pack=x=>Buffer.from(JSON.stringify(x)+"\n");
 const witnesses=[];
+const TRUSTED_PROJECTION_MODE_AVAILABLE=false;
+const trustedMode=process.argv[3]==="trusted-projection";
+let released;
 async function awaitExternal(reserve){
  const runId=process.env.T16_RUN_ID,workflowSha=process.env.T16_WORKFLOW_SHA;
- const campaign=process.argv[2];
+ const campaign=trustedMode?"investigation-live":process.argv[2];
  assert.match(runId,/^[1-9][0-9]{0,19}$/);assert.match(workflowSha,/^[0-9a-f]{40}$/);
  const slot=reserve.arm+"-"+reserve.ordinal;
- const committed={schema:"asen.t16.fixture.dynamic-ready/v1",runId,workflowSha,runAttempt:1,campaign,slot,reserve};
+ const committed={schema:"asen.t16.fixture.dynamic-ready/v1",runId,workflowSha,runAttempt:1,campaign,slot,reserve:trustedMode?{...reserve,fixtureOnly:false}:reserve};
  const bytes=pack(committed),target="/ready/"+slot;
  writeFileSync(target+".tmp",bytes,{flag:"wx",mode:0o644});
  renameSync(target+".tmp",target+".json"); // release a complete ready record, never raw request bytes
@@ -35,6 +39,21 @@ async function awaitExternal(reserve){
     readySha256:sha(bytes),artifactId:marker.artifactId,archiveSha256:marker.archiveSha256});
    assert.ok(!witnesses.some(w=>w.artifactId===marker.artifactId));
    witnesses.push(marker);
+   if(trustedMode){
+    // Leave the 750 ms in-worker interpreter timer for actual interpretation.
+    // Wait for the host projection here, before marking the gate dispatched.
+    while(performance.now()<until){
+      let bytes;
+      try{
+        const path="/trusted-release/"+marker.slot+".release";
+        const s=statSync(path);assert.ok(s.isFile()&&s.size>0&&s.size<=24576);
+        bytes=readFileSync(path);
+      }catch(error){if(error.code!=="ENOENT")throw error;}
+      if(bytes!==undefined){released=admitTrustedRelease(bytes,marker,reserve.requestSha256,"provider");break;}
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    assert.ok(released!==undefined);
+   }
    return;
   }
   await new Promise(resolve=>setTimeout(resolve,30));
@@ -45,15 +64,21 @@ try{
  assert.equal(pipeSelfCheck(),9);
  assert.equal(process.getuid(),20000);
  assert.ok(!Object.keys(process.env).some(k=>/(?:API_KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PROXY)/iu.test(k)));
- const [mode]=process.argv.slice(2);
+ const [mode, requested]=process.argv.slice(2);
+ assert.ok(requested===undefined||trustedMode&&TRUSTED_PROJECTION_MODE_AVAILABLE);
  assert.ok(["positive","negative"].includes(mode));
  const root="/mock-ledger/journal";
  mkdirSync(root,{mode:0o700});
  const paths=Object.keys(FILES),trace=[],validation=new Map();
  let currentBinding=null;
- const gate=makeInvestigationFixturePair(root,(reserve,body)=>{
+ const gate=makeInvestigationFixturePair(root,async(reserve,body)=>{
    assert.deepEqual(JSON.parse(readFileSync(join(root,reserve.arm+"-"+reserve.ordinal+".reserved"),"utf8")),reserve);
    assert.equal(sha(body),reserve.requestSha256);
+   if(trustedMode){
+    const safe=released;
+    released=undefined;
+    return safe===null?{status:null}:{status:200,contentType:"application/json",bytes:safe};
+   }
    const p=reserve.ordinal<3?paths[reserve.ordinal-1]:null;
    const call=p?{id:"call_"+randomBytes(12).toString("hex"),type:"function",
       function:{name:"read",arguments:JSON.stringify({path:p})}}:null;
@@ -98,6 +123,8 @@ try{
    writeFrame(encodeReply(f.arm,f.ordinal,f.bodySha256,out.response.bytes));
  }
  const result=gate.summary(),files=readdirSync(root).sort();
+ if(trustedMode){console.error(JSON.stringify({schema:"asen.t16.trustee.review-source/v1",witnesses,phase:result.phase,workerProviderContact:false,providerEvidenceSource:"independent-host-ledger"}));}
+ else {
  assert.equal(result.fixtureOnly,true);assert.equal(result.actualProviderCalls,0);
  if(mode==="positive"){
    assert.equal(refused,null);assert.equal(result.phase,"fixture-pair-complete");
@@ -110,4 +137,5 @@ try{
  }
  console.error(JSON.stringify({schema:"asen.t16.dry.investigation.integrated-worker/v1",mode,uid:process.getuid(),
    trace,refused,result,witnesses,providerContact:false}));
+ }
 }catch{console.error("T16_INTEGRATED_FIXTURE_PROVIDER_BLOCKED");process.exitCode=1;}
