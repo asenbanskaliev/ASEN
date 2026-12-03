@@ -1,3 +1,4 @@
+import {parseStrictJson} from "./t17-strict-json.mjs";
 import {createHash} from "node:crypto";
 import {LANE,SH,TREE,CAP,MODELS,PROMPT_CAP,COMPLETION_CAP} from "./native-delegated-pi-bridge.mjs";
 const URL="https://integrate.api.nvidia.com/v1/chat/completions";
@@ -18,11 +19,15 @@ function fixedBody([role,phase,model,path,input]){
   :phase==="settle"?`The single disposable fixture write to ${path} has been verified. Respond only DONE.`
   :"Independently verify these fixture results: reverse AMBER lowercase = rebma; reverse BIRCH lowercase = hcrib. Respond only PASS or FAIL.";
  return {model,stream:true,stream_options:{include_usage:true},max_tokens:COMPLETION_CAP,temperature:0,
-  messages:[{role:"user",content:prompt}],...(write?{chat_template_kwargs:{enable_thinking:false},parallel_tool_calls:false,
+  messages:[{role:"user",content:prompt}],...(model===MODELS["judge-a"]?{reasoning_budget:0}:{}),...(write?{chat_template_kwargs:{enable_thinking:false},parallel_tool_calls:false,
    tool_choice:{type:"function",function:{name:"write"}},
    tools:[{type:"function",function:{name:"write",description:"Write one generated local fixture",parameters:{
     type:"object",properties:{path:{type:"string",enum:[path]},content:{type:"string",pattern:"^[a-z]{5}$"}},
     required:["path","content"],additionalProperties:false}}}]}:{})};
+}
+export function canonicalT17ProviderBodyForOrdinal(ordinal){
+ require(Number.isInteger(ordinal)&&ordinal>=1&&ordinal<=CAP);
+ return JSON.stringify(fixedBody(TABLE[ordinal-1]));
 }
 async function parseSse(response,spec,signal){
  require(response?.status===200&&response.body&&/^text\/event-stream(?:\s*;|$)/iu.test(response.headers.get("content-type")??""));
@@ -35,7 +40,7 @@ async function parseSse(response,spec,signal){
   require(frame.startsWith("data: ")&&!frame.includes("\n"));
   const payload=frame.slice(6);
   if(payload==="[DONE]"){require(fin&&usage!==null);seenDone=true;return;}
-  const j=JSON.parse(payload);
+  const j=parseStrictJson(payload);
   require(j&&typeof j==="object"&&Object.keys(j).every(k=>["id","object","created","model","choices","usage","system_fingerprint","service_tier"].includes(k))&&j.object==="chat.completion.chunk"&&j.model===model&&
    typeof j.id==="string"&&/^[A-Za-z0-9._:-]{3,160}$/u.test(j.id)&&Array.isArray(j.choices));
   if(id===null)id=j.id;else require(id===j.id);
@@ -86,7 +91,7 @@ async function parseSse(response,spec,signal){
    require(toolId&&toolName==="write"&&toolType==="function"&&text.trim()==="");
    // Unique literal keys/values, both field orderings. Refuse duplicate keys or escapes.
    require(/^\s*\{\s*(?:"path"\s*:\s*"[ab]\.txt"\s*,\s*"content"\s*:\s*"[a-z]{5}"|"content"\s*:\s*"[a-z]{5}"\s*,\s*"path"\s*:\s*"[ab]\.txt")\s*\}\s*$/u.test(args));
-   const a=JSON.parse(args);
+   const a=parseStrictJson(args);
    require(sameKeys(a,["path","content"])&&a.path===path&&a.content===expected);
    output={tool:"write",path,content:expected};
   }else{
@@ -120,7 +125,7 @@ export function attachT17Provider({binding,consumeOrdinal,post,deadlineMs=18_000
     require(await consumeOrdinal(Object.freeze({lane:b.lane,sha:b.sha,tree:b.tree,run:b.run,attempt:1,lease:b.lease,
      ordinal:next,role,phase,model}),controller.signal)===true&&!dead&&!controller.signal.aborted);
     const response=await post(URL,{method:"POST",redirect:"error",signal:controller.signal,
-     headers:{"Content-Type":"application/json","Accept":"text/event-stream"},body:JSON.stringify(fixedBody(spec))});
+     headers:{"Content-Type":"application/json","Accept":"text/event-stream"},body:canonicalT17ProviderBodyForOrdinal(next)});
     require(!dead&&!controller.signal.aborted);
     return parseSse(response,spec,controller.signal);
    };

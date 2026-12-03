@@ -5,8 +5,8 @@ export const TREE="4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec";
 export const CAP=6, PROMPT_CAP=512, COMPLETION_CAP=192;
 export const MODELS=Object.freeze({
  writer:"nvidia/nemotron-3.5-lightning-30b-a3b",
- "judge-a":"nvidia/nemotron-3.5-super-vl-120b-a12b",
- "judge-b":"mistralai/mistral-nemotron",
+ "judge-a":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+ "judge-b":"stepfun-ai/step-5-preview",
 });
 const ORDER=["worker-a","worker-a","worker-b","worker-b","judge-a","judge-b"];
 const WORK=Object.freeze({"worker-a":{path:"a.txt",input:"AMBER",expected:"rebma"},"worker-b":{path:"b.txt",input:"BIRCH",expected:"hcrib"}});
