@@ -13,7 +13,7 @@ const E=process.env;
 const scope={runId:E.GITHUB_RUN_ID,workflowSha:E.GITHUB_WORKFLOW_SHA,headSha:E.GITHUB_SHA,actorId:"1",
  actor:"fixture",triggeringActor:"fixture",
  firstPublicBodySha256:sha(makeInvestigationFixtureArm("asen").beginTurn().body),readContractSha256:sha(pack(FILES))};
-const fixedRef="refs/heads/test/asen-t16-investigation-trusted-wiring-20261203";
+const fixedRef="refs/heads/test/asen-t16-investigation-format-failure-20261203";
 assert.equal(E.GITHUB_REF,fixedRef);assert.equal(E.GITHUB_RUN_ATTEMPT,"1");
 assert.equal(E.GITHUB_WORKFLOW_SHA,E.GITHUB_SHA);
 assert.ok(!Object.keys(E).some(k=>/(?:API_KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PROXY)/iu.test(k)));
