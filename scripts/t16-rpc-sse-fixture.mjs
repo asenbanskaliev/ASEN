@@ -59,41 +59,58 @@ const generatedProbe = (prompt) => [
   '}'
 ].join("\n")+"\n";
 const git=(repo,...args)=>execFileSync("git",["-C",repo,...args],{encoding:"utf8",timeout:5000}).trim();
-const cannotPrint=(label,msg)=>Error(label + ": " + msg);
+const STAGES=new Set(["HOST_PREFLIGHT","LOOPBACK_LISTEN","LAUNCH","RPC_PREFLIGHT","RPC_ENVIRONMENT","RPC_MODEL","RPC_INPUT",
+  "RPC_AGENT_START","RPC_MESSAGE","RPC_AGENT_END","RPC_SETTLED","RPC_EXIT","RPC_TOOL_SURFACE","PROBE_WITNESS",
+  "BROKER_ARMING","BROKER_HTTP","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_REPLY"]);
+const ARMS=new Set(["workflow","asen","reference"]);
+function diag(arm,stage){
+  const error=new Error("T16_NATIVE_OFFLINE_BLOCKED");
+  error.arm=ARMS.has(arm)?arm:"workflow";error.stage=STAGES.has(stage)?stage:"HOST_PREFLIGHT";
+  return error;
+}
+function fixedDiagnostic(error){return "T16_DIAG "+(ARMS.has(error?.arm)?error.arm:"workflow")+" "+(STAGES.has(error?.stage)?error.stage:"HOST_PREFLIGHT");}
 const MOCK_MODEL="t16-matched-rpc";
 const MOCK_AUTH="LOCAL_SYNTHETIC_T16";
 const PROMPT="Calcula 17 + 26. Responde solo con el número. No uses herramientas ni modifiques archivos.";
 function attachSyntheticTransport() {
-  let slot=null, fatal=false, requests=0;
+  let slot=null, fatal=null, requests=0;
   const server=createServer(async (req,res)=>{
+    let stage="BROKER_ARMING";
     try{
       assert.ok(slot&&!fatal);assert.ok(!existsSync(slot.admission+".denied"),"fixture denied by probe");
       assert.equal(readFileSync(slot.admission+".armed","utf8"),"armed\n","fixture not armed by probe");
+      stage="BROKER_HTTP";
       assert.equal(req.method,"POST");assert.equal(req.url,"/v1/chat/completions");
       assert.equal(req.headers.authorization,"Bearer "+MOCK_AUTH);
       const parts=[];let n=0;
       for await(const x of req){n+=x.byteLength;assert.ok(n<=32768,"synthetic body bound");parts.push(x);}
+      stage="BROKER_JSON";
       const body=Buffer.concat(parts);
       const request=JSON.parse(body.toString("utf8"));
+      stage="BROKER_MODEL";
       assert.equal(request.model,MOCK_MODEL);
       assert.equal(request.stream,true);
+      stage="BROKER_TOOLS";
       assert.equal((request.tools??[]).length,0,"direct case must not expose tools");
+      stage="BROKER_FIXED_PROMPT";
       const users=request.messages.filter(m=>m.role==="user");
       assert.equal(users.length,1);
       const actual=typeof users[0].content==="string"?users[0].content:users[0].content.map(x=>x.text??"").join("");
       assert.equal(actual,PROMPT);
+      stage="BROKER_REPLAY";
       assert.equal(slot.calls,0,"no second upstream request is allowed");
       // Count the exact JSON bytes observed on the mock. This is not a provider-token estimate.
       slot.calls=1;slot.rawBytes=n;slot.rawDigest=createHash("sha256").update(body).digest("hex");++requests;
+      stage="BROKER_REPLY";
       res.setHeader("Content-Type","text/event-stream");
       function frame(delta,finish_reason=null){
         res.write("data: "+JSON.stringify({id:"t16-local-"+requests,object:"chat.completion.chunk",created:1,model:MOCK_MODEL,
           choices:[{index:0,delta,finish_reason}],usage:{prompt_tokens:128,completion_tokens:2,total_tokens:130}})+"\n\n");
       }
       frame({role:"assistant",content:"43"});frame({},"stop");res.end("data: [DONE]\n\n");
-    }catch{fatal=true;res.statusCode=400;res.end();}
+    }catch{fatal??=stage;res.statusCode=400;res.end();}
   });
-  return {server,start(admission){assert.ok(!fatal&&!slot);slot={admission,calls:0,rawBytes:0,rawDigest:null};},
+  return {server,detail:()=>fatal,start(admission){assert.ok(!fatal&&!slot);slot={admission,calls:0,rawBytes:0,rawDigest:null};},
     finish(){assert.ok(!fatal&&slot?.calls===1&&slot.rawBytes>0&&slot.rawDigest&&!existsSync(slot.admission+".denied"));const x=slot;slot=null;
       return {requests:x.calls,serializedBytes:x.rawBytes,bodyDigest:x.rawDigest};},
     count:()=>requests};
@@ -105,7 +122,7 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport}) {
   const witness=join(root,"probe-"+name+".mjs");
   const admission=join(root,"admission-"+name);
   writeFileSync(witness,generatedProbe(PROMPT),{flag:"wx",mode:0o600});
-  writeFileSync(join(agent,"settings.json"),JSON.stringify({retry:{enabled:false,maxRetries:0,provider:{maxRetries:0}},compaction:{enabled:false},packages:[]})+"\n",{flag:"wx",mode:0o600});
+  writeFileSync(join(agent,"settings.json"),JSON.stringify({retry:{enabled:false,maxRetries:0,provider:{maxRetries:0}},compaction:{enabled:false},cacheWarming:"off",packages:[]})+"\n",{flag:"wx",mode:0o600});
   const provider="synthetic";
   writeFileSync(join(agent,"models.json"),JSON.stringify({providers:{[provider]:{baseUrl:"http://127.0.0.1:"+transport.server.address().port+"/v1",
     api:"openai-completions",apiKey:MOCK_AUTH,models:[{id:MOCK_MODEL,name:MOCK_MODEL,contextWindow:32000,maxTokens:128,input:["text"],reasoning:false}]}}}),{flag:"wx",mode:0o600});
@@ -114,9 +131,10 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport}) {
     XDG_DATA_HOME:join(home,"data"),GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",GIT_TERMINAL_PROMPT:"0",
     PI_CODING_AGENT_DIR:agent,PI_OFFLINE:"1",PI_TELEMETRY:"0",ASEN_NO_SKILL_REGISTRY:"1",ASEN_T16_PROBE_PATH:marker,ASEN_T16_ADMISSION_PATH:admission,
     GENTLE_SHELL_NO_AUTO_SETUP:"1",GENTLE_PI_SKIP_GENTLE_AI_INSTALL:"1",GENTLE_SHELL_PI:nodePath};
-  assert.ok(noSecrets(env));
+  if(!noSecrets(env))throw diag(name,"RPC_ENVIRONMENT");
   const child=spawn(process.execPath,argv(agent,witness).concat(["--no-tools","--model","synthetic/"+MOCK_MODEL,"--thinking","off"]),{cwd:project,env,stdio:["pipe","pipe","pipe"],detached:true});
-  let closed=false;
+  let closed=false, progress="LAUNCH";
+  const reportFailure=stage=>diag(name,transport.detail()??stage);
   try {
     const reply=await new Promise((ok,fail)=>{
       let stdout="",total=0,stderrBytes=0,settled=false,stop=null,sent=false,acked=false,start=false,ended=false,final=false,sawSettled=false;
@@ -126,59 +144,68 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport}) {
         settled=true;clearTimeout(stop);
         error?fail(error):ok(result);
       }
-      stop=setTimeout(()=>done(cannotPrint(name,"strict RPC deadline elapsed")),30000);
-      child.on("error",()=>done(cannotPrint(name,"process launch rejected")));
-      child.stdin.on("error",()=>done(cannotPrint(name,"RPC input closed")));
+      stop=setTimeout(()=>done(reportFailure(progress)),30000);
+      child.on("error",()=>done(reportFailure("LAUNCH")));
+      child.stdin.on("error",()=>done(reportFailure(progress)));
       child.stdout.setEncoding("utf8");
       child.stdout.on("data",chunk=>{
         total+=chunk.length;
-        if(total>2_000_000){done(cannotPrint(name,"RPC output exceeded bound"));return;}
+        if(total>2_000_000){done(reportFailure(progress));return;}
         stdout+=chunk;
         let pos;
         while((pos=stdout.indexOf("\n"))>=0){
           const line=stdout.slice(0,pos);stdout=stdout.slice(pos+1);
           let obj; try{obj=JSON.parse(line);}catch{continue;}
           if(["safe-state","safe-commands"].includes(obj?.id))records.set(obj.id,obj);
-          if(obj?.id==="fixture-prompt"&&obj.type==="response")acked=obj.success===true&&obj.command==="prompt"&&obj.data?.disposition==="started";
-          if(obj?.type==="agent_start"&&sent)start=true;
-          if(obj?.type==="agent_end"&&sent){if(obj.willRetry===true){done(cannotPrint(name,"unexpected retry"));return;}ended=true;}
-          if(obj?.type==="tool_execution_start"){done(cannotPrint(name,"unexpected tool"));return;}
+          if(obj?.id==="fixture-prompt"&&obj.type==="response"){
+            acked=obj.success===true&&obj.command==="prompt"&&obj.data?.disposition==="started";
+            if(!acked){done(reportFailure("RPC_INPUT"));return;}
+            if(progress==="RPC_INPUT")progress="RPC_AGENT_START";
+          }
+          if(obj?.type==="agent_start"&&sent){start=true;progress="RPC_MESSAGE";}
+          if(obj?.type==="agent_end"&&sent){if(obj.willRetry===true){done(reportFailure("RPC_AGENT_END"));return;}ended=true;progress=final?"RPC_SETTLED":"RPC_MESSAGE";}
+          if(obj?.type==="tool_execution_start"){done(reportFailure("RPC_TOOL_SURFACE"));return;}
           if(obj?.type==="message_end"&&obj.message?.role==="assistant"&&sent){
             const m=obj.message;
             const answer=(Array.isArray(m.content)?m.content:[]).filter(x=>x.type==="text").map(x=>x.text).join("").trim();
             final=m.provider===provider&&m.model===MOCK_MODEL&&m.stopReason==="stop"&&answer==="43";
           }
           if(obj?.type==="agent_settled"&&sent){
-            if(obj.aborted!==false||!(acked&&start&&ended&&final)){done(cannotPrint(name,"unverified synthetic settlement"));return;}
-            sawSettled=true;
+            if(obj.aborted!==false||!(acked&&start&&ended&&final)){done(reportFailure(final?"RPC_SETTLED":"RPC_MESSAGE"));return;}
+            sawSettled=true;progress="RPC_EXIT";
             child.stdin.end();
           }
         }
         if(records.size===2&&!sent){
           try{
+            progress="RPC_PREFLIGHT";
             checkRPC(records.get("safe-state"),records.get("safe-commands"),expectedExtension);
+            progress="RPC_MODEL";
             const state=records.get("safe-state").data;
             assert.equal(state.model?.provider,provider);
             assert.equal(state.model?.id,MOCK_MODEL);
             assert.equal(state.thinkingLevel,"off");
-          }catch{done(cannotPrint(name,"pre-prompt native identity mismatch"));return;}
-          sent=true;
+          }catch{done(reportFailure(progress));return;}
+          sent=true;progress="RPC_INPUT";
           child.stdin.write(JSON.stringify({id:"fixture-prompt",type:"prompt",message:PROMPT})+"\n");
         }
       });
-      child.stderr.on("data",chunk=>{stderrBytes+=chunk.length;if(stderrBytes>500_000)done(cannotPrint(name,"diagnostic output exceeded bound"));});
+      child.stderr.on("data",chunk=>{stderrBytes+=chunk.length;if(stderrBytes>500_000)done(reportFailure(progress));});
       child.on("close",(code,signal)=>{
         closed=true;
-        if(code!==0||signal!==null||records.size!==2||!sent||!acked||!start||!ended||!final||!sawSettled)done(cannotPrint(name,"RPC failed or exited without both receipts"),null);
+        if(code!==0||signal!==null||records.size!==2||!sent||!acked||!start||!ended||!final||!sawSettled)done(reportFailure(progress),null);
         else done(null,records);
       });
+      progress="RPC_PREFLIGHT";
       child.stdin.write(JSON.stringify({id:"safe-state",type:"get_state"})+"\n");
       child.stdin.write(JSON.stringify({id:"safe-commands",type:"get_commands"})+"\n");
     });
+    progress="PROBE_WITNESS";
     checkRPC(reply.get("safe-state"),reply.get("safe-commands"),expectedExtension);
     assert.deepEqual(JSON.parse(readFileSync(marker,"utf8")),{rpc:true,toolsObserved:true},name+": actual tool registry was not observed");
     return {arm:name,started:true,cleanRpcExit:true,productCommandObserved:true,toolRegistryObserved:true,syntheticPromptsSent:1,...transport.finish(),actualProviderReceiptObserved:false};
-  } finally {if(!closed&&child.pid)try{process.kill(-child.pid,"SIGKILL");}catch(e){if(e.code!=="ESRCH")throw e;}}
+  } catch(e) {throw ARMS.has(e?.arm)?e:reportFailure(progress);}
+  finally {if(!closed&&child.pid)try{process.kill(-child.pid,"SIGKILL");}catch(e){if(e.code!=="ESRCH")throw e;}}
 }
 async function liveSmoke() {
   assert.equal(process.platform,"linux");
@@ -202,7 +229,7 @@ async function liveSmoke() {
   assert.ok(existsSync(pi));
   mkdirSync(root,{mode:0o700});
   const transport=attachSyntheticTransport();
-  await new Promise((resolve,reject)=>{transport.server.once("error",reject);transport.server.listen(0,"127.0.0.1",resolve);});
+  await new Promise((resolve,reject)=>{transport.server.once("error",()=>reject(diag("workflow","LOOPBACK_LISTEN")));transport.server.listen(0,"127.0.0.1",resolve);});
   try {
   const asen=await observe({name:"asen",root,nodePath:wrapper,transport,expectedExtension:"asen-status",argv:(_agent,witness)=>
     [pi,"--mode","rpc","--no-session","--no-extensions","--no-skills","--extension",join(ar,"extensions","asen.ts"),"--extension",witness]});
@@ -254,6 +281,11 @@ async function offlineUnitTests(){
   const events=[];
   probeModule.default({on:(e,h)=>events.push([e,typeof h])});
   assert.deepEqual(events,[["input","function"],["before_agent_start","function"],["session_start","function"]]);
-  console.log("readiness, one-shot admission, rejects and generated probe syntax passed; no native clients started");
+  assert.equal(fixedDiagnostic(diag("asen","BROKER_HTTP")),"T16_DIAG asen BROKER_HTTP");
+  assert.equal(fixedDiagnostic(new Error("secret/raw failure")),"T16_DIAG workflow HOST_PREFLIGHT");
+  assert.equal(fixedDiagnostic({arm:"reference/path",stage:"bad token"}),"T16_DIAG workflow HOST_PREFLIGHT");
+  console.log("pure probe and fixed diagnostic allowlist passed; no native clients started");
 }
-if(process.argv[2]==="--self-test")await offlineUnitTests();else await liveSmoke();
+try {
+  if(process.argv[2]==="--self-test")await offlineUnitTests();else await liveSmoke();
+} catch(e) { console.error(fixedDiagnostic(e)); process.exitCode=1; }

@@ -112,7 +112,12 @@ jobs:
               node /work/proof/scripts/t16-rpc-sse-fixture.mjs --self-test >&2
               node /work/proof/scripts/t16-rpc-sse-fixture.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/directo
             ' > "$RUNNER_TEMP/t16-ready.json" 2> "$RUNNER_TEMP/t16-smoke.log" ||
-            { echo 'Exact native readiness blocked (raw log not exported)'; exit 1; }
+            {
+              if ! grep -xE 'T16_DIAG (workflow|asen|reference) (HOST_PREFLIGHT|LOOPBACK_LISTEN|LAUNCH|RPC_PREFLIGHT|RPC_ENVIRONMENT|RPC_MODEL|RPC_INPUT|RPC_AGENT_START|RPC_MESSAGE|RPC_AGENT_END|RPC_SETTLED|RPC_EXIT|RPC_TOOL_SURFACE|PROBE_WITNESS|BROKER_ARMING|BROKER_HTTP|BROKER_JSON|BROKER_MODEL|BROKER_TOOLS|BROKER_FIXED_PROMPT|BROKER_REPLAY|BROKER_REPLY)' "$RUNNER_TEMP/t16-smoke.log" | tail -n 1; then
+                printf 'T16_DIAG workflow HOST_PREFLIGHT\n'
+              fi
+              exit 1
+            }
           jq -e --arg a "$ASEN_SHA" --arg g "$GENTLE_SHA" '
             .candidate == $a and .reference == $g and .directSyntheticOnly == true and .syntheticRequests == 2 and
             .hostPi == "1.6.0" and .gentlePinnedPeer == "1.5.2" and .peerParity == false and
