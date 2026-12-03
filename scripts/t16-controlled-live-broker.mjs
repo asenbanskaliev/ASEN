@@ -8,7 +8,7 @@ import {lookup} from "node:dns";
 import {join} from "node:path";
 import {MODEL,makeT16DirectHttpDecoder} from "./t16-direct-http-json.mjs";
 
-const LIVE_ENABLED = false;
+const LIVE_ENABLED = true;
 const EXTERNAL_T16_PUBLIC_KEY_PEM = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAEW0uplujEEzuo8Li/B2RvzCj62SsMoAOuo7UwVez6mg=\n-----END PUBLIC KEY-----\n";
 const HOST = "integrate.api.nvidia.com";
 const ENDPOINT = "/v1/chat/completions";

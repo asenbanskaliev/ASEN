@@ -1,4 +1,4 @@
-name: T16 controlled Directo opt-in candidate (ineligible)
+name: T16 controlled Directo one authorized pair
 on:
   push:
     branches: ['test/asen-t16-controlled-opt-in-20261203']
@@ -169,9 +169,8 @@ jobs:
           retention-days: 7
   broker:
     needs: [inert-audit, seal]
-    # Deliberately fail-closed. Independent audit must enable job and binary,
-    # then bind a real key only to the two POST steps. No secrets in this file.
-    if: ${{ false }}
+    # Exact first push, audited prerequisites and independently signed one-use lease.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/test/asen-t16-controlled-opt-in-20261203' && github.run_attempt == 1 && github.actor == 'asenbanskaliev' && github.triggering_actor == 'asenbanskaliev' && github.actor_id == '87990400' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -222,11 +221,11 @@ jobs:
           if-no-files-found: error
           overwrite: false
           retention-days: 7
-      - name: Trusted asen POST stage remains ineligible without independent binding
+      - name: Trusted asen POST stage requires independent one-use binding
         env:
           T16_RESERVATION_ARTIFACT_ID: ${{ steps.reserve1.outputs.artifact-id }}
           T16_RESERVATION_ARTIFACT_SHA: ${{ steps.reserve1.outputs.artifact-digest }}
-          T16_NVIDIA_KEY: ''
+          T16_NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -251,11 +250,11 @@ jobs:
           if-no-files-found: error
           overwrite: false
           retention-days: 7
-      - name: Trusted reference POST stage remains ineligible without independent binding
+      - name: Trusted reference POST stage requires independent one-use binding
         env:
           T16_RESERVATION_ARTIFACT_ID: ${{ steps.reserve2.outputs.artifact-id }}
           T16_RESERVATION_ARTIFACT_SHA: ${{ steps.reserve2.outputs.artifact-digest }}
-          T16_NVIDIA_KEY: ''
+          T16_NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
