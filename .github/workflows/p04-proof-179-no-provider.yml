@@ -1,0 +1,133 @@
+name: P04 exact candidate proof (no provider)
+on:
+  push:
+    branches: ['feat/asen-equipo-E-E1-g2-p04-proof-179']
+    paths: ['.github/workflows/p04-proof-179-no-provider.yml']
+permissions: {}
+concurrency:
+  group: p04-proof-179-no-provider
+  cancel-in-progress: false
+env:
+  ASEN_EXPECTED_SHA: '7d7c73aeb6e89a922e37b825f7db5b0775269c57'
+  ASEN_EXPECTED_TREE: '8222e8d16780538d85fac9cf8f2ff233c3800aa1'
+  PI_TELEMETRY: '0'
+jobs:
+  provider-free:
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.ASEN_EXPECTED_SHA }}
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.19.0'
+      - name: Confirm exact source and fixture environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'asenbanskaliev/ASEN'
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$ASEN_EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          test -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${OPENROUTER_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${GROQ_API_KEY:-}"
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_WORKFLOW_SHA" != "$ASEN_EXPECTED_SHA"
+          test "$(node --version)" = v22.19.0
+          printf 'tested_sha=%s\ntested_tree=%s\nworkflow_sha=%s\nrunner_os=%s\n' "$ASEN_EXPECTED_SHA" "$ASEN_EXPECTED_TREE" "$GITHUB_WORKFLOW_SHA" "$RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
+          npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/p04-npm.log" 2>&1 ||
+            { echo 'Dependency provisioning failed'; exit 1; }
+      - name: Recovery and negative controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            local label=$1; shift
+            if "$@" > "$RUNNER_TEMP/p04-$label.log" 2>&1; then
+              printf '%s PASS\n' "$label" >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf '%s FAIL\n' "$label" >> "$GITHUB_STEP_SUMMARY"
+              return 1
+            fi
+          }
+          check human-preparation node --import tsx scripts/p04-ensayo-humano.mjs verificar-preparacion "$ASEN_EXPECTED_SHA"
+          check atomic-and-diagnostics node --test tests/p04-atomic-receipt.test.mjs tests/p04-writer-diagnostics.test.mjs
+          check retired-compile node node_modules/typescript/bin/tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --types node scripts/p04-writer-real-github.ts
+          check recovery node --import tsx --test tests/parallel-parent-link-identity-b.test.ts tests/parallel-parent-supervisor-recovery-negative.test.ts tests/parallel-parent-supervisor-claims.test.ts tests/task-agent-recovery-chain.test.ts tests/parallel-worktree-command.test.ts tests/parallel-worktree-reconciliation.test.ts tests/parallel-worktree-change-inspection.test.ts tests/native-partition-flow.test.ts
+      - name: Windows ConPTY synthetic, no consent and fixture approval
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:MSYS2_ARG_CONV_EXCL = '*'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'MSVC preflight failed' }
+          $env:P04_VSDEV = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
+          $driver = Join-Path $env:RUNNER_TEMP 'p04-proof-179.cmd'
+          @'
+          @echo off
+          call "%P04_VSDEV%" -no_logo -arch=x64
+          if errorlevel 1 exit /b 1
+          where cl.exe
+          if errorlevel 1 exit /b 1
+          node --test tests/p04-native-ui-observation.test.mjs
+          if errorlevel 1 exit /b 1
+          node --check scripts/test-p04-conpty.mjs
+          if errorlevel 1 exit /b 1
+          node --import tsx scripts/test-p04-conpty.mjs
+          exit /b %errorlevel%
+          '@ | Set-Content -LiteralPath $driver -Encoding ascii
+          foreach ($kind in @('synthetic', 'dialog', 'approved')) {
+            $env:P04_NATIVE_DIALOG = if ($kind -eq 'dialog') { '1' } else { '0' }
+            $env:P04_NATIVE_APPROVED = if ($kind -eq 'approved') { '1' } else { '0' }
+            $log = Join-Path $env:RUNNER_TEMP "p04-$kind.log"
+            & cmd.exe /d /c ('"{0}"' -f $driver) *> $log
+            if ($LASTEXITCODE -ne 0) { throw "P04 $kind failed (raw log retained only on runner)" }
+            if ($kind -eq 'dialog' -and -not (Select-String -Quiet -SimpleMatch 'autonomous-exit=correctly-rejected providerCalls=0' -LiteralPath $log)) { throw 'Missing early-exit proof' }
+            if ($kind -eq 'dialog' -and -not (Select-String -Quiet -SimpleMatch 'native-dialog=visible input=command-only' -LiteralPath $log)) { throw 'Missing no-consent dialog proof' }
+            if ($kind -eq 'approved' -and -not (Select-String -Quiet -SimpleMatch 'TEST_KEYBOARD_CONSENT_ONLY=true actualWriter=false providerCalls=0 humanConsent=false globalFull=false' -LiteralPath $log)) { throw 'Missing fixture approval proof' }
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "$kind PASS"
+          }
+      - name: Linux two-process fixture, cancellation and retirement
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export P04_DUAL_REAL=0
+          export ASEN_P04_DUAL_REPORT="$RUNNER_TEMP/p04-proof-dual/receipt.json"
+          export P04_CANCEL_DIAGNOSTICS="$RUNNER_TEMP/p04-proof-dual/cancel-failure.json"
+          mkdir -p "$RUNNER_TEMP/p04-proof-dual"
+          check() {
+            local label=$1; shift
+            if "$@" > "$RUNNER_TEMP/p04-$label.log" 2>&1; then
+              printf '%s PASS\n' "$label" >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf '%s FAIL\n' "$label" >> "$GITHUB_STEP_SUMMARY"
+              return 1
+            fi
+          }
+          check dual-syntax node --check scripts/p04-two-real-writers.mjs
+          check retired node --test tests/p04-retired-provider.test.mjs
+          check process-guard python3 tests/p04-child-guard.test.py
+          check dual-admission node --test tests/p04-dual-admission.test.mjs tests/p04-dual-cleanup.test.mjs
+          check cancel-self-test node tests/p04-dual-cancel.test.mjs --diagnostics-self-test
+          check cancel timeout --kill-after=10s 120s node tests/p04-dual-cancel.test.mjs
+          check two-process timeout --kill-after=10s 260s node --import tsx scripts/p04-two-real-writers.mjs
+          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.env.ASEN_P04_DUAL_REPORT,"utf8"));if(r.sha!==process.env.ASEN_EXPECTED_SHA||r.status!=="PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY"||r.humanConsent!==false||r.model!==null||r.globalFull!==false||r.autoRetry!==false||r.autoMerge!==false||r.bothAdmitted!==true||r.bothStoppedAfterWrite!==true||r.interrupted!==2||r.blocked!==2||r.reopens!==2||r.noReplay!==true||r.successorNotStarted!==true||r.changesPreserved!==true)process.exit(1)'
+          printf '%s\n' 'PASS_SIMULATED_TWO_PROCESS_RECOVERY_ONLY' >> "$GITHUB_STEP_SUMMARY"
+      - name: Reconfirm immutable checkout
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
