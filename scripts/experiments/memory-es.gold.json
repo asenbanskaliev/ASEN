@@ -1,0 +1,192 @@
+[
+  {
+    "id": "qs01",
+    "body": [],
+    "allowed": [
+      "rs01"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qs02",
+    "body": [],
+    "allowed": [
+      "rs02"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qs03",
+    "body": [],
+    "allowed": [
+      "rs03"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qs04",
+    "body": [],
+    "allowed": [
+      "rs04"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qs05",
+    "body": [],
+    "allowed": [
+      "rs05"
+    ],
+    "forbid": [
+      "rs05x"
+    ]
+  },
+  {
+    "id": "qs06",
+    "body": [],
+    "allowed": [],
+    "forbid": [
+      "rs06"
+    ]
+  },
+  {
+    "id": "qs07",
+    "body": [],
+    "allowed": [],
+    "forbid": [
+      "rs07"
+    ]
+  },
+  {
+    "id": "qs08",
+    "body": [
+      "rs08"
+    ],
+    "allowed": [],
+    "forbid": []
+  },
+  {
+    "id": "qs09",
+    "body": [
+      "rs09"
+    ],
+    "allowed": [],
+    "forbid": []
+  },
+  {
+    "id": "qs10",
+    "body": [
+      "rs10b"
+    ],
+    "allowed": [
+      "rs10"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qs11",
+    "body": [],
+    "allowed": [],
+    "forbid": [
+      "rs11"
+    ]
+  },
+  {
+    "id": "qs12",
+    "body": [],
+    "allowed": [],
+    "forbid": []
+  },
+  {
+    "id": "qs13",
+    "body": [],
+    "allowed": [],
+    "forbid": []
+  },
+  {
+    "id": "qe01",
+    "body": [],
+    "allowed": [
+      "re01"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qe02",
+    "body": [],
+    "allowed": [
+      "re02"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qe03",
+    "body": [
+      "re03"
+    ],
+    "allowed": [],
+    "forbid": []
+  },
+  {
+    "id": "qe04",
+    "body": [],
+    "allowed": [],
+    "forbid": [
+      "re04"
+    ]
+  },
+  {
+    "id": "qe05",
+    "body": [],
+    "allowed": [],
+    "forbid": []
+  },
+  {
+    "id": "qv01",
+    "body": [],
+    "allowed": [
+      "rv01"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qv02",
+    "body": [],
+    "allowed": [
+      "rv02"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qv03",
+    "body": [],
+    "allowed": [
+      "rv03"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qv04",
+    "body": [],
+    "allowed": [
+      "rv04"
+    ],
+    "forbid": []
+  },
+  {
+    "id": "qv05",
+    "body": [],
+    "allowed": [],
+    "forbid": [
+      "rv05"
+    ]
+  },
+  {
+    "id": "qv06",
+    "body": [],
+    "allowed": [],
+    "forbid": [
+      "rv06"
+    ]
+  }
+]

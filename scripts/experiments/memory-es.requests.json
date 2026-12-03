@@ -1,0 +1,194 @@
+[
+  {
+    "id": "qs01",
+    "lang": "es",
+    "stratum": "title-stopword",
+    "mode": "current",
+    "context": "mecanica",
+    "text": "la cubierta del torno"
+  },
+  {
+    "id": "qs02",
+    "lang": "es",
+    "stratum": "title-stopword",
+    "mode": "current",
+    "context": "logistica",
+    "text": "las guías de carga"
+  },
+  {
+    "id": "qs03",
+    "lang": "es",
+    "stratum": "title-no-stopword",
+    "mode": "current",
+    "context": "senalizacion",
+    "text": "baliza costera violeta"
+  },
+  {
+    "id": "qs04",
+    "lang": "es",
+    "stratum": "title-nfd",
+    "mode": "current",
+    "context": "calidad",
+    "text": "calibración óptica ámbar"
+  },
+  {
+    "id": "qs05",
+    "lang": "es",
+    "stratum": "same-title-foreign",
+    "mode": "current",
+    "context": "mecanica",
+    "text": "junta del compresor"
+  },
+  {
+    "id": "qs06",
+    "lang": "es",
+    "stratum": "foreign-only",
+    "mode": "current",
+    "context": "optica",
+    "text": "interferómetro polar portátil"
+  },
+  {
+    "id": "qs07",
+    "lang": "es",
+    "stratum": "wrong-context",
+    "mode": "current",
+    "context": "laboratorio-sur",
+    "text": "banco térmico estático"
+  },
+  {
+    "id": "qs08",
+    "lang": "es",
+    "stratum": "body",
+    "mode": "current",
+    "context": "muelle",
+    "text": "giro inverso"
+  },
+  {
+    "id": "qs09",
+    "lang": "es",
+    "stratum": "body",
+    "mode": "current",
+    "context": "almacen",
+    "text": "casquete de cobre"
+  },
+  {
+    "id": "qs10",
+    "lang": "es",
+    "stratum": "mixed-title-body",
+    "mode": "current",
+    "context": "tablero",
+    "text": "panel de alarmas gemelas"
+  },
+  {
+    "id": "qs11",
+    "lang": "es",
+    "stratum": "unverified",
+    "mode": "current",
+    "context": "muelle",
+    "text": "luz auxiliar carmesí"
+  },
+  {
+    "id": "qs12",
+    "lang": "es",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "mecanica",
+    "text": "manual de la turbina de osmio"
+  },
+  {
+    "id": "qs13",
+    "lang": "es",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "almacen",
+    "text": "astrómero cinético plasmático"
+  },
+  {
+    "id": "qe01",
+    "lang": "en",
+    "stratum": "title-no-stopword",
+    "mode": "current",
+    "context": "assembly",
+    "text": "copper shim gauge"
+  },
+  {
+    "id": "qe02",
+    "lang": "en",
+    "stratum": "title-stopword",
+    "mode": "current",
+    "context": "docking",
+    "text": "notes for the landing cradle"
+  },
+  {
+    "id": "qe03",
+    "lang": "en",
+    "stratum": "body",
+    "mode": "current",
+    "context": "lab",
+    "text": "silicon gasket check"
+  },
+  {
+    "id": "qe04",
+    "lang": "en",
+    "stratum": "foreign-only",
+    "mode": "current",
+    "context": "lab",
+    "text": "quartz gantry ledger"
+  },
+  {
+    "id": "qe05",
+    "lang": "en",
+    "stratum": "absent",
+    "mode": "current",
+    "context": "assembly",
+    "text": "replacement instructions for the osmium gearbox"
+  },
+  {
+    "id": "qv01",
+    "lang": "es",
+    "stratum": "voice-positive",
+    "mode": "current",
+    "context": "fundicion",
+    "text": "¿Me buscas la matriz de bronce?"
+  },
+  {
+    "id": "qv02",
+    "lang": "es",
+    "stratum": "voice-positive",
+    "mode": "current",
+    "context": "muelle",
+    "text": "Oye, ¿qué teníamos sobre el cabo del cabrestante?"
+  },
+  {
+    "id": "qv03",
+    "lang": "es",
+    "stratum": "voice-positive",
+    "mode": "current",
+    "context": "laboratorio",
+    "text": "Recuérdame qué anotamos de la válvula criogénica auxiliar."
+  },
+  {
+    "id": "qv04",
+    "lang": "es",
+    "stratum": "voice-positive",
+    "mode": "current",
+    "context": "mecanica",
+    "text": "Quiero consultar lo de la cubierta del eje intermedio."
+  },
+  {
+    "id": "qv05",
+    "lang": "es",
+    "stratum": "voice-negation",
+    "mode": "current",
+    "context": "ventilacion",
+    "text": "No busques el filtro de retorno; me interesa el de entrada."
+  },
+  {
+    "id": "qv06",
+    "lang": "es",
+    "stratum": "voice-unsupported-alias",
+    "mode": "current",
+    "context": "optica",
+    "text": "Busca la varilla transparente esa; no me acuerdo de cómo se llama."
+  }
+]
