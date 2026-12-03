@@ -42,6 +42,19 @@ function diagnosticWitness(file,keys,includeMode=false){
     return safe;
   }catch{return {witnessReadable:false};}
 }
+function withProjectionCleanup(inspect, cleanup) {
+  let failed = false, primary;
+  try { return inspect(); }
+  catch (error) { failed = true; primary = error; throw error; }
+  finally {
+    try { cleanup(); }
+    catch (error) {
+      if (failed) throw new AggregateError([primary,error], 'P04 fallo de proyección y limpieza');
+      throw error;
+    }
+  }
+}
+
 class WatchdogTimeout extends Error {}
 class ProbeFailure extends Error {}
 
@@ -444,7 +457,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
         assert.equal(delegation.message.content,expectedInstruction,'P04: la instrucción delegada debe pertenecer a la raíz exacta');
         const inspectionDir=mkdtempSync(join(work,'p04-context-projection-'));
         const inspectionFile=join(inspectionDir,'session.jsonl');
-        try{
+        withProjectionCleanup(()=>{
           writeFileSync(inspectionFile,snapshot,{flag:'wx'});
           const childManager=SessionManager.open(inspectionFile);
           assert.equal(childManager.getSessionId(),link.childSessionId);
@@ -459,7 +472,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
             const negativeManager=SessionManager.open(negativeFile);
             assert.throws(()=>assertActiveDelegation(negativeManager,delegation),/debe contribuir al contexto activo/);
           }
-        }finally{rmSync(inspectionDir,{recursive:true,force:true});}
+        },()=>rmSync(inspectionDir,{recursive:true,force:true}));
         const scope={sessionId:link.childSessionId,projectId:link.childProjectId};
         const rows=parseTodoFile(readFileSync(todoProjectStorageFile(join(privateDir,'todos'),scope.projectId),'utf8')).items;
         assert.equal(rows.length,1);const row=rows[0];assert.deepEqual(row.plan.writeSurfaces,[name]);
@@ -644,6 +657,13 @@ async function main() {
       await observeNativeDialog(exe, work, supervisorEnv, allowed);
       return;
     }
+    const projectionFailure=new Error('P04 synthetic projection failure'), cleanupFailure=new Error('P04 synthetic cleanup failure');
+    const failProjection=()=>{throw projectionFailure;}, failCleanup=()=>{throw cleanupFailure;};
+    assert.throws(()=>withProjectionCleanup(failProjection,failCleanup),
+      error=>error instanceof AggregateError&&error.errors[0]===projectionFailure&&error.errors[1]===cleanupFailure);
+    assert.throws(()=>withProjectionCleanup(failProjection,()=>{}),error=>error===projectionFailure);
+    assert.throws(()=>withProjectionCleanup(()=>true,failCleanup),error=>error===cleanupFailure);
+    assert.equal(withProjectionCleanup(()=>true,()=>{}),true);
     const diagnosticFile=join(work,'diagnostic-witness.json');
     const allowedFields=['sessionStarted'];
     assert.deepEqual(diagnosticWitness(diagnosticFile,allowedFields,true),{witnessReadable:false});
