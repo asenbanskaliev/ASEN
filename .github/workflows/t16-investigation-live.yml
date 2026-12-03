@@ -120,7 +120,9 @@ jobs:
           root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
           mkdir -m 700 "$root" "$root/ledger" "$root/code"
           test "$(stat -f -c %T "$root/ledger")" != tmpfs
-          for m in trusted-host trusted-broker trusted-release https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
+          command -v nft >/dev/null
+          command -v nsenter >/dev/null
+          for m in trusted-host trusted-broker trusted-release egress-policy https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
             install -m 600 "proof/scripts/t16-investigation-$m.mjs" "$root/code/"
           done
           install -m 600 proof/scripts/t16-direct-http-json.mjs "$root/code/t16-direct-http-json.mjs"

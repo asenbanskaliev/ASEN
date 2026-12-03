@@ -34,9 +34,9 @@ jq -e --arg b "$T16_LEASE_BASE_SHA" --arg h "$head" '
 ' "$d/commit.json" >/dev/null
 tree="$(jq -er .tree.sha "$d/commit.json")"
 timeout 5s gh api "repos/$GITHUB_REPOSITORY/git/trees/$tree" > "$d/tree.json"
-jq -e '.truncated==false and (.tree|map(.path)|sort)==["grant.json","grant.sig","state.json"] and
+jq -e '.truncated==false and (.tree|map(.path)|sort)==["egress.json","egress.sig","grant.json","grant.sig","state.json"] and
  (.tree|all(.mode=="100644" and .type=="blob" and .size>0 and .size<=4096))' "$d/tree.json" >/dev/null
-for name in state.json grant.json grant.sig; do
+for name in state.json grant.json grant.sig egress.json egress.sig; do
   (ulimit -f 8; timeout 5s gh api -H 'Accept: application/vnd.github.raw+json' \
    "repos/$GITHUB_REPOSITORY/contents/$name?ref=$head" > "$d/$name")
   test -s "$d/$name"

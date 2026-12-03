@@ -1,13 +1,16 @@
 // Trusted-host candidate only. Do not mount this module into Pi.
 import {request} from "node:https";
+import {fixedInvestigationLookup} from "./t16-investigation-egress-policy.mjs";
 import {ROUTE} from "./t16-investigation-inert-route.mjs";
 const RUNNER_ROUTE_ENABLED=false;
 const MAX_REQUEST=16*1024;
 const EXPECTED=`https://${ROUTE.hostname}${ROUTE.path}`;
 const deny=()=>{throw Error("INVESTIGATION_HTTPS_DISABLED_OR_INVALID");};
-export function createFixedInvestigationHttps({getAuthorization,expiresAtMs}={}){
+export function createFixedInvestigationHttps({getAuthorization,expiresAtMs,egressPolicy}={}){
  if(!RUNNER_ROUTE_ENABLED||!ROUTE.productionAvailable)deny();
  if(typeof getAuthorization!=="function"||!Number.isSafeInteger(expiresAtMs))deny();
+ const lookup=fixedInvestigationLookup(egressPolicy);
+ if(egressPolicy.expiresAtMs!==expiresAtMs)deny();
  return async input=>{
   if(input.url!==EXPECTED||input.model!==ROUTE.model||input.method!=="POST"||
      input.redirect!=="error"||input.retryLimit!==0||!(input.signal instanceof AbortSignal)||
@@ -21,7 +24,7 @@ export function createFixedInvestigationHttps({getAuthorization,expiresAtMs}={})
    const refuse=()=>reject(Error("INVESTIGATION_HTTPS_UNVERIFIED"));
    const req=request({
     protocol:"https:",hostname:ROUTE.hostname,port:443,path:ROUTE.path,method:"POST",
-    servername:ROUTE.hostname,minVersion:"TLSv1.2",rejectUnauthorized:true,
+    lookup,family:4,autoSelectFamily:false,servername:ROUTE.hostname,minVersion:"TLSv1.2",rejectUnauthorized:true,
     agent:false,signal:input.signal,maxHeaderSize:8192,
     headers:{"content-type":"application/json","content-length":body.length,accept:"application/json",
      "accept-encoding":"identity",authorization:value,connection:"close"}

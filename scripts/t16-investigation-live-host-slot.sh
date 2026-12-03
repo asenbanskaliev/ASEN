@@ -11,7 +11,7 @@ else
   test "$SLOT_PROCESS_ENABLED" = true
 fi
 slot="${1:?missing slot}"
-net=bridge campaign=investigation-live command=trusted-host expect=success wall=10s
+net='' campaign=investigation-live command=trusted-host expect=success wall=10s
 if [ "$fixture" = 1 ]; then
   net=none campaign=positive command=trusted-fixture-host
   if [ "$slot" = probe-teardown ]; then expect=timeout; wall=4s; else [[ "$slot" =~ ^(asen|reference)-[123]$ ]]; fi
@@ -52,6 +52,12 @@ label="t16.investigation.run=$GITHUB_RUN_ID"
 mkdir -p -m 700 "$root/container-audit"
 cidfile="$root/container-audit/$slot.cid"
 test ! -e "$cidfile"
+kernel_mount=()
+if [ "$fixture" = 0 ]; then
+  # Scope provisioning only, no credential is available before the kernel policy.
+  source proof/scripts/t16-investigation-egress-capsule.sh
+  prepare_investigation_egress
+fi
 status=0
 started=$SECONDS
 if [ "$fixture" = 1 ]; then
@@ -61,7 +67,7 @@ if [ "$fixture" = 1 ]; then
     arg=(run-fixture /broker-ledger /witness /archive /lease /release "$slot")
   fi
 else
-  arg=(/broker-ledger /witness /archive /lease /release "$slot")
+  arg=(/broker-ledger /witness /archive /lease /release "$slot" slot /egress-kernel.json)
 fi
 timeout --kill-after=2s "$wall" docker run --rm --name "$name" --label "$label" --cidfile "$cidfile" --platform linux/amd64 --network="$net" --read-only \
   --user "$(id -u):$(id -g)" --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges \
@@ -70,7 +76,7 @@ timeout --kill-after=2s "$wall" docker run --rm --name "$name" --label "$label" 
   --mount "type=bind,source=$root/lease,target=/lease,readonly" \
   --mount "type=bind,source=$shared/$campaign/witness,target=/witness,readonly" \
   --mount "type=bind,source=$shared/trusted-archives,target=/archive,readonly" \
-  --mount "type=bind,source=$shared/$campaign/release,target=/release" \
+  --mount "type=bind,source=$shared/$campaign/release,target=/release" "${kernel_mount[@]}" \
   "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
   GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_JOB="$GITHUB_JOB" \
   GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" \

@@ -1,12 +1,13 @@
 // Isolated host broker review candidate. Keep this out of both native containers.
 import assert from "node:assert/strict";
-import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync,statfsSync} from "node:fs";
+import {constants,fsyncSync,closeSync,openSync,fstatSync,readFileSync,writeFileSync,lstatSync,statfsSync,statSync} from "node:fs";
 import {join} from "node:path";
 import {FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
 import {ROUTE,WORKFLOW_REF,verifyInvestigationGrant,exactReservation,projectValidatedReply} from "./t16-investigation-inert-route.mjs";
 import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {sha,encodeRequest} from "./t16-investigation-pipe-contract.mjs";
 import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
+import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
 const ENABLE_LIVE_BROKER=false;
@@ -114,6 +115,7 @@ async function runSlot(args,exchange,mode){
  const verified=verifyInvestigationGrant(signed.bytes,signed.sig,signed.anchor,scope,Math.floor(Date.now()/1000));
  const receipts=provePrefix(root,slot,scope,verified,mode);
  const i=ORDER.indexOf(slot),arm=i<3?"asen":"reference",ordinal=i%3+1;
+ if(mode==="provider")assert.ok(remainingPairBudgetMs({expiresAtMs:verified.expiresAt*1000,ordinalIndex:i}).allowed);
  const expected=restore({root,scope,verified,mode,receipts,arm,ordinal});
  const exact=gates({readyBytes,witnessBytes,scope,expected,verified,slot,mode});
  assert.ok(![...receipts.values()].some(p=>p.artifactId===exact.witness.artifactId));
@@ -165,7 +167,7 @@ async function runSlot(args,exchange,mode){
 // Production is unavailable at compile time here and independently in the TLS module.
 // The positive fixture injection is not a switch for network or for production use.
 export const runTrustedFixtureSlot=(args,exchange)=>runSlot(args,exchange,"fixture-only");
-export async function runTrustedLiveSlot(args,getAuthorization){
+export function deriveTrustedEgressPlan(args){
  if(!ENABLE_LIVE_BROKER||!ROUTE.productionAvailable||!INVESTIGATION_SIGNER_PUBLIC_KEY)throw Error("INVESTIGATION_TRUSTED_LIVE_DISABLED");
  const s=args.scope;
  assert.equal(s.eventName,"push");assert.equal(s.repository,"asenbanskaliev/ASEN");
@@ -173,10 +175,21 @@ export async function runTrustedLiveSlot(args,getAuthorization){
  assert.equal(s.jobId,"investigation-broker");assert.equal(s.runAttempt,"1");
  assert.match(s.pinnedActorId,ID);assert.equal(s.actorId,s.pinnedActorId);assert.equal(s.actor,s.pinnedActor);
  assert.equal(s.triggeringActor,s.pinnedActor);
- assert.equal(args.root,"/broker-ledger"); // one durable, private bind mount for all six slot processes
- assert.notEqual(statfsSync(args.root).type,0x01021994); // never tmpfs
+ assert.ok(ORDER.includes(args.slot));
  // Reverify to bind exact TLS deadline before constructing the adapter. No credential lookup here.
  const pinned={...args,signed:{...args.signed,anchor:INVESTIGATION_SIGNER_PUBLIC_KEY}};
  const t=verifyInvestigationGrant(pinned.signed.bytes,pinned.signed.sig,pinned.signed.anchor,pinned.scope,Math.floor(Date.now()/1000));
- return runSlot(pinned,createFixedInvestigationHttps({getAuthorization,expiresAtMs:t.expiresAt*1000}),"provider");
+ const policy=verifyInvestigationEgress(pinned.egress.bytes,pinned.egress.sig,INVESTIGATION_SIGNER_PUBLIC_KEY,
+  {...s,grantSha256:t.grantSha256,grantNotBefore:JSON.parse(pinned.signed.bytes).notBefore,grantExpiresAt:t.expiresAt},Math.floor(Date.now()/1000));
+ assert.ok(remainingPairBudgetMs({expiresAtMs:policy.expiresAtMs,ordinalIndex:ORDER.indexOf(args.slot)}).allowed);
+ return {pinned,policy,rules:renderKernelPolicy(policy.ip)};
+}
+export async function runTrustedLiveSlot(args,getAuthorization){
+ const {pinned,policy,rules}=deriveTrustedEgressPlan(args);
+ assert.equal(args.root,"/broker-ledger"); // unique durable host mount
+ assert.notEqual(statfsSync(args.root).type,0x01021994);
+ const proof=args.kernelProof;
+ assert.deepEqual(proof,{schema:"asen.t16.investigation.kernel-egress/v1",ip:policy.ip,egressSha256:policy.egressSha256,
+  ruleSha256:sha(rules),namespaceInode:String(statSync("/proc/self/ns/net").ino)});
+ return runSlot(pinned,createFixedInvestigationHttps({getAuthorization,expiresAtMs:policy.expiresAtMs,egressPolicy:policy}),"provider");
 }

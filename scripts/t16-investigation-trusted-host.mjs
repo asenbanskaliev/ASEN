@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {constants,fsyncSync,closeSync,openSync,fstatSync,fchmodSync,readFileSync,writeFileSync,lstatSync,linkSync,unlinkSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
-import {runTrustedLiveSlot} from "./t16-investigation-trusted-broker.mjs";
+import {runTrustedLiveSlot,deriveTrustedEgressPlan} from "./t16-investigation-trusted-broker.mjs";
 import {packTrustedRelease,publishTrustedRelease} from "./t16-investigation-trusted-release.mjs";
 const HOST_ARMED=false;
 function readHost(path,max){
@@ -15,7 +15,7 @@ function readHost(path,max){
 }
 async function main(){
  if(!HOST_ARMED)throw Error("INVESTIGATION_HOST_ENTRY_DISABLED");
- const [root,witnessDir,artifactDir,leaseDir,releaseDir,slot]=process.argv.slice(2);
+ const [root,witnessDir,artifactDir,leaseDir,releaseDir,slot,mode,kernelPath]=process.argv.slice(2);
  assert.ok([root,witnessDir,artifactDir,leaseDir,releaseDir].every(isAbsolute));
  assert.match(slot,/^(asen|reference)-[123]$/u);
  assert.equal(process.env.GITHUB_REPOSITORY,"asenbanskaliev/ASEN");
@@ -33,8 +33,18 @@ async function main(){
   firstPublicBodySha256:process.env.T16_FIRST_PUBLIC_BODY_SHA256,readContractSha256:process.env.T16_READ_CONTRACT_SHA256};
  const readyBytes=readHost(join(artifactDir,slot+".json"),4096),witnessBytes=readHost(join(witnessDir,slot+".json"),4096);
  const signed={bytes:readHost(join(leaseDir,"grant.json"),4096),sig:readHost(join(leaseDir,"grant.sig"),128).toString("ascii")};
+ const egress={bytes:readHost(join(leaseDir,"egress.json"),4096),sig:readHost(join(leaseDir,"egress.sig"),128).toString("ascii")};
+ const args={root,scope,signed,egress,slot,readyBytes,witnessBytes};
+ if(mode==="egress-plan"){
+  const {policy,rules}=deriveTrustedEgressPlan(args);
+  console.log(JSON.stringify({ip:policy.ip,egressSha256:policy.egressSha256,rules}));
+  return;
+ }
+ assert.equal(mode,"slot");
+ assert.ok(isAbsolute(kernelPath));
+ const kernelProof=JSON.parse(readHost(kernelPath,4096));
  const credentialNotBound=()=>{throw Error("INVESTIGATION_CREDENTIAL_BINDING_NOT_INSTALLED");};
- const result=await runTrustedLiveSlot({root,scope,signed,slot,readyBytes,witnessBytes},credentialNotBound);
+ const result=await runTrustedLiveSlot({...args,kernelProof},credentialNotBound);
  publishTrustedRelease(releaseDir,slot,packTrustedRelease(result,JSON.parse(witnessBytes)));
  console.log(JSON.stringify({slot,runId:scope.runId,state:result.receipt.state,result:result.receipt.result}));
  if(result.receipt.state!=="verified"||result.receipt.result==="answer-wrong")process.exitCode=1;

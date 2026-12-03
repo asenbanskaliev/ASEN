@@ -1,0 +1,29 @@
+name: T16 Investigation isolated destination policy
+on:
+  push:
+    branches: [test/asen-t16-investigation-egress-policy-20261203]
+    paths: [.github/workflows/t16-investigation-egress-policy.yml, scripts/t16-investigation-egress-*]
+permissions: {contents: read}
+jobs:
+  kernel-destination-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = a8f1298b0a06290bbf09919fcb331dc7193ff1d7
+          for script in scripts/t16-investigation-egress-*.sh scripts/t16-investigation-live-host-slot.sh; do bash -n "$script"; done
+          for script in scripts/t16-investigation-egress-*.mjs scripts/t16-investigation-trusted-host.mjs scripts/t16-investigation-trusted-broker.mjs scripts/t16-investigation-https-disabled.mjs; do node --check "$script"; done
+          node --test scripts/t16-investigation-egress-policy.test.mjs
+      - name: Confirm the runner has the Linux filtering tools
+        run: |
+          if ! command -v nft >/dev/null; then
+            sudo -n apt-get update -qq
+            sudo -n apt-get -y install nftables
+          fi
+      - name: Independently attempt allowed and disallowed paths between two fake namespaces
+        run: bash scripts/t16-investigation-egress-probe.sh | tee -a "$GITHUB_STEP_SUMMARY"
