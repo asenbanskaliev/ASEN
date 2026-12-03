@@ -3,13 +3,13 @@ import {request} from "node:https";
 import {tlsReleaseBudget,armAuthorizedTlsBody} from "./t16-investigation-tls-release.mjs";
 import {fixedInvestigationLookup} from "./t16-investigation-egress-policy.mjs";
 import {ROUTE} from "./t16-investigation-inert-route.mjs";
-const RUNNER_ROUTE_ENABLED=false;
+const RUNNER_ROUTE_ENABLED=true;
 const MAX_REQUEST=16*1024;
 const EXPECTED=`https://${ROUTE.hostname}${ROUTE.path}`;
 const deny=()=>{throw Error("INVESTIGATION_HTTPS_DISABLED_OR_INVALID");};
-export function createFixedInvestigationHttps({getAuthorization,expiresAtMs,egressPolicy}={}){
+export function createFixedInvestigationHttps({getAuthorization,expiresAtMs,egressPolicy,assertOperationalWindow}={}){
  if(!RUNNER_ROUTE_ENABLED||!ROUTE.productionAvailable)deny();
- if(typeof getAuthorization!=="function"||!Number.isSafeInteger(expiresAtMs))deny();
+ if(typeof getAuthorization!=="function"||typeof assertOperationalWindow!=="function"||!Number.isSafeInteger(expiresAtMs))deny();
  const lookup=fixedInvestigationLookup(egressPolicy);
  if(egressPolicy.expiresAtMs!==expiresAtMs)deny();
  return async input=>{
@@ -42,7 +42,7 @@ export function createFixedInvestigationHttps({getAuthorization,expiresAtMs,egre
      resolve({status,contentType,contentEncoding,contentLength:length===undefined?undefined:Number(length),chunks:response});
     }catch{response.destroy();refuse();}
    });
-   armAuthorizedTlsBody(req,body,{host:ROUTE.hostname,ipv4:egressPolicy.ip,budget,signal:input.signal,refused:refuse,
+   armAuthorizedTlsBody(req,body,{host:ROUTE.hostname,ipv4:egressPolicy.ip,budget,signal:input.signal,beforeRelease:assertOperationalWindow,refused:refuse,
     setPrivateHeaders:checked=>{
      const value=getAuthorization();
      if(typeof value!=="string"||!/^Bearer [A-Za-z0-9._~+\/-]{16,512}={0,2}$/u.test(value))deny();

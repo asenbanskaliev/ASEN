@@ -10,9 +10,9 @@ export function tlsReleaseBudget(expiresWallMs,limitMs){
  const expiresMonotonic=process.hrtime.bigint()+BigInt(remaining)*1000000n;
  return Object.freeze({remaining,available:()=>Date.now()<expiresWallMs&&process.hrtime.bigint()<expiresMonotonic});
 }
-export function armAuthorizedTlsBody(req,body,{host,ipv4,budget,signal,setPrivateHeaders,refused}){
+export function armAuthorizedTlsBody(req,body,{host,ipv4,budget,signal,setPrivateHeaders,beforeRelease=()=>{},refused}){
  assert.equal(isIP(ipv4),4);assert.ok(Buffer.isBuffer(body)&&typeof host==="string"&&host.length>0);
- assert.ok(signal instanceof AbortSignal&&typeof setPrivateHeaders==="function"&&typeof refused==="function");
+ assert.ok(signal instanceof AbortSignal&&typeof setPrivateHeaders==="function"&&typeof beforeRelease==="function"&&typeof refused==="function");
  let released=false;
  const reject=()=>{
   req.destroy();
@@ -28,6 +28,8 @@ export function armAuthorizedTlsBody(req,body,{host,ipv4,budget,signal,setPrivat
     assert.equal(checkServerIdentity(host,socket.getPeerCertificate()),undefined);
     // Private headers don't even enter the ClientRequest until TLS identity is proved.
     setPrivateHeaders(req);
+    assert.ok(!signal.aborted&&budget.available());
+    beforeRelease(); // production rechecks both clocks of the sealed operational slot
     assert.ok(!signal.aborted&&budget.available());
     released=true;
     req.end(body); // first operation capable of flushing headers or body

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="$1" campaign="$2" slot="$3"
-readonly ALLOW_PROVIDER_CAMPAIGN=false
+readonly ALLOW_PROVIDER_CAMPAIGN=true
 if [ "$campaign" = investigation-live ]; then
   test "$ALLOW_PROVIDER_CAMPAIGN" = true
   test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat2-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat3-20261203
   test "$GITHUB_JOB" = investigation-broker
   test "$GITHUB_RUN_ATTEMPT" = 1
 else
@@ -67,10 +67,13 @@ read_index() {
   local where="$1" out="$2" i remaining duration
   for ((i=0;i<12;i++)); do
     remaining=$((index_deadline-$(mono_ms)))
-    if (( remaining <= 0 )); then break; fi
+    if (( remaining <= 100 )); then break; fi
+    # Reserve the 100 ms kill grace inside the shared 7 s deadline.
+    remaining=$((remaining-100))
     if (( remaining > 3000 )); then remaining=3000; fi
     duration="$(printf '%d.%03ds' "$((remaining/1000))" "$((remaining%1000))")"
-    if (ulimit -f 32; timeout "$duration" gh api "$where" > "$out" 2> "$selected/gh.err"); then
+    if (ulimit -f 32; timeout --kill-after=0.1s "$duration" gh api "$where" > "$out" 2> "$selected/gh.err"); then
+      if (($(mono_ms)>=index_deadline)); then echo "GITHUB_ARTIFACT_READ_WINDOW_CLOSED"; return 1; fi
       printf 'github_read_available after_attempt=%s\n' "$((i+1))"
       return 0
     fi

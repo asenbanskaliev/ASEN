@@ -8,13 +8,13 @@ import {ROUTE,WORKFLOW_REF,verifyInvestigationGrant,exactReservation,projectVali
 import {buildReadBinding} from "./t16-investigation-dynamic-gate.mjs";
 import {sha,encodeRequest} from "./t16-investigation-pipe-contract.mjs";
 import {captureBoundedHttp} from "./t16-investigation-transport.mjs";
-import {ISSUE_FLOOR_MS} from "./t16-investigation-time-budget.mjs";
+import {ISSUE_FLOOR_MS,assertCurrentSlotWindow} from "./t16-investigation-time-budget.mjs";
 import {verifyInvestigationEgress,remainingPairBudgetMs,renderKernelPolicy} from "./t16-investigation-egress-policy.mjs";
 import {createFixedInvestigationHttps} from "./t16-investigation-https-disabled.mjs";
 
-const ENABLE_LIVE_BROKER=false;
-const INVESTIGATION_SIGNER_PUBLIC_KEY=null;
-const INVESTIGATION_SIGNER_DER_SHA256="UNISSUED";
+const ENABLE_LIVE_BROKER=true;
+const INVESTIGATION_SIGNER_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAd2bpYnrYpnRBzO4f4AreRdjCcobSvi+WybVUU6ES0AM=\n-----END PUBLIC KEY-----\n";
+const INVESTIGATION_SIGNER_DER_SHA256="841543eee7362a32e7e452eff2a6bd439892cce5c5bf80ab43736c7a2064f98f";
 const ENDPOINT=`https://${ROUTE.hostname}${ROUTE.path}`;
 const ORDER=["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"];
 const HEX=/^[a-f0-9]{64}$/u, ID=/^[1-9][0-9]{0,19}$/u;
@@ -209,5 +209,10 @@ export async function runTrustedLiveSlot(args,getAuthorization){
  const proof=args.kernelProof;
  assert.deepEqual(proof,{schema:"asen.t16.investigation.kernel-egress/v1",ip:policy.ip,egressSha256:policy.egressSha256,
   ruleSha256:sha(rules),namespaceInode:String(statSync("/proc/self/ns/net").ino)});
- return runSlot(pinned,createFixedInvestigationHttps({getAuthorization,expiresAtMs:policy.expiresAtMs,egressPolicy:policy}),"provider");
+ assert.equal(args.slotWindowPath,"/slot-window.json");
+ const slotIdentity={runId:args.scope.runId,workflowSha:args.scope.workflowSha,runAttempt:1,slot:args.slot};
+ const assertOperationalWindow=()=>assertCurrentSlotWindow(args.slotWindowPath,slotIdentity);
+ assertOperationalWindow();
+ return runSlot(pinned,createFixedInvestigationHttps({getAuthorization,expiresAtMs:policy.expiresAtMs,
+  egressPolicy:policy,assertOperationalWindow}),"provider");
 }

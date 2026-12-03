@@ -7,9 +7,9 @@ import {sha,verifyRequest} from "./t16-investigation-pipe-contract.mjs";
 
 export const ROUTE=Object.freeze({protocol:"https:",hostname:"integrate.api.nvidia.com",
  path:"/v1/chat/completions",method:"POST",model:MODEL,retryLimit:0,redirectLimit:0,
- maxPerArm:3,maxTotal:6,productionAvailable:false});
-export const LEASE_REF="refs/heads/coordination/asen-t16-investigation-repeat2-once-20261203";
-export const WORKFLOW_REF="asenbanskaliev/ASEN/.github/workflows/t16-investigation-live.yml@refs/heads/test/asen-t16-investigation-repeat2-20261203";
+ maxPerArm:3,maxTotal:6,productionAvailable:true});
+export const LEASE_REF="refs/heads/coordination/asen-t16-investigation-repeat3-once-20261203";
+export const WORKFLOW_REF="asenbanskaliev/ASEN/.github/workflows/t16-investigation-live.yml@refs/heads/test/asen-t16-investigation-repeat3-20261203";
 const AUD="asen.t16.investigation.live";
 const SCHEMA="asen.t16.investigation.external-grant/v1";
 const H64=/^[a-f0-9]{64}$/u,H40=/^[a-f0-9]{40}$/u,DEC=/^[1-9][0-9]{0,19}$/u,ID=/^[A-Za-z0-9._:-]{1,160}$/u;
