@@ -1,7 +1,0 @@
-# T16 controlled Directo: bounded HTTP 200 refusal categories
-
-This isolated branch changes rejected HTTP 200 receipts only: it records a single closed, ordered validation-stage reason. It retains no raw body, response headers, unknown keys, provider output, identifier, or usage for a rejected response. Successful responses and unsettled valid responses still follow the existing contract. HTTP 4xx rejection and other non-200 handling do not change. Errors at the outer TLS/framing transport do not reach this decoder.
-
-The historical controlled run 47159875466 retained only status 200 and `unverified`, before this change existed. It does not show which validation check failed. The grant was consumed; these fixtures are not a new experiment or a reason to reuse that grant.
-
-The [hosted API reference](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference) documents a temperature greater than 0; the exact historical staged public body used 0. The API describes a separate reasoning budget and its hosted example enables reasoning. The [same-model NVIDIA NIM playbook](https://build.nvidia.com/playbooks/nim-llm/instructions) documents a direct-answer switch for a self-hosted example. That is not proof of the hosted route's behavior. A short token limit plus active reasoning and a nonconforming temperature are possible factors, not established causes. The public request body, HTTP client, run/lease workflow and provider settings are unchanged here.
