@@ -1,0 +1,46 @@
+name: T16 multiagent fixture observer (no provider)
+on:
+  push:
+    branches: ['test/asen-t16-multiunit-fixture-20261203']
+    paths: ['.github/workflows/t16-multiunit-fixture.yml','scripts/t16-multiunit-outcome-scorer.mjs','scripts/t16-multiunit-fixture-observer.mjs']
+permissions: {}
+jobs:
+  isolated-fixture:
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/t16-multiunit-outcome-scorer.mjs
+            /scripts/t16-multiunit-fixture-observer.mjs
+      - name: Observe actual fixture subprocesses without tools or external routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test "$(git rev-parse HEAD^)" = 33ca1ed633bfe4dc53650cc0acea8d0c334b8f30
+          image='node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+          docker pull "$image"
+          docker run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" --pids-limit=64 \
+            --mount "type=bind,source=$PWD/scripts,target=/fixture,readonly" \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
+            "$image" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 TZ=UTC \
+            node /fixture/t16-multiunit-fixture-observer.mjs > "$RUNNER_TEMP/t16-multiunit-observation.json"
+          jq -e '.canonicalO16==false and .unitControls==27 and .stockAgentTrials==0 and .hostedProviderCalls==0 and .childRoleLaunchesAreFixtureScripts and (.rows|length==2) and all(.rows[]; .model=="none" and .authority=="synthetic-harness" and .verdict=="synthetic-pass" and .childProcessesObserved==3 and .physicalWorktreesVerified==3 and .writerOverlapMs>0 and .scopeAndFinalBytesVerified and .duplicatePredecessorRejected)' "$RUNNER_TEMP/t16-multiunit-observation.json" >/dev/null
+          jq -c '.rows|map({profileTemplate,verdict,wallMs,writerOverlapMs,model})' "$RUNNER_TEMP/t16-multiunit-observation.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-multiunit-observed-fixture-only
+          path: ${{ runner.temp }}/t16-multiunit-observation.json
+          retention-days: 7
