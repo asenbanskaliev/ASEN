@@ -415,7 +415,20 @@ void send(HANDLE pipe, std::string_view text) {
     if (written != size) fail("short pipe write", written);
 }
 
+constexpr std::string_view pendingProofText = "{\"state\":\"pending-and-frozen\"}\n";
+bool timelyPendingProof(std::string_view body, ULONGLONG observed, ULONGLONG deadline) {
+    return observed < deadline && body == pendingProofText;
+}
 int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nativeReopen = false, bool nativeApproved = false, bool notificationOnly = false) {
+    const bool needsPendingProof = nativeDialog && !nativeReopen && !nativeApproved && !notificationOnly;
+    wchar_t pendingProofPath[32768]{};
+    if (needsPendingProof) {
+        const DWORD pathLength = GetEnvironmentVariableW(L"P04_PENDING_ACK", pendingProofPath, 32768);
+        if (!pathLength || pathLength >= 32768) fail("pending confirmation proof path unavailable", 0);
+        if (GetFileAttributesW(pendingProofPath) != INVALID_FILE_ATTRIBUTES) fail("pending confirmation proof already exists", 0);
+        const DWORD missing = GetLastError();
+        if (missing != ERROR_FILE_NOT_FOUND) fail("pending confirmation proof preflight", missing);
+    }
     const HANDLE job = CreateJobObjectW(nullptr, nullptr);
     check(job != nullptr, "CreateJobObjectW");
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -566,16 +579,26 @@ int supervise(bool hang, bool probeFailure, bool nativeDialog = false, bool nati
             nativeStage("two-roots-active");
             terminateNative(77);
         } else {
-            if (!notificationOnly) {
-                wchar_t ack[32768]{};
-                const DWORD ackLength = GetEnvironmentVariableW(L"P04_PENDING_ACK", ack, 32768);
-                if (!ackLength || ackLength >= 32768) fail("pending confirmation proof path unavailable", 0);
-                const ULONGLONG deadline = GetTickCount64() + 12000;
+            if (needsPendingProof) {
+                const ULONGLONG proofDeadline = GetTickCount64() + 12000;
                 for (;;) {
                     requireLivePi();
-                    const DWORD attributes = GetFileAttributesW(ack);
-                    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) break;
-                    if (GetTickCount64() >= deadline) fail("fresh pending confirmation proof unavailable", 0);
+                    const HANDLE proof = CreateFileW(pendingProofPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                    if (proof != INVALID_HANDLE_VALUE) {
+                        char proofBytes[pendingProofText.size() + 1]{};
+                        DWORD proofBytesRead = 0;
+                        const BOOL read = ReadFile(proof, proofBytes, static_cast<DWORD>(sizeof(proofBytes)), &proofBytesRead, nullptr);
+                        const DWORD readError = read ? ERROR_SUCCESS : GetLastError();
+                        check(CloseHandle(proof), "close pending confirmation proof");
+                        if (!read) fail("read pending confirmation proof", readError);
+                        if (!timelyPendingProof(std::string_view(proofBytes, proofBytesRead), GetTickCount64(), proofDeadline))
+                            fail("pending confirmation proof incomplete, invalid or late", 0);
+                        break;
+                    }
+                    const DWORD openError = GetLastError();
+                    if (openError != ERROR_FILE_NOT_FOUND) fail("open pending confirmation proof", openError);
+                    if (GetTickCount64() >= proofDeadline) fail("fresh pending confirmation proof unavailable", 0);
                     Sleep(10);
                 }
                 requireCurrentSelector(out.responseMarker, false);
@@ -695,6 +718,11 @@ int main(int argc, char** argv) {
     if (argc == 2) {
         const std::string_view mode = argv[1];
         if (mode == "--child") return syntheticChild();
+        check(timelyPendingProof(pendingProofText, 99, 100), "pending proof complete and on time");
+        check(!timelyPendingProof(pendingProofText, 100, 100), "pending proof at excluded deadline");
+        check(!timelyPendingProof(pendingProofText, 101, 100), "pending proof late");
+        check(!timelyPendingProof("", 99, 100), "pending proof empty");
+        check(!timelyPendingProof(pendingProofText.substr(0, pendingProofText.size() - 1), 99, 100), "pending proof truncated");
         // Controles del bloque visible: ni texto suelto ni una fila borrada autorizan.
         const std::string title = "P04 selector";
         std::string border;

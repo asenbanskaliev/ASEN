@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {p04DispatchWitnessKeys,sameP04PhysicalPath as samePhysicalPath} from './p04-native-ui-observation.mjs';
+import {publishReceipt} from './p04-atomic-receipt.mjs';
 
 const fixture = fileURLToPath(new URL('../tests/fixtures/p04-conpty-supervisor.cpp', import.meta.url));
 const receipt = 'P04 token=p04-roundtrip-82 exit=73 close=returned eof=drained job=empty';
@@ -14,6 +15,7 @@ const nativeNotificationReceipt = 'P04 native-notification=visible dialog=absent
 const nativeReopenReceipt = 'P04 native-reopen=verified input=none child=terminated:76 close=returned eof=drained job=empty --native-reopen';
 const nativeApprovedReceipt = 'P04 native-approved=fixture-three-dialogs two-roots=active child=terminated:77 close=returned eof=drained job=empty --native-approved';
 const deadlineMs = 10_000;
+const pendingProof = Object.freeze({state:'pending-and-frozen'});
 const nativeStages = ['ready', 'command-sent', 'dialog-visible', 'job-terminated', 'child-exited', 'conpty-closed', 'eof-drained', 'job-empty'];
 const nativeStageLine = (stage) => `P04_STAGE ${stage}\r\n`;
 const nativeStageReceipt = nativeStages.map(nativeStageLine).join('');
@@ -175,6 +177,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     'import {join} from "node:path";',
     'import {execFileSync} from "node:child_process";',
     'import {observeP04Ui,sameP04PhysicalPath as samePhysicalPath} from '+JSON.stringify(pathToFileURL(join(repo,'scripts','p04-native-ui-observation.mjs')).href)+';',
+    'import {publishReceipt} from '+JSON.stringify(pathToFileURL(join(repo,'scripts','p04-atomic-receipt.mjs')).href)+';',
     'import {SessionTodoStore,todoProjectStorageFile} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','lifecycle','todo-store.ts')).href)+';',
     'import {PersistentAgentStore,parseAgentStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','agent-store.ts')).href)+';',
     'import {TaskAgentLinkStore} from '+JSON.stringify(pathToFileURL(join(repo,'src','runtime','agents','task-agent-link-store.ts')).href)+';',
@@ -193,7 +196,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
     '  assert.equal(report.firstConfirmationPending,true,"P04 confirmation no longer pending");',
     '  assert.notEqual(report.worktreeConfirmedAnswered,true);assert.notEqual(report.unexpectedDialog,true);',
     '  report.pendingProofFrozen=true;record();',
-    '  writeFileSync(ackPath,"pending and frozen\\n",{flag:"wx"});',
+    '  publishReceipt(ackPath,'+JSON.stringify(pendingProof)+');',
     '  // No Pi callback can run after this ACK and before exact Job termination.',
     '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20000);',
     ' }catch{process.exit(79);}process.exit(79);},10);',
@@ -501,7 +504,7 @@ async function observeNativeDialog(exe, work, supervisorEnv, allowed, approved=f
   assert.notEqual(startup.commandReturned,true);assert.notEqual(startup.commandFailed,true);
   assert.equal(startup.uiObservationInstalled,true);assert.equal(startup.firstConfirmationPending,true,'P04: debe existir una confirmación nativa pendiente, no solo el título');
   assert.equal(startup.pendingProofFrozen,true,'P04: se requiere un testigo fresco y congelado');
-  assert.equal(readFileSync(pendingAck,'utf8'),'pending and frozen\n');
+  assert.equal(readFileSync(pendingAck,'utf8'),JSON.stringify(pendingProof)+'\n');
   assert.equal(startup.unexpectedDialog,false);assert.notEqual(startup.worktreeConfirmedAnswered,true);
   assert.equal(existsSync(blocked),false,'No se puede admitir ningún intento de modelo o Writer');
   assert.equal(git('rev-parse','HEAD'),baseline);
@@ -630,6 +633,12 @@ async function main() {
         return true;
       });
       console.log('P04 autonomous-exit=correctly-rejected providerCalls=0');
+      const existingAck=join(work,'preexisting-pending-ack');
+      publishReceipt(existingAck,pendingProof);
+      assert.throws(()=>publishReceipt(existingAck,{state:'replacement'}),{code:'EEXIST'});
+      await assert.rejects(supervise(exe,'--native-dialog',work,{...supervisorEnv,P04_PENDING_ACK:existingAck}),/pending confirmation proof already exists/);
+      assert.equal(readFileSync(existingAck,'utf8'),JSON.stringify(pendingProof)+'\n');
+      console.log('P04 pending-proof existing destination rejected and preserved');
       const negative=join(work,'negative-notification');mkdirSync(negative);
       await observeNativeDialog(exe, negative, supervisorEnv, allowed,false,true);
       await observeNativeDialog(exe, work, supervisorEnv, allowed);
