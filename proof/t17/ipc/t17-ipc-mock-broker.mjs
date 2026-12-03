@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {join} from "node:path";
+import {makeSyntheticOrdinalGate} from "../t17-synthetic-conjunction.mjs";
 import {createInterface} from "node:readline";
 import {attachT17Provider} from "../t17-provider-sse.mjs";
-import {LANE,SH,TREE,CAP} from "../native-delegated-pi-bridge.mjs";
-const binding={lane:LANE,sha:SH,tree:TREE,attempt:1,maxRequests:CAP,run:"1",lease:"a".repeat(64)};
+assert.equal(process.argv.length,3);
+const {binding,leaseSeal}=JSON.parse(readFileSync(process.argv[2],"utf8"));
+const gate=makeSyntheticOrdinalGate({binding,leaseSeal,store:join(process.env.HOME,"ordinals")});
 assert.equal(process.env.T17_BROKER_FIXTURE_CANARY,"BROKER_CANARY_ONLY");
 assert.ok(Object.keys(process.env).every(k=>["PATH","HOME","T17_BROKER_FIXTURE_CANARY"].includes(k)));
 let taken=0, posted=0;
-const take=attachT17Provider({binding,consumeOrdinal:async t=>t.ordinal===++taken,
+const take=attachT17Provider({binding,consumeOrdinal:async t=>{if(!gate(t))return false;return t.ordinal===++taken;},
  post:async (url,options)=>{
   assert.equal(url,"https://integrate.api.nvidia.com/v1/chat/completions");const n=++posted;assert.equal(n,taken);
   const x=JSON.parse(options.body), phase=[1,3].includes(n)?"write":[2,4].includes(n)?"settle":"judge";
@@ -25,4 +29,5 @@ try{
  }
  assert.equal(posted,6);assert.equal(taken,6);
 }catch{process.exitCode=1;}
+
 

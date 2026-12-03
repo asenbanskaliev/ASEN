@@ -57,7 +57,7 @@ def filesystem_identity(path, broker_uid, client_gid, mode):
     check(stat.S_IMODE(info.st_mode) == mode)
 def serve(args):
     os.umask(0o177)
-    broker = subprocess.Popen([args.node, args.mock], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    broker = subprocess.Popen([args.node, args.mock, args.handoff], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, env={"PATH":"/usr/bin:/bin","HOME":args.private,"T17_BROKER_FIXTURE_CANARY":"BROKER_CANARY_ONLY"})
     try:
         Path(args.private,"broker-child.pid").write_text(str(broker.pid),encoding="ascii")
@@ -108,7 +108,7 @@ def main():
     parser=argparse.ArgumentParser()
     sub=parser.add_subparsers(dest="action",required=True)
     s=sub.add_parser("serve")
-    for x in ("socket","node","mock","private"): s.add_argument("--"+x,required=True)
+    for x in ("socket","node","mock","private","handoff"): s.add_argument("--"+x,required=True)
     for x in ("client-uid","client-gid"): s.add_argument("--"+x,type=int,required=True)
     c=sub.add_parser("call")
     c.add_argument("--socket",required=True)
@@ -123,4 +123,5 @@ def main():
     return 0
 if __name__=="__main__":
     sys.exit(main())
+
 

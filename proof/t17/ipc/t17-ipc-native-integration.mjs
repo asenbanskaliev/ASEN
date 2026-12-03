@@ -33,12 +33,14 @@ process.env.PI_CODING_AGENT_DIR=cfg;
 const save=(n,v)=>writeFileSync(join(cfg,n),JSON.stringify(v),{mode:0o600});
 const models=["writer","judge-a","judge-b"], ledger=[];
 let active=null;const observations=[],ledgerTickets=[];
-const [socket,brokerUid,brokerGid,clientGid,mode]=process.argv.slice(2);
+const [socket,brokerUid,brokerGid,clientGid,mode,handoff]=process.argv.slice(2);
+assert.ok(handoff?.startsWith("/"));
+const {binding}=JSON.parse(readFileSync(handoff,"utf8"));
 assert.ok(socket?.startsWith("/"));
 for(const x of [brokerUid,brokerGid,clientGid])assert.match(x,/^[0-9]+$/u);
 assert.ok(mode==="0600"||mode==="0660");
 const guard=fileURLToPath(new URL("./t17-ipc-guard.py",import.meta.url));
-const bridge=openT17PiBridge({binding:{lane:LANE,sha:SH,tree:TREE,attempt:1,maxRequests:CAP,run:"1",lease:"a".repeat(64)},
+const bridge=openT17PiBridge({binding,
 takeVerifiedTurn:async t=>{
   ledgerTickets.push(t.ordinal);
   const x=spawnSync("/usr/bin/python3",[guard,"call","--socket",socket,"--broker-uid",brokerUid,"--broker-gid",brokerGid,"--client-gid",clientGid,"--socket-mode",mode],
@@ -128,8 +130,9 @@ try{
  assert.equal(ledgerTickets.length,6);
  assert.equal(git(fixture.sourceRoot,"status","--porcelain"),"");
  assert.equal(git(root,"status","--porcelain","--untracked-files=all"),"");
- console.log(JSON.stringify({variant:"provider-free-native-pi-private-ipc",head,roles,syntheticTransportRequests:ledger.length,providerCalls:0,accepted:false,originalT17Admitted:false},null,2));
+ console.log(JSON.stringify({variant:"provider-free-native-pi-private-ipc-one-use",head,roles,syntheticTransportRequests:ledger.length,providerCalls:0,accepted:false,originalT17Admitted:false},null,2));
 }finally{await new Promise(resolve=>server.close(resolve));fixture?.cleanup();rmSync(scratch,{recursive:true,force:true});}
+
 
 
 

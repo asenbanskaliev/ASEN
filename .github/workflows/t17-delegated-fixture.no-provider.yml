@@ -175,7 +175,7 @@ jobs:
             'PASS: 23 denial/contract tests; 4 real Pi processes; 2 scoped native writes; 2 tool-free judge sessions; 6 mock fetch streams; 0 provider requests; original T17 not admitted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'T17 mocked parent/bridge proof passed. Original T17 remains not admitted.'
       - name: Verify the two-UID private Unix mock boundary
-        if: hashFiles('control/proof/t17/ipc/t17-ipc-hosted.sh') != ''
+        if: hashFiles('control/proof/t17/ipc/t17-ipc-hosted.sh') != '' && hashFiles('control/proof/t17/t17-external-synthetic-sealer.mjs') == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -196,6 +196,72 @@ jobs:
           grep -Fxq 'T17 IPC PASS: 2 isolated network namespaces; 2 OS UIDs; broker canary/Proc/log read denied; 6 mock calls; 0 provider calls; original T17 not admitted.' "$out/result"
           printf '%s\n' 'Mock IPC boundary verified; zero provider calls; original T17 not admitted.' >> "$GITHUB_STEP_SUMMARY"
           printf 'tested_sha=%s\nworkflow_sha=%s\nrun_id=%s\n' '30836b90f931c679b5c6fc22bc42efd2f2da8691' "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Seal a fresh external T17 synthetic grant and run the isolated fixture once
+        if: hashFiles('control/proof/t17/t17-external-synthetic-sealer.mjs') != ''
+        shell: bash
+        env:
+          T17_TEST_GRANT: 'd2bafa4444d5a3c983341d8cd4620980c529f0dc01c6991a30e56d45489aa3f4'
+          T17_TEST_NONCE: '3ee9cf2c7417b89b5b1a509b017520634da35a93340a5d761b261c1a82b7c345'
+          T17_TEST_PUB_SHA: 'd05d651e0ec691ec33883732dfe45a0073a45c285d06f67fa22c1610395047ea'
+        run: |
+          set -euo pipefail
+          proof="$GITHUB_WORKSPACE/control/proof/t17"
+          subject="$GITHUB_WORKSPACE/subject"
+          [[ "$GITHUB_REPOSITORY" == 'asenbanskaliev/ASEN' && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_EVENT_NAME" == push ]]
+          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" && "$(git -C control rev-parse HEAD)" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$(git -C subject rev-parse HEAD)" == 30836b90f931c679b5c6fc22bc42efd2f2da8691 ]]
+          [[ "$(git -C subject rev-parse 'HEAD^{tree}')" == 4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec ]]
+          [[ "$T17_TEST_GRANT" =~ ^[a-f0-9]{64}$ && "$T17_TEST_NONCE" =~ ^[a-f0-9]{64}$ && "$T17_TEST_GRANT" != "$T17_TEST_NONCE" ]]
+          [[ "$T17_TEST_PUB_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
+          (
+            cd "$proof"
+            sha256sum --check --status <<'SUMS'
+          56e109dacb540b560081c82acacc68d9aa449860b13bf4d63a719c05b946d448  t17-external-synthetic-sealer.mjs
+          abf85a52c86e07a47510dbf573d324d0af46c2691bc190d2cb14092d2350e037  t17-external-synthetic-sealer.test.mjs
+          01157c015787f5165f353396278c96f3657e1a2e476c478f0fad42ce6361050e  t17-synthetic-conjunction.mjs
+          df07a4ddf5c78c396659e5fad54748f904c33ddc2d4e65a89cba1599172d06a6  t17-synthetic-conjunction.test.mjs
+          0aea2ef914d94841d3f0cfbfa802f7749ff9db3386e833dc27ebde89790bd45e  ipc/t17-ipc-hosted.sh
+          4ead902e5104ae82677b5df7dcd626b7bca82380a6e311631e881af1c2aa05cc  ipc/t17-synthetic-handoff-stdio.test.mjs
+          SUMS
+          )
+          printf '%s  %s\n' "$T17_TEST_PUB_SHA" "$proof/t17-external-test-signing.pub.pem" | sha256sum --check --status
+          private="$(mktemp -d "$RUNNER_TEMP/t17-conj.XXXXXX")"
+          trusted=''
+          cleanup(){
+            [[ -z "$trusted" ]] || sudo -n /usr/bin/rm -rf -- "$trusted"
+            rm -rf -- "$private"
+          }
+          trap cleanup EXIT
+          node="$(command -v node)"
+          [[ "$("$node" -v)" == v22.19.0 ]]
+          if ! env -i PATH=/usr/bin:/bin HOME="$private" TMPDIR="$private" "$node" --test \
+            "$proof/t17-external-synthetic-sealer.test.mjs" "$proof/t17-synthetic-conjunction.test.mjs" "$proof/ipc/t17-synthetic-handoff-stdio.test.mjs" >"$private/private.tap" 2>&1; then
+            echo 'T17 provider-free fixture preflight failed.' >&2; exit 1
+          fi
+          echo 'T17_E_SYNTHETIC_BINDING_WINDOW_OPEN: 75s lead, then bounded read-only public GitHub GET; no provider.'
+          sleep 75
+          identity=(GITHUB_REPOSITORY GITHUB_EVENT_NAME GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_RUN_NUMBER
+                    GITHUB_JOB GITHUB_REF GITHUB_WORKFLOW_REF GITHUB_WORKFLOW_SHA GITHUB_SHA)
+          env_tuple=()
+          for k in "${identity[@]}"; do env_tuple+=("$k=${!k}"); done
+          if ! env -i PATH=/usr/bin:/bin HOME="$private" "${env_tuple[@]}" "$node" \
+            "$proof/t17-external-synthetic-sealer.mjs" "$private/seal.json" "$proof/t17-external-test-signing.pub.pem" \
+            "$T17_TEST_GRANT" "$T17_TEST_NONCE" "$T17_TEST_PUB_SHA" >"$private/seal.out" 2>"$private/seal.err"; then
+            echo 'T17 external synthetic lawfully scoped binding not independently verified.' >&2; exit 1
+          fi
+          trusted="$(sudo -n /usr/bin/mktemp -d /tmp/t17-sealed.XXXXXX)"
+          [[ "$trusted" =~ ^/tmp/t17-sealed\.[A-Za-z0-9]+$ ]]
+          sudo -n /usr/bin/install -o root -g root -m 0400 "$private/seal.json" "$trusted/seal.json"
+          sudo -n /usr/bin/install -o root -g root -m 0444 "$proof/t17-external-test-signing.pub.pem" "$trusted/pub.pem"
+          if ! timeout --kill-after=5s 110s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash \
+            "$proof/ipc/t17-ipc-hosted.sh" "$proof" "$subject" "$node" "$(id -u)" "$(id -g)" "$trusted/seal.json" "$trusted/pub.pem" "$T17_TEST_PUB_SHA" \
+            >"$private/result" 2>"$private/runner-private.err"; then
+            echo 'T17 isolated one-use fixture blocked; no private output published.' >&2; exit 1
+          fi
+          grep -Fxq 'T17 IPC ONE-USE PASS: one signed exact manifest consumed; 2 isolated network namespaces; 2 OS UIDs; broker canary/Proc/log read denied; 6 mock calls; 0 provider calls; original T17 not admitted.' "$private/result"
+          printf 'tested_sha=%s\nworkflow_sha=%s\nrun_id=%s\n%s\n' '30836b90f931c679b5c6fc22bc42efd2f2da8691' "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID" \
+            'T17 synthetic only: one exact externally bound run, six mock turns, zero providers; original T17 not admitted.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: hashFiles('control/proof/t17/native-pi-loopback-smoke.mjs') == '' && hashFiles('control/proof/t17/t17-provider-parent.integration.mjs') == ''
         with:
@@ -203,4 +269,5 @@ jobs:
           path: ${{ runner.temp }}/t17-delegated-fixture.json
           if-no-files-found: error
           retention-days: 7
+
 
