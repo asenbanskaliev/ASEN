@@ -1,0 +1,63 @@
+name: T17 hosted connected descriptor proof (provider-free)
+
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-E1-g2-t17-connected-fd-hosted
+    paths:
+      - '.github/workflows/t17-connected-fd-hosted.yml'
+      - 'proof/t17/fd-transfer/**'
+
+permissions: {}
+concurrency:
+  group: t17-provider-free-connected-fd
+  cancel-in-progress: false
+
+jobs:
+  provider-free:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-connected-fd-hosted' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: control
+      - name: Verify connected descriptor across isolated UIDs and networks
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_REF" == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-connected-fd-hosted' ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git -C control show -s --format=%P HEAD)" == 7a8cc645992944698277263b0b9c8ac353472113 ]]
+          [[ -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17/fd-transfer"
+          well='b69dbd9953e328e6f7bb1b9abfa266c51120365fafeffd9e993423139fa17bfa'
+          harness='cc6c3a9f8a66aa175c186536ccb577806b85c71d8ccc5aab87d5896ac79c1de1'
+          launcher='5a10585129ae35df10be5e0e27f66d39f66083099857d62f91051c07d03409ad'
+          (
+            cd "$proof"
+            printf '%s  %s\n' "$well" t17-local-connected-fd.py "$harness" t17-hosted-connected-fd.py "$launcher" t17-hosted-connected-fd.sh | sha256sum --check --status
+          )
+          private="$(mktemp -d "$RUNNER_TEMP/t17-fd-transfer.XXXXXX")"; trap 'rm -rf -- "$private"' EXIT
+          if ! timeout --kill-after=5s 45s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash \
+            "$proof/t17-hosted-connected-fd.sh" "$proof" "$(id -u)" "$well" "$harness" \
+            >"$private/status" 2>"$private/private.stderr"; then
+            echo 'T17 local hosted connected-FD proof blocked; no output contents published.' >&2
+            exit 1
+          fi
+          grep -Fxq 'T17 SCM_RIGHTS PASS: distinct UIDs and lo-only broker/worker namespaces, one transferred FD, worker read/direct-route denied, local pinned TLS, zero providers.' "$private/status"
+          printf 'workflow_sha=%s\nbase_sha=%s\nrun_id=%s\n%s\n' \
+            "$GITHUB_WORKFLOW_SHA" 7a8cc645992944698277263b0b9c8ac353472113 "$GITHUB_RUN_ID" \
+            'Provider-free: exactly one host-local connected FD transferred to lo-only broker, no worker access and zero providers.' >> "$GITHUB_STEP_SUMMARY"
+
