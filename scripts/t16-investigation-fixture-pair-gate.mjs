@@ -27,6 +27,16 @@ function journal(root,key,value){
  const d=openSync(root,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
  try{fsyncSync(d);}finally{closeSync(d);}
 }
+async function boundedFixture(inject,reserve,body){
+ const controller=new AbortController();
+ let timer;
+ try{
+  return await Promise.race([
+   Promise.resolve().then(()=>inject(reserve,body,controller.signal)),
+   new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("fixture-timeout"));},750);}),
+  ]);
+ }finally{clearTimeout(timer);}
+}
 export function makeInvestigationFixturePair(root,inject){
  assert.equal(typeof inject,"function");
  const st=lstatSync(root);
@@ -62,7 +72,7 @@ export function makeInvestigationFixturePair(root,inject){
     journal(root,key+".reserved",reserve);
     reserved=true;totalReserved++;
     dispatchAttempted=true;
-    const edge=await inject(Object.freeze(reserve),body);
+    const edge=await boundedFixture(inject,Object.freeze(reserve),body);
     const adjudicated=state.recordHttp(ticket,edge);
     const row=state.summary().receipts.at(-1);
     assert.ok(row);
