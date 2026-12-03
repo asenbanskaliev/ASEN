@@ -5,7 +5,8 @@ import {spawn,execFileSync} from "node:child_process";
 import {existsSync,mkdirSync,readFileSync,readdirSync,realpathSync,writeFileSync} from "node:fs";
 import {networkInterfaces} from "node:os";
 import {createServer} from "node:http";
-import {createHash,randomUUID} from "node:crypto";
+import {createHash,randomUUID,randomBytes} from "node:crypto";
+import {encodeFixture,fixtureFragments,syntheticSse,testSyntheticSse,verifyFixture} from "./t16-synthetic-sse.mjs";
 import {createLocalPairedJournal} from "./t16-local-paired-journal.mjs";
 import {CASES,LIGHTNING,MAX_ATTEMPTS,PROTOCOL,authority,digest,externalInput,order,requirePairShape,runtimeView,shaBytes,stable,wireView} from "./t16-comparable-manifest.mjs";
 import {join,resolve} from "node:path";
@@ -85,7 +86,7 @@ const generatedProbe = (prompt) => [
 const git=(repo,...args)=>execFileSync("git",["-C",repo,...args],{encoding:"utf8",timeout:5000}).trim();
 const STAGES=new Set(["HOST_PREFLIGHT","LOOPBACK_LISTEN","LAUNCH","RPC_PREFLIGHT","RPC_ENVIRONMENT","RPC_MODEL","RPC_INPUT",
   "RPC_AGENT_START","RPC_MESSAGE","RPC_AGENT_END","RPC_SETTLED","RPC_EXIT","RPC_TOOL_SURFACE","PROBE_WITNESS",
-  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_READ_RESULTS","BROKER_REPLY","BROKER_JOURNAL","BROKER_READ_PROVENANCE","PAIR_REGISTRY","PAIR_WIRE_OR_POLICY"]);
+  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_READ_RESULTS","BROKER_REPLY","BROKER_SSE_VERIFY","BROKER_JOURNAL","BROKER_READ_PROVENANCE","PAIR_REGISTRY","PAIR_WIRE_OR_POLICY"]);
 const ARMS=new Set(["workflow","asen","reference"]);
 function diag(arm,stage){
   const error=new Error("T16_NATIVE_OFFLINE_BLOCKED");
@@ -107,11 +108,11 @@ function fixedRequestStage(req){
   return null;
 }
 let scenario="investigacion",repetition=1;
-let PROMPT,ANSWER,FIXTURE,READ_PATHS,FIXTURE_IDS;
+let PROMPT,ANSWER,FIXTURE,READ_PATHS;
 function select(s,repeat){
  assert.ok(Object.hasOwn(CASES,s)&&Number.isSafeInteger(repeat)&&repeat>=1&&repeat<=3);
  scenario=s;repetition=repeat;const q=CASES[s];PROMPT=q.prompt;ANSWER=q.answer;FIXTURE=q.files;
- READ_PATHS=Object.freeze(Object.keys(FIXTURE));FIXTURE_IDS=Object.freeze(READ_PATHS.length?["t16readrules","t16readrequest"]:[]);
+ READ_PATHS=Object.freeze(Object.keys(FIXTURE));
 }
 select("investigacion",1);
 function messageText(content){
@@ -181,14 +182,14 @@ function attachSyntheticTransport(journal) {
       if(first){assert.equal(toolRows.length,0);assert.equal(priorAssistant.length,0);}
       else {
         assert.equal(toolRows.length,READ_PATHS.length);assert.equal(priorAssistant.length,1);
-        assert.equal(priorAssistant[0].tool_calls?.length,FIXTURE_IDS.length);
+        assert.equal(priorAssistant[0].tool_calls?.length,slot.callIds.length);
         stage="BROKER_READ_PROVENANCE";
         // Separate RPC stdout and HTTP readiness can race; wait once within a
         // small bounded local window, never retry a wire request.
         const end=performance.now()+1200;
-        while(slot.nativeReads.size<FIXTURE_IDS.length&&performance.now()<end)await new Promise(r=>setTimeout(r,5));
-        assert.equal(slot.nativeReads.size,FIXTURE_IDS.length);
-        for(const [i,id] of FIXTURE_IDS.entries()){
+        while(slot.nativeReads.size<slot.callIds.length&&performance.now()<end)await new Promise(r=>setTimeout(r,5));
+        assert.equal(slot.nativeReads.size,slot.callIds.length);
+        for(const [i,id] of slot.callIds.entries()){
           const path=READ_PATHS[i],rows=toolRows.filter(m=>m.tool_call_id===id);
           const native=slot.nativeReads.get(id);
           const call=priorAssistant[0].tool_calls.find(x=>x.id===id);
@@ -204,25 +205,23 @@ function attachSyntheticTransport(journal) {
       const reservation=journal.reserve({ordinal:slot.calls+1,requestDigest,systemDigest,registryDigest:slot.registryDigest,wireDigest,
         permissionsDigest:digest(authority(scenario)),inputDigest:externalInput(scenario),requestBytes:n,readReceipts});
       ++slot.calls;slot.maxBytes=Math.max(slot.maxBytes,n);slot.digests.push(requestDigest);++requests;
-      const responseId="t16-local-"+requests,frames=[];
-      function frame(delta,finish_reason=null){
-        frames.push("data: "+JSON.stringify({id:responseId,object:"chat.completion.chunk",created:1,model:MOCK_MODEL,
-          choices:[{index:0,delta,finish_reason}],usage:{prompt_tokens:128,completion_tokens:2,total_tokens:130}})+"\n\n");
-      }
-      if(first&&READ_PATHS.length){
-        frame({role:"assistant",tool_calls:READ_PATHS.map((path,index)=>({
-          index,id:FIXTURE_IDS[index],type:"function",function:{name:"read",arguments:JSON.stringify({path})}
-        }))});
-        frame({},"tool_calls");
-      }else{frame({role:"assistant",content:ANSWER});frame({},"stop");}
-      const exactSse=frames.join("")+"data: [DONE]\n\n";
-      journal.prepareSyntheticReceipt(reservation,responseId,first&&READ_PATHS.length?"two-scoped-read-calls":"answer-only",shaBytes(exactSse));
+      stage="BROKER_SSE_VERIFY";
+      const paths=first?READ_PATHS:[];
+      const ids=paths.map(()=> "call_"+randomBytes(12).toString("hex"));
+      const responseId="t16-local-"+requests;
+      const bytes=Buffer.from(encodeFixture(syntheticSse({model:MOCK_MODEL,id:responseId,paths,answer:ANSWER,ids})));
+      const fragments=[...fixtureFragments(bytes)];
+      const proof=verifyFixture(fragments,{model:MOCK_MODEL,expectedPaths:paths,expectedAnswer:ANSWER});
+      if(paths.length)slot.callIds=proof.calls.map(c=>c.id);
+      journal.prepareSyntheticReceipt(reservation,proof.fixtureResponseId,paths.length?"two-scoped-read-calls":"answer-only",shaBytes(bytes),proof);
       stage="BROKER_REPLY";
       res.setHeader("Content-Type","text/event-stream");
-      res.end(exactSse);
+      for(const chunk of fragments)res.write(chunk);
+      res.end();
     }catch{fatal??=stage;res.statusCode=400;res.end();}
   });
-  return {server,detail:()=>fatal,start(admission,{arm,processId}){assert.ok(!fatal&&!slot);journal.start(arm,scenario,repetition,processId);slot={admission,calls:0,maxBytes:0,digests:[],wireDigest:null,wireSystemDigests:[],nativeReads:new Map()};},
+  return {server,detail:()=>fatal,start(admission,{arm,processId}){assert.ok(!fatal&&!slot);journal.start(arm,scenario,repetition,processId);slot={admission,calls:0,maxBytes:0,digests:[],wireDigest:null,wireSystemDigests:[],nativeReads:new Map(),callIds:[]};},
+    isExpectedRead(id,index){return slot?.callIds[index]===id;},
     nativeRead(id,path,text){assert.ok(slot&&!fatal&&!slot.nativeReads.has(id));slot.nativeReads.set(id,{path,text});},
     arm(witness){assert.ok(slot&&witness.rpc===true&&witness.toolsObserved===true&&/^[a-f0-9]{64}$/.test(witness.registryDigest)&&/^[a-f0-9]{64}$/.test(witness.activeDigest));Object.assign(slot,witness);},
     finish(){assert.ok(!fatal&&slot?.calls===CASES[scenario].mockCalls&&slot.maxBytes>0&&slot.digests.length===slot.calls&&new Set(slot.digests).size===slot.calls&&slot.wireDigest&&!existsSync(slot.admission+".denied"));const x=slot;journal.complete({fixtureUnchanged:true,fixtureAnswerVerified:true,cleanRpcExit:true});slot=null;
@@ -287,7 +286,7 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport,chec
             const path=obj.args?.path;
             const idx=READ_PATHS.indexOf(path);
             if(!sent||!fixtureReadAllowed(obj.toolName,obj.args,READ_PATHS,new Set(startedReads.values()))||
-               obj.toolCallId!==FIXTURE_IDS[idx]||startedReads.has(obj.toolCallId)){
+               !transport.isExpectedRead(obj.toolCallId,idx)||startedReads.has(obj.toolCallId)){
               done(reportFailure("RPC_TOOL_SURFACE"));return;
             }
             startedReads.set(obj.toolCallId,path);
@@ -403,10 +402,12 @@ async function liveSmoke() {
   assert.equal(transport.count(),18);assert.equal(pairs.length,6);
   assert.equal(new Set(pairs.flatMap(x=>[x.a.processId,x.b.processId])).size,12);
   console.log(JSON.stringify({protocol:PROTOCOL,candidate:ACCEPTED,reference:REFERENCE,hostPi:"1.6.0",gentlePinnedPeer:gentlePeer,peerParity:false,
+    systemDigestReproducibility:Object.fromEntries(Object.keys(CASES).map(s=>[s,Object.fromEntries(["asen","reference"].map(arm=>{const rows=pairs.filter(p=>p.scenario===s).flatMap(p=>[p.a,p.b]).filter(row=>row.arm===arm);return [arm,{repeats:rows.length,distinctExactSequences:new Set(rows.map(row=>JSON.stringify(row.wireSystemDigests))).size}];}))])),
     pairs,journal:journal.finalize(),syntheticRequests:18,maxConfiguredRealAttempts:MAX_ATTEMPTS,providerCalls:0,canonicalO16:false,globalFull:false}));
   } finally { await new Promise(resolve=>transport.server.close(resolve)); }
 }
 async function offlineUnitTests(){
+  assert.equal(testSyntheticSse(),17);
   const local={lo:[{internal:true}]};
   assert.throws(()=>gate({},local),/explicit/);
   assert.throws(()=>gate({ASEN_T16_OFFLINE_SMOKE:"1",NVIDIA_API_KEY:"fake"},local),/credential/);

@@ -50,14 +50,16 @@ export function createLocalPairedJournal(root) {
       persist("slot-"+slot+"."+ordinal+".reserved",value);
       ++reserved;++current.calls;current.receipt=value;return value;
     },
-    prepareSyntheticReceipt(reservation,fixtureResponseId,syntheticOutputClass,frameWireDigest) {
+    prepareSyntheticReceipt(reservation,fixtureResponseId,syntheticOutputClass,frameWireDigest,proof) {
       assert.equal(reservation,current?.receipt);
       assert.ok(/^t16-local-[1-9][0-9]?$/u.test(fixtureResponseId)&&hex(frameWireDigest));
       assert.ok(!receiptIds.has(fixtureResponseId));
       assert.equal(syntheticOutputClass,reservation.scenario==="investigacion"&&reservation.ordinal===1?"two-scoped-read-calls":"answer-only");
+      assert.equal(proof.fixtureResponseId,fixtureResponseId);
+      assert.equal(proof.finish,syntheticOutputClass==="answer-only"?"stop":"tool_calls");
       const x=Object.freeze({schema:"asen.t16.dry.fixture-reply/v1",reservationDigest:digest(reservation),journalId,
         slot:reservation.slot,ordinal:reservation.ordinal,requestDigest:reservation.requestDigest,
-        synthetic:true,providerContact:false,providerUsage:null,fixtureResponseIdHash:digest(fixtureResponseId),
+        synthetic:true,providerContact:false,providerUsage:null,syntheticUsage:proof.syntheticUsage,finish:proof.finish,toolBindingDigest:digest(proof.calls),fixtureResponseIdHash:digest(fixtureResponseId),
         syntheticOutputClass,frameWireDigest});
       persist("slot-"+reservation.slot+"."+reservation.ordinal+".reply-prepared",x);
       receiptIds.add(fixtureResponseId);++settled;current.receipt=null;trace.push(digest(x));
