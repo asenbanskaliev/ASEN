@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
           test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$(git -C proof rev-parse HEAD^)" = 7267be2c0063bd52c704b41a195ed30143dcfe4b
+          test "$(git -C proof rev-parse HEAD^)" = 6e08db90a9837a8cc3fd75cb9d4e85a8b2d2e2be
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
@@ -112,7 +112,15 @@ jobs:
               cid="$(cat "$f")"
               if [[ "$cid" =~ ^[a-f0-9]{64}$ ]]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi
             done
-            rm -rf -- "$proof"
+            local ledger
+            for ledger in "$proof"/*/ledger; do
+              # Only disposable fixture journal files; keep the isolation mode unchanged.
+              timeout 8s docker run --rm --network=none --read-only --user 20000:20000 \
+                --cap-drop=ALL --security-opt=no-new-privileges \
+                --mount "type=bind,source=$ledger,target=/mock-ledger" "$NODE_IMAGE" \
+                /bin/rm -rf -- /mock-ledger/journal >/dev/null 2>&1 || true
+            done
+            rm -rf -- "$proof" 2>/dev/null || true
           }
           trap cleanup EXIT
           test "$(stat -f -c %T "$proof")" != tmpfs
