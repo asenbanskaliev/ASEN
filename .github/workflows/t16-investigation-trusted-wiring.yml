@@ -266,8 +266,8 @@ jobs:
             ((map(.providerResponseIdSha256)|unique|length)==6) and
             ((map(.artifactId)|unique|length)==6)
           ' "$root"/ledger/*.receipt > /dev/null
-          jq -s -e 'length==7 and all(.containerAbsent==true and .network=="none")
-            and ([.[]|select(.slot=="probe-teardown" and .dockerExit==124)]|length==1)
+          jq -s -e 'length==7 and ((map(.cid)|unique|length)==7) and all(.containerAbsent==true and .network=="none")
+            and ([.[]|select(.slot=="probe-teardown" and (.dockerExit==124 or .dockerExit==137) and .wallSeconds>=4)]|length==1)
             and ([.[]|select(.slot!="probe-teardown" and .dockerExit==0)]|length==6)
           ' "$root"/container-audit/*.json > /dev/null
           jq -e '(.witnesses|length)==6 and .workerProviderContact==false' "$evidence/keyless-worker.json" > /dev/null
@@ -281,3 +281,13 @@ jobs:
           path: ${{ runner.temp }}/t16-live-broker-evidence
           retention-days: 7
           if-no-files-found: error
+      - name: Retain verified partial receipts if the campaign stops
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-investigation-trusted-wiring-partial
+          path: |
+            ${{ runner.temp }}/t16-trusted-host-${{ github.run_id }}-attempt1/ledger/*.receipt
+            ${{ runner.temp }}/t16-trusted-host-${{ github.run_id }}-attempt1/container-audit/*.json
+          retention-days: 7
+          if-no-files-found: warn

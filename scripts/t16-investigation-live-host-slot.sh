@@ -53,6 +53,7 @@ mkdir -p -m 700 "$root/container-audit"
 cidfile="$root/container-audit/$slot.cid"
 test ! -e "$cidfile"
 status=0
+started=$SECONDS
 if [ "$fixture" = 1 ]; then
   if [ "$expect" = timeout ]; then
     arg=(hang)
@@ -90,6 +91,12 @@ if [ -n "$remaining" ]; then
 fi
 test -z "$(docker ps -aq --no-trunc --filter "id=$cid")"
 test -z "$(docker ps -aq --no-trunc --filter "name=^/$name$")"
-jq -n --arg slot "$slot" --arg cid "$cid" --arg network "$net" --argjson exit "$status" \
-  '{slot:$slot,cid:$cid,network:$network,dockerExit:$exit,containerAbsent:true}' > "$root/container-audit/$slot.json"
-if [ "$expect" = timeout ]; then test "$status" = 124; else test "$status" = 0; fi
+elapsed=$((SECONDS-started))
+jq -n --argjson wallSeconds "$elapsed" --arg slot "$slot" --arg cid "$cid" --arg network "$net" --argjson exit "$status" \
+  '{slot:$slot,cid:$cid,network:$network,dockerExit:$exit,wallSeconds:$wallSeconds,containerAbsent:true}' > "$root/container-audit/$slot.json"
+if [ "$expect" = timeout ]; then
+  (( elapsed >= 4 ))
+  [[ "$status" = 124 || "$status" = 137 ]] # GNU timeout may kill the wrapper after its grace period
+else
+  test "$status" = 0
+fi
