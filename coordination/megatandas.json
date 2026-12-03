@@ -773,20 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-t16-local-disk-custody-179-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
-        "files": [
-          "scripts/t16-offline-custody-proof.mjs",
-          ".github/workflows/t16-offline-preflight.yml"
-        ],
-        "phase": "Prueba de disco, proceso caído y no repetición; sin proveedor",
-        "startedAt": "2026-12-03T12:45:30.575Z"
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -2356,6 +2343,23 @@
       "status": "liberada-tras-publicar",
       "resultSha": "8407a9e910652973651cfc9f13f77500ffef7e88",
       "reason": "Preflight nuevo; no reejecuta DIRECTO/investigación ni proveedor."
+    },
+    {
+      "id": "manual-E-g2-t16-local-disk-custody-179-20261203",
+      "team": "E",
+      "generation": 2,
+      "package": "E1",
+      "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+      "files": [
+        "scripts/t16-offline-custody-proof.mjs",
+        ".github/workflows/t16-offline-preflight.yml"
+      ],
+      "phase": "Prueba de disco, proceso caído y no repetición; sin proveedor",
+      "startedAt": "2026-12-03T12:45:30.575Z",
+      "status": "liberada-tras-publicar",
+      "resultSha": "6d86ed3b7a6fd755bf3d9ee2125bdac64324ec61",
+      "reason": "Prueba nueva de durabilidad sin repetir casos nativos ni proveedor."
     }
   ],
   "temporaryOwnership": {},
@@ -6934,7 +6938,10 @@
       "nativeInvestigationStatus": "success",
       "nativeInvestigationRun": 47105724341,
       "nativeMultiunitRegistryWorkflowSha": "8407a9e910652973651cfc9f13f77500ffef7e88",
-      "nativeMultiunitRegistryStatus": "publicada-espera-validacion"
+      "nativeMultiunitRegistryStatus": "success",
+      "nativeMultiunitRegistryRun": 47107243830,
+      "diskCustodyOfflineWorkflowSha": "6d86ed3b7a6fd755bf3d9ee2125bdac64324ec61",
+      "diskCustodyOfflineStatus": "publicada-espera-validacion"
     },
     "t17": {
       "candidate": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
