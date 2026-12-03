@@ -7,7 +7,8 @@ import {existsSync,mkdirSync,readFileSync,readdirSync,realpathSync,writeFileSync
 import {networkInterfaces} from "node:os";
 import {createServer} from "node:http";
 import {createHash,randomUUID,randomBytes} from "node:crypto";
-import {encodeFixture,fixtureFragments,syntheticSse,verifyFixture} from "./t16-synthetic-sse.mjs";
+import {encodeFixture,fixtureFragments,syntheticSse} from "./t16-synthetic-sse.mjs";
+import {verifySerialFixture,serialSseSelfCheck} from "./t16-investigation-serial-sse.mjs";
 import {FILES as PUBLIC_FILES,makeInvestigationFixtureArm} from "./t16-investigation-fixture-protocol.mjs";
 import {CASES,LIGHTNING,MAX_ATTEMPTS,PROTOCOL,authority,digest,externalInput,runtimeView,shaBytes,stable,wireView} from "./t16-comparable-manifest.mjs";
 import {join,resolve} from "node:path";
@@ -87,7 +88,7 @@ const generatedProbe = (prompt) => [
 const git=(repo,...args)=>execFileSync("git",["-C",repo,...args],{encoding:"utf8",timeout:5000}).trim();
 const STAGES=new Set(["HOST_PREFLIGHT","LOOPBACK_LISTEN","LAUNCH","RPC_PREFLIGHT","RPC_ENVIRONMENT","RPC_MODEL","RPC_INPUT",
   "RPC_AGENT_START","RPC_MESSAGE","RPC_AGENT_END","RPC_SETTLED","RPC_EXIT","RPC_TOOL_SURFACE","PROBE_WITNESS",
-  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_READ_RESULTS","BROKER_REPLY","BROKER_SSE_VERIFY","BROKER_JOURNAL","BROKER_READ_PROVENANCE","PAIR_REGISTRY","PAIR_WIRE_OR_POLICY"]);
+  "BROKER_ARMING","BROKER_METHOD","BROKER_PATH","BROKER_AUTH","BROKER_BODY_LIMIT","BROKER_BODY_READ","BROKER_JSON","BROKER_MODEL","BROKER_TOOLS","BROKER_FIXED_PROMPT","BROKER_REPLAY","BROKER_READ_RESULTS","BROKER_REPLY","BROKER_SSE_VERIFY","BROKER_JSON_FIXTURE","BROKER_JOURNAL","BROKER_READ_PROVENANCE","PAIR_REGISTRY","PAIR_WIRE_OR_POLICY"]);
 const ARMS=new Set(["workflow","asen","reference"]);
 function diag(arm,stage){
   const error=new Error("T16_NATIVE_OFFLINE_BLOCKED");
@@ -220,17 +221,18 @@ function attachInvestigationTransport(root){
         ordinal:ticket.ordinal,arm:slot.arm,publicBodySha256:ticket.requestSha256,nativeBodySha256:shaBytes(body),
         publicBytes:publicBody.length,fixture:true,providerContact:false});
       if(!count)slot.firstPublicBodySha256=ticket.requestSha256;
-      stage="BROKER_SSE_VERIFY";
+      stage="BROKER_JSON_FIXTURE";
       count++;
       const proposed=count<3?{id:"call_"+randomBytes(12).toString("hex"),path:READ_PATHS[count-1]}:null;
       const decoded=slot.gate.recordHttp(ticket,responseFixture(count,proposed));
       if(proposed)assert.deepEqual(decoded,{action:"read-fixture",toolCallId:proposed.id,path:proposed.path});
       else assert.deepEqual(decoded,{action:"settled",answer:ANSWER,correct:true});
+      stage="BROKER_SSE_VERIFY";
       const paths=proposed?[decoded.path]:[],ids=proposed?[decoded.toolCallId]:[];
       const responseId="t16-local-"+count;
       const bytes=Buffer.from(encodeFixture(syntheticSse({model:MOCK_MODEL,id:responseId,paths,answer:decoded.answer,ids})));
       const fragments=[...fixtureFragments(bytes)];
-      const proof=verifyFixture(fragments,{model:MOCK_MODEL,expectedPaths:paths,expectedAnswer:decoded.answer});
+      const proof=verifySerialFixture(fragments,{model:MOCK_MODEL,expectedPaths:paths,expectedAnswer:decoded.answer});
       const journaled=slot.gate.summary().receipts.at(-1);
       append(root,"turn-"+count+".reply-prepared",{schema:"asen.t16.dry.investigation-native-reply/v1",...journaled,
         fixtureSseSha256:shaBytes(bytes),syntheticFinish:proof.finish,actualProviderReceiptObserved:false});
@@ -406,6 +408,7 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport,chec
 async function liveSmoke() {
   assert.equal(process.platform,"linux");
   gate(process.env,networkInterfaces());
+  assert.equal(serialSseSelfCheck(),6);
   const [a,g,piWrapper,newRoot,controlledArm]=process.argv.slice(2);
   assert.ok(a&&g&&piWrapper&&newRoot,"arguments: ASEN checkout, Gentle checkout, absolute pi executable, fresh run directory");
   if(controlledArm!==undefined){

@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/t16-investigation-native-fixture.yml
       - scripts/t16-investigation-native-rpc.mjs
+      - scripts/t16-investigation-serial-sse.mjs
       - scripts/t16-investigation-fixture-protocol.mjs
 
 permissions: {}
@@ -56,7 +57,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
           test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
-          test "$(git -C proof rev-parse HEAD^)" = 8b1263c59a02ea59f8bb58bd39efb29dec21c8b5
+          test "$(git -C proof rev-parse HEAD^)" = 8a31a476198d58b263d3df88f240811ff8a1a04a
           test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
           test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
           test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
@@ -120,7 +121,7 @@ jobs:
               GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 ASEN_T16_JOURNAL_DIR=/journal \
               node /work/proof/scripts/t16-investigation-native-rpc.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/t16-context "$arm" \
               >"$proof/result-$arm" 2>"$proof/failure-$arm" ||
-              { grep -xE 'T16_DIAG (asen|reference|workflow) [A-Z_]+' "$proof/failure-$arm" | tail -n 1 || true; exit 1; }
+              { grep -xE 'T16_DIAG (asen|reference|workflow) [A-Z_]+' "$proof/failure-$arm" | tail -n 1 || true; printf 'fixture_reserved=%s fixture_prepared=%s native_reads_bound=%s\n' "$(find "$proof/$arm" -maxdepth 1 -name 'turn-*.reserved' | wc -l)" "$(find "$proof/$arm" -maxdepth 1 -name 'turn-*.reply-prepared' | wc -l)" "$(find "$proof/$arm" -maxdepth 1 -name 'turn-*.native-bound' | wc -l)"; exit 1; }
             test "$(find "$proof/$arm" -maxdepth 1 -type f | wc -l)" = 10
             for turn in 1 2 3; do
               jq -e --argjson turn "$turn" '.ordinal==$turn and .fixture==true and .providerContact==false' "$proof/$arm/turn-$turn.reserved" >/dev/null
