@@ -773,18 +773,7 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": {
-        "id": "manual-E-g2-p04-proof-179-followup-20261203",
-        "team": "E",
-        "generation": 2,
-        "package": "E1",
-        "base": "0b87a213829287f02209cc8d4d7a260b310c34a2",
-        "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
-        "files": [
-          ".github/workflows/p04-proof-179-no-provider.yml"
-        ],
-        "phase": "Retestar solamente P04 del SHA #179, reutilizando la rama de prueba sin PR ni proveedores."
-      },
+      "lease": null,
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
@@ -3922,7 +3911,44 @@
     },
     "ci": {
       "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
-      "latest": []
+      "latest": [
+        {
+          "id": 47091521695,
+          "name": "Pi 1.2 runtime evidence",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 47091521552,
+          "name": "Pi Free Smoke",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 47091521579,
+          "name": "CI",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 47091521566,
+          "name": "Release Gate",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 47091521588,
+          "name": "Phase 0 Architecture",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47091521538,
+          "name": "CI rápida",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
     },
     "review": {
       "sha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
@@ -4007,13 +4033,24 @@
     "p04ExactProof": {
       "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
       "workflowPath": ".github/workflows/p04-proof-179-no-provider.yml",
-      "workflowSha": "0b87a213829287f02209cc8d4d7a260b310c34a2",
-      "testedSha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
-      "testedTree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
-      "status": "evidencia-historica-de-7d7c73a-no-transferible",
-      "run": 47074430864,
+      "workflowSha": "73fdd7e13c695807a56189013dc92eb608bf1b0e",
+      "testedSha": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+      "testedTree": "4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec",
+      "status": "publicado-espera-validacion",
+      "run": null,
       "noProvider": true,
-      "globalFull": false
+      "globalFull": false,
+      "previous": {
+        "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
+        "workflowPath": ".github/workflows/p04-proof-179-no-provider.yml",
+        "workflowSha": "0b87a213829287f02209cc8d4d7a260b310c34a2",
+        "testedSha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+        "testedTree": "8222e8d16780538d85fac9cf8f2ff233c3800aa1",
+        "status": "evidencia-historica-de-7d7c73a-no-transferible",
+        "run": 47074430864,
+        "noProvider": true,
+        "globalFull": false
+      }
     },
     "previousHeadBeforeP04Followup": {
       "sha": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
