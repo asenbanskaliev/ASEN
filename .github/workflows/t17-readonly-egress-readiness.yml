@@ -1,0 +1,80 @@
+name: T17 hosted egress readiness (read-only, no provider)
+on:
+  push:
+    branches:
+      - feat/asen-equipo-E-E1-g2-t17-readonly-egress-readiness
+    paths:
+      - '.github/workflows/t17-readonly-egress-readiness.yml'
+      - 'proof/t17/readiness/**'
+permissions: {}
+concurrency:
+  group: t17-readonly-egress-readiness
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-readonly-egress-readiness' &&
+      github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: control
+      - name: Read existing hosted network policy without probing any target
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_REF" == 'refs/heads/feat/asen-equipo-E-E1-g2-t17-readonly-egress-readiness' ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git -C control show -s --format=%P HEAD)" == 3f1ae0d81a9e4f42bd8a98491104016af8aa814d ]]
+          [[ -z "${NVIDIA_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}${GEMINI_API_KEY:-}${GROQ_API_KEY:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
+          proof="$GITHUB_WORKSPACE/control/proof/t17/readiness"
+          (
+            cd "$proof"
+            sha256sum --check --status <<'SUMS'
+          bbe8ab32c78d938e4e08084ef2ad7d335dd68d3ae39e0fa38254f1874c29d610  t17-egress-readiness.py
+          ca7b3db0cd2414326ed5d2de7b8ffa8f12326ee4fd6df60afc6a62e13dd2c772  t17-egress-readiness.test.py
+          SUMS
+          )
+          private="$(mktemp -d "$RUNNER_TEMP/t17-egress-read.XXXXXX")"; trap 'rm -rf -- "$private"' EXIT
+          if ! timeout --kill-after=2s 25s sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C \
+            /usr/bin/python3 -I "$proof/t17-egress-readiness.py" >"$private/status.json" 2>"$private/private.stderr"; then
+            echo 'HOST_READINESS_UNVERIFIED: read-only host inspection unavailable; no packets sent or firewall changed.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          /usr/bin/python3 -I - "$private/status.json" "$GITHUB_STEP_SUMMARY" "$GITHUB_WORKFLOW_SHA" "$GITHUB_RUN_ID" <<'PY'
+          import json,sys
+          p,summary,sha,run=sys.argv[1:]
+          text=open(p).read(8193); assert len(text)<=8192
+          x=json.loads(text)
+          assert set(x)=={"schema","result","nft","legacyIpv4","legacyIpv6","routes","ipv4Forwarding","tools","providerCalls","targetNetworkPackets","firewallMutations","exactSignedAddressChecked"}
+          assert x["schema"]=="asen.t17.readonly-egress-host/v1"
+          statuses={"HOST_SHAPE_COMPATIBLE_EXACT_SIGNED_ROUTE_UNVERIFIED","CONFLICT_WITH_STRICT_ROUTE_PLAN","HOST_READINESS_UNVERIFIED","HOST_DEFAULT_TOPOLOGY_NOT_ADMITTED"}
+          assert x["result"] in statuses
+          assert all(type(x[k]) is int and x[k]==0 for k in ("providerCalls","targetNetworkPackets","firewallMutations"))
+          assert x["exactSignedAddressChecked"] is False
+          def aggregate(v):
+              if type(v) is dict:
+                  return all(aggregate(a) for a in v.values())
+              if type(v) is list:
+                  return len(v)==3 and all(type(a) is int and 0<=a<=999 for a in v)
+              return v is None or type(v) is bool or (type(v) is int and 0<=v<=12000)
+          for k in ("nft","legacyIpv4","legacyIpv6","routes","ipv4Forwarding","tools"):
+              assert aggregate(x[k])
+          with open(summary,"a") as out:
+              out.write("workflow_sha="+sha+"\nrun_id="+run+"\nRead-only metadata, not exact endpoint admission.\n\n")
+              out.write("```json\n"+json.dumps(x,sort_keys=True)+"\n```\n")
+          sys.exit(0 if x["result"]=="HOST_SHAPE_COMPATIBLE_EXACT_SIGNED_ROUTE_UNVERIFIED" else 1)
+          PY
+
