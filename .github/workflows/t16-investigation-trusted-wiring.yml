@@ -1,0 +1,283 @@
+name: T16 Investigation isolated trusted wiring
+on:
+  push:
+    branches: [test/asen-t16-investigation-trusted-wiring-20261203]
+    paths: [.github/workflows/t16-investigation-trusted-wiring.yml, scripts/t16-investigation-*]
+
+permissions: {}
+concurrency:
+  group: t16-investigation-trusted-wiring
+  cancel-in-progress: false
+
+env:
+  T16_TRUSTED_FIXTURE: '1'
+  T16_PINNED_ACTOR: 'UNISSUED'
+  T16_PINNED_ACTOR_ID: 'UNISSUED'
+  T16_LEASE_BASE_SHA: 'UNISSUED'
+  ASEN_SHA: '30836b90f931c679b5c6fc22bc42efd2f2da8691'
+  ASEN_TREE: '4a8fb7f7175a12b46e9e0920f0f0b4839ac4d4ec'
+  GENTLE_SHA: 'ce64a9a708e50c0ca899c8023140e63f29f293e1'
+  GENTLE_TREE: '0ba797c1b15ea43a87b86b1d34a71986984c011c'
+  GENTLE_TAG_OBJECT: 'c28657c7e6cc225a5590131cc2ffea4289d40850'
+  NODE_IMAGE: 'node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+  PNPM_BUILD: 'https://registry.npmjs.org/pnpm/-/pnpm-11.1.1.tgz'
+  PNPM_SRI: '0f319zxhe2T6GlaoHDyN/g6WbjOmAQqiVrUXrne+Idk+Ba/8DeGoOw5PKdVp9otEaujwaM1yR8C7PfD7TXvfmg=='
+
+jobs:
+  investigation-broker:
+    # Fixture-only branch and workflow. Production remains physically disabled.
+    if: ${{ github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/asen-t16-investigation-trusted-wiring-20261203' && github.repository == 'asenbanskaliev/ASEN' && github.actor == github.triggering_actor }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Fetch proof harness by workflow SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: proof
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch immutable accepted candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.ASEN_SHA }}
+          path: asen
+          persist-credentials: false
+      - name: Fetch official Gentle source tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Gentleman-Programming/gentle-shell
+          ref: refs/tags/v4.9.0
+          path: gentle
+          persist-credentials: false
+      - name: Check provenance and stage package installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$(git -C proof rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_JOB" = investigation-broker
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_WORKFLOW_REF" = 'asenbanskaliev/ASEN/.github/workflows/t16-investigation-trusted-wiring.yml@refs/heads/test/asen-t16-investigation-trusted-wiring-20261203'
+          test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
+          [[ "$GITHUB_ACTOR_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          git -C proof merge-base --is-ancestor 36f38d1f4e5bc39ff8b438b7b412942b40b01276 "$GITHUB_SHA"
+          test "$(git -C asen rev-parse HEAD)" = "$ASEN_SHA"
+          test "$(git -C asen rev-parse 'HEAD^{tree}')" = "$ASEN_TREE"
+          test "$(git -C gentle rev-parse HEAD)" = "$GENTLE_SHA"
+          test "$(git -C gentle rev-parse 'HEAD^{tree}')" = "$GENTLE_TREE"
+          test "$(git -C gentle rev-parse refs/tags/v4.9.0)" = "$GENTLE_TAG_OBJECT"
+          test "$(git -C gentle rev-parse 'refs/tags/v4.9.0^{commit}')" = "$GENTLE_SHA"
+          for checkout in proof asen gentle; do
+            test -z "$(git -C "$checkout" status --porcelain)"
+          done
+          mkdir stage
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --max-time 120 --output stage/pnpm.tgz "$PNPM_BUILD"
+          test "$(openssl dgst -sha512 -binary stage/pnpm.tgz | openssl base64 -A)" = "$PNPM_SRI"
+          tar --extract --gzip --file stage/pnpm.tgz --directory stage --no-same-owner --no-same-permissions
+          test -f stage/package/bin/pnpm.cjs
+          docker pull --platform linux/amd64 "$NODE_IMAGE"
+          printf 'tested_asen_sha=%s\ntested_asen_tree=%s\ngentle_sha=%s\ngentle_tree=%s\nworkflow_sha=%s\n' \
+            "$ASEN_SHA" "$ASEN_TREE" "$GENTLE_SHA" "$GENTLE_TREE" "$GITHUB_WORKFLOW_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install only locked package inputs without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only registry/artifact provisioning has network. No harness, git executable hook, model prompt or credentials.
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=384 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=2g,mode=1777 \
+            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 \
+            npm_config_userconfig=/dev/null npm_config_globalconfig=/tmp/t16-npm-global \
+            npm_config_registry=https://registry.npmjs.org npm_config_update_notifier=false \
+            /bin/bash -euo pipefail -c '
+              test "$(node --version)" = v22.19.0
+              cd /work/asen
+              npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+              cd /work/gentle
+              test "$(node /work/stage/package/bin/pnpm.cjs --version)" = 11.1.1
+              node /work/stage/package/bin/pnpm.cjs install --frozen-lockfile --ignore-scripts --registry=https://registry.npmjs.org
+              pi_cli=$(node -p "const p=require(\"/work/asen/node_modules/@earendil-works/pi-coding-agent/package.json\");const b=typeof p.bin===\"string\"?p.bin:p.bin.pi;if(p.version!==\"1.6.0\"||typeof b!==\"string\"||!/^[a-zA-Z0-9._/-]+$/.test(b)||b.includes(\"..\"))process.exit(1);\"/work/asen/node_modules/@earendil-works/pi-coding-agent/\"+b")
+              test -f "$pi_cli"
+              (umask 077; set -o noclobber; printf "#!/bin/sh\nexec /usr/local/bin/node %s \"\$@\"\n" "$pi_cli" > /work/stage/pi-pinned)
+              chmod 0700 /work/stage/pi-pinned
+              test -x /work/stage/pi-pinned
+            ' > "$RUNNER_TEMP/t16-provision.log" 2>&1 ||
+            { echo 'Locked dependency provisioning or pinned shim failed (raw log not exported)'; exit 1; }
+      - name: Stage isolated trusted source and start Pi with no network or credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
+          mkdir -m 700 "$root" "$root/ledger" "$root/code" "$root/lease"
+          test "$(stat -f -c %T "$root/ledger")" != tmpfs
+          for m in trusted-fixture-host trusted-host trusted-broker trusted-release https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
+            install -m 600 "proof/scripts/t16-investigation-$m.mjs" "$root/code/"
+          done
+          install -m 600 proof/scripts/t16-direct-http-json.mjs "$root/code/t16-direct-http-json.mjs"
+          nohup bash proof/scripts/t16-investigation-live-supervisor.sh trusted-fixture </dev/null > "$root/supervisor.internal" 2>&1 &
+      - name: Check first native reservation
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive asen-1
+      - name: Seed a synthetic signed scope (no live grant or credential)
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
+          docker run --rm --network=none --read-only --user "$(id -u):$(id -g)" \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --mount "type=bind,source=$root/code,target=/trusted-code,readonly" \
+            --mount "type=bind,source=$root/lease,target=/lease" \
+            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
+            GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_ACTOR_ID="$GITHUB_ACTOR_ID" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" \
+            node /trusted-code/t16-investigation-trusted-fixture-host.mjs seed /lease
+      - name: Publish exact slot asen-1
+        id: slot-asen-1
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-positive-asen-1
+          path: ${{ runner.temp }}/t16-upload/positive/asen-1/reservation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Authenticate immutable witness asen-1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.slot-asen-1.outputs.artifact-id }}
+          DIGEST: ${{ steps.slot-asen-1.outputs.artifact-digest }}
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate positive asen-1
+      - name: Isolated trusted fixture slot asen-1
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh asen-1
+      - name: Check causal reservation asen-2
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive asen-2
+      - name: Publish exact slot asen-2
+        id: slot-asen-2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-positive-asen-2
+          path: ${{ runner.temp }}/t16-upload/positive/asen-2/reservation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Authenticate immutable witness asen-2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.slot-asen-2.outputs.artifact-id }}
+          DIGEST: ${{ steps.slot-asen-2.outputs.artifact-digest }}
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate positive asen-2
+      - name: Isolated trusted fixture slot asen-2
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh asen-2
+      - name: Check causal reservation asen-3
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive asen-3
+      - name: Publish exact slot asen-3
+        id: slot-asen-3
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-positive-asen-3
+          path: ${{ runner.temp }}/t16-upload/positive/asen-3/reservation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Authenticate immutable witness asen-3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.slot-asen-3.outputs.artifact-id }}
+          DIGEST: ${{ steps.slot-asen-3.outputs.artifact-digest }}
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate positive asen-3
+      - name: Isolated trusted fixture slot asen-3
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh asen-3
+      - name: Check causal reservation reference-1
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive reference-1
+      - name: Publish exact slot reference-1
+        id: slot-reference-1
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-positive-reference-1
+          path: ${{ runner.temp }}/t16-upload/positive/reference-1/reservation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Authenticate immutable witness reference-1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.slot-reference-1.outputs.artifact-id }}
+          DIGEST: ${{ steps.slot-reference-1.outputs.artifact-digest }}
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate positive reference-1
+      - name: Isolated trusted fixture slot reference-1
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-1
+      - name: Check causal reservation reference-2
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive reference-2
+      - name: Publish exact slot reference-2
+        id: slot-reference-2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-positive-reference-2
+          path: ${{ runner.temp }}/t16-upload/positive/reference-2/reservation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Authenticate immutable witness reference-2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.slot-reference-2.outputs.artifact-id }}
+          DIGEST: ${{ steps.slot-reference-2.outputs.artifact-digest }}
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate positive reference-2
+      - name: Isolated trusted fixture slot reference-2
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-2
+      - name: Check causal reservation reference-3
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh prepare positive reference-3
+      - name: Publish exact slot reference-3
+        id: slot-reference-3
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-positive-reference-3
+          path: ${{ runner.temp }}/t16-upload/positive/reference-3/reservation.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Authenticate immutable witness reference-3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.slot-reference-3.outputs.artifact-id }}
+          DIGEST: ${{ steps.slot-reference-3.outputs.artifact-digest }}
+        run: bash proof/scripts/t16-investigation-dynamic-control.sh authenticate positive reference-3
+      - name: Isolated trusted fixture slot reference-3
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh reference-3
+      - name: Force a host process deadline and prove its exact container is absent
+        run: bash proof/scripts/t16-investigation-live-host-slot.sh probe-teardown
+      - name: Verify native continuation and six independently durable trusted receipts
+        run: |
+          set -euo pipefail
+          control="$RUNNER_TEMP/t16-dynamic"
+          root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
+          evidence="$RUNNER_TEMP/t16-live-broker-evidence"
+          for ((i=0;i<200;i++)); do
+            if [ -f "$control/exit" ]; then break; fi
+            sleep .2
+          done
+          test "$(cat "$control/exit")" = 0
+          jq -s -e '
+            (map(.slot)==["asen-1","asen-2","asen-3","reference-1","reference-2","reference-3"]) and
+            (map(.result)==["tool-request-admitted","tool-request-admitted","answer-correct",
+                            "tool-request-admitted","tool-request-admitted","answer-correct"]) and
+            all(.mode=="fixture-only" and .state=="verified" and .status==200 and .usage.total==123) and
+            ((map(.providerResponseIdSha256)|unique|length)==6) and
+            ((map(.artifactId)|unique|length)==6)
+          ' "$root"/ledger/*.receipt > /dev/null
+          jq -s -e 'length==7 and all(.containerAbsent==true and .network=="none")
+            and ([.[]|select(.slot=="probe-teardown" and .dockerExit==124)]|length==1)
+            and ([.[]|select(.slot!="probe-teardown" and .dockerExit==0)]|length==6)
+          ' "$root"/container-audit/*.json > /dev/null
+          jq -e '(.witnesses|length)==6 and .workerProviderContact==false' "$evidence/keyless-worker.json" > /dev/null
+          cp "$root"/ledger/*.receipt "$root"/container-audit/*.json "$evidence/"
+          jq -n '{nativeArms:2,verifiedFixtureSlots:6,validatedTeardowns:7,realProviderCalls:0,realPairsObserved:0}' \
+            | tee "$evidence/summary.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain sanitized host receipts and teardown evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t16-investigation-trusted-wiring-evidence
+          path: ${{ runner.temp }}/t16-live-broker-evidence
+          retention-days: 7
+          if-no-files-found: error

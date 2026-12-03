@@ -102,7 +102,7 @@ function provePrefix(root,slot,scope,verified,mode){
   responseIds.add(row.providerResponseIdSha256);
   receipts.set(prior,row);
  }
- assert.ok(!exists(root,slot+".attempt")&&!exists(root,slot+".receipt"));
+ assert.ok(!exists(root,slot+".attempt")&&!exists(root,slot+".receipt")&&!exists(root,slot+".projection"));
  return receipts;
 }
 async function runSlot(args,exchange,mode){

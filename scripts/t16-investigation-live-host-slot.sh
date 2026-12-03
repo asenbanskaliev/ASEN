@@ -3,22 +3,36 @@
 set -euo pipefail
 umask 077
 readonly SLOT_PROCESS_ENABLED=false
-test "$SLOT_PROCESS_ENABLED" = true
+fixture=0
+if [ "${T16_TRUSTED_FIXTURE-}" = 1 ]; then
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
+  fixture=1
+else
+  test "$SLOT_PROCESS_ENABLED" = true
+fi
 slot="${1:?missing slot}"
-[[ "$slot" =~ ^(asen|reference)-[123]$ ]]
+net=bridge campaign=investigation-live command=trusted-host expect=success wall=10s
+if [ "$fixture" = 1 ]; then
+  net=none campaign=positive command=trusted-fixture-host
+  if [ "$slot" = probe-teardown ]; then expect=timeout; wall=4s; else [[ "$slot" =~ ^(asen|reference)-[123]$ ]]; fi
+else
+  [[ "$slot" =~ ^(asen|reference)-[123]$ ]]
+  test "$GITHUB_JOB" = investigation-broker
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-live-20261203
+  test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
+  test "$GITHUB_TRIGGERING_ACTOR" = "$T16_PINNED_ACTOR"
+  test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"
+fi
 test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
 test "$GITHUB_EVENT_NAME" = push
-test "$GITHUB_JOB" = investigation-broker
 test "$GITHUB_RUN_ATTEMPT" = 1
-test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-live-20261203
-test "$GITHUB_ACTOR" = "$T16_PINNED_ACTOR"
-test "$GITHUB_TRIGGERING_ACTOR" = "$T16_PINNED_ACTOR"
-test "$GITHUB_ACTOR_ID" = "$T16_PINNED_ACTOR_ID"
 test -z "${GH_TOKEN-}${GITHUB_TOKEN-}"
 root="$RUNNER_TEMP/t16-trusted-host-$GITHUB_RUN_ID-attempt1"
 shared="$RUNNER_TEMP/t16-dynamic"
-test -f "$shared/investigation-live/witness/$slot.json"
-test -f "$shared/trusted-archives/$slot.json"
+if [ "$expect" = success ]; then
+  test -f "$shared/$campaign/witness/$slot.json"
+  test -f "$shared/trusted-archives/$slot.json"
+fi
 test ! -L "$root/ledger"
 test "$(stat -f -c %T "$root/ledger")" != tmpfs
 read -r first read_contract < <(
@@ -33,14 +47,29 @@ read -r first read_contract < <(
 [[ "$first" =~ ^[a-f0-9]{64}$ && "$read_contract" =~ ^[a-f0-9]{64}$ ]]
 # Trust domain: no project/native mounts or Actions credential. All env is explicit.
 # The separate broker/TLS/host switches and credential binding remain absent.
-timeout 5s docker run --rm --platform linux/amd64 --network=bridge --read-only \
+name="t16-host-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$slot"
+label="t16.investigation.run=$GITHUB_RUN_ID"
+mkdir -p -m 700 "$root/container-audit"
+cidfile="$root/container-audit/$slot.cid"
+test ! -e "$cidfile"
+status=0
+if [ "$fixture" = 1 ]; then
+  if [ "$expect" = timeout ]; then
+    arg=(hang)
+  else
+    arg=(run-fixture /broker-ledger /witness /archive /lease /release "$slot")
+  fi
+else
+  arg=(/broker-ledger /witness /archive /lease /release "$slot")
+fi
+timeout --kill-after=2s "$wall" docker run --rm --name "$name" --label "$label" --cidfile "$cidfile" --platform linux/amd64 --network="$net" --read-only \
   --user "$(id -u):$(id -g)" --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges \
   --mount "type=bind,source=$root/code,target=/trusted-code,readonly" \
   --mount "type=bind,source=$root/ledger,target=/broker-ledger" \
   --mount "type=bind,source=$root/lease,target=/lease,readonly" \
-  --mount "type=bind,source=$shared/investigation-live/witness,target=/witness,readonly" \
+  --mount "type=bind,source=$shared/$campaign/witness,target=/witness,readonly" \
   --mount "type=bind,source=$shared/trusted-archives,target=/archive,readonly" \
-  --mount "type=bind,source=$shared/investigation-live/release,target=/release" \
+  --mount "type=bind,source=$shared/$campaign/release,target=/release" \
   "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
   GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_JOB="$GITHUB_JOB" \
   GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" \
@@ -48,4 +77,19 @@ timeout 5s docker run --rm --platform linux/amd64 --network=bridge --read-only \
   GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_ACTOR_ID="$GITHUB_ACTOR_ID" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" \
   T16_PINNED_ACTOR_ID="$T16_PINNED_ACTOR_ID" T16_PINNED_ACTOR="$T16_PINNED_ACTOR" \
   T16_FIRST_PUBLIC_BODY_SHA256="$first" T16_READ_CONTRACT_SHA256="$read_contract" \
-  node /trusted-code/t16-investigation-trusted-host.mjs /broker-ledger /witness /archive /lease /release "$slot"
+  node "/trusted-code/t16-investigation-$command.mjs" "${arg[@]}" || status=$?
+
+# Timeout is not proof of teardown. Remove only the exact labeled CID, then
+# independently prove that the name and CID are absent from this Docker daemon.
+cid="$(cat "$cidfile")"
+[[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+remaining="$(docker ps -aq --no-trunc --filter "name=^/$name$" --filter "label=$label")"
+if [ -n "$remaining" ]; then
+  test "$remaining" = "$cid"
+  docker rm -f "$cid" > /dev/null
+fi
+test -z "$(docker ps -aq --no-trunc --filter "id=$cid")"
+test -z "$(docker ps -aq --no-trunc --filter "name=^/$name$")"
+jq -n --arg slot "$slot" --arg cid "$cid" --arg network "$net" --argjson exit "$status" \
+  '{slot:$slot,cid:$cid,network:$network,dockerExit:$exit,containerAbsent:true}' > "$root/container-audit/$slot.json"
+if [ "$expect" = timeout ]; then test "$status" = 124; else test "$status" = 0; fi

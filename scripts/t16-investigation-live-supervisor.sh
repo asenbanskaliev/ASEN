@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 readonly LIVE_SUPERVISOR_ENABLED=false
-test "$LIVE_SUPERVISOR_ENABLED" = true
+fixture=0
+if [ "${1-}" = trusted-fixture ]; then
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-trusted-wiring-20261203
+  fixture=1
+else
+  test "$LIVE_SUPERVISOR_ENABLED" = true
+fi
 proof="$RUNNER_TEMP/t16-dynamic"
 mkdir -m 700 "$proof"
 cleanup() {
@@ -65,7 +71,8 @@ run_arm() {
   fi
 }
 run_pair() {
-  local campaign="$1" work="$proof/$1" worker_status=0 hold_req hold_resp
+  local campaign="$1" work="$proof/$1" worker_status=0 hold_req hold_resp kind
+  if [ "$fixture" = 1 ]; then kind=trusted-fixture; else kind=trusted-projection; fi
   mkdir -m 700 "$work"
   mkdir -m 777 "$work/ledger" "$work/ready"
   mkdir -m 755 "$work/witness" "$work/release"
@@ -80,7 +87,7 @@ run_pair() {
     --mount "type=bind,source=$work/witness,target=/trusted-witness,readonly" \
     --mount "type=bind,source=$work/release,target=/trusted-release,readonly" \
     "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
-    T16_RUN_ID="$GITHUB_RUN_ID" T16_WORKFLOW_SHA="$GITHUB_SHA" node /worker/t16-investigation-dynamic-worker.mjs positive trusted-projection \
+    T16_RUN_ID="$GITHUB_RUN_ID" T16_WORKFLOW_SHA="$GITHUB_SHA" node /worker/t16-investigation-dynamic-worker.mjs positive "$kind" \
     < "$work/requests" > "$work/replies" 2> "$work/worker-summary.json" {hold_req}>&- {hold_resp}>&- &
   local worker=$!
   run_arm asen positive positive "$work"
@@ -92,4 +99,4 @@ run_pair() {
     .providerEvidenceSource=="independent-host-ledger" and (.witnesses|length)==6' "$work/worker-summary.json" > /dev/null
   cp "$work/worker-summary.json" "$evidence/keyless-worker.json"
 }
-run_pair investigation-live
+if [ "$fixture" = 1 ]; then run_pair positive; else run_pair investigation-live; fi

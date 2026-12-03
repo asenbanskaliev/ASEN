@@ -13,14 +13,16 @@ import {makeInvestigationFixturePair} from "./t16-investigation-dynamic-gate.mjs
 const pack=x=>Buffer.from(JSON.stringify(x)+"\n");
 const witnesses=[];
 const TRUSTED_PROJECTION_MODE_AVAILABLE=false;
-const trustedMode=process.argv[3]==="trusted-projection";
+const trustedProvider=process.argv[3]==="trusted-projection";
+const trustedFixture=process.argv[3]==="trusted-fixture";
+const trustedMode=trustedProvider||trustedFixture;
 let released;
 async function awaitExternal(reserve){
  const runId=process.env.T16_RUN_ID,workflowSha=process.env.T16_WORKFLOW_SHA;
- const campaign=trustedMode?"investigation-live":process.argv[2];
+ const campaign=trustedProvider?"investigation-live":process.argv[2];
  assert.match(runId,/^[1-9][0-9]{0,19}$/);assert.match(workflowSha,/^[0-9a-f]{40}$/);
  const slot=reserve.arm+"-"+reserve.ordinal;
- const committed={schema:"asen.t16.fixture.dynamic-ready/v1",runId,workflowSha,runAttempt:1,campaign,slot,reserve:trustedMode?{...reserve,fixtureOnly:false}:reserve};
+ const committed={schema:"asen.t16.fixture.dynamic-ready/v1",runId,workflowSha,runAttempt:1,campaign,slot,reserve:trustedProvider?{...reserve,fixtureOnly:false}:reserve};
  const bytes=pack(committed),target="/ready/"+slot;
  writeFileSync(target+".tmp",bytes,{flag:"wx",mode:0o644});
  renameSync(target+".tmp",target+".json"); // release a complete ready record, never raw request bytes
@@ -49,7 +51,7 @@ async function awaitExternal(reserve){
         const s=statSync(path);assert.ok(s.isFile()&&s.size>0&&s.size<=24576);
         bytes=readFileSync(path);
       }catch(error){if(error.code!=="ENOENT")throw error;}
-      if(bytes!==undefined){released=admitTrustedRelease(bytes,marker,reserve.requestSha256,"provider");break;}
+      if(bytes!==undefined){released=admitTrustedRelease(bytes,marker,reserve.requestSha256,trustedProvider?"provider":"fixture-only");break;}
       await new Promise(resolve=>setTimeout(resolve,30));
     }
     assert.ok(released!==undefined);
@@ -65,7 +67,7 @@ try{
  assert.equal(process.getuid(),20000);
  assert.ok(!Object.keys(process.env).some(k=>/(?:API_KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PROXY)/iu.test(k)));
  const [mode, requested]=process.argv.slice(2);
- assert.ok(requested===undefined||trustedMode&&TRUSTED_PROJECTION_MODE_AVAILABLE);
+ assert.ok(requested===undefined||trustedFixture||trustedProvider&&TRUSTED_PROJECTION_MODE_AVAILABLE);
  assert.ok(["positive","negative"].includes(mode));
  const root="/mock-ledger/journal";
  mkdirSync(root,{mode:0o700});

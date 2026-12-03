@@ -38,3 +38,17 @@ export function admitTrustedRelease(bytes,witness,publicBodySha256,mode){
  assert.ok(projection.length>0&&projection.length<=16384&&projection.toString("base64")===body&&sha(projection)===projectionSha256);
  return projection;
 }
+
+import {constants,fsyncSync,closeSync,openSync,fchmodSync,writeFileSync,lstatSync,linkSync,unlinkSync} from "node:fs";
+import {join} from "node:path";
+export function publishTrustedRelease(root,slot,bytes){
+ const st=lstatSync(root);
+ assert.ok(st.isDirectory()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&(st.mode&0o022)===0);
+ const target=join(root,slot+".release"),tmp=target+".pending";
+ const fd=openSync(tmp,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o644);
+ try{writeFileSync(fd,bytes);fchmodSync(fd,0o644);fsyncSync(fd);}finally{closeSync(fd);}
+ linkSync(tmp,target); // atomic no-clobber publication to the worker's read-only mount
+ unlinkSync(tmp);
+ const d=openSync(root,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
+ try{fsyncSync(d);}finally{closeSync(d);}
+}
