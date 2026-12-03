@@ -33,7 +33,7 @@ async function boundedFixture(inject,reserve,body){
  try{
   return await Promise.race([
    Promise.resolve().then(()=>inject(reserve,body,controller.signal)),
-   new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("fixture-timeout"));},750);}),
+   new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error("fixture-timeout"));controller.abort();},750);}),
   ]);
  }finally{clearTimeout(timer);}
 }
