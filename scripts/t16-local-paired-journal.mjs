@@ -6,12 +6,13 @@ import {randomUUID} from "node:crypto";
 import {CASES,MAX_ATTEMPTS,digest,order} from "./t16-comparable-manifest.mjs";
 const hex=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const ids=x=>typeof x==="string"&&/^[a-f0-9-]{36}$/.test(x);
-export function createLocalPairedJournal(root) {
+export function createLocalPairedJournal(root,controlledArm=null) {
   assert.ok(typeof root==="string"&&isAbsolute(root),"T16_JOURNAL_MISSING");
   let st;try{st=lstatSync(root);}catch{throw Error("T16_JOURNAL_MISSING");}
   assert.ok(st.isDirectory()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&(st.mode&0o077)===0,"T16_JOURNAL_UNTRUSTED");
   const journalId=randomUUID();
-  const plan=order().flatMap(c=>c.arms.map(arm=>({arm,scenario:c.scenario,repeat:c.repeat})));
+  assert.ok(controlledArm===null||["asen","reference"].includes(controlledArm));
+  const plan=controlledArm ? [{arm:controlledArm,scenario:"directo",repeat:1}] : order().flatMap(c=>c.arms.map(arm=>({arm,scenario:c.scenario,repeat:c.repeat})));
   let current=null,cursor=0,reserved=0,settled=0;
   const receiptIds=new Set(),sessionIds=new Set(),trace=[];
   function persist(name,value) {
@@ -73,8 +74,8 @@ export function createLocalPairedJournal(root) {
       current.closed=true;++cursor;current=null;
     },
     finalize() {
-      assert.equal(current,null);assert.equal(cursor,12);assert.equal(reserved,18);assert.equal(settled,reserved);
-      assert.equal(new Set(trace).size,18);
+      assert.equal(current,null);assert.equal(cursor,plan.length);assert.equal(reserved,controlledArm?1:18);assert.equal(settled,reserved);
+      assert.equal(new Set(trace).size,reserved);
       const r={schema:"asen.t16.dry.terminal/v1",journalId,lockedSlotCount:cursor,durableReservations:reserved,typedSyntheticReplies:settled,
         maxConfiguredRealAttempts:MAX_ATTEMPTS,receiptTraceDigest:digest(trace),providerCalls:0,actualProviderReceiptObserved:false};
       persist("campaign.terminal",r);return r;

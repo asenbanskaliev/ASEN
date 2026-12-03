@@ -225,19 +225,20 @@ function attachSyntheticTransport(journal) {
     nativeRead(id,path,text){assert.ok(slot&&!fatal&&!slot.nativeReads.has(id));slot.nativeReads.set(id,{path,text});},
     arm(witness){assert.ok(slot&&witness.rpc===true&&witness.toolsObserved===true&&/^[a-f0-9]{64}$/.test(witness.registryDigest)&&/^[a-f0-9]{64}$/.test(witness.activeDigest));Object.assign(slot,witness);},
     finish(){assert.ok(!fatal&&slot?.calls===CASES[scenario].mockCalls&&slot.maxBytes>0&&slot.digests.length===slot.calls&&new Set(slot.digests).size===slot.calls&&slot.wireDigest&&!existsSync(slot.admission+".denied"));const x=slot;journal.complete({fixtureUnchanged:true,fixtureAnswerVerified:true,cleanRpcExit:true});slot=null;
-      return {requests:x.calls,bodyOverOld32KiB:x.maxBytes>OLD_SYNTHETIC_HTTP_BYTES,wireDigest:x.wireDigest,wireSystemDigests:x.wireSystemDigests};},
+      return {requests:x.calls,bodyOverOld32KiB:x.maxBytes>OLD_SYNTHETIC_HTTP_BYTES,wireDigest:x.wireDigest,wireSystemDigests:x.wireSystemDigests,requestBodyDigests:x.digests};},
     count:()=>requests};
 }
-async function observe({name,argv,root,expectedExtension,nodePath,transport,checkWitness}) {
+async function observe({name,argv,root,expectedExtension,nodePath,transport,checkWitness,stablePaths=false}) {
   const processId=randomUUID();let armedAt=null;let startup=null;
-  const home=join(root,"home-"+name), agent=join(root,"agent-"+name), project=join(root,"project-"+name);
+  const suffix=stablePaths?"":"-"+name;
+  const home=join(root,"home"+suffix), agent=join(root,"agent"+suffix), project=join(root,"project"+suffix);
   for(const p of [home,agent,project])mkdirSync(p,{mode:0o700});
   if(READ_PATHS.length)mkdirSync(join(project,"data"),{mode:0o700});
   for(const path of READ_PATHS)writeFileSync(join(project,path),FIXTURE[path],{flag:"wx",mode:0o400});
   assertFixtureUnchanged(project);
-  const marker=join(root,"marker-"+name+".json");
-  const witness=join(root,"probe-"+name+".mjs");
-  const admission=join(root,"admission-"+name);
+  const marker=join(root,"marker"+suffix+".json");
+  const witness=join(root,"probe"+suffix+".mjs");
+  const admission=join(root,"admission"+suffix);
   writeFileSync(witness,generatedProbe(PROMPT),{flag:"wx",mode:0o600});
   writeFileSync(join(agent,"settings.json"),JSON.stringify({retry:{enabled:false,maxRetries:0,provider:{maxRetries:0}},compaction:{enabled:false},cacheWarming:"off",packages:[]})+"\n",{flag:"wx",mode:0o600});
   const provider="synthetic";
@@ -357,8 +358,11 @@ async function observe({name,argv,root,expectedExtension,nodePath,transport,chec
 async function liveSmoke() {
   assert.equal(process.platform,"linux");
   gate(process.env,networkInterfaces());
-  const [a,g,piWrapper,newRoot]=process.argv.slice(2);
+  const [a,g,piWrapper,newRoot,controlledArm]=process.argv.slice(2);
   assert.ok(a&&g&&piWrapper&&newRoot,"arguments: ASEN checkout, Gentle checkout, absolute pi executable, fresh run directory");
+  if(controlledArm!==undefined){
+    assert.ok(["asen","reference"].includes(controlledArm)&&newRoot==="/tmp/t16-context"&&process.argv.length===7);
+  }
   const ar=realpathSync(a),gr=realpathSync(g), wrapper=realpathSync(piWrapper), root=resolve(newRoot);
   assert.equal(git(ar,"rev-parse","HEAD"),ACCEPTED);assert.equal(git(ar,"rev-parse","HEAD^{tree}"),ASEN_TREE);
   assert.equal(git(gr,"rev-parse","HEAD"),REFERENCE);
@@ -375,10 +379,24 @@ async function liveSmoke() {
   const pi=join(piRoot,typeof pkg.bin==="string"?pkg.bin:pkg.bin.pi);
   assert.ok(existsSync(pi));
   mkdirSync(root,{mode:0o700});
-  const journal=createLocalPairedJournal(process.env.ASEN_T16_JOURNAL_DIR);
+  const journal=createLocalPairedJournal(process.env.ASEN_T16_JOURNAL_DIR,controlledArm??null);
   const transport=attachSyntheticTransport(journal);
-  await new Promise((resolve,reject)=>{transport.server.once("error",()=>reject(diag("workflow","LOOPBACK_LISTEN")));transport.server.listen(0,"127.0.0.1",resolve);});
+  await new Promise((resolve,reject)=>{transport.server.once("error",()=>reject(diag("workflow","LOOPBACK_LISTEN")));transport.server.listen(controlledArm?17896:0,"127.0.0.1",resolve);});
   try {
+  if(controlledArm){
+    select("directo",1);
+    const base={name:controlledArm,root,nodePath:wrapper,transport,checkWitness:x=>assert.ok(x.rpc&&x.toolsObserved),stablePaths:true};
+    const arm=await observe(controlledArm==="asen"?
+      {...base,expectedExtension:"asen-status",argv:(_agent,witness)=>[pi,"--mode","rpc","--no-session","--no-extensions","--no-skills","--extension",join(ar,"extensions","asen.ts"),"--extension",witness]}:
+      {...base,expectedExtension:"gentle:status",argv:(agent,witness)=>[join(gr,"bin","gentle-shell.mjs"),"--home",agent,"--mode","rpc","--no-session","--no-skills","--extension",witness]});
+    assert.equal(transport.count(),1);
+    const journalReceipt=journal.finalize();
+    console.log(JSON.stringify({schema:"asen.t16.dry.controlled-context-arm/v1",candidate:ACCEPTED,reference:REFERENCE,providerCalls:0,canonicalO16:false,
+      hostPi:"1.6.0",gentlePinnedPeer:gentlePeer,scenario:"directo",arm:controlledArm,contextMode:"fixed-path-isolated-container",
+      processId:arm.processId,registryDigest:arm.registryDigest,activeDigest:arm.activeDigest,wireDigest:arm.wireDigest,permissionsDigest:arm.permissionsDigest,
+      inputDigest:arm.inputDigest,systemDigest:arm.wireSystemDigests[0],requestBodyDigest:arm.requestBodyDigests[0],syntheticReceiptDigest:journalReceipt.receiptTraceDigest}));
+    return;
+  }
   const pairs=[];
   for(const cell of order()){
     select(cell.scenario,cell.repeat);
