@@ -773,7 +773,20 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-t16-native-matched-loopback-179-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "30836b90f931c679b5c6fc22bc42efd2f2da8691",
+        "branch": "feat/asen-equipo-E-E1-g2-t16-offline-preflight-20261203",
+        "files": [
+          ".github/workflows/t16-offline-preflight.yml",
+          "scripts/t16-rpc-sse-fixture.mjs"
+        ],
+        "phase": "Un turno Pi nativo por producto con respuesta local sintética; no proveedor",
+        "startedAt": "2026-12-03T12:02:36.005Z"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
