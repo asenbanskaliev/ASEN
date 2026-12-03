@@ -773,7 +773,18 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-p04-proof-179-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "7d7c73aeb6e89a922e37b825f7db5b0775269c57",
+        "branch": "feat/asen-equipo-E-E1-g2-p04-proof-179",
+        "files": [
+          ".github/workflows/p04-proof-179-no-provider.yml"
+        ],
+        "phase": "Prueba independiente P04 sin proveedores en Windows/Linux; autorización exclusiva de E al workflow de prueba, sin cambiar candidato."
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
