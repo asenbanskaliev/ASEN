@@ -773,7 +773,21 @@
           "cleanup": "zero-accounts-zero-tasks-sandbox-absent"
         }
       },
-      "lease": null,
+      "lease": {
+        "id": "manual-E-g2-t17-egress-readiness-20261203",
+        "team": "E",
+        "generation": 2,
+        "package": "E1",
+        "base": "3f1ae0d81a9e4f42bd8a98491104016af8aa814d",
+        "branch": "feat/asen-equipo-E-E1-g2-t17-readonly-egress-readiness",
+        "files": [
+          "proof/t17/readiness/t17-egress-readiness.py",
+          "proof/t17/readiness/t17-egress-readiness.test.py",
+          ".github/workflows/t17-readonly-egress-readiness.yml"
+        ],
+        "phase": "Inventario de solo lectura de rutas y filtrado; cero proveedor",
+        "startedAt": "2026-12-03T14:18:43.192Z"
+      },
       "p04CancelCorrection": {
         "pr": 169,
         "sha": "0bfab2445acdf1b76310baf9664773f21da399c2",
