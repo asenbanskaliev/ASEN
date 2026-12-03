@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/t16-offline-preflight.yml
       - scripts/t16-rpc-smoke.mjs
+      - scripts/t16-rpc-sse-fixture.mjs
 
 permissions: {}
 concurrency:
@@ -97,7 +98,7 @@ jobs:
               test -x /work/stage/pi-pinned
             ' > "$RUNNER_TEMP/t16-provision.log" 2>&1 ||
             { echo 'Locked dependency provisioning or pinned shim failed (raw log not exported)'; exit 1; }
-      - name: Execute isolated native startup without prompts
+      - name: Execute matched native DIRECTO with synthetic local transport
         shell: bash
         run: |
           set -euo pipefail
@@ -108,14 +109,14 @@ jobs:
             "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 \
             GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 \
             /bin/bash -euo pipefail -c '
-              node /work/proof/scripts/t16-rpc-smoke.mjs --self-test >&2
-              node /work/proof/scripts/t16-rpc-smoke.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/probe
+              node /work/proof/scripts/t16-rpc-sse-fixture.mjs --self-test >&2
+              node /work/proof/scripts/t16-rpc-sse-fixture.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/directo
             ' > "$RUNNER_TEMP/t16-ready.json" 2> "$RUNNER_TEMP/t16-smoke.log" ||
             { echo 'Exact native readiness blocked (raw log not exported)'; exit 1; }
           jq -e --arg a "$ASEN_SHA" --arg g "$GENTLE_SHA" '
-            .candidate == $a and .reference == $g and .readinessOnly == true and
+            .candidate == $a and .reference == $g and .directSyntheticOnly == true and .syntheticRequests == 2 and
             .hostPi == "1.6.0" and .gentlePinnedPeer == "1.5.2" and .peerParity == false and
             .providerCalls == 0 and .globalFull == false and
-            ([.asen,.gentle] | all(.started and .cleanRpcExit and .productCommandObserved and .toolRegistryObserved and .modelPromptsSent == 0))
+            ([.asen,.gentle] | all(.started and .cleanRpcExit and .productCommandObserved and .toolRegistryObserved and .syntheticPromptsSent == 1 and .requests == 1 and (.actualProviderReceiptObserved == false)))
           ' "$RUNNER_TEMP/t16-ready.json" >/dev/null
-          printf 'native_readiness=pass\nmodels_sent=0\nreference_peer_parity=false\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'native_direct_synthetic=pass\nlocal_synthetic_requests=2\nprovider_calls=0\nreference_peer_parity=false\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
