@@ -1,0 +1,52 @@
+name: T16 Investigation Docker namespace and TLS release gates
+on:
+  push:
+    branches: [test/asen-t16-investigation-egress-join-tls-20261203]
+    paths: [.github/workflows/t16-investigation-egress-join-tls.yml, scripts/t16-investigation-*]
+permissions: {contents: read}
+env:
+  NODE_IMAGE: 'node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+jobs:
+  isolated-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact source and fixture dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3131cef509a532f6552ca52486797e629ec5c3d6
+          bash -n scripts/t16-investigation-egress-capsule.sh
+          bash -n scripts/t16-investigation-docker-egress-probe.sh
+          node --check scripts/t16-investigation-https-disabled.mjs
+          if ! command -v nft >/dev/null; then
+            sudo -n apt-get update -qq
+            sudo -n apt-get -y install nftables
+          fi
+          docker pull --platform linux/amd64 "$NODE_IMAGE"
+      - name: Apply exact nsenter nftables policy and consume it in a joined Docker container
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/t16-investigation-docker-egress-probe.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify the TLS gate with delayed real local TLS and no Internet access
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d "$RUNNER_TEMP/t16-tls.XXXXXX")"
+          chmod 755 "$fixture"
+          trap 'rm -rf -- "$fixture"' EXIT
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=fixture.test' \
+            -addext 'subjectAltName=DNS:fixture.test' -keyout "$fixture/key" -out "$fixture/cert" >/dev/null 2>&1
+          chmod 644 "$fixture/key" "$fixture/cert"
+          docker run --rm --network=none --read-only --user 20000:20000 \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/scripts,target=/tests,readonly" \
+            --mount "type=bind,source=$fixture,target=/certs,readonly" \
+            "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 TZ=UTC \
+            TEST_TLS_CERT=/certs/cert TEST_TLS_KEY=/certs/key \
+            node --test /tests/t16-investigation-tls-release.test.mjs | tee -a "$GITHUB_STEP_SUMMARY"

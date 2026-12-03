@@ -122,7 +122,7 @@ jobs:
           test "$(stat -f -c %T "$root/ledger")" != tmpfs
           command -v nft >/dev/null
           command -v nsenter >/dev/null
-          for m in trusted-host trusted-broker trusted-release egress-policy https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
+          for m in trusted-host trusted-broker trusted-release egress-policy tls-release https-disabled inert-route transport dynamic-gate pipe-contract fixture-protocol; do
             install -m 600 "proof/scripts/t16-investigation-$m.mjs" "$root/code/"
           done
           install -m 600 proof/scripts/t16-direct-http-json.mjs "$root/code/t16-direct-http-json.mjs"

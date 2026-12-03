@@ -28,7 +28,7 @@ prepare_investigation_egress(){
   trap cleanup_investigation_egress EXIT
   pid="$(docker inspect --format '{{.State.Pid}}' "$anchor_id")"
   [[ "$pid" =~ ^[1-9][0-9]{0,9}$ ]]
-  inode="$(stat -Lc %i "/proc/$pid/ns/net")"
+  inode="$(sudo -n stat -Lc %i "/proc/$pid/ns/net")"
   [[ "$inode" =~ ^[1-9][0-9]{0,19}$ ]]
   test "$inode" != "$(stat -Lc %i /proc/self/ns/net)"
   # The target is a fresh, dedicated namespace, not the runner or a Pi container.
@@ -40,7 +40,7 @@ prepare_investigation_egress(){
     jq -e '[.nftables[]|select(.chain)|.chain.policy]==["drop","drop","drop"] and
       ([.nftables[]|select(.rule)]|length)==5' >/dev/null
   test "$(docker inspect --format '{{.State.Pid}}' "$anchor_id")" = "$pid"
-  test "$(stat -Lc %i "/proc/$pid/ns/net")" = "$inode"
+  test "$(sudo -n stat -Lc %i "/proc/$pid/ns/net")" = "$inode"
   jq -cn --arg ip "$ip" --arg egressSha256 "$policy_sha" --arg ruleSha256 "$digest" --arg namespaceInode "$inode" '
    {schema:"asen.t16.investigation.kernel-egress/v1",ip:$ip,egressSha256:$egressSha256,
     ruleSha256:$ruleSha256,namespaceInode:$namespaceInode}
