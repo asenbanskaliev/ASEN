@@ -5,7 +5,7 @@ readonly ALLOW_PROVIDER_CAMPAIGN=true
 if [ "$campaign" = investigation-live ]; then
   test "$ALLOW_PROVIDER_CAMPAIGN" = true
   test "$GITHUB_REPOSITORY" = asenbanskaliev/ASEN
-  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-repeat5-20261203
+  test "$GITHUB_REF" = refs/heads/test/asen-t16-investigation-pair2b-20261203
   test "$GITHUB_JOB" = investigation-broker
   test "$GITHUB_RUN_ATTEMPT" = 1
 else
