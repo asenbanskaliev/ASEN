@@ -247,7 +247,7 @@ function attachInvestigationTransport(root){
       // Actual next public frame gets emitted only after the native read binding
       // and the fsynced reservation. There is no network path for this channel.
       const prior=count===1?null:slot.gate.summary().receipts.at(-1);
-      const nativeBinding=prior===null?null:buildReadBinding(count-1,slot.proposed,prior.readSha256,prior.httpBodySha256);
+      const nativeBinding=prior===null?null:buildReadBinding(count-1,{toolCallId:slot.proposed.id,path:slot.proposed.path},prior.readSha256,prior.httpBodySha256);
       assert.ok(prior===null||prior.nativeWireBound===true);
       writeFrame({schema:"asen.t16.dry.investigation.integrated-request/v1",frame:request,nativeBinding});
       const workerFrame=readFrame();
