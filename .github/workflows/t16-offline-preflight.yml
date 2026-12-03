@@ -8,6 +8,7 @@ on:
       - scripts/t16-rpc-smoke.mjs
       - scripts/t16-rpc-sse-fixture.mjs
       - scripts/t16-rpc-sse-investigation.mjs
+      - scripts/t16-native-multiunit-preflight.mjs
 
 permissions: {}
 concurrency:
@@ -99,7 +100,7 @@ jobs:
               test -x /work/stage/pi-pinned
             ' > "$RUNNER_TEMP/t16-provision.log" 2>&1 ||
             { echo 'Locked dependency provisioning or pinned shim failed (raw log not exported)'; exit 1; }
-      - name: Execute matched native investigation with synthetic local transport
+      - name: Read stock multiunit surfaces without any prompt or tool call
         shell: bash
         run: |
           set -euo pipefail
@@ -110,21 +111,17 @@ jobs:
             "$NODE_IMAGE" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 \
             GIT_OPTIONAL_LOCKS=0 ASEN_T16_OFFLINE_SMOKE=1 \
             /bin/bash -euo pipefail -c '
-              node /work/proof/scripts/t16-rpc-sse-investigation.mjs --self-test >&2
-              node /work/proof/scripts/t16-rpc-sse-investigation.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/investigation
+              node /work/proof/scripts/t16-native-multiunit-preflight.mjs --self-test >&2
+              node /work/proof/scripts/t16-native-multiunit-preflight.mjs /work/asen /work/gentle /work/stage/pi-pinned /tmp/multiunit-preflight
             ' > "$RUNNER_TEMP/t16-ready.json" 2> "$RUNNER_TEMP/t16-smoke.log" ||
-            {
-              if ! grep -xE 'T16_DIAG (workflow|asen|reference) (HOST_PREFLIGHT|LOOPBACK_LISTEN|LAUNCH|RPC_PREFLIGHT|RPC_ENVIRONMENT|RPC_MODEL|RPC_INPUT|RPC_AGENT_START|RPC_MESSAGE|RPC_AGENT_END|RPC_SETTLED|RPC_EXIT|RPC_TOOL_SURFACE|PROBE_WITNESS|BROKER_ARMING|BROKER_METHOD|BROKER_PATH|BROKER_AUTH|BROKER_BODY_LIMIT|BROKER_BODY_READ|BROKER_JSON|BROKER_MODEL|BROKER_TOOLS|BROKER_FIXED_PROMPT|BROKER_REPLAY|BROKER_READ_RESULTS|BROKER_REPLY)' "$RUNNER_TEMP/t16-smoke.log" | tail -n 1; then
-                printf 'T16_DIAG workflow HOST_PREFLIGHT\n'
-              fi
-              exit 1
-            }
+            { echo 'T16_MULTIUNIT_PREFLIGHT_BLOCKED'; exit 1; }
           jq -e --arg a "$ASEN_SHA" --arg g "$GENTLE_SHA" '
-            .candidate == $a and .reference == $g and .investigationSyntheticOnly == true and .syntheticRequests == 4 and
+            .candidate == $a and .reference == $g and .capabilityPreflightOnly == true and
             .hostPi == "1.6.0" and .gentlePinnedPeer == "1.5.2" and .peerParity == false and
-            .providerCalls == 0 and .globalFull == false and
-            ([.asen,.gentle] | all(.started and .cleanRpcExit and .productCommandObserved and .toolRegistryObserved and .syntheticPromptsSent == 1 and .requests == 2 and .fixtureReads == 2 and .fixtureUnchanged and .fixtureAnswerVerified and (.bodyOverOld32KiB|type=="boolean") and (.actualProviderReceiptObserved == false)))
+            .providerCalls == 0 and .observedWriterGrants == 0 and .observedSuccessors == 0 and .globalFull == false and
+            ([.asen,.gentle] | all(.started and .cleanRpcExit and .productCommandObserved and .modelPromptsSent == 0 and .toolsInvoked == 0)) and
+            .asen.shape == {explicitDag:true,exactUnitPaths:true,batchResumePresent:true} and
+            .gentle.shape == {scopedLaunchPresent:true,resultPresent:true,todoFlat:true,launchHasNoDependencyField:true,launchHasNoTypedGrantField:true}
           ' "$RUNNER_TEMP/t16-ready.json" >/dev/null
-          printf 'native_investigation_synthetic=pass\nscoped_reads_per_arm=2\nlocal_synthetic_requests=4\nprovider_calls=0\nreference_peer_parity=false\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
-          jq -r '"asen_body_over_old_32KiB=\(.asen.bodyOverOld32KiB)","reference_body_over_old_32KiB=\(.gentle.bodyOverOld32KiB)"' "$RUNNER_TEMP/t16-ready.json" >> "$GITHUB_STEP_SUMMARY"
+          printf 'multiunit_capability_preflight=pass\nasen_typed_dag=true\ngentle_scoped_dispatch_and_result=true\ngentle_todo_flat=true\nno_writer_grants_or_successors_observed=true\nprompts=0\ntools_invoked=0\nprovider_calls=0\nt16_acceptance=not-tested\n' >> "$GITHUB_STEP_SUMMARY"
 
