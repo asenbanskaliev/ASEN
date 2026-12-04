@@ -1,0 +1,55 @@
+name: T17 disabled receipt contract (read-only, no provider)
+on:
+  push:
+    branches: ['proof/asen-t17-readiness-contract-20261204']
+    paths: ['.github/workflows/t17-synthetic-host-contract.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    name: verify-historical-seams-without-execution
+    if: github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' && github.ref == 'refs/heads/proof/asen-t17-readiness-contract-20261204' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a53e07867cb9780eadb8c9778224d6b409869b41
+          path: historical-read-only
+          persist-credentials: false
+      - name: Pin historical host, supervisor and audit as data only
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git -C historical-read-only rev-parse HEAD)" == a53e07867cb9780eadb8c9778224d6b409869b41 ]]
+          [[ "$(git -C historical-read-only rev-parse HEAD:proof/t17/t17-live-descriptor-host.sh)" == 43a2d8400e07c6384440c4151bc04304b04c2b62 ]]
+          [[ "$(git -C historical-read-only rev-parse HEAD:proof/t17/t17-live-descriptor-supervisor.py)" == ffaa3e59f35af6641ef09da47c0572f3d0ad259e ]]
+          [[ "$(git -C historical-read-only rev-parse HEAD:proof/t17/t17-live-audit.py)" == d4ae3232b76b196387119cc40be3d1f130ce1027 ]]
+          printf '%s\n' 'T17_HISTORICAL_SEAMS_PINNED readOnly=true runHistorical=false'
+  contract:
+    name: independent-read-only-contract-checker
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the exact checker source and run offline synthetic classification
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$PWD/proof/t17/synthetic-outcome/t17-synthetic-host-contract.py"
+          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse HEAD^)" == f9b1f36f579718f749f9c7dfd1faca0a096e59da ]]
+          [[ "$(git hash-object "$proof")" == 479d1b8acb57c6f841894e15bef44717ad389cc6 ]]
+          host_ns="$(readlink /proc/self/ns/net)"
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/unshare --net --pid --fork --mount-proc -- \
+            /usr/bin/setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
+            /bin/bash -euo pipefail -c '
+              [[ "$(id -u)" != 0 && "$(readlink /proc/self/ns/net)" != "$1" ]]
+              [[ -z "$(/usr/sbin/ip -4 route show table all)" && -z "$(/usr/sbin/ip -6 route show table all)" ]]
+              /usr/sbin/ip -j link show | /usr/bin/python3 -I -c "import json,sys; links=json.load(sys.stdin); assert len(links)==1 and links[0][\"ifname\"]==\"lo\" and \"UP\" not in links[0][\"flags\"]"
+              exec /usr/bin/python3 -IB "$2" --self-test
+            ' bash "$host_ns" "$proof"
