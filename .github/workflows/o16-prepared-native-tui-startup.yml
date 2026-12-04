@@ -1,0 +1,51 @@
+name: O16 exact prepared fixture native TUI startup
+on:
+  push:
+    branches: [proof/asen-o16-prepared-native-tui-startup]
+    paths: [.github/workflows/o16-prepared-native-tui-startup.yml, scripts/o16-prepared-native-tui-startup.mjs]
+permissions: {}
+jobs:
+  exact-startup:
+    if: github.ref == 'refs/heads/proof/asen-o16-prepared-native-tui-startup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PIN: 30836b90f931c679b5c6fc22bc42efd2f2da8691
+      IMAGE: 'node:22.19.0-bookworm@sha256:afff6d8c97964a438d2e6a9c96509367e45d8bf93f790ad561a1eaea926303d9'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: proof
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.PIN }}
+          path: asen
+          persist-credentials: false
+      - name: Materialize locked packages and compile only locked PTY offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C proof rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C asen rev-parse HEAD)" = "$PIN"
+          docker pull --platform linux/amd64 "$IMAGE"
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/asen:/work/asen" -w /work/asen "$IMAGE" npm ci --ignore-scripts --no-audit --no-fund
+          docker run --rm --platform linux/amd64 --network=none --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_nodedir=/usr/local -v "$PWD/asen:/work/asen" -w /work/asen "$IMAGE" npm rebuild node-pty --offline --foreground-scripts
+      - name: Start exact prepared fixture in real PTY with no input, then shut down
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 evidence
+          docker run --rm --platform linux/amd64 --read-only --network=none --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 \
+            -v "$PWD/asen:/work/asen:ro" -v "$PWD/proof:/work/proof:ro" -v "$PWD/evidence:/out" "$IMAGE" \
+            node /work/proof/scripts/o16-prepared-native-tui-startup.mjs /work/asen /out/o16-tui-startup.json
+          test -s evidence/o16-tui-startup.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: o16-prepared-native-tui-startup
+          path: evidence/o16-tui-startup.json
+          if-no-files-found: error
+          retention-days: 7
