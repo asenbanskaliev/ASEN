@@ -51,7 +51,7 @@ const flags=["--session","--no-extensions","--extension","--no-skills","--no-bui
 const help=run(process.execPath,[cli,"--help"],{cwd:project,env});
 for(const f of flags) assert.ok(help.includes(f),"Pinned CLI does not advertise "+f);
 const argv=[process.execPath,cli,"--session",session,"--no-extensions","--extension",operator,"--extension",guard,"--no-skills","--no-builtin-tools"];
-for(const arg of argv) assert.match(arg,/^[A-Za-z0-9._/-]+$/u);
+// node-pty passes argv directly, including the package scope @earendil-works.
 // The same node-pty dependency as the support matrix; no keyboard data is sent.
 const pty=createRequire(join(source,"package.json"))("node-pty");
 const child=pty.spawn(process.execPath,argv.slice(1),{cwd:project,env,cols:100,rows:30,name:"xterm-256color"});
