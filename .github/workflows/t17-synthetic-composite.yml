@@ -1,0 +1,113 @@
+name: T17 same-lifecycle synthetic terminal (no provider)
+on:
+  push:
+    branches: ['proof/asen-t17-composite-terminal-20261204']
+    paths: ['.github/workflows/t17-synthetic-composite.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.repository == 'asenbanskaliev/ASEN' && github.event_name == 'push' && github.ref == 'refs/heads/proof/asen-t17-composite-terminal-20261204' && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [verified-zero, unknown-terminal]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      CASE: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate exact predecessor and create pre-capability marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse HEAD^)" == 273b32e03317d88b8f9d66bd622f1b5908eb5732 ]]
+          p="$PWD/proof/t17/synthetic-outcome"
+          printf '%s  %s\n' 5d44ee7fbeb987d9dd440fa3c5b74bc2e55848657377da0b85c446d916131d49 "$p/t17-sender-containment.py" | sha256sum --check --status
+          umask 077
+          mkdir -m 700 -- "$RUNNER_TEMP/t17-composite-arm" "$RUNNER_TEMP/t17-composite-terminal"
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$p/t17-sender-containment.py" arm \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/t17-composite-arm/marker.json"
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$p/t17-synthetic-composite.py" arm \
+            "$CASE" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/t17-composite-arm"
+      - name: Retain immutable pre-capability marker
+        id: arm
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-composite-arm-${{ matrix.case }}
+          path: ${{ runner.temp }}/t17-composite-arm/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Exercise one owned, offline dummy sender lifecycle
+        if: steps.arm.conclusion == 'success' && steps.arm.outputs.artifact-id != ''
+        shell: bash
+        env:
+          ARM_ID: ${{ steps.arm.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARM_ID" =~ ^[1-9][0-9]{0,20}$ ]]
+          p="$PWD/proof/t17/synthetic-outcome"
+          umask 077
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$p/t17-sender-containment.py" test-run \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$ARM_ID" "$RUNNER_TEMP/t17-composite-arm/marker.json" host-root \
+            > "$RUNNER_TEMP/t17-composite-terminal/closure.json"
+      - name: Model terminal-channel interruption at the retention boundary
+        if: matrix.case == 'unknown-terminal'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/t17-composite-terminal/closure.json"
+          rm -- "$RUNNER_TEMP/t17-composite-terminal/closure.json"
+          test -z "$(find "$RUNNER_TEMP/t17-composite-terminal" -type f -print -quit)"
+          printf '%s\n' 'Synthetic interruption of terminal retention; no proof of actual VM loss.'
+      - name: Bind terminal to validated sender closure before external retention
+        if: matrix.case == 'verified-zero'
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$PWD/proof/t17/synthetic-outcome"
+          umask 077
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$p/t17-synthetic-composite.py" seal \
+            "$CASE" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/t17-composite-arm" "$RUNNER_TEMP/t17-composite-terminal"
+      - name: Retain matched terminal only in the complete case
+        if: matrix.case == 'verified-zero'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t17-composite-terminal-verified-zero
+          path: ${{ runner.temp }}/t17-composite-terminal/
+          if-no-files-found: error
+          retention-days: 7
+  classify:
+    name: independent-read-only-composite-classifier
+    needs: fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          pattern: t17-composite-*
+          path: ${{ runner.temp }}/t17-composite-retained
+          merge-multiple: false
+      - name: Derive zero versus unknown from externally retained records
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse HEAD^)" == 273b32e03317d88b8f9d66bd622f1b5908eb5732 ]]
+          root="$RUNNER_TEMP/t17-composite-retained"
+          p="$PWD/proof/t17/synthetic-outcome/t17-synthetic-composite.py"
+          readarray -t paths < <(find "$root" -mindepth 1 -type f -printf '%P\n' | sort)
+          [[ "${paths[*]}" == 't17-composite-arm-unknown-terminal/case.json t17-composite-arm-unknown-terminal/marker.json t17-composite-arm-verified-zero/case.json t17-composite-arm-verified-zero/marker.json t17-composite-terminal-verified-zero/closure.json t17-composite-terminal-verified-zero/terminal.json' ]]
+          for case in verified-zero unknown-terminal; do
+            env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -IB "$p" derive "$case" "$GITHUB_RUN_ID" "$GITHUB_SHA" \
+              "$GITHUB_RUN_ATTEMPT" "$root/t17-composite-arm-$case" "$root/t17-composite-terminal-$case"
+          done
