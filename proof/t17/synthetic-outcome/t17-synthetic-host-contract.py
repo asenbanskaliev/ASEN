@@ -56,6 +56,8 @@ def validate_sender(sender):
 def validate_arm(identity, arm, readback):
     shape(arm, {"identity", "stage", "sequence", "acl"})
     shape(readback, {"identity", "artifact", "digest", "sequence", "acl"})
+    validate_id(arm["identity"])
+    validate_id(readback["identity"])
     need(arm["identity"] == readback["identity"] == identity)
     need(arm["stage"] == "pre-descriptor")
     need(arm["acl"] == readback["acl"] == "owner-only")
@@ -69,6 +71,8 @@ def read_prefix(identity, sender, receipts):
     seen = set()
     for i, receipt in enumerate(receipts):
         shape(receipt, {"identity", "sender", "ordinal", "role", "recordHash"})
+        validate_id(receipt["identity"])
+        validate_sender(receipt["sender"])
         need(receipt["identity"] == identity and receipt["sender"] == sender)
         need(type(receipt["ordinal"]) is int and receipt["ordinal"] == i + 1 and receipt["role"] == ROLES[i])
         hex_id(receipt["recordHash"], H64)
@@ -92,6 +96,8 @@ def classify(identity, sender, arm, readback, receipts, closure, snapshot, termi
             (terminal, {"identity", "sender", "snapshotDigest", "sequence", "complete"}),
         ):
             shape(obj, keys)
+            validate_id(obj["identity"])
+            validate_sender(obj["sender"])
             need(obj["identity"] == identity and obj["sender"] == sender)
         need(closure["armDigest"] == digest(arm) and closure["readbackDigest"] == digest(readback))
         need(closure["closed"] is True and terminal["complete"] is True)
@@ -187,6 +193,14 @@ class ContractTests(unittest.TestCase):
         second[7]["snapshotDigest"]="d"*64
         self.assertEqual(classify(*second)["status"],"unknown")
         self.assertEqual(classify(*first)["status"],"synthetic-complete")
+
+    def test_coercible_identity_types_fail_closed(self):
+        f=fixture()
+        f[3]["identity"]["attempt"]=True
+        self.assertFalse(classify(*f)["preHandoffEvidence"])
+        f=fixture()
+        f[4][1]["sender"]["pid"]=42.0
+        self.assertEqual(classify(*f)["lower"],0)
 
     def test_raw_or_unbounded_payloads_rejected(self):
         for offset in (2,3,5,6,7):
