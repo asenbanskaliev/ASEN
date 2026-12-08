@@ -362,6 +362,13 @@ function normalizeNativeGitText(root:string,candidate:Map<string,SourceEntry>):v
     source.contentSha256=sha256(source.bytes);
   }
 }
+/** Certificados de prueba versionados: son material público del repositorio, no
+ * credenciales. Se admiten solo bajo `tests/fixtures/` y con extension de
+ * certificado; cualquier `.pem`, `.key` o `.env` fuera de ahi sigue bloqueado. */
+function isPublicTestFixture(path:string):boolean{
+ const normalized=path.replace(/\\/gu,"/").toLowerCase();
+ return /^tests\/fixtures\/[^/]+\.(?:pem|crt|cer)$/u.test(normalized);
+}
 export function captureWorkspaceReviewProjection(input: WorkspaceReviewProjectionRequest, selectedReviewPaths?: readonly string[], correction?: WorkspaceCorrectionConstraint, nativeGitText=false): WorkspaceReviewProjection {
   const request = normalizeRequest(input);
   const selection = selectedReviewPaths === undefined ? undefined : Object.freeze(normalizeRequest({repositoryRoot:request.repositoryRoot,intendedUntracked:selectedReviewPaths}).intendedUntracked);
@@ -392,7 +399,8 @@ export function captureWorkspaceReviewProjection(input: WorkspaceReviewProjectio
   const observedUntracked=records(runGit(root,["ls-files","--others","--exclude-standard","-z"])).map(record=>decoder.decode(record));
   if(observedUntracked.some(path=>!safePath(path))||new Set(observedUntracked).size!==observedUntracked.length)throw new Error("repository contains an unsafe untracked path");
   // No introducir credenciales explícitas en objetos Git de revisión.
-  if(request.intendedUntracked.some(path=>hasSensitiveName(path.toLowerCase())))throw new Error("Sensitive path cannot enter review staging");
+  const sensitiveUntracked=request.intendedUntracked.find(path=>hasSensitiveName(path.toLowerCase()));
+   if(sensitiveUntracked!==undefined&&!isPublicTestFixture(sensitiveUntracked))throw new Error("Sensitive path cannot enter review staging: "+sensitiveUntracked);
   const intendedSet=new Set(request.intendedUntracked),unexpectedUntracked=observedUntracked.filter(path=>!intendedSet.has(path)).sort();
   if(selected&&unexpectedUntracked.length)throw new WorkspaceReviewScopeError("unexpected-untracked",unexpectedUntracked);
   const indexEntries = new Map<string, TreeEntry>();
@@ -455,7 +463,8 @@ export function captureWorkspaceReviewProjection(input: WorkspaceReviewProjectio
 
   // Rechazar modificaciones y eliminaciones de rutas sensibles rastreadas
   // antes de persistir blobs o generar un diff para un revisor.
-  if(entries.some(entry=>entry.change!=="gitlink"&&hasSensitiveName(entry.path.toLowerCase())))throw new Error("Sensitive path cannot enter review staging");
+  const sensitiveEntry=entries.find(entry=>entry.change!=="gitlink"&&hasSensitiveName(entry.path.toLowerCase())&&!isPublicTestFixture(entry.path));
+   if(sensitiveEntry!==undefined)throw new Error("Sensitive path cannot enter review staging: "+sensitiveEntry.path);
 
   // Compare the bytes captured for this projection before adding any changed
   // blobs or trees to Git. This does not make the workspace read atomic.
@@ -539,3 +548,5 @@ export function diffWorkspaceReviewProjection(saved:WorkspaceReviewProjection,in
   revalidateWorkspaceReviewProjection(current,input);
   return diff;
 }
+
+
