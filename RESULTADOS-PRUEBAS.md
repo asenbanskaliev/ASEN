@@ -302,3 +302,7 @@ Arnés `scripts/r2-two-writers.mjs`, reutilizando `prepareParallelWorkerWorktree
 Causa del fallo previo: **no era autenticación**. El arnés limitaba la salida retenida a 60 KB, el turno RPC de Pi la excedía y el runner mataba el árbol. Corregido a los límites reales del runner (1 MB retenido, 8 MB de stream).
 
 Cubre objetivos 05 y adicional 07 con evidencia real: dos procesos, escrituras aisladas y simultáneas, sin duplicados.
+
+## R25 — Verificación remota del corte de coordinación
+
+Corte: `96a672b3814652855f1801de34a43afdca075b67`. [CI](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241535) registró dos causas: mensaje de bloqueo desactualizado en la prueba de partición ODD (Windows y Ubuntu), y fallo en la prueba de colisión del anfitrión Pi que determina la admisión en la matriz agregada (Windows, Ubuntu y macOS). Las 24 celdas host de Pi 1.2.0 y 1.6.0 se ejecutaron por separado y produjeron recibos, pero no convierten en verde el gate agregado. [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241587) pasó; Phase 0 Architecture, Pi 1.2 runtime evidence y CI rápida pasaron, y Pi Free Smoke quedó omitida. No se ejecutó aquí un ensayo de proveedor ni la aceptación integral.

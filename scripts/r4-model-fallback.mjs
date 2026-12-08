@@ -22,12 +22,12 @@
  * tree, real linked worktree of the source common directory).
  *
  * One Writer, one exact write path, no commit and no merge. The primary model
- * is deliberately invalid; the alternative must do the single write after Pi
- * confirms the switch.
+ * responde HTTP 429 desde loopback después de que Pi lo confirme. La alternativa
+ * simulada es el modo predeterminado; nunca abre tráfico externo.
  *
  * Usage:
  *   node --import tsx scripts/r4-model-fallback.mjs --repo <root>
- *     [--primary <provider/id>] [--fallback <provider/id>] [--report <file>]
+ *     [--live-nvidia] [--report <file>]
  *     [--timeout-ms <n>] [--cleanup]
  *
  * Exit code 0 only when the primary attempt fails with a fallback-eligible
@@ -39,11 +39,11 @@
 import {execFileSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
-import {homedir,tmpdir} from "node:os";
+import {tmpdir} from "node:os";
 import {dirname,isAbsolute,join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {Dispatcher} from "../src/agents/dispatcher.js";
-import {PiProcessRunner,configuredPiProviderCredential} from "../src/agents/pi-process-runner.js";
+import {PiProcessRunner} from "../src/agents/pi-process-runner.js";
 import {EvidenceStore} from "../src/evidence/store.js";
 import {deriveOddFacts,planOddRoute} from "../src/flow/odd-routing.js";
 import {buildOrchestrationPlan} from "../src/orchestration/orchestrator.js";
@@ -56,21 +56,13 @@ import {validateParallelWorkerUnits} from "../src/runtime/agents/parallel-worktr
 import {sameWorkspaceIdentityPath} from "../src/runtime/workspace-store.js";
 import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt-validator.js";
 import {classifyAssistantError,shouldFallback} from "../src/runtime/lifecycle/model-fallback-policy.js";
+import {PRIMARY,OFFLINE_ALTERNATIVE,NVIDIA_ALTERNATIVE,startR4Loopback} from "./r4-loopback-provider.mjs";
 
-const DEFAULT_PRIMARY="openai/modelo-inexistente-para-forzar-fallo";
-const DEFAULT_FALLBACK="openai/gpt-6.1-sol";
 const DEFAULT_TIMEOUT_MS=240_000;
 const MAX_TIMEOUT_MS=1_800_000;
 const WRITE_PATH="r4-model-fallback.txt";
 const TASK_ID="r4-writer";
 const SESSION_ID="r4-session";
-// Only the credential names PiProcessRunner accepts. OpenAI is intentionally
-// absent: it must be configured in Pi itself, never smuggled through the host.
-const CREDENTIAL_BY_PROVIDER=Object.freeze({
-  openrouter:"OPENROUTER_API_KEY",llm7:"LLM7_API_KEY",groq:"GROQ_API_KEY",
-  nvidia:"NVIDIA_API_KEY",ollama:"OLLAMA_API_KEY"
-});
-const MODEL_PATTERN=/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._\/-]*$/u;
 const SKILL_PATH_PATTERN=/^skills\/asen-[a-z-]+\/SKILL\.md$/u;
 
 class Stop extends Error{}
@@ -125,30 +117,6 @@ function boundedStderr(value,limit=2048){
   return text.length<=limit?text:`…${text.slice(-limit)}`;
 }
 
-function piConfigDirectory(){
-  const override=process.env.PI_CODING_AGENT_DIR;
-  const home=process.env.HOME??process.env.USERPROFILE??homedir();
-  if(!override)return join(home,".pi","agent");
-  if(override.startsWith("file:"))return fileURLToPath(override);
-  if(override==="~")return home;
-  if(override.startsWith("~/")||override.startsWith("~\\"))return join(home,override.slice(2));
-  return resolve(override);
-}
-
-/** Which auth the runner will use, by name only: no value, no file content. */
-function authMode(credential,model){
-  if(credential)return "env";
-  try{
-    const file=join(piConfigDirectory(),"auth.json");
-    if(!existsSync(file))return "missing";
-    const parsed=JSON.parse(readFileSync(file,"utf8"));
-    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return "missing";
-    const provider=model.slice(0,model.indexOf("/"));
-    const entry=Object.hasOwn(parsed,provider)?parsed[provider]:undefined;
-    return entry&&typeof entry==="object"?"pi-config":"missing";
-  }catch{return "missing";}
-}
-
 function classifyWriterOutput(output){
   if(!output)return "writer-error";
   if(/child model selection was not confirmed/iu.test(output))return "model-not-confirmed";
@@ -169,7 +137,7 @@ function classifyWriterOutput(output){
 
 function parseOptions(argv){
   const options={
-    repo:undefined,primary:DEFAULT_PRIMARY,fallback:DEFAULT_FALLBACK,report:undefined,
+    repo:undefined,primary:PRIMARY,fallback:OFFLINE_ALTERNATIVE,liveNvidia:false,report:undefined,
     timeoutMs:DEFAULT_TIMEOUT_MS,cleanup:false,help:false
   };
   for(let index=0;index<argv.length;index++){
@@ -179,8 +147,7 @@ function parseOptions(argv){
       return value;
     };
     if(argument==="--repo")options.repo=take();
-    else if(argument==="--primary")options.primary=take();
-    else if(argument==="--fallback")options.fallback=take();
+    else if(argument==="--live-nvidia"){options.liveNvidia=true;options.fallback=NVIDIA_ALTERNATIVE;}
     else if(argument==="--report")options.report=take();
     else if(argument==="--timeout-ms"){
       const value=Number(take());
@@ -194,11 +161,6 @@ function parseOptions(argv){
   }
   if(options.help)return options;
   if(!options.repo)throw new Error("--repo <root> is required");
-  for(const [name,value] of [["--primary",options.primary],["--fallback",options.fallback]])
-    if(value!==value.trim()||value.length>256||!MODEL_PATTERN.test(value))
-      throw new Error(`${name} must be a provider/model identifier`);
-  if(options.primary===options.fallback)
-    throw new Error("--fallback must differ from --primary; an alternative is required");
   return options;
 }
 
@@ -209,21 +171,13 @@ function printHelp(){
     "Usage: node --import tsx scripts/r4-model-fallback.mjs --repo <root> [options]",
     "",
     "  --repo <root>       Exact clean Git repository to branch the worktree from (required).",
-    `  --primary <id>      Model that must fail, provider/id (default ${DEFAULT_PRIMARY}).`,
-    `  --fallback <id>     Consented alternative, provider/id (default ${DEFAULT_FALLBACK}).`,
+    "  --live-nvidia       Alternativa NVIDIA; exige autorización externa del SHA en GitHub Actions.",
     "  --report <file>     Also write the JSON report to this private file.",
     `  --timeout-ms <n>    Per-attempt budget, 1000..${MAX_TIMEOUT_MS} (default ${DEFAULT_TIMEOUT_MS}).`,
     "  --cleanup           On PASS, remove the generated worktree and prune metadata.",
     "  --help              Show this help.",
     ""
   ].join("\n"));
-}
-
-function providerCredential(model){
-  const override=configuredPiProviderCredential(process.env);
-  if(override)return override;
-  const provider=model.slice(0,model.indexOf("/")),name=CREDENTIAL_BY_PROVIDER[provider];
-  return name&&process.env[name]?name:undefined;
 }
 
 function piLaunch(packageRoot){
@@ -233,9 +187,7 @@ function piLaunch(packageRoot){
       ?{command:override,rpcArgs:["--mode","rpc"],kind:"explicit-executable"}
       :{command:process.env.COMSPEC??"cmd.exe",
         rpcArgs:["/d","/s","/c",override,"--mode","rpc"],kind:"explicit-executable"};
-  // Prefer the audited Pi SDK that ships with ASEN: the runner's shared-OAuth
-  // path accepts only that exact version, and it is the supported launch for an
-  // OAuth provider with a configured alternative.
+  // Preferir el Pi fijado por el lockfile del candidato.
   const sdkCli=resolve(packageRoot,"node_modules","@earendil-works","pi-coding-agent","dist","cli.js");
   if(existsSync(sdkCli))
     return {command:process.execPath,rpcArgs:[sdkCli,"--mode","rpc"],kind:"native-sdk"};
@@ -298,7 +250,9 @@ function createReport(options){
     status:"FAIL",
     reason:null,
     summary:null,
-    costUnknown:true,
+    providerMode:options.liveNvidia?"nvidia-live":"loopback-simulated",
+    controlledFailure:null,
+    costUnknown:options.liveNvidia,
     problems:[],
     primary:options.primary,
     fallback:options.fallback,
@@ -341,13 +295,17 @@ async function main(){
   let scratch;
   let worktreeRoot;
   let removedWorktree=false;
+  let loopback;
+  const previousPiConfig=process.env.PI_CODING_AGENT_DIR;
+  const previousPiOffline=process.env.PI_OFFLINE;
+  const previousPiVersionCheck=process.env.PI_SKIP_VERSION_CHECK;
 
   try{
     if(!existsSync(join(packageRoot,"extensions","authority.ts")))
       stop("package-root","The ASEN authority extension is missing under the harness package root");
-    const credential=providerCredential(options.primary);
-    report.providerCredential=credential?`env:${credential}`:"pi-config";
-    report.auth=authMode(credential,options.primary);
+    const credential=options.liveNvidia?"NVIDIA_API_KEY":undefined;
+    report.providerCredential=credential?`env:${credential}`:"loopback-only";
+    report.auth=credential?"env":"private-fixture";
 
     const requested=resolve(options.repo);
     if(!existsSync(requested))stop("repo-missing",`--repo does not exist: ${requested}`);
@@ -357,6 +315,14 @@ async function main(){
       stop("repo-root-mismatch","--repo must be the exact Git top-level directory");
     report.repo.root=root;
     report.repo.baseRevision=git(root,"rev-parse","HEAD");
+    if(options.liveNvidia){
+      // Estos marcadores deben proceder de una puerta de autorización externa;
+      // este arnés no la sustituye ni declara que se haya acreditado coste cero.
+      const head=report.repo.baseRevision;
+      if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_RUN_ATTEMPT!=="1"||
+         process.env.ASEN_EXPECTED_SHA!==head||process.env.ASEN_R4_NVIDIA_APPROVED_SHA!==head||!process.env.NVIDIA_API_KEY)
+        stop("nvidia-not-authorized","NVIDIA real requiere aprobación externa para el SHA exacto y clave de GitHub Actions.");
+    }
     report.repo.cleanBefore=gitStatus(root).trim()==="";
     if(!report.repo.cleanBefore)
       stop("source-dirty","The source repository must be clean before preparing the worktree");
@@ -450,6 +416,18 @@ async function main(){
       writeStarts:[],writeEnds:0,writeErrors:0,toolErrors:0
     };
 
+    loopback=await startR4Loopback({offline:!options.liveNvidia,writePath:WRITE_PATH,content,
+      primarySelected:()=>state.selectedPrimary,
+      alternativeSelected:()=>state.switches.length===1&&state.switches[0].to===options.fallback&&
+        state.consents.length===1&&state.consents[0].approved});
+    const config=join(scratch.base,"agent");
+    mkdirSync(config,{mode:0o700});
+    writeFileSync(join(config,"models.json"),JSON.stringify(loopback.models),{mode:0o600,flag:"wx"});
+    process.env.PI_CODING_AGENT_DIR=config;
+    if(!options.liveNvidia)process.env.PI_OFFLINE="1";
+    else delete process.env.PI_OFFLINE;
+    process.env.PI_SKIP_VERSION_CHECK="1";
+
     const launch=piLaunch(packageRoot);
     report.launch={kind:launch.kind,command:launch.command===process.execPath?"node":launch.command};
     const runner=new PiProcessRunner({
@@ -491,8 +469,8 @@ async function main(){
           attempt.sessionId===SESSION_ID&&
           sameWorkspaceIdentityPath(attempt.projectId,worktreeRoot)&&
           attempt.to===options.fallback&&
-          state.selectedPrimary&&
-          state.consents.filter(entry=>entry.approved).length===0;
+          state.selectedPrimary&&loopback.receipt().primary429===1&&
+          state.consents.length===0;
         state.consents.push({at,to:attempt.to,approved});
         return approved;
       },
@@ -520,7 +498,7 @@ async function main(){
     const request={
       id:`${TASK_ID}:worker`,role:"worker",repository:worktreeRoot,isolationKey:SESSION_ID,
       candidate,writeSurfaces:[WRITE_PATH],skillContext,skillPaths,writerAdmission,
-      model:options.primary,thinking:"minimal",
+      model:options.primary,thinking:"off",
       modelFallback:{chain:[{model:options.fallback}]},
       prompt
     };
@@ -616,7 +594,8 @@ async function main(){
       :report.failurePhase==="provider"
         ?"A provider-turn failure was classified by the shared policy."
         :null;
-    if(report.attempts[0])report.attempts[0].providerAttemptObserved=failures.length>0;
+    const http=loopback.receipt();
+    if(report.attempts[0])report.attempts[0].providerAttemptObserved=http.primary429===1;
 
     // Acceptance: a fallback-eligible primary failure, one consent, one
     // confirmed switch, one exact write performed by the alternative.
@@ -631,9 +610,15 @@ async function main(){
           `primary failed with category ${primaryCategory}; ${shouldFallback(primaryCategory)?
             "the policy allows an alternative but Pi did not complete a switch":"the policy does not permit an alternative for this category"}`
           :"no closed failure category was observed for the primary attempt"});
+    if(primaryCategory!=="rate_limit"||firstSwitch?.category!=="rate_limit"||!shouldFallback(primaryCategory??undefined))
+      problems.push({code:"primary-not-rate-limit"});
+    if(http.primary429!==1||http.rejected!==0)
+      problems.push({code:"loopback-sequence",detail:`429: ${http.primary429}, rechazos: ${http.rejected}`});
+    if(!options.liveNvidia&&(http.alternativeRequests!==2||http.writeOffered!==1||http.finalResponses!==1))
+      problems.push({code:"offline-alternative-sequence"});
     if(state.switches.length>1)
       problems.push({code:"multiple-model-switches",detail:`${state.switches.length} switches observed`});
-    if(state.consents.filter(entry=>entry.approved).length>1)
+    if(state.consents.length!==1||!state.consents[0].approved)
       problems.push({code:"multiple-consents",detail:`${state.consents.length} consent decisions observed`});
     if(report.switch.fired&&!state.consents.some(entry=>entry.approved))
       problems.push({code:"fallback-not-authorized",
@@ -644,7 +629,7 @@ async function main(){
     if(report.switch.fired&&writesAfterSwitch.length===0)
       problems.push({code:"write-not-after-fallback",
         detail:"No write started after the confirmed model switch"});
-    if(write.present&&!write.exactBytes)
+    if(!write.exactBytes)
       problems.push({code:"write-content-mismatch",
         detail:`expected ${write.expectedSha256}, observed ${write.observedSha256??"missing"}`});
     if(!write.exactScope)
@@ -664,6 +649,14 @@ async function main(){
     if(!(error instanceof Stop))
       problems.push({code:"exception",detail:sanitize(error instanceof Error?error.message:String(error))});
   }finally{
+    if(loopback){
+      try{await loopback.close();}
+      catch{problems.push({code:"loopback-cleanup-failed"});}
+      report.controlledFailure=loopback.receipt();
+    }
+    for(const [name,value] of [["PI_CODING_AGENT_DIR",previousPiConfig],["PI_OFFLINE",previousPiOffline],["PI_SKIP_VERSION_CHECK",previousPiVersionCheck]]){
+      if(value===undefined)delete process.env[name];else process.env[name]=value;
+    }
     report.status=problems.length===0?"PASS":"FAIL";
     report.reason=problems.length?problems[0].code:null;
     report.summary=report.status==="PASS"

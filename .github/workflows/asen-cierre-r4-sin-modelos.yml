@@ -1,0 +1,36 @@
+name: R4 Writer con 429 simulado
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  r4-loopback:
+    if: github.head_ref == 'work/asen-cierre-30-20261208' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Verificar el corte e instalar dependencias fijadas
+        run: |
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          npm ci --no-audit --no-fund
+      - name: Verificar el proveedor sintético local
+        run: node --test tests/r4-loopback-provider.test.mjs
+      - name: Ejecutar Pi con alternativa sintética y sin secretos
+        run: node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4.json" --cleanup
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: r4-simulado-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/asen-r4.json
+          retention-days: 7
+          if-no-files-found: warn

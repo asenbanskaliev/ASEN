@@ -12,7 +12,7 @@ const fixtureGit=(dir:string,...args:string[])=>execFileSync("git",["-C",dir,...
 
 test("exclusive workspace writer rejects concurrent owners, stale revisions and unauthorized paths",t=>{
  const root=mkdtempSync(join(tmpdir(),"asen-writer-lease-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
- const git=(...args:string[])=>execFileSync("git",["-C",root,...args],{encoding:"utf8"}).trim();
+ const git=(...args:string[])=>fixtureGit(root,...args);
  git("init","-q");git("config","user.name","ASEN test");git("config","user.email","asen@example.invalid");
  writeFileSync(join(root,"target.txt"),"base\n");git("add","target.txt");git("commit","-qm","base");
  const head=git("rev-parse","HEAD"),args={root,expectedHead:head,authorizationId:"fresh",allowedPaths:["target.txt"]};
@@ -28,7 +28,7 @@ test("exclusive workspace writer rejects concurrent owners, stale revisions and 
 
 test("writer lease is exclusive across independent Node processes and releases cleanly",async t=>{
  const root=mkdtempSync(join(tmpdir(),"asen-writer-process-race-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
- const git=(...args:string[])=>execFileSync("git",["-C",root,...args],{encoding:"utf8"}).trim();
+ const git=(...args:string[])=>fixtureGit(root,...args);
  git("init","-q");git("config","user.name","ASEN test");git("config","user.email","asen@example.invalid");writeFileSync(join(root,"target.txt"),"base\n");git("add","target.txt");git("commit","-qm","base");
  const head=git("rev-parse","HEAD"),moduleUrl=pathToFileURL(join(process.cwd(),"src/runtime/lifecycle/workspace-writer-lease.ts")).href;
  const script=`import {acquireWorkspaceWriter} from ${JSON.stringify(moduleUrl)};const lease=acquireWorkspaceWriter({root:process.env.ASEN_TEST_ROOT,expectedHead:process.env.ASEN_TEST_HEAD,authorizationId:"process-owner",allowedPaths:["target.txt"]});console.log("LOCKED");process.stdin.once("data",()=>{lease.release();process.exit(0)});`;
@@ -42,7 +42,7 @@ test("writer lease is exclusive across independent Node processes and releases c
 
 test("a process death releases an orphaned lease only after its recorded owner is gone",async t=>{
  const root=mkdtempSync(join(tmpdir(),"asen-writer-orphan-process-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
- const git=(...args:string[])=>execFileSync("git",["-C",root,...args],{encoding:"utf8"}).trim();
+ const git=(...args:string[])=>fixtureGit(root,...args);
  git("init","-q");git("config","user.name","ASEN test");git("config","user.email","asen@example.invalid");writeFileSync(join(root,"target.txt"),"base\n");git("add","target.txt");git("commit","-qm","base");
  const head=git("rev-parse","HEAD"),moduleUrl=pathToFileURL(join(process.cwd(),"src/runtime/lifecycle/workspace-writer-lease.ts")).href;
  const script=`import {acquireWorkspaceWriter} from ${JSON.stringify(moduleUrl)};acquireWorkspaceWriter({root:process.env.ASEN_TEST_ROOT,expectedHead:process.env.ASEN_TEST_HEAD,authorizationId:"doomed",allowedPaths:["target.txt"]});console.log("LOCKED");setInterval(()=>{},1000);`;
@@ -55,7 +55,7 @@ test("a process death releases an orphaned lease only after its recorded owner i
 
 test("a crash during lock preparation leaves no canonical lock and orphan temp files do not block writers",t=>{
  const root=mkdtempSync(join(tmpdir(),"asen-writer-temp-crash-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
- const git=(...args:string[])=>execFileSync("git",["-C",root,...args],{encoding:"utf8"}).trim();
+ const git=(...args:string[])=>fixtureGit(root,...args);
  git("init","-q");git("config","user.name","ASEN test");git("config","user.email","asen@example.invalid");writeFileSync(join(root,"target.txt"),"base\n");git("add","target.txt");git("commit","-qm","base");
  const gitDir=git("rev-parse","--absolute-git-dir"),orphan=join(gitDir,"asen-t05-writer.lock.tmp-dead-owner-partial");writeFileSync(orphan,"partial owner record");
  const lease=acquireWorkspaceWriter({root,expectedHead:git("rev-parse","HEAD"),authorizationId:"after-temp-crash",allowedPaths:["target.txt"]});
@@ -64,7 +64,7 @@ test("a crash during lock preparation leaves no canonical lock and orphan temp f
 
 test("writer verification preserves and rejects a modification outside the granted file",t=>{
  const root=mkdtempSync(join(tmpdir(),"asen-writer-outside-scope-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
- const git=(...args:string[])=>execFileSync("git",["-C",root,...args],{encoding:"utf8"}).trim();
+ const git=(...args:string[])=>fixtureGit(root,...args);
  git("init","-q");git("config","user.name","ASEN test");git("config","user.email","asen@example.invalid");writeFileSync(join(root,"target.txt"),"base\n");git("add","target.txt");git("commit","-qm","base");
  const lease=acquireWorkspaceWriter({root,expectedHead:git("rev-parse","HEAD"),authorizationId:"scoped",allowedPaths:["target.txt"]});
  writeFileSync(join(root,"outside.txt"),"preserve me\n");
@@ -89,7 +89,7 @@ test("EF-303 writer admission rejects aliased or ambiguous exact scopes before f
 test("EF-303 writer lease rejects symlink scopes and a symlink swap after admission",t=>{
  if(process.platform==="win32"){t.skip("POSIX symlink test requires link creation privilege");return;}
  const root=mkdtempSync(join(tmpdir(),"asen-writer-symlink-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
- const git=(...args:string[])=>execFileSync("git",["-C",root,...args],{encoding:"utf8"}).trim();
+ const git=(...args:string[])=>fixtureGit(root,...args);
  git("init","-q");git("config","user.name","ASEN writer");git("config","user.email","asan@example.invalid");
  writeFileSync(join(root,"target.txt"),"original\n");git("add","target.txt");git("commit","-qm","base");
  const authorization={root,expectedHead:git("rev-parse","HEAD"),authorizationId:"path-bound",allowedPaths:["link.txt"]};

@@ -315,7 +315,8 @@ const terminalErrors:unknown[]=[];
     const assertDualBlocked=async(label:string)=>{
      const blocked=await resume(label,"dual");
      assert.equal(blocked.detail.status,"blocked",JSON.stringify(blocked.detail));
-     assert.match(blocked.detail.reason,/dos modelos juez autenticados, distintos entre sí y de todos los Writers/u);
+     assert.match(blocked.detail.reason,/dos modelos juez autenticados y distintos entre sí/u);
+     assert.match(blocked.detail.reason,/diferentes de todos los Writers observados/u);
      assert.deepEqual(blocked.prompts,[],label);
     };
     for(const count of [1,2]){

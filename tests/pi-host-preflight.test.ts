@@ -128,7 +128,7 @@ test("partial host registration remains inert and requires a controlled Pi reloa
 });
 
 test("command and tool collisions stop every registration before host mutation",async()=>{
- for(const state of [productionHost([{name:"asen"}]),productionHost([],[{name:"asen_ask_choice"}]),productionHost([],[{name:"ask_user_question"}]),productionHost([{name:"asen-task-agents"}])]){
+ for(const state of [productionHost([{name:"asen"}]),productionHost([],[{name:"asen_ask_choice"}]),productionHost([],[{name:"asen_ask_question"}]),productionHost([{name:"asen-task-agents"}])]){
   // The missing reservation must fail before registration, without opening stores even on RED.
   const activate=state.commandInventory.some((row:any)=>row.name==="asen-task-agents")
    ?createPiExtension({enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false}):asen;
@@ -136,6 +136,33 @@ test("command and tool collisions stop every registration before host mutation",
   assert.equal(state.commands.size,0);assert.equal(state.tools.size,0);
   assert.match(state.messages.join("\n"),/host preflight failed/);
  }
+});
+
+test("conserva los alias de compatibilidad que ya ofrece el anfitrión",async()=>{
+ const home=mkdtempSync(path.join(tmpdir(),"asen-pi-compat-inventory-")),prior=process.env.ASEN_NO_SKILL_REGISTRY;
+ const external=["ask_user_choice","ask_user_question","codegraph"].map(name=>({name}));
+ const state=productionHost([],external);
+ const registrations:string[]=[];
+ const original=state.host.registerTool.bind(state.host);
+ state.host.registerTool=tool=>{
+  registrations.push(tool.name);
+  assert.ok(!external.some(entry=>entry.name===tool.name),`El anfitrión ya ofrece ${tool.name}`);
+  original(tool);
+ };
+ process.env.ASEN_NO_SKILL_REGISTRY="1";
+ try{
+  createPiExtension({homeDir:()=>home,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})(state.host as any);
+  const bootstrap=state.events.get("session_start")![0]!;
+  await bootstrap({},state.context());
+  assert.ok(state.commands.has("asen"));
+  assert.ok(state.tools.has("asen_ask_choice"));
+  assert.ok(state.tools.has("asen_ask_question"));
+  assert.equal(state.messages.some(message=>message.includes("host preflight failed")),false);
+  assert.deepEqual(external.map(entry=>entry.name),["ask_user_choice","ask_user_question","codegraph"]);
+  const first=[...registrations];
+  await bootstrap({},state.context());
+  assert.deepEqual(registrations,first);
+ }finally{await shutdown(state);if(prior===undefined)delete process.env.ASEN_NO_SKILL_REGISTRY;else process.env.ASEN_NO_SKILL_REGISTRY=prior;rmSync(home,{recursive:true,force:true});}
 });
 
 test("unsupported execution mode fails before any runtime registration",async()=>{
