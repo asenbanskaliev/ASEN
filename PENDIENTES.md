@@ -24,8 +24,8 @@
 
 | ID | Pendiente | Cierre |
 |---|---|---|
-| A9 | Sólo se infieren los riesgos 1/2/3/6 | **CERRADO 08/12 con autorización del propietario**: `concurrent_shared_state` infiere el 4; `external_write`/`destructive_git` infieren el 5. Coste aceptado: esos planes no se particionan |
-| A10 | Dos jueces pueden compartir proveedor | **CERRADO 08/12 con autorización del propietario**: la doble revisión explícita exige proveedores distintos en la ruta ordinaria y en la nativa, antes de gastar llamadas |
+| A9 | Sólo se infieren los riesgos 1/2/3/6 | **CERRADO 08/12 con autorización del propietario**: `concurrent_shared_state` infiere el 4 y `external_write`/`destructive_git` el 5. Coste aceptado y registrado en ADR-0003 |
+| A10 | Dos jueces pueden compartir proveedor | **CERRADO 08/12 (ADR-0004)**: mismo fabricante permitido por defecto con modelos distintos y jueces ciegos; fabricantes distintos sólo con `ASEN_REQUIRE_VENDOR_DIVERSITY=1` |
 | A11 | El límite durable de dos rondas no está cableado a la ruta viva | **CERRADO COMO DOCUMENTACIÓN 08/12**: el invariante real es **más estricto**. Un solo revisor: una corrección acotada y de un solo uso (`bounded-correction` + `reserveCorrectionSlot`). Doble revisión: tras un fallo exige **nuevo plan ODD/candidato**, no rejuicio sobre el mismo árbol (`judgment-day.ts:60`, `odd-agent-review-flow.ts:114-165`). El ledger `dual-rejudgment` queda como API experimental no cableada |
 | A12 | `routineWaiver` vs ayuda | **CERRADO 08/12: falso positivo.** La ayuda (asen.ts:1452) admite la excepción YOLO («when the host guard admits it») y el código la implementa en `primary-tool-policy.ts:140-146`. No hay contradicción; no se cambia comportamiento |
 | A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
@@ -71,7 +71,7 @@
 | E4 | 18: matriz tres sistemas × cuatro modos sobre el SHA actual | recibos por celda o celdas marcadas como no ejecutadas |
 | E5 | Gate de cierre de 18 clavado a Pi **1.2.0** | **CERRADO 08/12**: la matriz exige una única versión soportada (1.2.0 o 1.6.0) y mezclar versiones bloquea. `flow-closure-evidence.test.ts` 8/8 |
 | E6 | El job de cierre puede quedar verde sin ensayo | **CERRADO 08/12: falso positivo parcial.** Exige 12 celdas Pi reales y `point18.status=evidence-ready...`; que 16/17 estén bloqueados es el diseño correcto sin proveedor |
-| E7 | M6 sin código de attestation (`attestation|sigstore|oidc` en `src` = 0) | implementar o declarar la procedencia como no criptográfica |
+| E7 | M6 sin código de attestation (`attestation\&#124;sigstore\&#124;oidc` en `src` = 0) | implementar o declarar la procedencia como no criptográfica |
 | E8 | CTX-3 deduplica sólo dentro de 15 min y no mide ahorro de contexto inyectado | métrica de ahorro o aceptación explícita del límite |
 | E9 | CTX-6 tiene selector reversible pero sin auditor independiente ni medición | auditoría y CI del SHA exacto |
 
@@ -124,6 +124,8 @@ No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo fac
 | `RuntimeRoutingMetadata.actual` | `profiles.ts:34` | Contrato de salida con valor fijo | **NO ES DEFECTO** |
 
 Regla: no se elimina ni se cablea ningún campo sin decidir antes su contrato; eliminar puede romper consumidores externos (scripts y JSON publicados).
+
+
 
 
 

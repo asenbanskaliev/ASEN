@@ -7,7 +7,7 @@ import {preparePrivateFile} from "../../io/private-file.js";
 import {atomicWriteText} from "../../io/atomic-write.js";
 import {withExclusiveFileLock} from "../../io/exclusive-file-lock.js";
 import {loadReceiptSigningKey} from "../../evidence/review-receipt.js";
-import {exactReviewModel,reviewIdentityEvidence,splitPiModelIdentity} from "../../review/model-identity.js";
+import {exactReviewModel,reviewIdentityEvidence,splitPiModelIdentity,reviewModelVendor} from "../../review/model-identity.js";
 import {summarizeFlowUsage,type FlowUsage} from "../agents/flow-metrics.js";
 import {execFileSync} from "node:child_process";
 import {mkdtempSync,rmSync,realpathSync,lstatSync,fstatSync,openSync,closeSync,readSync,writeFileSync,fsyncSync,constants,type Stats} from "node:fs";
@@ -56,8 +56,8 @@ export async function reviewNativeIntegratedCandidate(input:{
  const author={provider:provider!,id:parts.join("/")};
  const available=availableIndependentPiReviewers(filtered,author);
  const a=exactReviewModel(available,input.judgeA?.model),b=exactReviewModel(available,input.judgeB?.model);
- if(!a||!b||reviewModelIdentityKey(a)===reviewModelIdentityKey(b)||a.provider===b.provider||input.judgeA?.thinking!==undefined||input.judgeB?.thinking!==undefined)
-  return blocked("Configura dos modelos juez autenticados, distintos entre sí, de distinto proveedor y de todos los Writers observados. Este transporte no aplica esfuerzo por llamada.");
+ if(!a||!b||reviewModelIdentityKey(a)===reviewModelIdentityKey(b)||(process.env.ASEN_REQUIRE_VENDOR_DIVERSITY==="1"&&reviewModelVendor(a)===reviewModelVendor(b))||input.judgeA?.thinking!==undefined||input.judgeB?.thinking!==undefined)
+  return blocked("Configura dos modelos juez autenticados y distintos entre sí (y de distinto fabricante si ese requisito está configurado), diferentes de todos los Writers observados. Este transporte no aplica esfuerzo por llamada.");
  const validate=async()=>{
   if(input.signal?.aborted)throw new Error("Revisión cancelada");
   await input.validate();readNativeIntegrationDiff(candidate);
@@ -454,7 +454,7 @@ async function verifyCheckpoint(input:CheckpointInput,expected?:string){
   if(models.length!==2||models.some(model=>!model)||!authors.length||authors.some(model=>!model)||
    data.judges.some(judge=>judge.evidence==="unknown")||
    new Set(models.map(model=>reviewModelIdentityKey(model!))).size!==2||
-   models[0]!.provider===models[1]!.provider||
+   (process.env.ASEN_REQUIRE_VENDOR_DIVERSITY==="1"&&reviewModelVendor(models[0]!)===reviewModelVendor(models[1]!))||
    models.some(model=>authors.some(author=>reviewModelIdentityKey(author!)===reviewModelIdentityKey(model!))))
    throw Error("No se acredita independencia declarada y de proveedor distinto en la revisión recuperada");
  }else if(data.judges.length)throw Error("Checkpoint proporcional incompatible");
@@ -610,3 +610,4 @@ export async function acceptNativeIntegration(input:Parameters<typeof verifyNati
   sessionId:input.sessionId,repository:candidate.repository,tests:evidence.tests,remotePush:false as const,writerAuthority:false as const});
  acceptedIntegrations.set(accepted,integrationKey(candidate,input.sessionId));return accepted;
 }
+

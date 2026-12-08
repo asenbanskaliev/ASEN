@@ -48,7 +48,7 @@ Revalidación estática con evidencia `archivo:línea` sobre `30836b9` (anexos A
 | Ad. 11 | Contexto | PARCIAL | Medición de tokens y calidad en la misma tarea |
 | Ad. 12 | Aceptación | PREPARADA | Ensayos reales sobre un único SHA |
 
-**Lectura:** 21 filas con contrato presente, 7 parciales por causa concreta y 2 preparadas sin ejecución. El bloqueo dominante ya no es «falta código», es **evidencia real y coherencia de versión**.
+**Lectura:** 22 filas con contrato presente, 6 parciales por causa concreta y 2 preparadas sin ejecución. El bloqueo dominante ya no es «falta código», es **evidencia real y coherencia de versión**.
 
 ## 18 objetivos originales
 
@@ -177,7 +177,7 @@ Riesgos abiertos de este bloque:
 | Pieza | Qué existe | Qué falta |
 |---|---|---|
 | M5 | P05 sintético 1 vs 2 Workers con `costConclusion:"unknown"`; comparador de series que devuelve `null` si falta un dato (`agent-flow-series-comparison.ts:87-97`) | Medición real de P05/CTX y atribución de proveedor/modelo por petición |
-| M6 | 12 celdas con `candidate`=SHA y `artifactSha256`; recibos de ecosistema con digest | **No hay código de attestation** (`attestation|sigstore|oidc` en `src` = 0); el cierre sigue clavado a 1.2.0 |
+| M6 | 12 celdas con `candidate`=SHA y `artifactSha256`; recibos de ecosistema con digest | **No hay código de attestation** (`attestation\&#124;sigstore\&#124;oidc` en `src` = 0); el cierre sigue clavado a 1.2.0 |
 | CTX-3 | Colapso por `normalized_hash` + `duplicate_count`, ventana de 15 min (`src/memory/sqlite-store.ts:13,44,235-241,507-508`) | Fuera de la ventana se crea fila nueva (por diseño); falta métrica de ahorro de contexto inyectado |
 | CTX-6 | Variante `anterior`/`nueva` por `ASEN_CONTEXT_GUIDANCE_VARIANT`, por defecto conservadora (`extensions/asen.ts:140,202-204,2995`) | Auditor independiente y CI del SHA exacto; medición de ahorro real |
 
@@ -213,11 +213,11 @@ Evidencia detallada: anexos A–D.
 | 10 | Modelo del perfil | P | `profiles.ts:21-23`, `plan-dispatcher.ts:103-125` | recibo real |
 | 11 | Verificar por riesgo | P | `plan-risk-verifier-binding.ts:59-112` + `e3-verificador-bloqueo-dispatcher.test.ts` | recorrido real |
 | 12 | Revisión completa | P | `review-acceptance.ts:64-160`; recibo firmado `native-integration-tests.ts:36-64` | aceptación real |
-| 13 | Dos jueces y correcciones | X | `judgment-day.ts:29-32`; invariante vivo más estricto (`bounded-correction`) | doble revisión real |
+| 13 | Dos jueces y correcciones | X | `judgment-day.ts:29-32`; invariante vivo más estricto (`bounded-correction`) | doble revisión real | — mismo fabricante permitido con modelos distintos (ADR-0004)
 | 14 | Preguntar lo imprescindible | X | `natural-plan-tool.ts:43-45` (texto, no invariante) | prueba de comportamiento |
 | 15 | Seguridad y control | P | `primary-tool-policy.ts:85-148`, `git-isolated-environment.ts:28-40` | consentimiento real |
 | 16 | Medir tiempo/tokens/coste | P | `flow-metrics.ts` + `observedElapsedMs`; `costUsd:null` honesto | A/B real |
-| 17 | Recorrido completo | R | `flow-closure-evidence.ts:113-175` | E4/F (proveedores + auditor) |
+| 17 | Recorrido completo | R | `flow-closure-evidence.ts:113-175` (validadores E1–E3) | **E4/F no existen**: faltan los guiones de ensayo real y la auditoría independiente |
 | 18 | Compatibilidad de Pi | X | `pi-support-matrix.mjs`; `selectPiMatrixVersion` elige 1.6.0 | matriz con modelos |
 | Ad. 01 | Modos | P | `permission-mode-policy.ts:5-38` | — |
 | Ad. 02 | Decisión automática | P | `primary-tool-policy.ts:95-126`, `auto-permission-reviewer.ts` | degradación en caliente |
@@ -232,4 +232,6 @@ Evidencia detallada: anexos A–D.
 | Ad. 11 | Contexto | X | `request-guidance.ts:79-108`, `host-status-projection.ts:55-65` | medición de tokens |
 | Ad. 12 | Aceptación | R | `ci.yml:493-537`, `flow-closure-evidence.ts` | ensayos + auditoría |
 
-**Resumen:** 21 implementados con evidencia automatizada · 7 parciales por causa nombrada · 2 preparados sin ejecución. `globalFull:false`.
+**Resumen:** 22 implementados con evidencia automatizada · 6 parciales por causa nombrada · 2 preparados sin ejecución. `globalFull:false`.
+
+

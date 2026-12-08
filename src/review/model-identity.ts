@@ -11,6 +11,19 @@ export function reviewModelIdentityKey(model:PiModelIdentity):string{
  }
  return JSON.stringify([model.provider,id]);
 }
+/** Fabricante que respalda un proveedor declarado. Dos identificadores de
+ * proveedor del mismo fabricante (por ejemplo `openai` y `openai-codex`) no
+ * acreditan independencia entre fabricantes. Un proveedor desconocido es su
+ * propio fabricante: no se adivina parentesco. */
+export function reviewModelVendor(model:PiModelIdentity):string{
+ const provider=model.provider.toLowerCase();
+ if(provider.startsWith("openai"))return "openai";
+ if(provider.startsWith("qwen"))return "alibaba";
+ if(provider.startsWith("google")||provider.startsWith("gemini"))return "google";
+ if(provider.startsWith("anthropic"))return "anthropic";
+ if(provider.startsWith("nvidia"))return "nvidia";
+ return provider;
+}
 /** Seleccionar la ruta configurada con equivalencia conservadora; un catálogo ambiguo se bloquea. */
 export function exactReviewModel<T extends PiModelIdentity>(models:readonly T[],route:string|undefined):T|undefined{
  const requested=splitPiModelIdentity(route);if(!requested)return;
@@ -69,3 +82,4 @@ export function bindPiChildIdentityEvidence(result:object,observations:readonly 
 export function readPiChildIdentityEvidence(result:object):readonly PiChildIdentityObservation[]{
  return childEvidence.get(result)??Object.freeze([]);
 }
+

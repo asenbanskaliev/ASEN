@@ -1,16 +1,17 @@
-/** Two genuinely independent, no-tools Pi judges over one issued candidate.
- * The result is analysis only; no write, correction, merge or RDD approval. */
+/** Judgment Day: dos jueces independientes sobre el mismo candidato congelado.
+ * El resultado es análisis: no autoriza escritura, corrección, merge ni RDD. */
 import {reviewModelIdentityKey,availableIndependentPiReviewers,isPiReviewVerdictGenuine,runIndependentPiReview,type PiReviewEvidence,type PiReviewFinding,type PiReviewRegistry,type PiReviewerModel,type PiReviewVerdict,type PiReviewIdentity} from "./pi-model-reviewer.js";
+import {reviewModelVendor} from "./model-identity.js";
 import {isWorkspaceReviewEvidenceGenuine} from "./workspace-review-session.js";
 import type {FlowUsage} from "../runtime/agents/flow-metrics.js";
 
 export interface JudgmentDayInput{
  registry:PiReviewRegistry;author:PiReviewerModel;judgeA:PiReviewerModel;judgeB:PiReviewerModel;
  evidence:PiReviewEvidence;requirements:string;signal?:AbortSignal;validateBeforeJudge?:(judge:"jd-judge-a"|"jd-judge-b")=>void|Promise<void>;
- /** Una doble revisión pedida expresamente exige proveedores distintos, no sólo
-  * identidades distintas: dos alias del mismo proveedor fallan juntos. */
- requireProviderDiversity?:boolean;
- /** Información parcial auténtica; no es un dictamen conjunto ni concede permisos. */
+ /** Por defecto basta con modelos distintos y sesiones independientes. Exigir
+  * fabricantes distintos es opt-in (`reviewModelVendor`): dos identificadores
+  * del mismo fabricante fallan juntos aunque sean modelos distintos. */
+ requireVendorDiversity?:boolean;
  onJudgeResult?:(judge:"jd-judge-a"|"jd-judge-b",verdict:PiReviewVerdict)=>void|Promise<void>;
 }
 export interface JudgmentDayReport{
@@ -30,8 +31,8 @@ export async function runJudgmentDay(input:JudgmentDayInput):Promise<JudgmentDay
  if(typeof requirements!=="string"||!requirements.trim()||requirements.length>20000)throw new Error("Judgment Day requirements are missing or oversized");
  if(!author||typeof author.provider!=="string"||!author.provider||typeof author.id!=="string"||!author.id)throw new Error("Judgment Day requires an observed author model");
  if(!judgeA||!judgeB||reviewModelIdentityKey(judgeA)===reviewModelIdentityKey(judgeB))throw new Error("Judgment Day requires distinct independent judges");
- if(input.requireProviderDiversity===true&&judgeA.provider===judgeB.provider)
-  throw new Error("Judgment Day requires judges from different providers when a dual independent review is requested");
+ if(input.requireVendorDiversity===true&&reviewModelVendor(judgeA)===reviewModelVendor(judgeB))
+  throw new Error("Judgment Day requires judges from different manufacturers when that requirement is explicitly configured");
  const available=availableIndependentPiReviewers(registry,author);
  if(!available.some(model=>identity(model)===identity(judgeA))||!available.some(model=>identity(model)===identity(judgeB)))
   throw new Error("Judgment Day judges must be authenticated and different from the author");
@@ -65,3 +66,4 @@ export async function runJudgmentDay(input:JudgmentDayInput):Promise<JudgmentDay
   deliveryAuthority:false as const,autoMerge:false as const,fixAgent:"not-launched" as const});
  issued.add(result);return result;
 }
+
