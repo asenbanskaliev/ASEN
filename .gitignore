@@ -22,3 +22,6 @@ Thumbs.db
 .atl/
 /.asen/skill-registry.md
 /.asen/skill-registry.cache.json
+
+# Configuración local del entorno OpenCode (permisos de subagentes), no del proyecto
+/opencode.json

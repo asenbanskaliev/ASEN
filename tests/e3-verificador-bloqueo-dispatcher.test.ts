@@ -20,6 +20,7 @@ import {controlledInstructionPlanCommand} from "../src/runtime/lifecycle/route-c
 import {dispatchNextPlanTask} from "../src/runtime/lifecycle/plan-dispatcher.js";
 import type {AgentRuntime} from "../src/agents/agent-runtime.js";
 import type {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
+import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
 
 const MISSING_VERIFIER="Falta el Verifier independiente obligatorio para el riesgo nombrado";
 
@@ -36,7 +37,7 @@ function fixture(t:TestContext){
  t.after(()=>rmSync(base,{recursive:true,force:true}));
  const repo=join(base,"repo");mkdirSync(repo);
  const git=(...args:string[])=>execFileSync("git",["-C",repo,...args],{
-  encoding:"utf8",stdio:["ignore","pipe","pipe"]
+  encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"]
  }).trim();
  git("init","-q");git("config","user.name","ASEN prueba");
  git("config","user.email","asen@example.invalid");
@@ -173,4 +174,5 @@ test("si el Verifier desaparece durante el diálogo el despacho se bloquea",asyn
  assert.equal(asks,1);
  assert.equal(counter.starts,0,"No se inicia el Writer con un plan ya no verificable");
 });
+
 

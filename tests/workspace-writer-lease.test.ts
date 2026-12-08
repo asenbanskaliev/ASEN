@@ -7,6 +7,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {acquireWorkspaceWriter} from "../src/runtime/lifecycle/workspace-writer-lease.js";
+import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
+const fixtureGit=(dir:string,...args:string[])=>execFileSync("git",["-C",dir,...args],{encoding:"utf8",env:isolatedGitEnvironment()}).trim();
 
 test("exclusive workspace writer rejects concurrent owners, stale revisions and unauthorized paths",t=>{
  const root=mkdtempSync(join(tmpdir(),"asen-writer-lease-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -103,7 +105,7 @@ test("EF-303 writer lease rejects symlink scopes and a symlink swap after admiss
 test("el lease no se deja redirigir por un GIT_DIR/GIT_WORK_TREE heredado",t=>{
  const base=mkdtempSync(join(tmpdir(),"asen-writer-env-"));t.after(()=>rmSync(base,{recursive:true,force:true}));
  const init=(name:string)=>{const dir=join(base,name);mkdirSync(dir);
-  const git=(...args:string[])=>execFileSync("git",["-C",dir,...args],{encoding:"utf8"}).trim();
+  const git=(...args:string[])=>fixtureGit(dir,...args);
   git("init","-q");git("config","user.name","ASEN test");git("config","user.email","asen@example.invalid");
   writeFileSync(join(dir,"target.txt"),name+"\n");git("add","target.txt");git("commit","-qm",name);
   return {dir,head:git("rev-parse","HEAD")};};
@@ -118,3 +120,4 @@ test("el lease no se deja redirigir por un GIT_DIR/GIT_WORK_TREE heredado",t=>{
   if(previous.GIT_WORK_TREE===undefined)delete process.env.GIT_WORK_TREE;else process.env.GIT_WORK_TREE=previous.GIT_WORK_TREE;
  }
 });
+
