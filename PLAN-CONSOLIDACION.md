@@ -93,3 +93,17 @@ main
 **Por qué no retargetear #192 a `main`:** main está en `3052048` (30/10) y la cabeza de #192 está ~3.700 commits por delante. Un PR ahí convierte la revisión en inmanejable y mezcla trabajo ajeno a esta tanda.
 
 **Condición:** cada paso exige CI y Release Gate verdes en su SHA y autorización del propietario. Ninguno se ejecuta automáticamente.
+
+### Verificación de fusión (simulada, sin tocar ramas) · 08/12/2026
+
+Comprobado con `git merge-tree --write-tree` (no modifica árbol ni ramas):
+
+| Eslabón | Conflicto | Diff |
+|---|---|---|
+| `megatanda-1-3` ← `megatanda-b` (#115) | **No** | 148 archivos · +9663 / −1077 |
+| `megatanda-b` ← `consolidacion` (#163) | **No** | 44 archivos · +1899 / −192 |
+| `consolidacion` ← `integracion-p04-ctx-rpc` (#179) | **No** | 36 archivos · +3694 / −24 |
+| `integracion-p04-ctx-rpc` ← `development/asen-local` (#192) | **No** | 40 archivos · +1817 / −75 |
+| `main` ← `megatanda-1-3` | **No** (fast-forward posible: `main` es ancestro) | — |
+
+**Conclusión:** la cadena se puede consolidar en el orden #115 → #163 → #179 → #192 y luego a `main` sin conflictos de texto. Esto **no** autoriza la fusión: falta la aceptación integral y tu autorización.
