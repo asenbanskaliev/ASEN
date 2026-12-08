@@ -61,6 +61,23 @@ Ninguna fila se eleva por una CI verde. Un ensayo real aislado acredita sólo lo
 
 Estos aportes elevan la **implementación**, no la aceptación real. Las filas con capa de proveedor siguen esperando ensayo auténtico.
 
+## Anexo A — Revalidación de código 01–05 y adicionales 01–03 (08/12/2026)
+
+Auditoría estática con evidencia `archivo:línea` sobre `30836b9`. Sin ejecución de pruebas (el explorador no tenía shell).
+
+| Nº | Estado | Evidencia | Falta real |
+|---:|---|---|---|
+| 01 | PRESENTE | `src/flow/odd-routing.ts:313-335` (precedencia incident>verify>plan>orchestrate>direct); `src/orchestration/orchestrator.ts:122-157`; `src/runtime/lifecycle/plan-dispatcher.ts:227-230` (rechaza Worker si la ruta no es `orchestrate`) | Prueba de integración de que una ruta `plan` no despacha tras reinicio |
+| 02 | PRESENTE | `src/runtime/lifecycle/profiles.ts:4,26-32` (`organic`/`full-delegation`); `orchestrator.ts:125-135`; `src/security/primary-tool-policy.ts:112-121` (padre sin edit/write/shell) | Sólo nomenclatura: «normal» = `organic` |
+| 03 | PARCIAL | `src/runtime/agents/explorer-budget.ts:2-3,23-41` (3 consultas / 40 KiB); `orchestrator.ts:144-150` (Explorer sólo en `incident`); `src/agents/pi-agent-tools.ts:66,175-180` | El presupuesto del **padre** es guía (`src/runtime/ui/request-guidance.ts:114`), no límite duro |
+| 04 | PRESENTE | `odd-routing.ts:15-22,190-207,239-275` (dependencias, ciclos, partición topológica); `src/runtime/lifecycle/odd-unit-plan.ts:54-105` | Depende de que el modelo declare `taskUnits` y `writePaths` (`natural-plan-tool.ts:97-99`) |
+| 05 | PRESENTE | `src/runtime/agents/parallel-worktrees.ts:70-112` (2–4 unidades, ámbitos disjuntos, fuente pinneada); `workspace-writer-lease.ts:22` | Dos techos de concurrencia: 2 raíces en la partición automática vs 4 unidades manuales |
+| Ad. 01 | PRESENTE | `src/security/permission-mode-policy.ts:5,7-38` (`normal`/`auto`/`yolo`/`super-yolo`) | — |
+| Ad. 02 | PRESENTE | `src/security/primary-tool-policy.ts:95-109,123-126`; `src/security/auto-permission-reviewer.ts:10,58-107` | Falta prueba de degradación si el clasificador falla en caliente |
+| Ad. 03 | PARCIAL | `auto-permission-reviewer.ts:6-9,85-95` (llamada separada, sin herramientas) | La independencia es estructural: usa `ctx.model`, el **mismo modelo** del padre (`:58`) |
+
+Riesgos abiertos: independencia de modelo en Auto; `estimatedMinutes` declarado por el modelo habilita o suprime la orquestación (`odd-routing.ts:207`); en `full-delegation` sin runtime de agentes no queda camino de escritura (falla cerrado, confirmar intención).
+
 ## Criterio de cierre global
 
 `globalFull:true` sólo cuando las 30 filas tengan evidencia positiva adecuada a su criterio, exista un recorrido auténtico completo desde Pi, y haya revisión independiente, CI y Release Gate sobre el **mismo SHA final**. Sin aprobación humana no se fusiona en `main`.

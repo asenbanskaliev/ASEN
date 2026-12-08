@@ -8,8 +8,17 @@
 |---|---|---|
 | A1 | Suite completa tras la corrección del diario | `npm test` verde en `development/asen-local` |
 | A2 | `npm run check` (paridad, skills, memoria, frontera upstream) | siete auditorías correctas |
-| A3 | `node-pty`: permitir scripts de instalación o documentar la degradación | PTY/ConPTY operativo o limitación declarada y probada |
-| A4 | Revalidar M1 y M2 sobre el SHA actual | objetivos 01–03 y adicionales 01/02 con evidencia de código y prueba |
+| A3 | `node-pty`: permitir scripts de instalación o documentar la degradación | **Verificado 08/12: `node-pty` y `esbuild` cargan correctamente**; el aviso de `allowScripts` no bloquea su uso. Queda declararlo en el registro |
+| A4 | Revalidar M1 y M2 sobre el SHA actual | objetivos 01–03 y adicionales 01/02 con evidencia de código y prueba (Anexo A de la matriz) |
+
+## Bloque A-bis — Hallazgos de la revalidación 01–05
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| A5 | `Auto` revisa con el **mismo modelo** del padre (`src/security/auto-permission-reviewer.ts:58`) | declarar la independencia como estructural (sin herramientas, llamada separada) o exigir segundo modelo con contrato |
+| A6 | El presupuesto del Explorer en el padre es guía, no límite (`src/runtime/ui/request-guidance.ts:114`) | decidir y documentar si debe bloquearse la lectura propia número 4 |
+| A7 | Dos techos de concurrencia: 2 raíces en la partición automática vs 4 unidades manuales | unificar criterio o justificar la diferencia |
+| A8 | La partición depende de que el modelo declare `taskUnits` y `writePaths` | prueba de recuperación cuando el modelo omite rutas en un caso divisible |
 
 ## Bloque B — M3/M4 (completar)
 

@@ -10,6 +10,8 @@ Un worktree Git adicional sólo se crea cuando un equipo necesita una base disti
 
 ## 2. Equipos
 
+**Limitación real del entorno (08/12/2026):** la herramienta de delegación del runtime está denegada (`Permission denied: subagent`; el permiso `task` del agente orquestador no aplica a OpenCode 2.x). Los equipos no pueden ejecutarse como subagentes en esta sesión. El trabajo se ejecuta en línea por el orquestador, respetando las mismas superficies y el mismo registro. Para habilitar la ejecución paralela hay que autorizar `subagent` en la configuración de OpenCode del propietario.
+
 | Equipo | Ámbito | Superficie principal | Estado |
 |---|---|---|---|
 | A — Arquitectura y consolidación | Recuperación de ramas, conflictos, coherencia | `docs/`, raíz, `odd/tasks/` | activo |

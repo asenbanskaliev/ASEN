@@ -43,9 +43,14 @@
 
 - `npm ci` correcto (129 paquetes).
 - `npm run typecheck` correcto (`tsc --noEmit`, 0 errores).
-- Suite completa: **425 correctas, 1 fallo, 5 omitidas** en el primer corte.
+- `npm run build` correcto; `node dist/cli.js --version` devuelve `0.1.0`.
+- `node dist/cli.js doctor` en home aislado: exit 0, `collection.status=complete`, `managed.inspection.status=absent`, `runtimeReady:false` (correcto: no hay instalación gestionada).
+- Ocho auditorías del repositorio en verde: ciclos de importación, paridad de fase 10, skills, paridad de contratos de skill, paridad de memoria, ecosistema, frontera upstream y plan EF.
+- Suite completa: **425 correctas, 1 fallo, 5 omitidas** en el primer corte. Esa cifra corresponde al conjunto ejecutado antes de que el runner se detuviera por el fallo; el total de pruebas del repositorio es mayor.
+- Segundo corte: el runner abortó el chunk `remaining-6` por su límite interno de 600 s (no por un test). Se repite con presupuesto ampliado por variables de entorno del propio runner, sin modificar tests ni runner.
 - El fallo era real, no ambiental: `background-job-journal` usaba `renameSync` sobre un destino que otro proceso puede tener abierto; en Windows eso devuelve `EPERM`. Corregido reutilizando el esquema de reintento acotado ya vigente en `src/io/atomic-write.ts`. Archivo afectado: `src/runtime/agents/background-job-journal.ts`.
 - Tras la corrección, `tests/background-job-journal.test.ts` da 14/14 en tres ejecuciones consecutivas.
+- `node-pty` y `esbuild` cargan correctamente pese al aviso de `allowScripts` del instalador.
 
 ## 5. Documentos de este registro
 
