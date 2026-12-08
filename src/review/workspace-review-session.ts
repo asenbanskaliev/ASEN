@@ -79,7 +79,7 @@ export function openWorkspaceReview(input:WorkspaceReviewSessionInput,selection?
  const parentIsInside=relativeParent===""||(!isAbsolute(relativeParent)&&relativeParent!==".."&&!relativeParent.startsWith(".."+sep));
  if(parentIsInside)throw new Error("Workspace review view parent must be outside the repository");
  const projectionRequest=Object.freeze({repositoryRoot:root,intendedUntracked:Object.freeze([...input.intendedUntracked])});
- const projection=captureWorkspaceReviewProjection(projectionRequest,selected,correction);
+  const projection=captureWorkspaceReviewProjection(projectionRequest,selected,correction,true);
  const {session,manifest}=openScopedWorkspaceReviewSession(projection,parent,input.risk);
  try{
   const requestId=createHash("sha256").update("asen.workspace-review.v1\0").update(JSON.stringify({

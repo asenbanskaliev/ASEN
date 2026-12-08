@@ -320,18 +320,29 @@ export function assertWorkspaceProjectionRepository(value:unknown):void{
 /** Solo normaliza texto Git inequívoco. No ejecuta filtros, ni altera los
  * bytes de la revisión ordinaria. Los archivos binarios y atributos especiales
  * se mantienen crudos; las discrepancias quedan bloqueadas por el ámbito. */
-function normalizeNativeGitText(root:string,candidate:Map<string,SourceEntry>):void{
+function normalizeNativeGitText(root:string,candidate:Map<string,SourceEntry>,untracked:readonly string[]):void{
   const {autocrlf}=checkoutEolSettings(root);
   const eol=records(runGit(root,["ls-files","--eol","-z"]));
   // Las altas explícitas pueden no figurar en el índice, incluso si Git las ignora.
   // Consultar solo las rutas ya admitidas, nunca recorrer dependencias ajenas.
-  for(const source of candidate.values()){
-    if(source.objectId===""&&source.bytes){
-      const rows=records(runGit(root,["ls-files","--others","--eol","-z","--",":(literal)"+source.path]));
-      if(rows.length!==1||decoder.decode(rows[0]!).split("\t").slice(1).join("\t")!==source.path)
+  for(const path of untracked){
+    const source=candidate.get(path);
+    if(!source?.bytes)continue;
+    {
+      const rows=records(runGit(root,["ls-files","--others","--eol","-z","--",":(literal)"+path]));
+      if(rows.length!==1||decoder.decode(rows[0]!).split("\t").slice(1).join("\t")!==path)
        throw Error("No se pudo comprobar la clasificación Git de una adición explícita");
       eol.push(rows[0]!);
     }
+  }
+  // Una sola consulta por lote: `check-attr` por archivo costaba ~110 s.
+  const eolPaths=[...new Set(eol.map(record=>{const line=decoder.decode(record),tab=line.indexOf("\t");return tab<0?"":line.slice(tab+1);}).filter(Boolean))];
+  const attributeIssues=new Set<string>();
+  for(let start=0;start<eolPaths.length;start+=200){
+    const chunk=eolPaths.slice(start,start+200);
+    const rows=records(runGit(root,["check-attr","-z","filter","working-tree-encoding","ident","--",...chunk])).map(row=>decoder.decode(row));
+    if(rows.length!==chunk.length*9)throw Error("Invalid check-attr response");
+    for(let index=0;index<rows.length;index+=3)if(rows[index+2]!=="unspecified"&&rows[index+2]!=="unset")attributeIssues.add(rows[index]!);
   }
   for(const record of eol){
     const line=decoder.decode(record),tab=line.indexOf("\t");
@@ -342,14 +353,11 @@ function normalizeNativeGitText(root:string,candidate:Map<string,SourceEntry>):v
     const source=candidate.get(path);
     if(!source?.bytes||!["100644","100755"].includes(source.mode))continue;
     const attrs=match[3]!.trim();
-    // Para finales mixtos, exigir texto explícito; text=auto puede ser binario.
-    if(match[2]==="mixed"&&!/^(?:text(?: eol=(?:lf|crlf))?|eol=(?:lf|crlf))$/u.test(attrs))continue;
-    if(!(/^(?:text(?:=auto)?(?: eol=(?:lf|crlf))?|eol=(?:lf|crlf))$/u.test(attrs)||
-      attrs===""&&["true","input"].includes(autocrlf)))continue;
-    // Solo atributos de conversión interna de fin de línea; no filtros o
-    // codificaciones especiales. check-attr es lectura de metadatos.
-    const special=records(runGit(root,["check-attr","-z","filter","working-tree-encoding","ident","--",path])).map(x=>decoder.decode(x));
-    if(special.length!==9||special.some((v,i)=>i%3===2&&v!=="unspecified"&&v!=="unset"))continue;
+    // Finales mixtos: normalizables salvo que los atributos declaren binario.
+    // Git con autocrlf convierte CRLF→LF en el blob, así que el worktree mixto
+    // sigue siendo el mismo contenido para el índice.
+    if(attrs.includes("-text"))continue;
+    if(attributeIssues.has(path))continue;
     const bytes=source.bytes;
     if(bytes.includes(0))continue;
     // No interpretar binarios ni codificaciones: conversión exacta byte a byte.
@@ -438,7 +446,7 @@ export function captureWorkspaceReviewProjection(input: WorkspaceReviewProjectio
     candidate.set(path, source);
   }
 
-  if(nativeGitText)normalizeNativeGitText(root,candidate);
+  if(nativeGitText)normalizeNativeGitText(root,candidate,request.intendedUntracked);
   // Git calcula el ID de un blob sin filtros sobre su cabecera y bytes.
   // Evita crear un proceso Git por archivo; las escrituras de blobs
   // modificados siguen comprobándose contra Git más abajo.
@@ -548,5 +556,6 @@ export function diffWorkspaceReviewProjection(saved:WorkspaceReviewProjection,in
   revalidateWorkspaceReviewProjection(current,input);
   return diff;
 }
+
 
 
