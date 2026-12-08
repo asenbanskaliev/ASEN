@@ -6,7 +6,7 @@ import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 // @ts-expect-error Test-only JavaScript runner is outside the runtime TypeScript package.
-import {discoverTestFiles,planTestRuns,planTestShards} from "../scripts/test-plan.mjs";
+import {discoverTestFiles,planTestRuns,planTestShards,WINDOWS_PROCESS_TESTS} from "../scripts/test-plan.mjs";
 // @ts-expect-error Test-only JavaScript runner is outside the runtime TypeScript package.
 import {resolveTestShard,resolveWatchdogLimits,runChildWithWatchdog,runTestPlan} from "../scripts/run-tests.mjs";
 
@@ -52,25 +52,7 @@ test("Windows CI gives the serialized full suite a 40-minute watchdog budget",as
  assert.match(step,/ASEN_TEST_OVERALL_TIMEOUT_MS:\s*\$\{\{\s*matrix\.os\s*==\s*'windows-latest'\s*&&\s*'2400000'\s*\|\|\s*'1800000'\s*\}\}/u);
 });
 
-const processFiles=[
- "tests/ask-user-rpc.test.ts",
- "tests/gsp06-pi-free-probes.test.ts",
- "tests/ecosystem-baseline.test.ts",
- "tests/history-store.test.ts",
- "tests/memory-migrations.test.ts",
- "tests/memory-session-identity.test.ts",
- "tests/evidence-tdd.test.ts",
- "tests/execution-revision.test.ts",
- "tests/pi-native-skill-load.test.ts",
- "tests/pi-process-runner.test.ts",
- "tests/pi-session-recovery-e2e.test.ts",
- "tests/skill-registry-restart.test.ts",
- "tests/pi-agent-runtime.test.ts",
- "tests/keymaps.test.ts",
- "tests/spawn-contained.test.ts",
- "tests/lifecycle-tdd-completion.test.ts",
- "tests/workspace-attribution.test.ts",
-];
+const processFiles=[...WINDOWS_PROCESS_TESTS];
 
 test("Windows isolates strict lifecycle command witnesses from concurrent ordinary tests",()=>{
  const target="tests/lifecycle-tdd-completion.test.ts";
@@ -106,13 +88,13 @@ test("discovers every test recursively once in deterministic repository-relative
 test("Windows separates the exact process-heavy files into a serial second run",()=>{
  const files=["tests/z.test.ts",...processFiles,"tests/a.test.ts"];
  const runs=planTestRuns({platform:"win32",testFiles:files,nodeOptions:["--test-name-pattern=timeout"]});
+ const heavy=([] as {name:string;args:string[]}[]);
+ for(let index=0;index<processFiles.length;index+=4)
+  heavy.push({name:`process-heavy-${index/4+1}`,
+   args:["--import","tsx","--test","--test-name-pattern=timeout","--test-concurrency=1",...processFiles.slice(index,index+4)]});
  assert.deepEqual(runs,[
   {name:"remaining-1",args:["--import","tsx","--test","--test-name-pattern=timeout","tests/a.test.ts","tests/z.test.ts"]},
-  {name:"process-heavy-1",args:["--import","tsx","--test","--test-name-pattern=timeout","--test-concurrency=1",...processFiles.slice(0,4)]},
-  {name:"process-heavy-2",args:["--import","tsx","--test","--test-name-pattern=timeout","--test-concurrency=1",...processFiles.slice(4,8)]},
-  {name:"process-heavy-3",args:["--import","tsx","--test","--test-name-pattern=timeout","--test-concurrency=1",...processFiles.slice(8,12)]},
-  {name:"process-heavy-4",args:["--import","tsx","--test","--test-name-pattern=timeout","--test-concurrency=1",...processFiles.slice(12,16)]},
-  {name:"process-heavy-5",args:["--import","tsx","--test","--test-name-pattern=timeout","--test-concurrency=1",...processFiles.slice(16)]},
+  ...heavy,
  ]);
  assert.deepEqual(runs.flatMap(run=>run.args.filter(arg=>arg.endsWith(".test.ts"))).sort(),files.sort());
 });
@@ -128,7 +110,7 @@ test("Windows splits ordinary and process-heavy test files into bounded chunks",
   assert.match(run.name,/^remaining-\d+$/);
   assert.ok(run.args.filter((arg:string)=>arg.endsWith(".test.ts")).length<=50);
  }
- assert.equal(processRuns.length,5);
+ assert.equal(processRuns.length,Math.ceil(processFiles.length/4));
  for(const run of processRuns){
   assert.equal(run.args.includes("--test-concurrency=1"),true);
   assert.ok(run.args.filter((arg:string)=>arg.endsWith(".test.ts")).length<=4);
