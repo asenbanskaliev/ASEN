@@ -5,10 +5,10 @@ import {auditFlowPoints16to18,inspectFlow17,inspectComparison16,inspectPiMatrix1
 import type {AgentFlowSeriesPair} from "../src/review/agent-flow-series-comparison.js";
 
 const sha="a".repeat(40),reference="ce64a9a708e50c0ca899c8023140e63f29f293e1";
-const mkMatrix=():PiMatrixEvidence[]=>["linux","win32","darwin"].flatMap(platform=>
+const mkMatrix=(version="1.2.0"):PiMatrixEvidence[]=>["linux","win32","darwin"].flatMap(platform=>
  ["tui","rpc","json","print"].map(mode=>({
-  id:platform+"-1.2.0-"+mode,platform:platform as PiMatrixEvidence["platform"],
-  mode:mode as PiMatrixEvidence["mode"],version:"1.2.0",
+  id:platform+"-"+version+"-"+mode,platform:platform as PiMatrixEvidence["platform"],
+  mode:mode as PiMatrixEvidence["mode"],version,
   candidate:sha,artifactSha256:"c".repeat(64),result:"PASS" as const,
   observation:{mode,hasUI:mode==="tui",commands:["asen"],
    tools:["asen_ask_choice","ask_user_choice","ask_user_question"],
@@ -23,6 +23,17 @@ test("18 exige las 12 celdas reales y nunca infiere capacidad de Writer autónom
  assert.equal(result.autonomousChildLaunchProven,false);
  assert.equal(result.globalFull,false);
 });
+test("18 acepta una matriz completa de Pi 1.6.0 y rechaza mezclar versiones",()=>{
+ const modern=inspectPiMatrix18(sha,mkMatrix("1.6.0"));
+ assert.equal(modern.status,"evidence-ready-for-independent-audit");
+ assert.equal(modern.cellsObserved,12);
+ const mixed=inspectPiMatrix18(sha,mkMatrix("1.6.0").map((row,index)=>
+  index===0?{...row,version:"1.2.0",id:"linux-1.2.0-"+row.mode}:row));
+ assert.equal(mixed.status,"blocked");
+ assert.ok(mixed.blockers.includes("La matriz Pi debe usar una única versión soportada"));
+ assert.equal(isPiMatrixReceiptPath("matrix-evidence/win32-1.6.0-rpc.json"),true);
+});
+
 test("18 bloquea versiones equivocadas, ausencias, duplicados y datos de salida falsos",()=>{
  const rows=mkMatrix();
  const changed=[

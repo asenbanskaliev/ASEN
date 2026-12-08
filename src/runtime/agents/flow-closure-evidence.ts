@@ -3,11 +3,18 @@
  * estado GitHub omitido en aceptación final. */
 import {compareAgentFlowSeries,type AgentFlowSeriesPair} from "../../review/agent-flow-series-comparison.js";
 
+/** Versiones de Pi admitidas para la matriz de cierre. La matriz debe usar una
+ * sola versión completa: mezclar celdas de versiones distintas no acredita
+ * ningún host. La base fija hoy 1.6.0; 1.2.0 se conserva por los recibos
+ * históricos ya auditados. */
+export const SUPPORTED_PI_MATRIX_VERSIONS=Object.freeze(["1.2.0","1.6.0"] as const);
+const VERSION_ALTERNATION=SUPPORTED_PI_MATRIX_VERSIONS.map(v=>v.replace(/\./gu,"\\.")).join("|");
+const PI_MATRIX_RECEIPT=new RegExp(
+ `^(?:[a-zA-Z0-9_-]+[/\\\\])?(?:linux|win32|darwin)-(?:${VERSION_ALTERNATION})-(?:tui|rpc|json|print)\\.json$`,"u");
 /** Recibos producidos por las plataformas Pi. Los dígitos de win32
  * forman parte de la identidad y no se pueden descartar. */
 export function isPiMatrixReceiptPath(file:unknown):boolean{
- return typeof file==="string"&&
-  /^(?:[a-zA-Z0-9_-]+[/\\])?(?:linux|win32|darwin)-1\.2\.0-(?:tui|rpc|json|print)\.json$/u.test(file);
+ return typeof file==="string"&&PI_MATRIX_RECEIPT.test(file);
 }
 const SHA=/^[0-9a-f]{40}$/u;
 const DIGEST=/^[0-9a-f]{64}$/u;
@@ -78,13 +85,15 @@ const outcome=(blockers:string[]):ClosurePoint=>Object.freeze({
 });
 export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):FlowClosureReport["point18"]{
  const blockers:string[]=[];
- const keys=new Set<string>(),byPlatform=new Map<string,string>();
+ const keys=new Set<string>(),byPlatform=new Map<string,string>(),versions=new Set<string>();
  if(!Array.isArray(rows)||rows.length!==12)blockers.push("Faltan las 12 celdas Pi de los tres sistemas");
  for(const row of Array.isArray(rows)?rows:[]){
   if(!row||!systems.includes(row.platform)||!modes.includes(row.mode)||
-   row.version!=="1.2.0"||row.id!==row.platform+"-"+row.version+"-"+row.mode){
+   !(SUPPORTED_PI_MATRIX_VERSIONS as readonly string[]).includes(row.version)||
+   row.id!==row.platform+"-"+row.version+"-"+row.mode){
    blockers.push("Identidad de celda Pi no válida");continue;
   }
+  versions.add(row.version);
   if(keys.has(row.id))blockers.push("Celda Pi repetida");
   keys.add(row.id);
   if(row.candidate!==sha||!DIGEST.test(row.artifactSha256))
@@ -103,8 +112,10 @@ export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):F
    row.mode==="tui"&&o.keyboardCommandObserved!==true)
    blockers.push("Falló una capacidad básica del anfitrión Pi");
  }
- for(const system of systems)for(const mode of modes)
-  if(!keys.has(system+"-1.2.0-"+mode))blockers.push("Falta evidencia Pi en "+system+"/"+mode);
+ if(versions.size!==1)blockers.push("La matriz Pi debe usar una única versión soportada");
+ const version=versions.size===1?[...versions][0]:undefined;
+ if(version)for(const system of systems)for(const mode of modes)
+  if(!keys.has(system+"-"+version+"-"+mode))blockers.push("Falta evidencia Pi en "+system+"/"+mode);
  return Object.freeze({...outcome(blockers),cellsObserved:keys.size,cellsExpected:12 as const,
   authenticatedWriterSupported:false as const,autonomousChildLaunchProven:false as const});
 }
