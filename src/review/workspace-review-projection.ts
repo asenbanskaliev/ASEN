@@ -2,7 +2,7 @@ import {checkoutEolSettings} from "../runtime/agents/git-isolated-environment.js
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {
-  closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmdirSync,
+  closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readSync, readlinkSync, readdirSync, realpathSync, rmdirSync,
 } from "node:fs";
 import {isAbsolute, join, relative, resolve, sep} from "node:path";
 import {tmpdir} from "node:os";
@@ -64,6 +64,15 @@ const projectionSelections = new WeakMap<object,readonly string[]>();
 const nativeGitTextProjections=new WeakSet<object>();
 const projectionCatalogs = new WeakMap<object,ReadonlyMap<string,Readonly<{mode:string;objectId:string;contentSha256:string|null}>>>();
 const projectionCorrections = new WeakMap<object,WorkspaceCorrectionConstraint>();
+interface WorktreeStampEntry{readonly path:string;readonly isSymlink:boolean;readonly contentSha256:string|null;}
+interface WorktreeStamp{
+  readonly entries:readonly WorktreeStampEntry[];
+  readonly indexIdentity:string;
+  readonly untracked:readonly string[];
+  readonly baseCommit:string|null;
+  readonly baseTree:string;
+}
+const projectionWorktreeStamps = new WeakMap<object,WorktreeStamp>();
 
 function sha256(value: string | Buffer): string {
   return createHash("sha256").update(value).digest("hex");
@@ -250,17 +259,50 @@ function baseIdentity(root: string): {baseCommit: string | null; baseTree: strin
   }
 }
 
-function assertSafeAncestors(root: string, path: string): void {
-  let current = root;
+interface SafeDirectoryCache {
+  readonly rootReal: string;
+  readonly directories: Map<string, {dev: number; ino: number; birthtimeMs: number}>;
+}
+function createSafeDirectoryCache(root: string): SafeDirectoryCache {
+  return {rootReal: realpathSync(root), directories: new Map()};
+}
+function sameCanonicalPath(left: string, right: string): boolean {
+  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+/** Verifies every ancestor directory of `path` is a real, non-redirected
+ * directory. The verification is cached only for this capture; a reused entry
+ * is re-lstat'ed and rejected if its device/inode/birthtime identity changed,
+ * so a swapped directory or a Windows junction cannot be reused unsafely. */
+function assertSafeAncestors(root: string, path: string, cache: SafeDirectoryCache): void {
+  let current = root, canonical = cache.rootReal;
   for (const part of path.split("/").slice(0, -1)) {
     current = join(current, part);
+    canonical = join(canonical, part);
     const metadata = lstatSync(current, {throwIfNoEntry: false});
-    if (metadata && (!metadata.isDirectory() || metadata.isSymbolicLink())) throw new Error(`workspace path has an unsafe ancestor: ${path}`);
+    if (!metadata || !metadata.isDirectory() || metadata.isSymbolicLink()) throw new Error(`workspace path has an unsafe ancestor: ${path}`);
+    const cached = cache.directories.get(current);
+    if (cached) {
+      if (metadata.dev !== cached.dev || metadata.ino !== cached.ino || metadata.birthtimeMs !== cached.birthtimeMs) throw new Error(`workspace path has an unsafe ancestor: ${path}`);
+      continue;
+    }
+    // A junction/reparse point can pass `isDirectory()` while redirecting to a
+    // path outside the repository; require the canonical target to match.
+    if (!sameCanonicalPath(realpathSync(current), canonical)) throw new Error(`workspace path has an unsafe ancestor: ${path}`);
+    cache.directories.set(current, {dev: metadata.dev, ino: metadata.ino, birthtimeMs: metadata.birthtimeMs});
   }
 }
-
-function sourceEntry(root: string, entry: TreeEntry): SourceEntry | null {
-  assertSafeAncestors(root, entry.path);
+function readExact(descriptor: number, size: number): Buffer {
+  const buffer = Buffer.allocUnsafe(size);
+  let offset = 0;
+  while (offset < size) {
+    const read = readSync(descriptor, buffer, offset, size - offset, offset);
+    if (read <= 0) throw new Error("workspace file ended while reading");
+    offset += read;
+  }
+  return buffer;
+}
+function sourceEntry(root: string, entry: TreeEntry, cache: SafeDirectoryCache): SourceEntry | null {
+  assertSafeAncestors(root, entry.path, cache);
   const absolute = join(root, ...entry.path.split("/"));
   const metadata = lstatSync(absolute, {throwIfNoEntry: false});
   if (!metadata) return null;
@@ -280,10 +322,9 @@ function sourceEntry(root: string, entry: TreeEntry): SourceEntry | null {
     try{
       const opened=fstatSync(descriptor);
       if(!opened.isFile()||opened.dev!==metadata.dev||opened.ino!==metadata.ino||opened.birthtimeMs!==metadata.birthtimeMs)throw new Error(`workspace file identity changed: ${entry.path}`);
-      bytes=readFileSync(descriptor);
-      const after=fstatSync(descriptor),pathInfo=lstatSync(absolute);
-      if(!pathInfo.isFile()||pathInfo.isSymbolicLink()||pathInfo.dev!==metadata.dev||pathInfo.ino!==metadata.ino||pathInfo.birthtimeMs!==metadata.birthtimeMs||after.dev!==metadata.dev||after.ino!==metadata.ino||after.size!==metadata.size||after.mtimeMs!==metadata.mtimeMs||after.ctimeMs!==metadata.ctimeMs||bytes.length!==metadata.size)throw new Error(`workspace file changed while reading: ${entry.path}`);
-      assertSafeAncestors(root,entry.path);
+      bytes=readExact(descriptor,opened.size);
+      const after=fstatSync(descriptor);
+      if(after.dev!==opened.dev||after.ino!==opened.ino||after.size!==opened.size||after.mtimeMs!==opened.mtimeMs||after.ctimeMs!==opened.ctimeMs||bytes.length!==opened.size)throw new Error(`workspace file changed while reading: ${entry.path}`);
     }finally{closeSync(descriptor);}
     if (process.platform !== "win32") mode = (metadata.mode & 0o111) === 0 ? "100644" : "100755";
   }
@@ -335,13 +376,13 @@ function normalizeNativeGitText(root:string,candidate:Map<string,SourceEntry>,un
       eol.push(rows[0]!);
     }
   }
-  // Una sola consulta por lote: `check-attr` por archivo costaba ~110 s.
+  // A single `--stdin` query replaces one Git process per 200 paths; the
+  // repository can hold thousands of files and each spawn costs startup time.
   const eolPaths=[...new Set(eol.map(record=>{const line=decoder.decode(record),tab=line.indexOf("\t");return tab<0?"":line.slice(tab+1);}).filter(Boolean))];
   const attributeIssues=new Set<string>();
-  for(let start=0;start<eolPaths.length;start+=200){
-    const chunk=eolPaths.slice(start,start+200);
-    const rows=records(runGit(root,["check-attr","-z","filter","working-tree-encoding","ident","--",...chunk])).map(row=>decoder.decode(row));
-    if(rows.length!==chunk.length*9)throw Error("Invalid check-attr response");
+  if(eolPaths.length){
+    const rows=records(runGit(root,["check-attr","-z","--stdin","filter","working-tree-encoding","ident"],Buffer.from(eolPaths.join("\0")+"\0"))).map(row=>decoder.decode(row));
+    if(rows.length!==eolPaths.length*9)throw Error("Invalid check-attr response");
     for(let index=0;index<rows.length;index+=3)if(rows[index+2]!=="unspecified"&&rows[index+2]!=="unset")attributeIssues.add(rows[index]!);
   }
   for(const record of eol){
@@ -432,18 +473,35 @@ export function captureWorkspaceReviewProjection(input: WorkspaceReviewProjectio
   }
 
   const candidate = new Map<string, SourceEntry>();
+  const safeDirectories = createSafeDirectoryCache(root);
   for (const indexed of indexEntries.values()) {
     if (indexed.mode === "160000") {
       candidate.set(indexed.path, {...indexed, contentSha256: null});
       continue;
     }
-    const source = sourceEntry(root, indexed);
+    const source = sourceEntry(root, indexed, safeDirectories);
     if (source) candidate.set(indexed.path, source);
   }
   for (const path of request.intendedUntracked) {
-    const source = sourceEntry(root, {path, mode: "100644", objectId: ""});
+    const source = sourceEntry(root, {path, mode: "100644", objectId: ""}, safeDirectories);
     if (!source) throw new Error(`intended untracked path is missing: ${path}`);
     candidate.set(path, source);
+  }
+  // Capture the raw worktree content identity of every tracked path plus the
+  // explicit additions before any EOL normalization. A tracked path missing at
+  // capture is recorded as expected-missing so a later reappearance is caught.
+  // Later validations re-verify every path byte-for-byte, regardless of mtime,
+  // size, or index state, without rebuilding the Git tree.
+  const worktreeEntries: WorktreeStampEntry[] = [];
+  for (const indexed of indexEntries.values()) {
+    if (indexed.mode === "160000") continue;
+    const source = candidate.get(indexed.path);
+    worktreeEntries.push({path: indexed.path, isSymlink: indexed.mode === "120000",
+      contentSha256: source?.bytes && source.contentSha256 !== null ? source.contentSha256 : null});
+  }
+  for (const path of request.intendedUntracked) {
+    const source = candidate.get(path)!;
+    worktreeEntries.push({path, isSymlink: false, contentSha256: source.contentSha256!});
   }
 
   if(nativeGitText)normalizeNativeGitText(root,candidate,request.intendedUntracked);
@@ -512,6 +570,7 @@ export function captureWorkspaceReviewProjection(input: WorkspaceReviewProjectio
     intendedUntracked: request.intendedUntracked,unexpectedUntracked,indexIdentity, sourceIdentity, entries,
   });
   projectionRepositories.set(projection,identity);
+  projectionWorktreeStamps.set(projection,{entries:worktreeEntries,indexIdentity,untracked:[...observedUntracked].sort(),baseCommit:base.baseCommit,baseTree:base.baseTree});
   projectionCatalogs.set(projection,new Map([...candidate].map(([path,entry])=>[path,Object.freeze({mode:entry.mode,objectId:entry.objectId,contentSha256:entry.contentSha256})])));
   if(nativeGitText)nativeGitTextProjections.add(projection);
   if(selection)projectionSelections.set(projection,selection);
@@ -543,6 +602,68 @@ export function revalidateWorkspaceReviewProjection(
   }
   assertReviewRepositoryBinding(identity);
   return current;
+}
+
+/** Verifies the full worktree content (every candidate path, byte-for-byte)
+ * plus the index, base revision, untracked set, and physical repository
+ * identity. This is a complete content re-verification, not a metadata or
+ * stat shortcut: it re-reads and re-hashes every path so changes that preserve
+ * mtime and size are still detected. It does not rebuild the Git tree. */
+export function revalidateWorkspaceReviewProjectionWorktree(
+  saved: WorkspaceReviewProjection,
+  input: WorkspaceReviewProjectionRequest,
+): WorkspaceReviewProjection {
+  if(!isWorkspaceReviewProjectionGenuine(saved))throw new Error("workspace projection was not captured here");
+  const identity=projectionRepositories.get(saved);
+  if(!identity)throw new Error("workspace repository identity is unavailable");
+  const stamp=projectionWorktreeStamps.get(saved);
+  if(!stamp)throw new Error("workspace projection freshness stamp is unavailable");
+  const request=normalizeRequest(input);
+  if(JSON.stringify([...saved.intendedUntracked].sort())!==JSON.stringify(request.intendedUntracked))throw new Error("workspace projection scope drifted");
+  const root=saved.repositoryRoot;
+  assertReviewRepositoryBinding(identity);
+  const base=baseIdentity(root);
+  if(base.baseCommit!==stamp.baseCommit||base.baseTree!==stamp.baseTree)throw new Error("workspace projection drifted: base");
+  const rawIndex=runGit(root,["ls-files","--stage","-z"]);
+  const indexFlags=runGit(root,["ls-files","-v","-z"]);
+  const fsmonitorFlags=runGit(root,["ls-files","-f","-z"]);
+  const indexIdentity=createHash("sha256").update("asen.workspace-index.v2\0")
+    .update(String(rawIndex.length)).update("\0").update(rawIndex)
+    .update(String(indexFlags.length)).update("\0").update(indexFlags)
+    .update(String(fsmonitorFlags.length)).update("\0").update(fsmonitorFlags).digest("hex");
+  if(indexIdentity!==stamp.indexIdentity)throw new Error("workspace projection drifted: index");
+  const untracked=records(runGit(root,["ls-files","--others","--exclude-standard","-z"])).map(record=>decoder.decode(record)).sort();
+  if(JSON.stringify(untracked)!==JSON.stringify(stamp.untracked))throw new Error("workspace projection drifted: untracked");
+  const cache=createSafeDirectoryCache(root);
+  for(const entry of stamp.entries){
+    assertSafeAncestors(root,entry.path,cache);
+    const absolute=join(root,...entry.path.split("/"));
+    const metadata=lstatSync(absolute,{throwIfNoEntry:false});
+    if(entry.contentSha256===null){
+      if(metadata)throw new Error(`workspace projection drifted: ${entry.path}`);
+      continue;
+    }
+    if(!metadata)throw new Error(`workspace projection drifted: ${entry.path}`);
+    let digest:string;
+    if(entry.isSymlink){
+      if(!metadata.isSymbolicLink())throw new Error(`workspace projection drifted: ${entry.path}`);
+      digest=sha256(Buffer.from(readlinkSync(absolute)));
+    }else{
+      if(!metadata.isFile()||metadata.isSymbolicLink())throw new Error(`workspace projection drifted: ${entry.path}`);
+      const descriptor=openSync(absolute,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
+      try{
+        const opened=fstatSync(descriptor);
+        if(!opened.isFile()||opened.dev!==metadata.dev||opened.ino!==metadata.ino||opened.birthtimeMs!==metadata.birthtimeMs)throw new Error(`workspace projection drifted: ${entry.path}`);
+        const bytes=readExact(descriptor,opened.size);
+        const after=fstatSync(descriptor);
+        if(after.size!==opened.size||after.mtimeMs!==opened.mtimeMs||after.ctimeMs!==opened.ctimeMs||bytes.length!==opened.size)throw new Error(`workspace projection drifted: ${entry.path}`);
+        digest=sha256(bytes);
+      }finally{closeSync(descriptor);}
+    }
+    if(digest!==entry.contentSha256)throw new Error(`workspace projection drifted: ${entry.path}`);
+  }
+  assertReviewRepositoryBinding(identity);
+  return saved;
 }
 
 /** Builds the complete binary-safe diff between the captured base and candidate Git trees. */

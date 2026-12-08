@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
 import {inspectSelectedCandidateGitTree,type ScopedWorkspaceReviewTree} from "./review-tree-inspection.js";
-import {openScopedWorkspaceReviewSession,bindReviewSessionWorkspaceSource,type ReviewSession,assertReviewSessionOpen,closeReviewSession} from "./review-session.js";
+import {openScopedWorkspaceReviewSession,bindReviewSessionWorkspaceSource,type ReviewSession,assertReviewSessionOpen,assertReviewSessionViewBinding,closeReviewSession} from "./review-session.js";
 import {captureWorkspaceReviewProjection,diffWorkspaceReviewProjection,isWorkspaceReviewProjectionGenuine,type WorkspaceReviewProjection,type WorkspaceReviewProjectionRequest,type WorkspaceCorrectionConstraint} from "./workspace-review-projection.js";
 export {WorkspaceReviewScopeError} from "./workspace-review-projection.js";
 import {isProxy} from "node:util/types";
@@ -92,7 +92,7 @@ export function openWorkspaceReview(input:WorkspaceReviewSessionInput,selection?
    requestId,sessionId:input.sessionId,reviewerId:input.reviewerId,revision:projection.candidateTree,
    treeIdentity:projection.candidateTree,parentIdentity:projection.baseCommit??projection.baseTree,
   });
-  assertReviewSessionOpen(session);
+  assertReviewSessionViewBinding(session);
   const result=Object.freeze({requestId,session,projection,manifest});
   liveWorkspaceReviews.set(result,{session,projection,manifest,request:projectionRequest,requestId,sessionId:input.sessionId,reviewerId:input.reviewerId});
   return result;

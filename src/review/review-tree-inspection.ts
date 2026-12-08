@@ -137,13 +137,15 @@ function gitArguments(root:string,gitDirectory:string|null,hooks:string,args:rea
   "-c","filter.allow=false","-c","gc.auto=0","-c","maintenance.auto=false",...location,...args];
 }
 function runGit(root:PhysicalDirectory,gitDirectory:PhysicalDirectory|null,scratch:PhysicalDirectory,
- deadline:Deadline,binding:RepositoryBinding|null,args:readonly string[]):Buffer{
+ deadline:Deadline,binding:RepositoryBinding|null,args:readonly string[],input?:string):Buffer{
  assertDeadline(deadline);
  if(!samePhysicalDirectory(root)||(gitDirectory&&!samePhysicalDirectory(gitDirectory)))throw new Error("Repository physical identity changed");
  if(binding)assertRepositoryBinding(binding);
  const timeout=Math.min(10_000,remainingMilliseconds(deadline));
+ const stdio:["ignore"|"pipe","pipe","pipe"]=input===undefined?["ignore","pipe","pipe"]:["pipe","pipe","pipe"];
  const result=spawnSync("git",gitArguments(root.realPath,gitDirectory?.realPath??null,scratch.path,args),{
-  env:isolatedEnvironment(),encoding:null,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:commandLimit,windowsHide:true,
+  env:isolatedEnvironment(),encoding:null,stdio,timeout,maxBuffer:commandLimit,windowsHide:true,
+  ...(input===undefined?{}:{input}),
  });
  assertDeadline(deadline);
  if(!samePhysicalDirectory(root)||(gitDirectory&&!samePhysicalDirectory(gitDirectory)))throw new Error("Repository physical identity changed");
@@ -249,18 +251,104 @@ function parseListing(buffer:Buffer,oidLength:number,deadline:Deadline):ListedOb
 function hashObject(format:"sha1"|"sha256",type:"blob"|"tree",bytes:Buffer):string{
  return createHash(format).update(`${type} ${bytes.length}\0`).update(bytes).digest("hex");
 }
-function readVerifiedObject(root:PhysicalDirectory,gitDirectory:PhysicalDirectory,scratch:PhysicalDirectory,
- deadline:Deadline,binding:RepositoryBinding,format:"sha1"|"sha256",type:"blob"|"tree",objectId:string):Buffer{
- const header=text(runGit(root,gitDirectory,scratch,deadline,binding,["cat-file","-t",objectId]));
- if(header!==type)throw new Error(`Git object ${objectId} has unexpected type`);
- const sizeText=text(runGit(root,gitDirectory,scratch,deadline,binding,["cat-file","-s",objectId]));
+interface BatchObjectRequest{readonly objectId:string;readonly type:"blob"|"tree";}
+interface BatchHeader{readonly objectId:string;readonly type:"blob"|"tree";readonly size:number;}
+function parseBatchHeader(line:string):BatchHeader{
+ const parts=line.split(" ");
+ if(parts.length===2){
+  if(parts[1]==="missing")throw new Error(`Git object ${parts[0]} is missing`);
+  if(parts[1]==="ambiguous")throw new Error(`Git object ${parts[0]} is ambiguous`);
+  throw new Error(`Git object ${parts[0]} has unsupported metadata`);
+ }
+ if(parts.length!==3)throw new Error(`Git object ${line} has unsupported metadata`);
+ const objectId=parts[0]!,type=parts[1]!,sizeText=parts[2]!;
+ if(!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(objectId))throw new Error(`Git object ${objectId} has invalid identity`);
+ if(type==="commit")throw new Error(`Git object ${objectId} is a submodule commit`);
+ if(type!=="blob"&&type!=="tree")throw new Error(`Git object ${objectId} has unsupported type`);
  if(!/^(?:0|[1-9][0-9]*)$/u.test(sizeText))throw new Error(`Git object ${objectId} has invalid size`);
  const size=Number(sizeText);
  if(!Number.isSafeInteger(size)||size>commandLimit)throw new Error(`Git object ${objectId} exceeds inspection bounds`);
- const bytes=runGit(root,gitDirectory,scratch,deadline,binding,["cat-file",type,objectId]);
- if(bytes.length!==size)throw new Error(`Git object ${objectId} size changed`);
- if(hashObject(format,type,bytes)!==objectId)throw new Error(`Git object ${objectId} failed hash verification`);
- return bytes;
+ return {objectId,type,size};
+}
+function batchHeaders(buffer:Buffer,count:number,deadline:Deadline,binding:RepositoryBinding):BatchHeader[]{
+ const headers:BatchHeader[]=[];
+ let cursor=0;
+ for(let index=0;index<count;index+=1){
+  if(index%4096===0){assertDeadline(deadline);assertRepositoryBinding(binding);}
+  const newline=buffer.indexOf(0x0a,cursor);
+  if(newline<0)throw new Error("Git object metadata is truncated");
+  headers.push(parseBatchHeader(decoder.decode(buffer.subarray(cursor,newline))));
+  cursor=newline+1;
+ }
+ if(cursor!==buffer.length)throw new Error("Git object metadata contains unexpected output");
+ return headers;
+}
+/** Reads and cryptographically verifies a unique, type-tagged batch of objects
+ * with one `--batch-check` and one or more `--batch` invocations grouped by the
+ * checked sizes so each command stays below a margin of the command limit.
+ * Content is delimited by the exact declared size, never by scanning for
+ * newlines, and every object is hash-verified before it is accepted. */
+function batchReadObjects(root:PhysicalDirectory,gitDirectory:PhysicalDirectory,scratch:PhysicalDirectory,
+ deadline:Deadline,binding:RepositoryBinding,format:"sha1"|"sha256",requests:readonly BatchObjectRequest[]):Map<string,Buffer>{
+ const results=new Map<string,Buffer>();
+ if(requests.length===0)return results;
+ const seen=new Set<string>();
+ for(const request of requests){
+  if(seen.has(request.objectId))throw new Error(`Git object ${request.objectId} was requested more than once`);
+  seen.add(request.objectId);
+ }
+ const input=`${requests.map(request=>request.objectId).join("\n")}\n`;
+ const checked=batchHeaders(runGit(root,gitDirectory,scratch,deadline,binding,["cat-file","--batch-check"],input),
+  requests.length,deadline,binding);
+ // Group objects into batches whose declared content plus exact framing stays
+ // below a safety margin of the command limit, using the checked sizes. A
+ // single object larger than the margin is rejected whole, never split.
+ const batchLimit=Math.floor(commandLimit*3/4);
+ const batches:number[][]=[];
+ let batchIndices:number[]=[];
+ let batchBytes=0;
+ for(let index=0;index<requests.length;index+=1){
+  if(index%4096===0){assertDeadline(deadline);assertRepositoryBinding(binding);}
+  const expected=requests[index]!,recorded=checked[index]!;
+  if(recorded.objectId!==expected.objectId)throw new Error(`Git object ${expected.objectId} resolved to an unexpected identity`);
+  if(recorded.type!==expected.type)throw new Error(`Git object ${expected.objectId} has unexpected type`);
+  const frame=expected.objectId.length+recorded.type.length+`${recorded.size}`.length+4+recorded.size;
+  if(frame>batchLimit)throw new Error(`Git object ${expected.objectId} exceeds inspection bounds`);
+  if(batchIndices.length>0&&batchBytes+frame>batchLimit){batches.push(batchIndices);batchIndices=[];batchBytes=0;}
+  batchIndices.push(index);batchBytes+=frame;
+ }
+ if(batchIndices.length>0)batches.push(batchIndices);
+ for(const batch of batches){
+  assertDeadline(deadline);assertRepositoryBinding(binding);
+  const batchInput=`${batch.map(index=>requests[index]!.objectId).join("\n")}\n`;
+  const data=runGit(root,gitDirectory,scratch,deadline,binding,["cat-file","--batch"],batchInput);
+  let cursor=0;
+  for(let local=0;local<batch.length;local+=1){
+   if(local%4096===0){assertDeadline(deadline);assertRepositoryBinding(binding);}
+   const index=batch[local]!;
+   const expected=requests[index]!;
+   const newline=data.indexOf(0x0a,cursor);
+   if(newline<0)throw new Error(`Git object ${expected.objectId} content is truncated`);
+   const header=parseBatchHeader(decoder.decode(data.subarray(cursor,newline)));
+   cursor=newline+1;
+   if(header.objectId!==expected.objectId)throw new Error(`Git object ${expected.objectId} resolved to an unexpected identity`);
+   if(header.type!==expected.type)throw new Error(`Git object ${expected.objectId} has unexpected type`);
+   const recorded=checked[index]!;
+   if(recorded.objectId!==expected.objectId||recorded.type!==header.type||recorded.size!==header.size){
+    throw new Error(`Git object ${expected.objectId} metadata changed between reads`);
+   }
+   const end=cursor+header.size;
+   if(end>data.length)throw new Error(`Git object ${expected.objectId} content is truncated`);
+   const bytes=data.subarray(cursor,end);
+   if(bytes.length!==header.size)throw new Error(`Git object ${expected.objectId} size changed`);
+   if(data[end]!==0x0a)throw new Error(`Git object ${expected.objectId} content terminator is missing`);
+   if(hashObject(format,header.type,bytes)!==expected.objectId)throw new Error(`Git object ${expected.objectId} failed hash verification`);
+   cursor=end+1;
+   results.set(expected.objectId,bytes);
+  }
+  if(cursor!==data.length)throw new Error("Git object content contains unexpected output");
+ }
+ return results;
 }
 function freezeEntry(entry:CandidateGitTreeEntry):CandidateGitTreeEntry{return Object.freeze(entry);}
 
@@ -306,8 +394,6 @@ function inspectTree(input:unknown,selected?:ReadonlySet<string>,workspaceView=f
   const binding=repositoryBinding(root,facts),gitDirectory=binding.gitDirectory;
   assertRepositoryBinding(binding);
   if(request.treeIdentity.length!==(facts.format==="sha1"?40:64))throw new Error("Candidate tree identity does not match repository object format");
-  const rootBytes=readVerifiedObject(root,gitDirectory,scratch,deadline,binding,facts.format,"tree",request.treeIdentity);
-  let retained=rootBytes.length;
   const listed=parseListing(runGit(root,gitDirectory,scratch,deadline,binding,["ls-tree","-r","-t","-z","--full-tree",request.treeIdentity]),request.treeIdentity.length,deadline);
   const nonemptyDirectories=new Set<string>();
   for(const item of listed){
@@ -329,29 +415,44 @@ function inspectTree(input:unknown,selected?:ReadonlySet<string>,workspaceView=f
   }
   validatePortableReviewPaths(portablePaths);
   assertDeadline(deadline);
+  const requestedTypes=new Map<string,"blob"|"tree">([[request.treeIdentity,"tree"]]);
+  for(const item of listed){
+   if(item.type==="commit")continue;
+   // Verify every tree object so the full structure is intact, but read blob
+   // content only for paths that are actually delivered. An excluded blob's
+   // OID is already anchored by the verified tree, so its bytes are not needed.
+   if(item.type==="blob"&&selected!==undefined&&!selected.has(item.path))continue;
+   const existing=requestedTypes.get(item.objectId);
+   if(existing!==undefined&&existing!==item.type)throw new Error(`Git object ${item.objectId} has conflicting expected types`);
+   requestedTypes.set(item.objectId,item.type);
+  }
+  const objects=batchReadObjects(root,gitDirectory,scratch,deadline,binding,facts.format,
+   [...requestedTypes].map(([objectId,type])=>({objectId,type})));
+  const rootBytes=objects.get(request.treeIdentity)!;
+  let retained=rootBytes.length;
   const entries:CandidateGitTreeEntry[]=[];
   for(const item of listed){
    assertDeadline(deadline);
    if(item.type==="tree"){
-    const bytes=readVerifiedObject(root,gitDirectory,scratch,deadline,binding,facts.format,"tree",item.objectId);
+    const bytes=objects.get(item.objectId)!;
     retained+=bytes.length;
     if(retained>aggregateLimit)throw new Error("Candidate tree exceeds aggregate inspection bounds");
     continue;
    }
    const omitted=selected!==undefined&&!selected.has(item.path);
-   if(omitted&&!workspaceView)continue;
+   if(omitted)continue;
    if(item.type==="commit"){
     if(item.mode!=="160000")throw new Error("Git tree contains an unsupported commit entry");
     entries.push(freezeEntry({path:item.path,kind:"gitlink",mode:"160000",objectId:item.objectId,size:null,contentSha256:null,bytesBase64:null}));
     continue;
    }
    if(item.mode!=="100644"&&item.mode!=="100755"&&item.mode!=="120000")throw new Error("Git tree contains an unsupported blob mode");
-   const bytes=readVerifiedObject(root,gitDirectory,scratch,deadline,binding,facts.format,"blob",item.objectId);
-   // Preserve the complete inspection's aggregate accounting even when the
-   // verified bytes are discarded here without creating an encoded entry.
+   const bytes=objects.get(item.objectId)!;
+   // The aggregate bound counts every verified blob byte plus its encoded
+   // inflation, matching the original memory bound; excluded blobs are never
+   // read, so they never enter this accounting.
    retained+=bytes.length+Math.ceil(bytes.length/3)*4;
    if(retained>aggregateLimit)throw new Error("Candidate tree exceeds aggregate inspection bounds");
-   if(omitted)continue;
    entries.push(freezeEntry({path:item.path,kind:item.mode==="120000"?"symlink":"regular",mode:item.mode,objectId:item.objectId,
     size:bytes.length,contentSha256:createHash("sha256").update(bytes).digest("hex"),bytesBase64:bytes.toString("base64")}));
   }
