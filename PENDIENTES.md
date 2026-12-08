@@ -29,7 +29,8 @@
 | A11 | El límite durable de dos rondas no está cableado a la ruta viva (`dual-rejudgment.ts` sólo en pruebas) | cablear el ledger o retirar la afirmación de límite durable |
 | A12 | `routineWaiver` vs ayuda | **CERRADO 08/12: falso positivo.** La ayuda (asen.ts:1452) admite la excepción YOLO («when the host guard admits it») y el código la implementa en `primary-tool-policy.ts:140-146`. No hay contradicción; no se cambia comportamiento |
 | A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
-| A14 | No hay prueba del dispatcher real que demuestre el bloqueo del Verifier (E3 es unitaria) | **CERRADO 08/12**: `tests/e3-verificador-bloqueo-dispatcher.test.ts`, 4/4; sin Verifier no hay consentimiento ni agente |
+
+| A15 | `requiresIndependentVerification` se produce y **nadie lo consume** (`review-lens-selection.ts:17`; sólo lo usa su propia prueba) | **DECISIÓN PENDIENTE**: en el flujo `/asen-review` de severidad alta debería exigir un Verifier separado. El despacho ODD ya lo exige (`plan-risk-verifier-binding`, probado con `e3-verificador-bloqueo-dispatcher.test.ts`); falta el equivalente en la revisión ordinaria |
 
 ## Bloque B — M3/M4 (completar)
 
@@ -106,6 +107,7 @@ No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo fac
 | G1 | Publicar `development/asen-local` y abrir PR | autorización del propietario |
 | G2 | Revisión independiente del SHA final | informe con hallazgos resueltos |
 | G3 | Dictamen final de la matriz 30 | `globalFull:true` sólo con evidencia completa |
+
 
 
 
