@@ -28,6 +28,7 @@ import {prepareReviewPanelDescriptor,renderReviewPanel} from "../runtime/ui/revi
 import {createNativeRddControl,type NativeRddControl,type NativeRddObservation} from "./native-rdd-control.js";
 import type {ReviewLens,ReviewRiskInput} from "./review-risk.js";
 import {assessReviewPolicy,type ReviewAssessmentPolicyResult} from "./review-assessment-policy.js";
+import {loadEvidenceAuthorization,assertEvidenceAuthorization,consumeEvidenceAuthorization} from "./evidence-authorization.js";
 
 interface CandidateReviewComponent{render(width:number):string[];invalidate():void;handleInput(data:string):void}
 interface CandidateReviewBindings{matches(data:string,action:"tui.select.cancel"|"tui.select.confirm"):boolean}
@@ -338,7 +339,19 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
   const evidence=readWorkspaceReviewEvidence(workspace),paths=evidence.modifiedFiles.map(file=>file.path);
   assertNoSensitiveReviewPaths([...evidence.modifiedFiles.map(file=>file.path),...evidence.candidateFiles.map(file=>file.path)]);
   if(paths.length===0){const result={status:"not-required",reason:"El snapshot no contiene cambios revisables.",candidate:evidence.candidate};closeWorkspace();context.ui.notify(JSON.stringify(result,null,2),"info");return result;}
-  const consent=await context.ui.confirm(judgmentDay?"Autorizar dos jueces independientes Judgment Day?":fourR?"Autorizar cuatro solicitudes de revisión 4R?":adaptive?`Autorizar ${selectedLenses.length} revisiones proporcionales?`:"Enviar el diff al modelo revisor?",[
+  // Owner-declared evidence may replace only this consent dialog; it grants no
+  // write, acceptance, merge or delivery permission. A present but invalid
+  // declaration throws here and blocks the review (fail closed).
+  let declaredAuthorization:{authorizationId:string;mode:"evidence-declared"}|undefined;
+  if(judgmentDay){
+   const authorization=await loadEvidenceAuthorization(process.env);
+   if(authorization){
+    assertEvidenceAuthorization(authorization,{repositoryRoot:projectRoot,candidateRevision:evidence.candidate.revision,judges:judges!.map(model=>model.provider+"/"+model.id)});
+    const consumed=await consumeEvidenceAuthorization(authorization,process.env,context.signal);
+    declaredAuthorization={authorizationId:consumed.authorizationId,mode:"evidence-declared"};
+   }
+  }
+  const consent=declaredAuthorization?true:await context.ui.confirm(judgmentDay?"Autorizar dos jueces independientes Judgment Day?":fourR?"Autorizar cuatro solicitudes de revisión 4R?":adaptive?`Autorizar ${selectedLenses.length} revisiones proporcionales?`:"Enviar el diff al modelo revisor?",[
    judgmentDay?"Pi enviará el mismo diff en DOS llamadas separadas a dos modelos independientes (posible coste por llamada):":fourR?"Pi enviará el mismo diff en CUATRO llamadas separadas a los modelos indicados abajo (posible coste por llamada):":adaptive?`Pi enviará el mismo diff en ${selectedLenses.length} llamadas separadas (posible coste por llamada):`:"Pi enviará el diff completo del candidato a:",
    reviewerId,
    "",
@@ -389,7 +402,7 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
     status:report.status,requestId:report.requestId,candidate:evidence.candidate,judges:report.judges,
     findings:visible,omittedFindings:report.findings.length-visible.length,
     acceptance:report.acceptance,deliveryAuthority:report.deliveryAuthority,autoMerge:report.autoMerge,
-    fixAgent:report.fixAgent,fixHandoff,fixStorage,...(fixProposalId?{fixProposalId}:{}),nativeRddAdmission:"not-attempted",verificationAdvice
+    fixAgent:report.fixAgent,fixHandoff,fixStorage,...(fixProposalId?{fixProposalId}:{}),...(declaredAuthorization?{authorization:declaredAuthorization}:{}),nativeRddAdmission:"not-attempted",verificationAdvice
    });
    closeWorkspace();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
