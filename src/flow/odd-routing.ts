@@ -5,7 +5,7 @@ import { validatePortableReviewPaths } from "../review/review-tree-paths.js";
 
 export type OddIntent = "implementation" | "analysis" | "incident" | "verification" | "defect";
 export type OddChangeKind = "behavior" | "schema" | "security" | "configuration" | "migration" | "documentation" | "format" | "generated";
-export type OddRiskOperation = "destructive_git" | "external_write" | "credential_or_auth" | "security_boundary";
+export type OddRiskOperation = "destructive_git" | "external_write" | "credential_or_auth" | "security_boundary" | "concurrent_shared_state";
 export type OddReviewKind = "none" | "ordinary" | "dual_explicit";
 export interface OddNamedRisk { readonly item:1|2|3|4|5|6; readonly reason:string; }
 export type OddRoute = "direct" | "plan" | "orchestrate" | "incident" | "verify";
@@ -51,7 +51,7 @@ export interface OddRouteDecision {
 const requestKeys = ["taskIdentity", "repositoryIdentity", "intent", "scope", "writes", "riskOperations", "session", "testing", "review", "unresolvedDecisions"] as const;
 const intents = ["implementation", "analysis", "incident", "verification", "defect"] as const;
 const changeKinds = ["behavior", "schema", "security", "configuration", "migration", "documentation", "format", "generated"] as const;
-const riskOperations = ["destructive_git", "external_write", "credential_or_auth", "security_boundary"] as const;
+const riskOperations = ["destructive_git", "external_write", "credential_or_auth", "security_boundary", "concurrent_shared_state"] as const;
 const reviewKinds = ["none", "ordinary", "dual_explicit"] as const;
 const nonTrivialKinds = new Set<OddChangeKind>(["behavior", "schema", "security", "configuration", "migration"]);
 const issuedFacts = new WeakSet<object>();
@@ -216,6 +216,10 @@ export function deriveOddFacts(value: OddRoutingRequest): OddDerivedFacts {
   if(writes.some(write=>write.changeKind==="migration"))inferred.push({item:1,reason:"Migración de datos o estado"});
   if(writes.some(write=>write.changeKind==="security"))inferred.push({item:2,reason:"Cambio en un límite de seguridad"});
   if(writes.some(write=>write.changeKind==="schema"))inferred.push({item:3,reason:"Cambio en un contrato o esquema consumido"});
+  // Concurrencia y entrega sólo se infieren desde operaciones explícitas, nunca
+  // desde la forma del plan ni desde nombres de archivo.
+  if(operations.includes("concurrent_shared_state"))inferred.push({item:4,reason:"Concurrencia sobre estado compartido fuera del árbol"});
+  if(operations.includes("external_write")||operations.includes("destructive_git"))inferred.push({item:5,reason:"Efecto de entrega o de entorno declarado"});
   if(writes.some(write=>nonTrivialKinds.has(write.changeKind))&&
      (input.testing as {kind?:string})?.kind==="n_a")inferred.push({item:6,reason:"Cambio relevante sin prueba de regresión declarada"});
   const declaredItems=new Set(declared.map(item=>item.item));
@@ -360,3 +364,4 @@ export function claimedOddRouteFacts(value: unknown): OddDerivedFacts {
   }
   return facts;
 }
+

@@ -9,7 +9,7 @@ const scope={oneOf:[
  {type:"object",additionalProperties:false,required:["kind","reason"],properties:{kind:{type:"string",const:"unknown"},reason:{type:"string",minLength:1,maxLength:2048}}}
 ]};
 const writes={type:"array",maxItems:256,items:{type:"object",additionalProperties:false,required:["path","changeKind"],properties:{path:{type:"string",minLength:1,maxLength:4096},changeKind:{type:"string",enum:["behavior","schema","security","configuration","migration","documentation","format","generated"]}}}};
-const riskOperations={type:"array",maxItems:32,items:{type:"string",enum:["destructive_git","external_write","credential_or_auth","security_boundary"]}};
+const riskOperations={type:"array",maxItems:32,items:{type:"string",enum:["destructive_git","external_write","credential_or_auth","security_boundary","concurrent_shared_state"]}};
 const namedRisks={type:"array",maxItems:6,items:{type:"object",additionalProperties:false,required:["item","reason"],properties:{item:{type:"integer",minimum:1,maximum:6},reason:{type:"string",minLength:1,maxLength:500}}}};
 const session={type:"object",additionalProperties:false,required:["estimatedMinutes","continuation"],properties:{estimatedMinutes:{type:"integer",minimum:0,maximum:100000},continuation:{type:"boolean"}}};
 const testing={oneOf:[
@@ -108,3 +108,4 @@ export function registerAsenPlanRequestTool(
   },
  });
 }
+

@@ -289,8 +289,8 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
    throw new Error("Judgment Day thinking is configured but the in-process Pi review API cannot prove applying it");
   const judgeA=routeA?.model===undefined?model:reviewers.find(candidate=>modelId(candidate)===routeA.model);
   if(!judgeA)throw new Error("Judgment Day Judge A model is not authenticated or differs from available Pi models");
-  const candidates=reviewers.filter(candidate=>modelId(candidate)!==modelId(judgeA));
-  if(candidates.length===0)throw new Error("Judgment Day requires a second independent authenticated reviewer model");
+  const candidates=reviewers.filter(candidate=>modelId(candidate)!==modelId(judgeA)&&candidate.provider!==judgeA.provider);
+  if(candidates.length===0)throw new Error("Judgment Day requires a second independent authenticated reviewer from a different provider");
   let judgeB:PiReviewerModel|undefined;
   if(routeB?.model!==undefined){
    judgeB=candidates.find(candidate=>modelId(candidate)===routeB.model);
@@ -355,7 +355,7 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
   revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
   if(judgmentDay){
    assertContextCurrent();await assertOddCurrent();assertReviewSessionOpen(workspace.session);
-   const report=await runJudgmentDay({registry,author,judgeA:judges![0],judgeB:judges![1],evidence,requirements,...(context.signal?{signal:context.signal}:{}),validateBeforeJudge:async()=>{await assertOddCurrent();assertContextCurrent();assertReviewSessionOpen(workspace.session);revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});}});
+   const report=await runJudgmentDay({registry,author,judgeA:judges![0],judgeB:judges![1],requireProviderDiversity:true,evidence,requirements,...(context.signal?{signal:context.signal}:{}),validateBeforeJudge:async()=>{await assertOddCurrent();assertContextCurrent();assertReviewSessionOpen(workspace.session);revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});}});
    await assertOddCurrent();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
    assertContextCurrent();

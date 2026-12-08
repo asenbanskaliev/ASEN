@@ -7,6 +7,9 @@ import type {FlowUsage} from "../runtime/agents/flow-metrics.js";
 export interface JudgmentDayInput{
  registry:PiReviewRegistry;author:PiReviewerModel;judgeA:PiReviewerModel;judgeB:PiReviewerModel;
  evidence:PiReviewEvidence;requirements:string;signal?:AbortSignal;validateBeforeJudge?:(judge:"jd-judge-a"|"jd-judge-b")=>void|Promise<void>;
+ /** Una doble revisión pedida expresamente exige proveedores distintos, no sólo
+  * identidades distintas: dos alias del mismo proveedor fallan juntos. */
+ requireProviderDiversity?:boolean;
  /** Información parcial auténtica; no es un dictamen conjunto ni concede permisos. */
  onJudgeResult?:(judge:"jd-judge-a"|"jd-judge-b",verdict:PiReviewVerdict)=>void|Promise<void>;
 }
@@ -27,6 +30,8 @@ export async function runJudgmentDay(input:JudgmentDayInput):Promise<JudgmentDay
  if(typeof requirements!=="string"||!requirements.trim()||requirements.length>20000)throw new Error("Judgment Day requirements are missing or oversized");
  if(!author||typeof author.provider!=="string"||!author.provider||typeof author.id!=="string"||!author.id)throw new Error("Judgment Day requires an observed author model");
  if(!judgeA||!judgeB||reviewModelIdentityKey(judgeA)===reviewModelIdentityKey(judgeB))throw new Error("Judgment Day requires distinct independent judges");
+ if(input.requireProviderDiversity===true&&judgeA.provider===judgeB.provider)
+  throw new Error("Judgment Day requires judges from different providers when a dual independent review is requested");
  const available=availableIndependentPiReviewers(registry,author);
  if(!available.some(model=>identity(model)===identity(judgeA))||!available.some(model=>identity(model)===identity(judgeB)))
   throw new Error("Judgment Day judges must be authenticated and different from the author");
