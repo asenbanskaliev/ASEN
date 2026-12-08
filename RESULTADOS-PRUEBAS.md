@@ -251,3 +251,18 @@ Pruebas de matriz de host: 49/49.
 Segundo fallo de arranque en el host real: `ASEN tool registration collision: codegraph`. ASEN registra su propia herramienta `codegraph` y la extensión `@vndv/pi-codegraph` ya ofrece ese nombre.
 
 Arreglo: `codegraph` se suma a los nombres de compatibilidad (junto a los alias `ask_user_choice`/`ask_user_question`). Siguen siendo obligatorios y únicos los nombres propios de ASEN (`asen_*`). Verificado con el host real completo: `exit 0` y sesión iniciada.
+
+## R21 — Ruta de revisión de workspace: defectos reales en Windows (08/12/2026)
+
+R3 no pudo completarse. No es consentimiento ni credenciales: son cuatro defectos encadenados de la revisión de workspace en Windows.
+
+| # | Defecto | Evidencia | Estado |
+|---|---|---|---|
+| 1 | CRLF: todo archivo de texto aparece modificado | proyección compara bytes del worktree con blobs Git | **Abierto** |
+| 2 | `.pem` de prueba tratado como credencial | `tests/fixtures/t09-loopback-test-ca.pem` | Corregido (`f930798`) |
+| 3 | `README.md` rastreado rechazado como untracked | `intendedUntracked` recibe la ruta | **Abierto**: el guard es correcto; falta claridad de uso |
+| 4 | Presupuesto de 15 s insuficiente | `review-tree-inspection.ts:52` | **Abierto**: medir y subir/optimizar |
+
+El intento de arreglar (1) con `git diff` se revirtió porque viola la garantía de no ejecutar comandos configurados por el repositorio (`workspace-review-projection.test.ts:252`).
+
+**Consecuencia:** `/asen-review workspace …` no es funcional en Windows con este repositorio. R3 queda bloqueado hasta corregir (1) y (4) con pruebas de regresión.
