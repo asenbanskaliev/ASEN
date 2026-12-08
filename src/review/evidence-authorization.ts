@@ -2,17 +2,18 @@
  * Owner-declared evidence authorization for independent reviews.
  *
  * A signed authorization file lets `/asen-review workspace judgment-day` run
- * without the interactive consent dialog, but only for the exact candidate and
- * the exact judges it names. It is a declaration of evidence ownership, never
- * a permission: it grants no write authority, no acceptance, no merge and no
- * delivery authority, and it cannot be reused.
+ * without any interactive dialog: it names the exact candidate, the exact two
+ * judges, the exact review scope (tracked paths and explicit untracked
+ * additions) and the review requirements. It is a declaration of evidence
+ * ownership, never a permission: it grants no write authority, no acceptance,
+ * no merge and no delivery authority, and it cannot be reused.
  *
  * Signed form
  * - The canonical body is the JSON serialization of exactly these fields, in
  *   this order, without `signature`: schema, authorizationId, createdAt,
- *   expiresAt, purpose, repositoryRoot, candidateRevision, judges, nonce. Any
- *   extra, missing or renamed field is rejected, so the signed bytes cannot be
- *   reinterpreted.
+ *   expiresAt, purpose, repositoryRoot, candidateRevision, judges, nonce,
+ *   reviewPaths, untrackedPaths, requirements. Any extra, missing or renamed
+ *   field is rejected, so the signed bytes cannot be reinterpreted.
  * - Signature: `hmac-sha256:<hex64>` over `asen.evidence-authorization/v1\0` +
  *   canonical body with the local review-receipt signing key
  *   (`loadReceiptSigningKey`), the same domain-separated pattern the review
@@ -27,13 +28,23 @@
  *   Consumption is durable before the review runs: a second use of the same
  *   authorizationId or nonce, a corrupt journal, or a failed journal write
  *   blocks execution (fail closed).
+ * - In evidence mode the command writes the final report next to the signed
+ *   document as `<ASEN_EVIDENCE_AUTHORIZATION>.report.json`, which is the only
+ *   observable channel available to a non-interactive host (Pi discards command
+ *   return values and print/JSON `ui.notify` is a no-op). It is evidence only.
+ *   The write is required: a failure surfaces instead of a silent review.
  *
  * Restrictive choices for ambiguous parts of the contract (deliberate):
  * - validity requires `createdAt <= now < expiresAt`, evaluated again at
  *   consumption;
  * - judges are order-sensitive: the declared A/B order must match the resolved
  *   A/B order exactly;
- * - `repositoryRoot` and `candidateRevision` are compared as exact strings;
+ * - `repositoryRoot`, `candidateRevision` and both path lists are compared as
+ *   exact strings; path lists must already be sorted as
+ *   `validatePortableReviewPaths` returns them;
+ * - `reviewPaths` are the tracked/deleted paths of the workspace change and
+ *   must cover every changed path; `untrackedPaths` are explicit additions.
+ *   Together they must equal the reviewed change scope exactly;
  * - a present `ASEN_EVIDENCE_AUTHORIZATION` is always treated as a declared
  *   evidence attempt: any failure blocks with a concrete error and never falls
  *   back to the interactive dialog. Only an absent variable keeps the previous
@@ -48,16 +59,19 @@ import {atomicWriteText} from "../io/atomic-write.js";
 import {withExclusiveFileLock} from "../io/exclusive-file-lock.js";
 import {preparePrivateFile} from "../io/private-file.js";
 import {loadReceiptSigningKey} from "../evidence/review-receipt.js";
+import {hasSensitiveName} from "../security/primary-tool-policy.js";
+import {validatePortableReviewPaths} from "./review-tree-paths.js";
 
 export const EVIDENCE_AUTHORIZATION_SCHEMA="asen.evidence-authorization/v1";
 const SIGNATURE_PREFIX="hmac-sha256:",DOMAIN="asen.evidence-authorization/v1\0";
-const MAX_DOCUMENT_BYTES=16*1024,MAX_JOURNAL_BYTES=1024*1024,JOURNAL_LIMIT=1024;
+const MAX_DOCUMENT_BYTES=16*1024,MAX_JOURNAL_BYTES=1024*1024,JOURNAL_LIMIT=1024,MAX_PATHS=512,MAX_REQUIREMENTS=8192;
 export const EVIDENCE_AUTHORIZATION_JOURNAL="evidence-authorizations.json";
 const JOURNAL_SCHEMA="asen.evidence-authorization-consumptions/v1";
-const AUTHORIZATION_KEYS=["schema","authorizationId","createdAt","expiresAt","purpose","repositoryRoot","candidateRevision","judges","nonce","signature"] as const;
+const AUTHORIZATION_KEYS=["schema","authorizationId","createdAt","expiresAt","purpose","repositoryRoot","candidateRevision","judges","nonce","reviewPaths","untrackedPaths","requirements","signature"] as const;
 const JOURNAL_KEYS=["schema","revision","records"] as const;
 const JOURNAL_RECORD_KEYS=["authorizationId","nonce","candidateRevision","judges","consumedAt"] as const;
 const control=/[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const forbiddenText=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
 const sha40=/^[a-f0-9]{40}$/u,hex64=/^[a-f0-9]{64}$/u;
 
 export type EvidenceAuthorizationEnvironment=Readonly<Record<string,string|undefined>>;
@@ -72,12 +86,17 @@ export interface EvidenceAuthorization{
  readonly candidateRevision:string;
  readonly judges:readonly [string,string];
  readonly nonce:string;
+ readonly reviewPaths:readonly string[];
+ readonly untrackedPaths:readonly string[];
+ readonly requirements:string;
  readonly signature:string;
 }
 export interface EvidenceAuthorizationExpectation{
  readonly repositoryRoot:string;
  readonly candidateRevision:string;
  readonly judges:readonly string[];
+ readonly reviewPaths?:readonly string[];
+ readonly untrackedPaths?:readonly string[];
 }
 export interface EvidenceAuthorizationConsumption{
  readonly authorizationId:string;
@@ -118,6 +137,24 @@ function judge(value:unknown):value is string{
 function judges(value:unknown):value is readonly [string,string]{
  return Array.isArray(value)&&value.length===2&&value.every(judge)&&new Set(value).size===2;
 }
+function pathList(value:unknown,label:string,min:number):readonly string[]{
+ if(!Array.isArray(value)||value.length<min||value.length>MAX_PATHS)
+  throw new Error(`Invalid evidence authorization ${label}`);
+ let validated:readonly string[];
+ try{validated=validatePortableReviewPaths(value);}
+ catch{throw new Error(`Invalid evidence authorization ${label}`);}
+ if(validated.length!==value.length||validated.some((path,index)=>path!==value[index]))
+  throw new Error(`Evidence authorization ${label} must be sorted canonical portable paths`);
+ if(validated.some(hasSensitiveName))
+  throw new Error(`Evidence authorization ${label} include a sensitive path`);
+ return validated;
+}
+function requirementsText(value:unknown):string{
+ if(typeof value!=="string"||!value||value.length>MAX_REQUIREMENTS||value!==value.trim()||
+  value!==value.normalize("NFC")||forbiddenText.test(value))
+  throw new Error("Invalid evidence authorization requirements");
+ return value;
+}
 function canonical(authorization:EvidenceAuthorization):string{
  // Field order is fixed and is part of the signed canonical form.
  return JSON.stringify({
@@ -125,7 +162,8 @@ function canonical(authorization:EvidenceAuthorization):string{
   createdAt:authorization.createdAt,expiresAt:authorization.expiresAt,
   purpose:authorization.purpose,repositoryRoot:authorization.repositoryRoot,
   candidateRevision:authorization.candidateRevision,judges:[...authorization.judges],
-  nonce:authorization.nonce
+  nonce:authorization.nonce,reviewPaths:[...authorization.reviewPaths],
+  untrackedPaths:[...authorization.untrackedPaths],requirements:authorization.requirements
  });
 }
 function expectedSignature(key:Buffer,authorization:EvidenceAuthorization):string{
@@ -153,6 +191,23 @@ export function evidenceAuthorizationStorageDir(env:EvidenceAuthorizationEnviron
  return configured;
 }
 
+/** Sidecar report path for a declared authorization; `undefined` without one. */
+export function evidenceReportPath(env:EvidenceAuthorizationEnvironment):string|undefined{
+ const configured=env.ASEN_EVIDENCE_AUTHORIZATION;
+ if(configured===undefined||configured==="")return undefined;
+ if(!isAbsolute(configured)||control.test(configured))
+  throw new Error("Invalid ASEN_EVIDENCE_AUTHORIZATION path");
+ return configured+".report.json";
+}
+
+/** Publish the final review report where a non-interactive caller can read it. */
+export async function writeEvidenceReport(env:EvidenceAuthorizationEnvironment,report:unknown):Promise<string>{
+ const path=evidenceReportPath(env);
+ if(path===undefined)throw new Error("No declared evidence authorization to attach the review report to");
+ await atomicWriteText(path,JSON.stringify(report,null,2)+"\n");
+ return path;
+}
+
 function readAuthorization(value:unknown):EvidenceAuthorization{
  if(!exact(value,AUTHORIZATION_KEYS))throw new Error("Invalid evidence authorization shape");
  if(value.schema!==EVIDENCE_AUTHORIZATION_SCHEMA)throw new Error("Unsupported evidence authorization schema");
@@ -165,6 +220,9 @@ function readAuthorization(value:unknown):EvidenceAuthorization{
   throw new Error("Invalid evidence authorization candidate revision");
  if(!judges(value.judges))throw new Error("Invalid evidence authorization judges");
  if(!text(value.nonce,128)||value.nonce.length<16)throw new Error("Invalid evidence authorization nonce");
+ const reviewPaths=pathList(value.reviewPaths,"review paths",1);
+ const untrackedPaths=pathList(value.untrackedPaths,"untracked paths",0);
+ const requirements=requirementsText(value.requirements);
  if(typeof value.signature!=="string"||
   !/^hmac-sha256:[a-f0-9]{64}$/u.test(value.signature))
   throw new Error("Invalid evidence authorization signature");
@@ -172,7 +230,7 @@ function readAuthorization(value:unknown):EvidenceAuthorization{
   schema:EVIDENCE_AUTHORIZATION_SCHEMA,authorizationId:value.authorizationId,
   createdAt,expiresAt,purpose:"dual-review" as const,repositoryRoot:value.repositoryRoot,
   candidateRevision:value.candidateRevision,judges:Object.freeze([...value.judges]) as readonly [string,string],
-  nonce:value.nonce,signature:value.signature
+  nonce:value.nonce,reviewPaths,untrackedPaths,requirements,signature:value.signature
  });
 }
 
@@ -193,8 +251,7 @@ export async function loadEvidenceAuthorization(
  catch(error){throw new Error("Evidence authorization document could not be read",{cause:error});}
  if(bytes.length>MAX_DOCUMENT_BYTES)throw new Error("Evidence authorization document is too large");
  let parsed:unknown;
- try{parsed=JSON.parse(bytes.toString("utf8"));}
- catch{throw new Error("Evidence authorization document is not valid JSON");}
+ try{parsed=JSON.parse(bytes.toString("utf8"));}catch{throw new Error("Evidence authorization document is not valid JSON");}
  const authorization=readAuthorization(parsed);
  const key=await loadReceiptSigningKey(evidenceAuthorizationStorageDir(env));
  if(!sameSignature(authorization.signature,expectedSignature(key,authorization)))
@@ -210,6 +267,10 @@ function requireIssued(authorization:EvidenceAuthorization|undefined):EvidenceAu
  return authorization;
 }
 
+function sameStringList(actual:readonly string[],expected:readonly string[]):boolean{
+ return actual.length===expected.length&&actual.every((value,index)=>value===expected[index]);
+}
+
 /** Throw a concrete error unless the declaration matches the review exactly. */
 export function assertEvidenceAuthorization(
  authorization:EvidenceAuthorization|undefined,
@@ -220,10 +281,16 @@ export function assertEvidenceAuthorization(
   throw new Error("Evidence authorization repository root does not match the reviewed repository");
  if(declared.candidateRevision!==expectation.candidateRevision)
   throw new Error("Evidence authorization candidate revision does not match the reviewed candidate");
- const expected=[...expectation.judges];
- if(expected.length!==2||declared.judges.length!==expected.length||
-  declared.judges.some((model,index)=>model!==expected[index]))
+ const expectedJudges=[...expectation.judges];
+ if(expectedJudges.length!==2||declared.judges.length!==expectedJudges.length||
+  declared.judges.some((model,index)=>model!==expectedJudges[index]))
   throw new Error("Evidence authorization judges do not match the resolved review judges");
+ if(expectation.reviewPaths!==undefined&&
+  !sameStringList(declared.reviewPaths,[...expectation.reviewPaths].sort()))
+  throw new Error("Evidence authorization review paths do not match the reviewed change scope");
+ if(expectation.untrackedPaths!==undefined&&
+  !sameStringList(declared.untrackedPaths,[...expectation.untrackedPaths].sort()))
+  throw new Error("Evidence authorization untracked paths do not match the reviewed additions");
 }
 
 function parseJournal(raw:string):EvidenceAuthorizationJournal{
