@@ -208,11 +208,10 @@ test("D5 recuperación firmada y proceso nuevo conservan el guard original de de
  const recovered=await loadLifecycle(path,"d5-recuperado",candidate,key),issued=recovered.reissuePendingAuthority();assert.equal(issued.context.defect,true);
  const omitido=issueSkillContext("d5-recuperado:worker",candidate.repository,candidate,{phase:"context-init"});
  assert.throws(()=>recovered.preparePhase(omitido,selectSkills(omitido).map(s=>s.path)),/defecto/);
- const hook='data:text/javascript,import{registerHooks}from"node:module";registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.endsWith(".js"))return n(s.slice(0,-3)+".ts",c);throw e}}})';
  const child=`import assert from 'node:assert/strict';import {loadLifecycle} from ${JSON.stringify(new URL('../src/lifecycle/skill-lifecycle.ts',import.meta.url).href)};import {issueSkillContext} from ${JSON.stringify(new URL('../src/skills/context.ts',import.meta.url).href)};import {selectSkills} from ${JSON.stringify(new URL('../src/skills/registry.ts',import.meta.url).href)};
  const c=JSON.parse(process.env.ASEN_D5_CANDIDATE),f=await loadLifecycle(process.env.ASEN_D5_PATH,'d5-recuperado',c,Buffer.from(process.env.ASEN_D5_KEY,'hex')),good=f.reissuePendingAuthority();assert.equal(good.context.defect,true);
  const bad=issueSkillContext('d5-recuperado:worker',c.repository,c,{phase:'context-init',defect:false});assert.throws(()=>f.preparePhase(bad,selectSkills(bad).map(s=>s.path)),/defecto/);process.stdout.write(JSON.stringify({guard:true,phase:f.state.nextPhase}));`;
- const result=spawnSync(process.execPath,["--experimental-transform-types","--import",hook,"--input-type=module","-e",child],{encoding:"utf8",env:{...process.env,ASEN_D5_PATH:path,ASEN_D5_KEY:key.toString("hex"),ASEN_D5_CANDIDATE:JSON.stringify(candidate)},timeout:20000});
+ const result=spawnSync(process.execPath,["--import","tsx","--input-type=module","-e",child],{encoding:"utf8",env:{...process.env,ASEN_D5_PATH:path,ASEN_D5_KEY:key.toString("hex"),ASEN_D5_CANDIDATE:JSON.stringify(candidate)},timeout:20000});
  assert.equal(result.status,0,result.stderr);assert.deepEqual(JSON.parse(result.stdout),{guard:true,phase:"context-init"});assert.equal((result.stdout+result.stderr).includes(key.toString("hex")),false);
  const unsigned=structuredClone(original);delete unsigned.defectIntent;await writeFile(path,JSON.stringify(unsigned));await assert.rejects(()=>loadLifecycle(path,"d5-recuperado",candidate,key),/integrity/);
  for(const defectIntent of [false,"true",null]){

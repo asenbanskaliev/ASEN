@@ -2,7 +2,7 @@
  * Writer ni confundir el informe de modelos con pruebas o aceptación. */
 import {tmpdir} from "node:os";
 import {createHash,createHmac,timingSafeEqual} from "node:crypto";
-import {readFile,lstat,readdir} from "node:fs/promises";
+import {open,lstat,readdir} from "node:fs/promises";
 import {preparePrivateFile} from "../../io/private-file.js";
 import {atomicWriteText} from "../../io/atomic-write.js";
 import {withExclusiveFileLock} from "../../io/exclusive-file-lock.js";
@@ -10,7 +10,7 @@ import {loadReceiptSigningKey} from "../../evidence/review-receipt.js";
 import {exactReviewModel,reviewIdentityEvidence,splitPiModelIdentity} from "../../review/model-identity.js";
 import {summarizeFlowUsage,type FlowUsage} from "../agents/flow-metrics.js";
 import {execFileSync} from "node:child_process";
-import {mkdtempSync,rmSync,realpathSync,lstatSync,fstatSync,openSync,closeSync,readSync,writeFileSync,fsyncSync,constants} from "node:fs";
+import {mkdtempSync,rmSync,realpathSync,lstatSync,fstatSync,openSync,closeSync,readSync,writeFileSync,fsyncSync,constants,type Stats} from "node:fs";
 import {join} from "node:path";
 import {isolatedGitEnvironment,checkoutEolSettings} from "../agents/git-isolated-environment.js";
 import {readFrozenIntegrationReviewEvidence} from "../../review/workspace-review-session.js";
@@ -261,10 +261,28 @@ export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void
   judges.some(judge=>!validUsage(judge.usage)||(judge.elapsedMs!==undefined&&(!Number.isSafeInteger(judge.elapsedMs)||judge.elapsedMs<0))))
   throw Error("Checkpoint de revisión inválido");
 }
+async function readBoundedCheckpointText(file:string,limit:number):Promise<string>{
+ const first=await lstat(file);
+ if(!first.isFile()||first.isSymbolicLink())throw Error("Checkpoint de revisión inseguro");
+ if(first.size>limit)throw Error("Checkpoint de revisión demasiado grande");
+ // La ruta se comprobó arriba; los bytes deben venir del descriptor cuya
+ // identidad física coincidió, no de una ruta que puede sustituirse entre la
+ // comprobación y la lectura.
+ const handle=await open(file,process.platform==="win32"?constants.O_RDONLY:constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+ try{
+  const same=(value:Stats):boolean=>value.isFile()&&value.dev===first.dev&&value.ino===first.ino&&
+   value.size===first.size&&value.mtimeMs===first.mtimeMs&&value.ctimeMs===first.ctimeMs;
+  if(!same(await handle.stat()))throw Error("Checkpoint de revisión cambiado durante la lectura");
+  const bytes=Buffer.alloc(limit+1),{bytesRead}=await handle.read(bytes,0,bytes.length,0);
+  const last=await lstat(file);
+  if(bytesRead!==first.size||!same(await handle.stat())||!same(last)||last.isSymbolicLink())
+   throw Error("Checkpoint de revisión cambiado durante la lectura");
+  return new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,bytesRead));
+ }finally{await handle.close();}
+}
 async function readSignedCheckpointEnvelope(file:string,storageDir:string):Promise<ReviewCheckpoint|undefined>{
  if(!await preparePrivateFile(file))return;
- if((await lstat(file)).size>65536)throw Error("Checkpoint de revisión demasiado grande");
- const value=JSON.parse(await readFile(file,"utf8")) as {body?:unknown;mac?:unknown};
+ const value=JSON.parse(await readBoundedCheckpointText(file,65536)) as {body?:unknown;mac?:unknown};
  if(typeof value.body!=="string"||typeof value.mac!=="string"||!/^[a-f0-9]{64}$/u.test(value.mac))throw Error("Checkpoint de revisión inválido");
  const expected=checkpointMac(await loadReceiptSigningKey(storageDir),value.body);
  if(!timingSafeEqual(Buffer.from(expected,"hex"),Buffer.from(value.mac,"hex")))throw Error("Checkpoint de revisión sin firma válida");

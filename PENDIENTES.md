@@ -39,7 +39,7 @@
 | B2 | G05: almacenamiento y cableado autenticados del contrato v2 | flujo E3 consume v2 sin proveedor |
 | B3 | G06: vista de archivos ya rastreados sensibles en el Verifier | prueba negativa de fuga |
 | B4 | G04/P01: independencia real más allá del descriptor solicitado | identidad física del proveedor o limitación explícita aceptada |
-| B5 | M4: el lector de anexos no liga la ruta preparada al descriptor abierto | corrección + prueba de ruta sustituida |
+| B5 | M4: el lector de anexos no liga la ruta preparada al descriptor abierto | **CERRADO 08/12**: `readBoundedCheckpointText` liga identidad del descriptor; prueba de sustitución (rename con misma clave y otra fase) pasa de RED a GREEN. 11/11 con las pruebas de checkpoint |
 | B6 | M3: fronteras restantes de P04 (reinicio en cada límite del diario) | matriz de reinicios con conciliación por ID exacto |
 
 ## Bloque C — P04 y G02–G07 (estado real)

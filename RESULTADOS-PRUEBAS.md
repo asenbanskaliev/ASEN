@@ -157,6 +157,30 @@ npx tsx --test tests/e3-verificador-bloqueo-dispatcher.test.ts → tests 4 · pa
 3. Con Verifier: el mismo plan sí llega a consentimiento (control del fixture).
 4. Si el Verifier desaparece durante el diálogo: `blocked` y no se inicia el Writer.
 
+## R14 — RED de la sustitución de checkpoint (08/12/2026)
+
+```
+npx tsx --test tests/native-review-checkpoint-substitution.test.ts
+✔ el fixture firmado se lee como revisión completa
+✖ un checkpoint sustituido en la ventana no se acepta como la fase comprobada
+  AssertionError: se aceptó la fase sustituida: dual-findings
+```
+
+La prueba sustituye, por `rename`, un checkpoint **auténtico con la misma clave y otra fase** justo entre la comprobación de ruta y la lectura. El lector actual acepta la fase sustituida, que es exactamente el defecto registrado en M4/B5. Control: el mismo fixture sin sustitución se lee como `dual-reviewed`.
+
+Corrección aplicada: `readBoundedCheckpointText` abre un descriptor, compara `dev/ino/size/mtime/ctime` con la comprobación previa y vuelve a validar tras leer, reutilizando el patrón de `readMarker` del mismo archivo.
+
+```
+npx tsx --test tests/native-review-checkpoint-substitution.test.ts tests/asen-c-checkpoint-recovery.test.ts
+→ tests 11 · pass 11 · fail 0
+```
+
+Con el arreglo, la sustitución **falla cerrada** (`unavailable` incrementa) y no se acepta la fase sustituida.
+
+## R15 — Segunda aparición de la opción eliminada de Node (08/12/2026)
+
+`tests/skill-lifecycle.test.ts:215` usaba `--experimental-transform-types`. Corregido a `--import tsx` → **12/12**. Búsqueda exhaustiva: no quedan más apariciones en `tests/`, `src/`, `scripts/` ni `extensions/`.
+
 ## R13 — Pendiente de ejecutar hoy
 
 - Pruebas reales locales con Pi: RPC, recuperación, permisos.
