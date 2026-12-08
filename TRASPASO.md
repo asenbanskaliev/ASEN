@@ -64,3 +64,15 @@ Diseño legítimo a implementar:
 - Autorización de gasto para R5/R6 (la vigente cubría R1–R4).
 - Rotar la clave de Qwen expuesta en `models.json`.
 - Aprobación del camino de evidencia para R3 (punto 3).
+
+## 6. Perfilado de la proyección (09/12/2026) — causa raíz aislada
+
+Medición instrumentada: **115 s**, de los cuales **109 s son 1.799 llamadas a Git**.
+
+- `normalizeNativeGitText` recorre **todos** los candidatos y lanza `git ls-files --others --eol` por cada uno. La guarda (`objectId===""`) no aísla las altas: acaba ejecutándose una vez por archivo.
+- **Arreglo exacto:** pasar `request.intendedUntracked` a `normalizeNativeGitText` y recorrer solo esas rutas. Con 0–1 altas, el coste cae a ~2 s (medido sin normalización).
+- **CRLF:** `git ls-files --eol` reporta `i/lf w/mixed` en los archivos que edité con PowerShell; con `autocrlf=true` Git los considera limpios. Hay que permitir `mixed` cuando `attrs` no contenga `-text`.
+- **Descartado:** `ls-files -m` (no detecta drift con fecha/tamaño manipulados) y `git diff` (ejecuta filtros del repositorio).
+- Todo esto quedó **revertido**: el árbol está limpio en `bf3a151` y las 17 pruebas de proyección pasan.
+
+Contexto agotado en esta sesión; la siguiente debe aplicar los dos cambios anteriores (≈20 líneas) y medir.
