@@ -193,3 +193,43 @@ Riesgos abiertos de este bloque:
 
 `globalFull:true` sólo cuando las 30 filas tengan evidencia positiva adecuada a su criterio, exista un recorrido auténtico completo desde Pi, y haya revisión independiente, CI y Release Gate sobre el **mismo SHA final**. Sin aprobación humana no se fusiona en `main`.
 
+
+## Tabla final de los 30 puntos · 08/12/2026 (post-CI verde `bf6e858`)
+
+Estado: **P** = implementado con evidencia automatizada · **X** = parcial con causa concreta · **R** = preparado, sin ejecución real.
+Evidencia detallada: anexos A–D.
+
+| Nº | Punto | Estado | Evidencia principal | Falta |
+|---:|---|---|---|---|
+| 01 | Resolver o delegar | P | `odd-routing.ts:313-335`, `orchestrator.ts:122-157` | decisión natural en Pi real |
+| 02 | Dos modos | P | `profiles.ts:4,26-32`, `primary-tool-policy.ts:112-121` | cambio de perfil real |
+| 03 | Investigar si hace falta | X | `explorer-budget.ts:2-41`; presupuesto del padre es guía (`request-guidance.ts:114`) | límite duro del padre o aceptación |
+| 04 | Tareas y dependencias | P | `odd-routing.ts:190-275`, `odd-unit-plan.ts:54-105` | recorrido natural |
+| 05 | Dos Writers | P | `parallel-worktrees.ts:70-112`; `parallel-worktrees.test.ts` (2 solapados) | dos Pi reales |
+| 06 | Ampliación sin permisos | P | `route-command.ts:59-79`, `pi-process-runner.ts:258-269` | consentimiento real |
+| 07 | Resultado una sola vez | P | `agent-notification-journal.ts:116-195` | recuperación real |
+| 08 | Continuar tras fallo | P | `authorized-write-recovery.ts:39-64` | recorrido real |
+| 09 | Cambiar de modelo | P | `model-fallback-policy.ts:3-185` | 429/credenciales reales |
+| 10 | Modelo del perfil | P | `profiles.ts:21-23`, `plan-dispatcher.ts:103-125` | recibo real |
+| 11 | Verificar por riesgo | P | `plan-risk-verifier-binding.ts:59-112` + `e3-verificador-bloqueo-dispatcher.test.ts` | recorrido real |
+| 12 | Revisión completa | P | `review-acceptance.ts:64-160`; recibo firmado `native-integration-tests.ts:36-64` | aceptación real |
+| 13 | Dos jueces y correcciones | X | `judgment-day.ts:29-32`; invariante vivo más estricto (`bounded-correction`) | doble revisión real |
+| 14 | Preguntar lo imprescindible | X | `natural-plan-tool.ts:43-45` (texto, no invariante) | prueba de comportamiento |
+| 15 | Seguridad y control | P | `primary-tool-policy.ts:85-148`, `git-isolated-environment.ts:28-40` | consentimiento real |
+| 16 | Medir tiempo/tokens/coste | P | `flow-metrics.ts` + `observedElapsedMs`; `costUsd:null` honesto | A/B real |
+| 17 | Recorrido completo | R | `flow-closure-evidence.ts:113-175` | E4/F (proveedores + auditor) |
+| 18 | Compatibilidad de Pi | X | `pi-support-matrix.mjs`; `selectPiMatrixVersion` elige 1.6.0 | matriz con modelos |
+| Ad. 01 | Modos | P | `permission-mode-policy.ts:5-38` | — |
+| Ad. 02 | Decisión automática | P | `primary-tool-policy.ts:95-126`, `auto-permission-reviewer.ts` | degradación en caliente |
+| Ad. 03 | Independencia | X | `auto-permission-reviewer.ts:58` (mismo modelo) | diversidad de modelo |
+| Ad. 04 | Explorer | P | `explorer-budget.ts`, `agent-runtime.ts:88-100` | turno real |
+| Ad. 05 | Unidades ODD | P | `odd-unit-plan.ts:70,98`, `parallel-child-plan-claims.ts` | extremo a extremo |
+| Ad. 06 | Hijos automáticos | P | `parallel-native-child-plans.ts:34,93,104` | creación real |
+| Ad. 07 | Dos Writers | P | `parallel-writer-readiness.ts:25-67` | dos modelos reales |
+| Ad. 08 | Permisos | P | `primary-tool-policy.ts:85-148` | consentimiento real |
+| Ad. 09 | Continuidad | P | `checkpoint.ts:10-35`, `task-replay.ts:16-23` | fallo real |
+| Ad. 10 | Verificación | P | `verifier.ts:27-53`; obligatoriedad en despacho (probada) | consumidores Pi reales |
+| Ad. 11 | Contexto | X | `request-guidance.ts:79-108`, `host-status-projection.ts:55-65` | medición de tokens |
+| Ad. 12 | Aceptación | R | `ci.yml:493-537`, `flow-closure-evidence.ts` | ensayos + auditoría |
+
+**Resumen:** 21 implementados con evidencia automatizada · 7 parciales por causa nombrada · 2 preparados sin ejecución. `globalFull:false`.

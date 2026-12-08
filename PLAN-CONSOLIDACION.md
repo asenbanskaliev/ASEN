@@ -66,3 +66,30 @@ El resto de las PR abiertas (131–188) son incrementos pequeños o andamiaje de
 ## 4. Ramas preservadas
 
 No se elimina ninguna rama, local ni remota. `development/asen-local` es la única rama de trabajo nueva.
+
+## 5. Estrategia de consolidación definitiva (#115 → #163 → #179 → #192)
+
+**Cadena real verificada (`main` es ancestro de todas):**
+
+```
+main
+ └─ integration/megatanda-1-3-20261123        (base de #115)
+     └─ integration/megatanda-b-consolidada-20261124  (cabeza de #115, base de #163)
+         └─ feat/...-consolidacion-20261128           (cabeza de #163, base de #179)
+             └─ feat/...-integracion-p04-ctx-rpc-20261203  (cabeza de #179, base de #192)
+                 └─ development/asen-local            (cabeza de #192)
+```
+
+**Recomendación: consolidar de abajo arriba, no colapsar en un solo PR.**
+
+| Paso | Acción | Por qué |
+|---|---|---|
+| 1 | Fusionar #115 en su base (`integration/megatanda-1-3`) | 100 commits, revisable por separado |
+| 2 | Fusionar #163 en `megatanda-b` | 54 commits; ya incluye M1–M4 |
+| 3 | Fusionar #179 en la rama de #163 | 92 commits; P04, CTX-3, CTX-6, RPC |
+| 4 | Fusionar #192 en la rama de #179 | 22 commits; correcciones de esta tanda |
+| 5 | PR final de `megatanda-1-3` a `main` | Un solo diff contra main, con toda la cadena validada |
+
+**Por qué no retargetear #192 a `main`:** main está en `3052048` (30/10) y la cabeza de #192 está ~3.700 commits por delante. Un PR ahí convierte la revisión en inmanejable y mezcla trabajo ajeno a esta tanda.
+
+**Condición:** cada paso exige CI y Release Gate verdes en su SHA y autorización del propietario. Ninguno se ejecuta automáticamente.
