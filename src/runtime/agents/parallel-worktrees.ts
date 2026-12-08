@@ -24,7 +24,7 @@ const scoped=(path:unknown):path is string=>typeof path==="string"&&path.length>
 function git(root:string,...args:string[]):string{
  // No heredar GIT_DIR/GIT_WORK_TREE ni configuración del usuario: el árbol debe
  // ser el que se está preparando, nunca uno redirigido por el entorno.
- return execFileSync("git",["-c","core.fsmonitor=false",...checkoutEolSettings(root).args,"-C",root,...args],
+ return execFileSync("git",["-c","core.fsmonitor=false","-c","core.longpaths=true",...checkoutEolSettings(root).args,"-C",root,...args],
   {encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"],timeout:15000,windowsHide:true,maxBuffer:2_000_000});
 }
 function gitHead(root:string):string{return git(root,"rev-parse","HEAD").trim();}
@@ -207,3 +207,4 @@ export async function dispatchApprovedParallelWorkers(input:{
   {taskId:allocations[i]!.taskId,ok:false,reason:"Worker dispatch failed; inspect task and worktree manually"}));
  return Object.freeze({status:"finished-needs-review" as const,results:Object.freeze(results),autoMerge:false as const});
 }
+
