@@ -259,7 +259,8 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
  await assertOddCurrent();
  const observed=await assessWorkspaceReviewRisk(nativeRdd,context);
  const assessed=observed.risk,verificationAdvice=observed.policy;
- const selectedLenses:readonly ReviewLens[]=fourR?[...REVIEW_LENSES]:adaptive?selectAdaptiveReviewLenses(assessed).lenses:[];
+ const adaptiveSelection=adaptive?selectAdaptiveReviewLenses(assessed):undefined;
+ const selectedLenses:readonly ReviewLens[]=fourR?[...REVIEW_LENSES]:adaptiveSelection?.lenses??[];
  const specialized=fourR||adaptive;
  const risk:ReviewRiskInput=specialized?{...assessed,lenses:[...selectedLenses]}:assessed;
  const lensModels=new Map<ReviewLens,PiReviewerModel>();
@@ -416,7 +417,7 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
       verdict:report.verdict,findingsCount:report.findings.length})),
     findings:visible,omittedFindings:bundle.findings.length-visible.length,
     acceptance:"not-accepted",deliveryAuthority:false,nativeRddAdmission:"not-attempted",
-    ...(adaptive?{independentVerification:assessed.severity==="high"?"required-not-run":"not-required"}:{}),verificationAdvice
+    ...(adaptiveSelection?{independentVerification:adaptiveSelection.requiresIndependentVerification?"required-not-run":"not-required"}:{}),verificationAdvice
    });
    closeWorkspace();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
