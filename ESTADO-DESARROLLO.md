@@ -52,7 +52,16 @@
 - Tras la corrección, `tests/background-job-journal.test.ts` da 14/14 en tres ejecuciones consecutivas.
 - `node-pty` y `esbuild` cargan correctamente pese al aviso de `allowScripts` del instalador.
 
-## 5. Documentos de este registro
+## 5. Cambios locales (commits en `development/asen-local`)
+
+| Commit | Contenido |
+|---|---|
+| `807714c` | reintento de reemplazo atómico ante `EPERM` en el diario de trabajos + registro inicial |
+| `102899e` | el mismo reintento aplicado a `claimInterruptedForRetry` + prueba con denegación inyectada |
+| `bb7a355` | presupuesto de detección de 120 s en las pruebas de marcadores de conflicto |
+| `b558c02` | aislamiento de tres pruebas pesadas en el planificador de pruebas de Windows + anexos de auditoría |
+
+## 6. Documentos de este registro
 
 - `PLAN-CONSOLIDACION.md` — clasificación de las 276 ramas y reglas de recuperación.
 - `MATRIZ-30-OBJETIVOS.md` — 18 objetivos + 12 puntos, con evidencia y faltantes.
@@ -60,7 +69,7 @@
 - `RESULTADOS-PRUEBAS.md` — evidencia reproducible por comando.
 - `PENDIENTES.md` — cola ordenada de trabajo.
 
-## 6. Reglas vigentes
+## 7. Reglas vigentes
 
 - Todo el artefacto técnico en español; sin atribución de IA en commits; conventional commits.
 - No se toca `main`; no se publican cambios remotos sin autorización explícita.

@@ -47,3 +47,5 @@ Una superficie sólo se libera cuando el equipo informa cierre con evidencia.
 | 08/12/2026 | T0 — Recuperación y baseline | clon completo, base `30836b9`, `npm ci`, typecheck OK, suite 425/426 |
 | 08/12/2026 | T1 — Corrección del diario en Windows | `EPERM` corregido con reintento acotado; 14/14 ×3 |
 | 08/12/2026 | T2 — Auditoría de 276 ramas y 178 PR | clasificación en `PLAN-CONSOLIDACION.md` |
+| 08/12/2026 | T3 — Revalidación 01–18 | cuatro auditorías con evidencia `archivo:línea`, anexos A–D de la matriz |
+| 08/12/2026 | T4 — Prueba de integración del Verifier | `tests/e3-verificador-bloqueo-dispatcher.test.ts`: bloqueo real sin consentimiento ni agente |

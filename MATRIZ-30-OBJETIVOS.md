@@ -11,6 +11,45 @@
 
 Ninguna fila se eleva por una CI verde. Un ensayo real aislado acredita sólo lo ensayado.
 
+## Resumen revalidado · 08/12/2026
+
+Revalidación estática con evidencia `archivo:línea` sobre `30836b9` (anexos A–D). «Presente» significa que el contrato existe en el árbol, no que esté aceptado con proveedor real.
+
+| Nº | Objetivo | Código | Brecha principal |
+|---:|---|---|---|
+| 01 | Decidir resolver o delegar | PRESENTE | Prueba de que la ruta `plan` no despacha tras reinicio |
+| 02 | Dos modos | PRESENTE | Cambio de perfil en sesión Pi real |
+| 03 | Investigar sólo si hace falta | PARCIAL | Presupuesto del padre es guía, no límite |
+| 04 | Tareas y dependencias | PRESENTE | Depende de que el modelo declare unidades y rutas |
+| 05 | Dos Writers simultáneos | PRESENTE | Dos techos distintos (2 vs 4) |
+| 06 | Ampliación sin conceder permisos | PRESENTE | Consentimiento real de ampliación |
+| 07 | Resultado una sola vez | PRESENTE | Recuperación padre-hijo real |
+| 08 | Continuar tras fallo seguro | PRESENTE | Recorrido natural real |
+| 09 | Cambiar de modelo al fallar | PRESENTE | 429/credenciales reales |
+| 10 | Modelo principal del perfil | PRESENTE | Recibo real tras reanudación |
+| 11 | Verificar según riesgo | PRESENTE | Riesgos 4 y 5 **no se infieren** |
+| 12 | Revisión completa | PRESENTE | Recibo firmado real |
+| 13 | Dos jueces y correcciones | PARCIAL | Ledger de dos rondas **no cableado**; jueces pueden compartir proveedor |
+| 14 | Preguntar lo imprescindible | PARCIAL | «Pregunta única» es prompt, no invariante |
+| 15 | Seguridad y control | PRESENTE | Waiver de entrega en YOLO contradice la ayuda |
+| 16 | Medir tiempos, tokens, costes | PRESENTE, sin medición | Serie A/B real; nada produce la evidencia T16 |
+| 17 | Recorrido completo real | PREPARADO | **E4/F no existen** |
+| 18 | Compatibilidad de Pi | PARCIAL | Gate sólo acepta 1.2.0; base fija 1.6.0 |
+| Ad. 01 | Modos | PRESENTE | — |
+| Ad. 02 | Decisión automática | PRESENTE | Degradación si el clasificador falla |
+| Ad. 03 | Independencia | PARCIAL | `Auto` usa el mismo modelo del padre |
+| Ad. 04 | Explorer | PRESENTE | Turno real con contexto útil |
+| Ad. 05 | Unidades ODD | PRESENTE | Ejecución extremo a extremo |
+| Ad. 06 | Hijos automáticos | PRESENTE | Creación real desde Pi |
+| Ad. 07 | Dos Writers | PRESENTE | Dos modelos reales en paralelo |
+| Ad. 08 | Permisos | PRESENTE | Frescura del veredicto Auto |
+| Ad. 09 | Continuidad | PRESENTE | Continuidad de lotes paralelos |
+| Ad. 10 | Verificación | PRESENTE | Evidencia `review` exige Pi real |
+| Ad. 11 | Contexto | PARCIAL | Medición de tokens y calidad en la misma tarea |
+| Ad. 12 | Aceptación | PREPARADA | Ensayos reales sobre un único SHA |
+
+**Lectura:** 21 filas con contrato presente, 7 parciales por causa concreta y 2 preparadas sin ejecución. El bloqueo dominante ya no es «falta código», es **evidencia real y coherencia de versión**.
+
 ## 18 objetivos originales
 
 | Nº | Objetivo | Implementación | Automatizado | Falta para cerrar |

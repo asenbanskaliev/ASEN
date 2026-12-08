@@ -109,6 +109,17 @@ Ambas pruebas afirman que la guarda **bloquea**; la guarda falla abierta cuando 
 
 Conclusión del corte: suite no verde en una sola pasada por dos pruebas sensibles a carga; el resto del conjunto ejecutado pasó. No se declara verde global.
 
+### Correcciones y nueva pasada
+
+1. Las dos pruebas de marcadores reciben ahora un presupuesto de detección de 120 s (`DETECTION_BUDGET_MS`), porque el fallo abierto a los 5 s tiene su propia prueba con presupuesto 0. Archivo aislado: **16/16**.
+2. Tercera pasada completa (`suite-final.log`): aparecen **otros dos** fallos, ambos por la misma causa:
+   - `tests/ef604-native-pi-headless-restart.test.ts` → aislado: **1/1, 76,5 s**
+   - `tests/extension-runtime-commands.test.ts` («worker completion alone must await independent acceptance») → aislado: **22 pass, 1 skipped, 19,9 s**
+3. Causa común: `node:test` ejecuta muchos archivos en paralelo dentro de un chunk y estas pruebas largas compiten por CPU, Git y sistema de archivos. El planificador ya tenía una lista `WINDOWS_PROCESS_TESTS` para exactamente este caso («preserve that deadline and serialize its launches»). Se añaden las tres pruebas pesadas a esa lista (`scripts/test-plan.mjs`, commit `b558c02`).
+4. Cuarta pasada en curso (`suite-planfix.log`) con el plan corregido. Resultado pendiente de anexar.
+
+Regla aplicada: no se ha cambiado ningún comportamiento del producto para conseguir verde; se conservan los plazos estrictos y se serializa el lanzamiento.
+
 ## R9 — Arranque real de Pi con la extensión ASEN (08/12/2026)
 
 ```
@@ -125,7 +136,28 @@ Observado: Pi 1.7.0 **carga la extensión ASEN y abre sesión** sin fallo, con c
 
 Riesgo abierto: desajuste de versión mayor menor entre Pi global (1.7.0) y el pin del proyecto (1.6.0); cualquier prueba con Pi debe declarar la versión usada.
 
-## R10 — Pendiente de ejecutar hoy
+## R11 — Compatibilidad con Node 26 en `rdd-reproduction` (08/12/2026)
+
+```
+npx tsx --test tests/rdd-reproduction.test.ts → tests 24 · pass 24 · fail 0 · 141 s
+```
+
+El test lanzaba un proceso hijo con `--experimental-transform-types`, opción que Node 26 rechaza (`bad option`). Como `engines` declara `>=22.19.0`, el defecto es del test, no del entorno. Se sustituye por `--import tsx`, que el propio runner ya usa y funciona en 22 y en 26.
+
+## R12 — Nueva prueba de integración del Verifier (08/12/2026)
+
+```
+npx tsx --test tests/e3-verificador-bloqueo-dispatcher.test.ts → tests 4 · pass 4 · 2,1 s
+```
+
+`tests/e3-verificador-bloqueo-dispatcher.test.ts` demuestra sobre `dispatchNextPlanTask` (no sobre la función pura):
+
+1. El plan con riesgo nombrado materializa el rol `verifier`.
+2. Sin Verifier persistido: `blocked`, mensaje exacto `Falta el Verifier independiente obligatorio para el riesgo nombrado`, **0 consentimientos, 0 agentes, diario intacto**.
+3. Con Verifier: el mismo plan sí llega a consentimiento (control del fixture).
+4. Si el Verifier desaparece durante el diálogo: `blocked` y no se inicia el Writer.
+
+## R13 — Pendiente de ejecutar hoy
 
 - Pruebas reales locales con Pi: RPC, recuperación, permisos.
 - `npm run verify:pack` y `release:check` antes de cualquier publicación.

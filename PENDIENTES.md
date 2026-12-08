@@ -29,7 +29,7 @@
 | A11 | El límite durable de dos rondas no está cableado a la ruta viva (`dual-rejudgment.ts` sólo en pruebas) | cablear el ledger o retirar la afirmación de límite durable |
 | A12 | `routineWaiver` permite ignorar `delivery.blocked` en yolo (`src/security/primary-tool-policy.ts:143-146`) mientras la ayuda dice lo contrario (`extensions/asen.ts:1452-1453`) | alinear comportamiento y texto; prueba negativa |
 | A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
-| A14 | No hay prueba del dispatcher real que demuestre el bloqueo del Verifier (E3 es unitaria) | prueba de integración de `dispatchNextPlanTask` |
+| A14 | No hay prueba del dispatcher real que demuestre el bloqueo del Verifier (E3 es unitaria) | **CERRADO 08/12**: `tests/e3-verificador-bloqueo-dispatcher.test.ts`, 4/4; sin Verifier no hay consentimiento ni agente |
 
 ## Bloque B — M3/M4 (completar)
 
