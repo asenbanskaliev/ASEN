@@ -29,7 +29,7 @@
 | R1 decisión natural | **PASS** | `RESULTADOS-PRUEBAS.md` R18 · `scripts/r1-natural-local.mjs` |
 | R2 dos Writers | **PASS** | R23 · `scripts/r2-two-writers.mjs` (solapamiento 9,6–22,1 s; ambos `write.ok`) |
 | R3 doble revisión | **PASS** | R22 · `scripts/r3-evidence-review.mjs` (A `fail`, B `pass`, `disagreement-requires-review`) |
-| R4 fallo de modelo | **BLOQUEADO** | R24: muere antes de la política (OAuth exige modelo de catálogo) |
+| R4 fallo de modelo | **Simulación validada; aceptación pendiente** | [48161882700](https://github.com/asenbanskaliev/ASEN/actions/runs/48161882700), SHA `452f0a0b`: primario 429 y alternativa sintéticos en Pi; no prueba de proveedor real con Writer |
 | R5 rendimiento/consumo | pendiente | requiere presupuesto |
 | R6 matriz Pi con modelos | pendiente | matriz sin modelos ya en CI |
 
@@ -46,7 +46,7 @@ El informe de R3 dejó `fixHandoff` con `requiresFreshOddPlan:true` y `requiresF
 
 ## 7. R4 — qué falta exactamente
 
-Con OpenAI por OAuth, ASEN exige modelo de catálogo antes de crear sesión (`pi-shared-auth-rpc.ts:29-30`), así que un id inválido muere en arranque y nunca pasa por `classifyAssistantError`. Diseño acordado, sin implementar:
+Con OpenAI por OAuth, ASEN exige modelo de catálogo antes de crear sesión (`pi-shared-auth-rpc.ts:29-30`), así que un id inválido muere en arranque y nunca pasa por `classifyAssistantError`. El ensayo local de `452f0a0b` valida la ruta sintética; el carril con proveedor queda pendiente. Controles de los dos carriles:
 - servidor local que responda **429** tras iniciar la sesión;
 - proveedor simulado en un `models.json` aislado apuntando a ese endpoint;
 - alternativa NVIDIA mediante GitHub Secrets, sólo con coste adicional cero verificado; no usar OAuth personal ni Qwen;
@@ -70,7 +70,7 @@ Se solicitaron dos revisiones. Hallazgos corregidos: publicación de recibo con 
 
 ## 11. Bloqueos reales
 
-1. **R4**: falta el escenario con servidor simulado 429 (diseño listo, sin implementar).
+1. **R4**: simulación validada en `452f0a0b`; falta evidencia con proveedor real y Writer. No provocar un 429 real contra un tercero; la simulación no cambia los criterios existentes de la matriz.
 2. **R5/R6**: presupuesto no autorizado.
 3. **F**: auditor independiente humano inexistente.
 4. **CI sobre `96a672b`**: hubo fallos; se debe corregir y verificar CI y Release Gate en el nuevo SHA.
@@ -78,7 +78,7 @@ Se solicitaron dos revisiones. Hallazgos corregidos: publicación de recibo con 
 ## 12. Orden óptimo de continuación
 
 1. Corregir la CI y verificar CI y Release Gate sobre el SHA exacto resultante.
-2. Implementar el escenario R4 con servidor local 429 → cerrar fila 09 y adicional 10.
+2. Mantener abiertas las filas 09 y adicional 10. Para 09, la matriz todavía exige evidencia de fallo de proveedor real y alternativa observada; el ensayo local no la sustituye. Para adicional 10, demostrar verificación real con identidades independientes y un ciclo completo de corrección y segunda revisión. No usar R4 simulado como evidencia de cierre.
 3. Ciclo de corrección R3 (autorización de plan + Writer) → filas 12/13 completas.
 4. Reconfirmar hilos de CodeRabbit y cerrar los resueltos con evidencia.
 5. R5/R6 con presupuesto aprobado.
