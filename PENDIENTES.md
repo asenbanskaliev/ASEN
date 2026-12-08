@@ -108,8 +108,20 @@ No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo fac
 | G2 | Revisión independiente del SHA final | informe con hallazgos resueltos |
 | G3 | Dictamen final de la matriz 30 | `globalFull:true` sólo con evidencia completa |
 
+## Bloque H — Campos y banderas sin consumidor (auditoría 08/12)
 
+| Campo | Dónde nace | Veredicto | Decisión |
+|---|---|---|---|
+| `requiresIndependentVerification` | `review-lens-selection.ts:17` | Consumido ahora por el informe (`ordinary-review-command`) | **CERRADO**: la obligatoriedad real se aplica en el despacho por riesgo nombrado (probado) |
+| `requiresFreshOddPlan` | `odd-agent-review-flow.ts:160` | No se persiste en el diario | **ABIERTO**: añadirlo al diario exige compatibilidad con registros legacy; valorar antes |
+| `independentVerifier`/`writerSelfVerification`/`structuralReadbackOnly` (política) | `review-assessment-policy.ts:72-74` | Sólo diagnóstico (viaja en `verificationAdvice`) | **DOCUMENTAR** como salida informativa |
+| `requiresTodo`/`requiresResume`/`requiresFullMemoryMirror`/`artifactPolicy` | `odd-execution-contract.ts:9` | No gobiernan `odd-task-tracking` (usa `readOnly`+`substantial`) | **ABIERTO**: consumir o eliminar; hoy es promesa sin control |
+| `changeNature` | `lifecycle/applicability.ts:125` | No influye en `outcome` | **ABIERTO**: una clasificación de seguridad que no decide nada es engañosa |
+| `requiresUserInstruction` | `judgment-fix-odd-draft.ts:29` | Nadie lo lee | **CANDIDATO A ELIMINAR** (requiere tocar tipo y pruebas) |
+| `filesTouched`/`nonTrivialWrites` | `odd-routing.ts:226-227` | Nadie lo lee; se recalculan | **CANDIDATO A ELIMINAR** |
+| `ReviewPlan.status` | `review-risk.ts:19` | Constante sin lector | **CANDIDATO A ELIMINAR** |
+| `isTreeAlreadyVerified`/`isTreeVerifiedLegacy` | `receipt-verifier.ts:95,142` | Sin consumidor | **DOCUMENTAR**; el legacy no es seguro |
+| `RuntimeRoutingMetadata.actual` | `profiles.ts:34` | Contrato de salida con valor fijo | **NO ES DEFECTO** |
 
-
-
+Regla: no se elimina ni se cablea ningún campo sin decidir antes su contrato; eliminar puede romper consumidores externos (scripts y JSON publicados).
 
