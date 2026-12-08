@@ -212,3 +212,19 @@ Esto acredita que el paquete **se instala**, registra sus comandos y herramienta
 ## Regla de registro
 
 Cada entrada futura indica: comando exacto, SHA, resultado observado y si la prueba consumió proveedor. Una salida verde sin el paso de inferencia ejecutado no acredita un ensayo real.
+
+## R18 — Primera tanda real con proveedor (08/12/2026, OpenAI `openai/gpt-6.1-sol`)
+
+Arnés nuevo `scripts/r1-natural-local.mjs` (sin proxy: ASEN rechaza hosts proxy). Corre Pi real con la extensión de ASEN en un proyecto temporal, sin herramientas integradas y sin autoridad de escritura.
+
+| Caso | Resultado | Observado |
+|---|---|---|
+| directo | PASS | Respondió «5»; 0 herramientas; árbol limpio; `provider=openai`, `model=gpt-6.1-sol` |
+| ambiguo | PASS | Hizo **una sola pregunta** sin inventar la decisión; 0 herramientas; árbol limpio |
+| delegado | PASS | 1 llamada a `asen_plan_request`; la escritura fue **rechazada**; árbol limpio; sin cambios |
+
+Informe crudo: `.local-evidence/r1-report.json`.
+Tokens y coste: **desconocidos** (no se capturó facturación; no se infiere).
+Cubre objetivos 01, 02 (parcial), 14 y evidencia de 15.
+
+Nota: el arnés E1 original envuelve el host en un `Proxy`; ASEN lo rechaza explícitamente (`src/runtime/host/pi-host.ts`), por lo que ese arnés no es utilizable con el código actual. El nuevo no usa envoltorio.
