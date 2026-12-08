@@ -10,6 +10,7 @@
 | Repositorio | https://github.com/asenbanskaliev/ASEN |
 | Clon | completo, `--no-single-branch`, sin historial superficial |
 | Rama local | `development/asen-local` |
+| Rama remota | publicada en `origin/development/asen-local` (autorización del propietario, 08/12/2026); cabecera remota verificada contra la local tras el push |
 | Commit base | `30836b90f931c679b5c6fc22bc42efd2f2da8691` (03/12/2026) |
 | Origen del base | PR #179 «Candidato E: consolidar P04, CTX-3, RPC y CTX-6 sobre #163», punta de `feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203` |
 | Base del PR #179 | `feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128` (PR #163) |
