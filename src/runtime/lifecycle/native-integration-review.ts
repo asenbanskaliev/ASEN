@@ -56,8 +56,8 @@ export async function reviewNativeIntegratedCandidate(input:{
  const author={provider:provider!,id:parts.join("/")};
  const available=availableIndependentPiReviewers(filtered,author);
  const a=exactReviewModel(available,input.judgeA?.model),b=exactReviewModel(available,input.judgeB?.model);
- if(!a||!b||reviewModelIdentityKey(a)===reviewModelIdentityKey(b)||input.judgeA?.thinking!==undefined||input.judgeB?.thinking!==undefined)
-  return blocked("Configura dos modelos juez autenticados, distintos entre sí y de todos los Writers observados. Este transporte no aplica esfuerzo por llamada.");
+ if(!a||!b||reviewModelIdentityKey(a)===reviewModelIdentityKey(b)||a.provider===b.provider||input.judgeA?.thinking!==undefined||input.judgeB?.thinking!==undefined)
+  return blocked("Configura dos modelos juez autenticados, distintos entre sí, de distinto proveedor y de todos los Writers observados. Este transporte no aplica esfuerzo por llamada.");
  const validate=async()=>{
   if(input.signal?.aborted)throw new Error("Revisión cancelada");
   await input.validate();readNativeIntegrationDiff(candidate);
@@ -454,8 +454,9 @@ async function verifyCheckpoint(input:CheckpointInput,expected?:string){
   if(models.length!==2||models.some(model=>!model)||!authors.length||authors.some(model=>!model)||
    data.judges.some(judge=>judge.evidence==="unknown")||
    new Set(models.map(model=>reviewModelIdentityKey(model!))).size!==2||
+   models[0]!.provider===models[1]!.provider||
    models.some(model=>authors.some(author=>reviewModelIdentityKey(author!)===reviewModelIdentityKey(model!))))
-   throw Error("No se acredita independencia declarada en la revisión recuperada");
+   throw Error("No se acredita independencia declarada y de proveedor distinto en la revisión recuperada");
  }else if(data.judges.length)throw Error("Checkpoint proporcional incompatible");
  return {data,receipt};
 }

@@ -86,6 +86,16 @@ const outcome=(blockers:string[]):ClosurePoint=>Object.freeze({
 /** Elige las celdas de UNA sola versión soportada. Los recibos de otras
  * versiones no se descartan al leer, pero nunca se mezclan en la misma matriz:
  * una matriz es válida sólo si tiene las 12 celdas de una versión. */
+/** Compara versiones exactas x.y.z; nunca por orden lexicográfico. */
+export function comparePiVersions(left:string,right:string):number{
+ const toParts=(value:string)=>value.split(".").map(part=>Number(part));
+ const a=toParts(left),b=toParts(right);
+ for(let index=0;index<Math.max(a.length,b.length);index+=1){
+  const difference=(a[index]??0)-(b[index]??0);
+  if(difference!==0)return difference;
+ }
+ return 0;
+}
 export function selectPiMatrixVersion(rows:readonly PiMatrixEvidence[],requested?:string){
  const byVersion=new Map<string,PiMatrixEvidence[]>();
  for(const row of Array.isArray(rows)?rows:[]){
@@ -94,7 +104,7 @@ export function selectPiMatrixVersion(rows:readonly PiMatrixEvidence[],requested
  }
  const complete=[...byVersion.entries()]
   .filter(([,cells])=>cells.length===12&&new Set(cells.map(cell=>cell.id)).size===12)
-  .map(([version])=>version).sort();
+  .map(([version])=>version).sort(comparePiVersions);
  const version=requested===undefined?complete.at(-1):(byVersion.has(requested)?requested:undefined);
  return Object.freeze({version:version??null,cells:Object.freeze(version?byVersion.get(version)??[]:[])});
 }
@@ -224,3 +234,4 @@ export function auditFlowPoints16to18(input:{
   globalFull:false as const
  });
 }
+

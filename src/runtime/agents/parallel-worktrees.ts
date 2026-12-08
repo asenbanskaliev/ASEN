@@ -156,8 +156,8 @@ export async function prepareParallelWorkerWorktrees(input:ParallelWorktreePropo
   // Cancelar incluso si la señal se activó justo en el callback previo.
   // El marcador conservador de intento impide liberar una reserva ambigua.
   if(input.signal?.aborted)throw new Error("Parallel Worker preparation cancelled before Git add");
-  execFileSync("git",["-c","core.hooksPath="+noHooks,"-C",source,"worktree","add","--detach","--",target,input.expectedHead],
-   {encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:15000,windowsHide:true,maxBuffer:2_000_000});
+  execFileSync("git",["-c","core.fsmonitor=false",...checkoutEolSettings(source).args,"-c","core.hooksPath="+noHooks,"-C",source,"worktree","add","--detach","--",target,input.expectedHead],
+   {encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"],timeout:15000,windowsHide:true,maxBuffer:2_000_000});
   const allocation=Object.freeze({taskId:unit.taskId,root:target,sourceRoot:source,
    baseRevision:input.expectedHead,writeSurfaces:unit.writeSurfaces,
    grantsAuthority:false as const,autoMerge:false as const});

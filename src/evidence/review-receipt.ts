@@ -16,10 +16,9 @@
  *   pattern as the agent store receipt key (agent-store.ts).
  */
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { lstat, mkdir, open, readFile } from "node:fs/promises";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { link, lstat, mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { atomicWriteText } from "../io/atomic-write.js";
 import { readBoundedOrdinaryFile } from "../io/bounded-file.js";
 import { withExclusiveFileLock } from "../io/exclusive-file-lock.js";
 
@@ -344,6 +343,9 @@ export async function writeReviewReceipt(
   await mkdir(storageDir, { recursive: true });
   const targetPath = join(storageDir, `${receipt.commitSha}.json`);
   const content = JSON.stringify(receipt, null, 2) + "\n";
+  if (Buffer.byteLength(content, "utf8") > MAX_REVIEW_RECEIPT_BYTES) {
+    throw new Error("Review receipt exceeds its size bound");
+  }
   // El recibo es prueba autenticada de un commit concreto: no se sobrescribe ni
   // se escribe a través de un enlace. La comprobación y la escritura van bajo el
   // mismo bloqueo entre procesos, para que dos escritores no se pisen.
@@ -367,7 +369,12 @@ export async function writeReviewReceipt(
       }
       return targetPath;
     }
-    await atomicWriteText(targetPath, content);
+    // Publicación sin sobrescritura: el enlace falla si el destino ya existe,
+    // así un escritor que no comparte el bloqueo no puede pisar el recibo.
+    const temporary = `${targetPath}.tmp-${randomUUID()}`;
+    const handle = await open(temporary, "wx", 0o600);
+    try { await handle.writeFile(content, "utf8"); await handle.sync(); } finally { await handle.close(); }
+    try { await link(temporary, targetPath); } finally { await unlink(temporary).catch(() => undefined); }
     return targetPath;
   });
 }
@@ -393,5 +400,7 @@ export async function readReviewReceipt(
     return null;
   }
 }
+
+
 
 

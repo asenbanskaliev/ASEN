@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {auditFlowPoints16to18,inspectFlow17,inspectComparison16,inspectPiMatrix18,selectPiMatrixVersion,
+import {auditFlowPoints16to18,inspectFlow17,inspectComparison16,inspectPiMatrix18,selectPiMatrixVersion,comparePiVersions,
  isPiMatrixReceiptPath,type PiMatrixEvidence,type FlowEndToEndWitness} from "../src/runtime/agents/flow-closure-evidence.js";
 import type {AgentFlowSeriesPair} from "../src/review/agent-flow-series-comparison.js";
 
@@ -141,4 +141,12 @@ test("la matriz se selecciona por versión y nunca mezcla celdas de dos versione
  const unknown=selectPiMatrixVersion(together,"9.9.9");
  assert.equal(unknown.version,null);
  assert.equal(unknown.cells.length,0);
+});
+
+
+test("las versiones se comparan numericamente, no como texto",()=>{
+ assert.ok(comparePiVersions("1.10.0","1.6.0")>0,"1.10 es mayor que 1.6");
+ assert.ok(comparePiVersions("1.2.0","1.6.0")<0);
+ assert.equal(comparePiVersions("1.6.0","1.6.0"),0);
+ assert.ok(comparePiVersions("2.0.0","1.99.99")>0);
 });

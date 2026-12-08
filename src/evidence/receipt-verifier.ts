@@ -15,7 +15,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
+import { readBoundedOrdinaryFile } from "../io/bounded-file.js";
+
+/** Mismo límite que el escritor: un recibo mayor no es un recibo válido. */
+const RECEIPT_MAX_BYTES = 64 * 1024;
+const readReceipt = async (path: string): Promise<string> =>
+  (await readBoundedOrdinaryFile(path, RECEIPT_MAX_BYTES)).toString("utf8");
 import { join } from "node:path";
 import {
   loadReceiptSigningKey,
@@ -63,7 +69,7 @@ export class ReceiptVerifierService {
     const normalized = commitSha.toLowerCase();
     let raw: string;
     try {
-      raw = await readFile(join(this.storageDir, `${normalized}.json`), "utf8");
+      raw = await readReceipt(join(this.storageDir, `${normalized}.json`));
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { status: "absent" };
       return { status: "invalid", reason: "receipt file could not be read" };
@@ -112,7 +118,7 @@ export class ReceiptVerifierService {
       for (const file of files) {
         if (!file.endsWith(".json")) continue;
         try {
-          const content = await readFile(join(this.storageDir, file), "utf8");
+          const content = await readReceipt(join(this.storageDir, file));
           const receipt = JSON.parse(content) as ReviewReceipt;
           if (
             receipt.treeSha === normTree &&
@@ -149,7 +155,7 @@ export class ReceiptVerifierService {
       for (const file of files) {
         if (!file.endsWith(".json")) continue;
         try {
-          const content = await readFile(join(this.storageDir, file), "utf8");
+          const content = await readReceipt(join(this.storageDir, file));
           const receipt = JSON.parse(content) as ReviewReceipt;
           if (
             receipt.treeSha === normTree &&
@@ -175,3 +181,4 @@ export class ReceiptVerifierService {
     this.memoryCache.clear();
   }
 }
+

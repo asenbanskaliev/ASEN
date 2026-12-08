@@ -38,4 +38,12 @@ Se pidió estudiar una clasificación objetiva que no produzca falsos positivos 
 
 ## Estado de implementación
 
-Ninguno de los tres cambios está implementado. Este ADR fija la decisión para que no se improvisen heurísticas en el futuro.
+**Implementado el 08/12/2026 con autorización explícita del propietario**
+(«utilizar clasificación explícita, evitando heurísticas poco fiables»):
+
+- `OddRiskOperation` admite `concurrent_shared_state`; el riesgo 4 se infiere sólo de esa operación.
+- El riesgo 5 se infiere de `external_write` y `destructive_git`.
+- Dos unidades independientes **no** infieren concurrencia.
+- Consecuencia aceptada: un plan con riesgo nombrado deja de particionarse (`canMaterializeOddPartition` exige `namedRisks` vacío) y exige Verifier independiente.
+
+Evidencia: `tests/odd-routing.test.ts` («los riesgos 4 y 5 solo se infieren desde operaciones explicitas»).
