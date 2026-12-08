@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import {generateKeyPairSync,sign,type KeyObject} from "node:crypto";
+import test from "node:test";
+import {createFixConsentVerifier,FIX_CONSENT_SCHEMA,type FixConsentClaim,type FixConsentPurpose,type FixConsentScope} from "../src/review/fix-run-consent.js";
+
+const TIME=1_000_000;
+const PLAN="save-odd-fix-plan",WRITER="authorize-fix-writer";
+const scope:FixConsentScope={
+ repository:"fixture/r3",sessionId:"session-r3",taskId:"todo-r3",proposalId:"a".repeat(64),
+ baseRevision:"b".repeat(40),candidateRevision:"c".repeat(40),candidateTree:"d".repeat(40),
+ planDigest:"e".repeat(64),writePaths:["fixture/calculator.ts"]
+};
+interface Body extends FixConsentClaim{
+ readonly schema:typeof FIX_CONSENT_SCHEMA;
+ readonly scope:FixConsentScope;
+}
+function body(purpose:FixConsentPurpose=WRITER,nonce="f".repeat(64)):Body{
+ return {schema:FIX_CONSENT_SCHEMA,purpose,scope,nonce,notBefore:TIME-100,expiresAt:TIME+100};
+}
+/** Firmante exclusivo de este fixture: no exportar la clave privada. */
+function encode(privateKey:KeyObject,value:Body){
+ const signature=sign(null,Buffer.from(FIX_CONSENT_SCHEMA+"\0"+JSON.stringify(value),"utf8"),privateKey).toString("hex");
+ return JSON.stringify({...value,signature});
+}
+function fixture(){
+ const keys=generateKeyPairSync("ed25519");
+ let now=TIME,calls=0;
+ const claimed=new Set<string>();
+ const verify=createFixConsentVerifier({publicKey:keys.publicKey,clock:()=>now,journal:{async claimFreshNonce(claim){
+  calls++;
+  if(now<claim.notBefore||now>=claim.expiresAt||claimed.has(claim.nonce))return false;
+  claimed.add(claim.nonce);return true;
+ }}});
+ return {verify,setTime:(value:number)=>{now=value;},calls:()=>calls,claimed,keys,
+  issue:(document:Body=body())=>encode(keys.privateKey,document)};
+}
+
+test("plan y Writer requieren firmas separadas y ninguno concede autoridad ni despacha",async()=>{
+ const f=fixture();
+ const plan=body(PLAN);
+ const receipt=await f.verify(f.issue(plan),{purpose:PLAN,scope});
+ assert.deepEqual(receipt,{status:"verified-and-consumed",purpose:PLAN,nonce:plan.nonce,writerAuthority:false,dispatch:false});
+ const writer=body(WRITER,"1".repeat(64));
+ const admissionEvidence=await f.verify(f.issue(writer),{purpose:WRITER,scope});
+ assert.equal(admissionEvidence.writerAuthority,false);
+ assert.equal(admissionEvidence.dispatch,false);
+ assert.equal(f.claimed.size,2);
+});
+test("no se acepta una firma de planificación como consentimiento Writer",async()=>{
+ const f=fixture();
+ await assert.rejects(f.verify(f.issue(body(PLAN)),{purpose:WRITER,scope}),/propósito/u);
+ assert.equal(f.calls(),0);
+});
+test("clave no fijada y datos modificados se rechazan antes del diario",async()=>{
+ const f=fixture(),other=generateKeyPairSync("ed25519");
+ await assert.rejects(f.verify(encode(other.privateKey,body()),{purpose:WRITER,scope}),/firma/u);
+ const modified=f.issue().replace(TIME+100+"",TIME+99+"");
+ await assert.rejects(f.verify(modified,{purpose:WRITER,scope}),/firma/u);
+ assert.equal(f.calls(),0);
+});
+test("la clave fijada debe ser pública Ed25519",()=>{
+ const f=fixture();
+ const journal={claimFreshNonce:async()=>false};
+ assert.throws(()=>createFixConsentVerifier({publicKey:f.keys.privateKey,journal}),/Ed25519/u);
+ const other=generateKeyPairSync("ec",{namedCurve:"prime256v1"});
+ assert.throws(()=>createFixConsentVerifier({publicKey:other.publicKey,journal}),/Ed25519/u);
+});
+test("se comprueban repositorio, sesión, tarea, propuesta, base, SHA, árbol, plan y rutas",async()=>{
+ const f=fixture(),raw=f.issue();
+ const mutations:Partial<FixConsentScope>[]=[
+  {repository:"fixture/otro"},{sessionId:"otra-sesion"},{taskId:"otra-tarea"},
+  {proposalId:"0".repeat(64)},{baseRevision:"0".repeat(40)},{candidateRevision:"0".repeat(40)},
+  {candidateTree:"0".repeat(40)},{planDigest:"0".repeat(64)},{writePaths:["fixture/otro.ts"]},
+ ];
+ for(const change of mutations)await assert.rejects(f.verify(raw,{purpose:WRITER,scope:{...scope,...change}}),/ámbito/u);
+ assert.equal(f.calls(),0);
+});
+test("rutas no canónicas, duplicadas o sensibles no llegan al diario",async()=>{
+ const f=fixture();
+ for(const writePaths of [["z.ts","a.ts"],["a.ts","a.ts"],[".env"],["../otro.ts"]]){
+  await assert.rejects(f.verify(f.issue({...body(),scope:{...scope,writePaths}}),{purpose:WRITER,scope}),/rutas|path/u);
+ }
+ assert.equal(f.calls(),0);
+});
+test("el JSON inválido, no canónico o con campos adicionales queda bloqueado",async()=>{
+ const f=fixture(),raw=f.issue(),expected={purpose:WRITER,scope} as const;
+ await assert.rejects(f.verify("{",expected),/JSON inválido/u);
+ await assert.rejects(f.verify(raw+"\n",expected),/canónico/u);
+ await assert.rejects(f.verify(raw.replace('"schema":','"schema":"duplicado","schema":'),expected),/canónico/u);
+ await assert.rejects(f.verify(raw.replace('"schema":','"keyId":"no confiable","schema":'),expected),/Forma/u);
+ await assert.rejects(f.verify("0".repeat(16_385),expected),/Tamaño/u);
+ assert.equal(f.calls(),0);
+});
+test("el inicio es inclusivo, el vencimiento es exclusivo y el plazo tiene máximo",async()=>{
+ const f=fixture(),value=body(),raw=f.issue(value),expected={purpose:WRITER,scope} as const;
+ f.setTime(value.notBefore-1);
+ await assert.rejects(f.verify(raw,expected),/vigente/u);
+ f.setTime(value.expiresAt);
+ await assert.rejects(f.verify(raw,expected),/vigente/u);
+ await assert.rejects(f.verify(f.issue({...value,expiresAt:value.notBefore+600_001}),expected),/vigencia/u);
+ assert.equal(f.calls(),0);
+ f.setTime(value.notBefore);
+ await f.verify(raw,expected);
+ assert.equal(f.calls(),1);
+});
+test("la reclamación atómica admite a un ganador y el nonce no se reutiliza por propósito",async()=>{
+ const f=fixture(),value=body(),raw=f.issue(value),expected={purpose:WRITER,scope} as const;
+ const outcomes=await Promise.allSettled([f.verify(raw,expected),f.verify(raw,expected)]);
+ assert.equal(outcomes.filter(result=>result.status==="fulfilled").length,1);
+ await assert.rejects(f.verify(f.issue(body(PLAN,value.nonce)),{purpose:PLAN,scope}),/nonce/u);
+ assert.equal(f.claimed.size,1);
+});
+test("un fallo del diario o una respuesta después del vencimiento bloquean el recibo",async()=>{
+ const f=fixture(),value=body(),raw=f.issue(value),expected={purpose:WRITER,scope} as const;
+ let clock=TIME;
+ const fail=createFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>clock,
+  journal:{claimFreshNonce:async()=>{throw new Error("diario no disponible");}}});
+ await assert.rejects(fail(raw,expected),/diario no disponible/u);
+ const delayed=createFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>clock,
+  journal:{claimFreshNonce:async()=>{clock=value.expiresAt;return true;}}});
+ await assert.rejects(delayed(raw,expected),/vigente/u);
+});

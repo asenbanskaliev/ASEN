@@ -1,0 +1,55 @@
+name: Preparación de cierre ASEN sin proveedores
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  preparar:
+    if: github.head_ref == 'work/asen-preparacion-cierre-20261208' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Validar SHA y preparar dependencias fijadas
+        run: |
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          npm ci --no-audit --no-fund
+      - name: Comprobar tipos y contrato del consentimiento firmado R3
+        run: |
+          npm run typecheck
+          node --import tsx --test tests/fix-run-consent.test.ts
+      - name: Ejecutar el flujo focal existente R3 sin modelos
+        env:
+          ASEN_E3_FOCUSED_REPORT: ${{ runner.temp }}/asen-e3-simulado.json
+        run: node --import tsx scripts/e3-focused-fix-nvidia.ts --offline
+      - name: Comprobar R4 simulado y el rechazo de la opción NVIDIA
+        run: |
+          node --test tests/r4-loopback-provider.test.mjs
+          node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4-preparacion.json" --cleanup
+      - name: Verificar el plan de pruebas sin lanzar NVIDIA
+        run: |
+          node --test tests/r5-r6-preflight.test.mjs
+          node scripts/r5-r6-preflight.mjs "$ASEN_EXPECTED_SHA"
+      - name: Comprobar el inventario de 18 objetivos y 12 adicionales
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const index = readFileSync('docs/registro-evidencias-30.md', 'utf8');
+          const ids = [...index.matchAll(/^\| (A?\d{2}) \|/gm)].map(x => x[1]);
+          const wanted = [
+            ...Array.from({ length: 18 }, (_, i) => String(i + 1).padStart(2, '0')),
+            ...Array.from({ length: 12 }, (_, i) => 'A' + String(i + 1).padStart(2, '0')),
+          ];
+          assert.deepEqual(ids, wanted);
+          console.log('Inventario comprobado: 18 objetivos y 12 adicionales');
+          JS
