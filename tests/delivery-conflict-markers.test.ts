@@ -19,6 +19,11 @@ import {
   CONFLICT_MARKER_BUDGET_MS,
 } from "../src/security/delivery-conflict-markers.js";
 
+// La guarda falla abierta cuando agota su presupuesto (5 s por defecto). Las
+// pruebas que afirman *detección* no deben competir con ese vencimiento bajo
+// carga: el fallo abierto tiene su propia prueba con presupuesto 0.
+const DETECTION_BUDGET_MS = 120_000;
+
 interface Fixture { dir: string; git: (...args: string[]) => string }
 
 const roots: string[] = [];
@@ -100,7 +105,7 @@ test("staging earlier in the same command is predicted by the later commit", asy
  // Unstaged worktree content is not recorded by a plain commit.
  assert.equal(await checkConflictMarkers("git commit -m wip", dir), undefined);
  for (const command of ['git add merge.txt && git commit -m "wip"', "git add -A && git commit -m wip", "git commit -am wip"]) {
-  const result = await checkConflictMarkers(command, dir);
+  const result = await checkConflictMarkers(command, dir, undefined, DETECTION_BUDGET_MS);
   assert.ok(result, command);
   assert.equal(result.blocked, true, command);
   assert.deepEqual(result.findings, [{ file: "merge.txt", lines: [1] }], command);
@@ -122,7 +127,7 @@ test("an untracked file staged by add in the same command is read from the workt
  writeFileSync(join(dir, "brand-new.md"), MARKERS);
  assert.equal(await checkConflictMarkers("git commit -m wip", dir), undefined);
  assert.equal(await checkConflictMarkers("git commit -am wip", dir), undefined); // `-a` never adds untracked content
- const result = await checkConflictMarkers("git add brand-new.md && git commit -m wip", dir);
+ const result = await checkConflictMarkers("git add brand-new.md && git commit -m wip", dir, undefined, DETECTION_BUDGET_MS);
  assert.ok(result);
  assert.deepEqual(result.findings, [{ file: "brand-new.md", lines: [1] }]);
 });
@@ -157,7 +162,7 @@ test("sequencer --continue is checked while other sequencer shapes are not", asy
  writeFileSync(join(dir, "merge.txt"), MARKERS);
  git("add", "merge.txt");
  for (const command of ["git rebase --continue", "git merge --continue", "git cherry-pick --continue", "git revert --continue", "git am --continue"]) {
-  const result = await checkConflictMarkers(command, dir);
+  const result = await checkConflictMarkers(command, dir, undefined, DETECTION_BUDGET_MS);
   assert.ok(result, command);
   assert.equal(result.blocked, true, command);
   assert.deepEqual(result.findings, [{ file: "merge.txt", lines: [1] }], command);

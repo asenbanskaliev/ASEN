@@ -78,6 +78,29 @@ Auditoría estática con evidencia `archivo:línea` sobre `30836b9`. Sin ejecuci
 
 Riesgos abiertos: independencia de modelo en Auto; `estimatedMinutes` declarado por el modelo habilita o suprime la orquestación (`odd-routing.ts:207`); en `full-delegation` sin runtime de agentes no queda camino de escritura (falla cerrado, confirmar intención).
 
+## Anexo B — Revalidación de código 06–10 y adicionales 04–07 (08/12/2026)
+
+Auditoría estática con evidencia `archivo:línea`. Sin ejecución de pruebas (el explorador no dispone de shell en este host).
+
+| Nº | Estado | Evidencia | Falta real |
+|---:|---|---|---|
+| 06 | PRESENTE | `src/runtime/lifecycle/route-command.ts:59-79` (`needs-scope-approval`, `scopeAuthorization:"not-granted"`); `src/agents/pi-process-runner.ts:258-269` (recibo exacto sólo en `writeSurfaces`) | Intento real de ampliación con consentimiento nuevo |
+| 07 | PRESENTE | `src/runtime/agents/agent-notification-journal.ts:116-159,183-195` (registro idempotente, claim antes de enviar); `extensions/asen.ts:1140-1187`; `agent-terminal-delivery.ts:15-35` | Recuperación padre-hijo real sin duplicados |
+| 08 | PRESENTE | `src/runtime/agents/authorized-write-recovery.ts:39-64` (`completed/do-not-replay`, `pending`, `uncertain`); `background-job-journal.ts:53,73-110` | Recorrido natural real con proveedor |
+| 09 | PRESENTE | `src/runtime/model-fallback-policy.ts:3-29,33-34,52-66,103-185`; `pi-process-runner.ts:676-691`; `parent-model-fallback.ts:85-108` | 429 y credenciales contra servicio real |
+| 10 | PRESENTE | `src/runtime/lifecycle/profiles.ts:21-23`; `plan-dispatcher.ts:103-125`; `interrupted-explorer-continuation.ts:67-74` | Recibo de modelo real tras reanudación |
+| Ad. 04 | PRESENTE | `explorer-budget.ts:2-3,33-36`; `agent-runtime.ts:88-100` (arranque único por `dedupeKey`) | Turno real con contexto útil |
+| Ad. 05 | PRESENTE | `odd-unit-plan.ts:70,98`; `executable-plan.ts:84-96`; `parallel-child-plan-claims.ts:52-71` | Ejecución completa extremo a extremo |
+| Ad. 06 | PRESENTE | `parallel-native-child-plans.ts:34,93,104,118-121`; `pi-native-child-session.ts:15-30` (`grantsAuthority:false`) | Creación real desde el padre Pi |
+| Ad. 07 | PRESENTE | `parallel-writer-readiness.ts:25-27,60-67`; `parallel-worktrees.ts:70-88,129,171` | Dos modelos reales en paralelo desde el flujo natural |
+
+Riesgos abiertos de este bloque:
+1. Reemplazo no uniforme en el diario: **corregido en el commit `102899e`** (`claimInterruptedForRetry` ya reintenta `EPERM/EACCES/EBUSY`).
+2. `exclusive-file-lock.ts:21` caduca a 30 s; bajo contención extrema la escritura falla en vez de duplicar (correcto, pero un fallo tras `claim` deja el aviso en `attempted`).
+3. `extensions/asen.ts:1157-1170`: si `sendMessage` funciona y `markEnqueued` falla, la fila queda `attempted` y el resultado no se reenvía.
+4. `model-fallback-policy.ts:9-13`: `AUTH` y `QUOTA` provocan cambio de modelo antes de corregir credenciales.
+5. `parallel-native-child-plans.ts:125-129`: el hijo se persiste con `writeSurfaces` antes de cualquier confirmación; sólo el despacho exige `ui.confirm`.
+
 ## Criterio de cierre global
 
 `globalFull:true` sólo cuando las 30 filas tengan evidencia positiva adecuada a su criterio, exista un recorrido auténtico completo desde Pi, y haya revisión independiente, CI y Release Gate sobre el **mismo SHA final**. Sin aprobación humana no se fusiona en `main`.

@@ -90,13 +90,24 @@ exit 124
 
 Causa: el runner (`scripts/run-tests.mjs`) limita cada chunk a 600 s (`chunkMs`) y el total a 1.800 s (`overallMs`). En esta máquina, dos pruebas del chunk duran 258 s y 205 s («ODD nativo 2+1: approved / approved-legacy»), de modo que el presupuesto se agota antes de terminar. Antes de eso, todas las pruebas ejecutadas pasaron; los mensajes `fatal: update_ref failed ... .lock` son salida esperada de fixtures que simulan contención de Git y no fallan la prueba.
 
-Segundo intento con presupuesto ampliado, sin tocar el runner ni los tests:
+Segundo intento con presupuesto ampliado, sin tocar el runner ni los tests: **completó con exit 1**.
 
 ```
 ASEN_TEST_CHUNK_TIMEOUT_MS=1800000 ASEN_TEST_OVERALL_TIMEOUT_MS=5400000 npm test
+→ 2 fallos, ambos en tests/delivery-conflict-markers.test.ts
+   · "an untracked file staged by add in the same command is read from the worktree" (línea 126)
+   · "sequencer --continue is checked while other sequencer shapes are not" (línea 161)
 ```
 
-En ejecución; se anexa el resumen final. Si vuelve a agotarse, el hallazgo es de infraestructura de pruebas en Windows y se registra como tal, no como verde.
+Diagnóstico: **no son defectos de producto ni relación con el cambio**. El mismo archivo, ejecutado aislado, da **16/16**:
+
+```
+npx tsx --test tests/delivery-conflict-markers.test.ts → tests 16 · pass 16 · fail 0 · 66,6 s
+```
+
+Ambas pruebas afirman que la guarda **bloquea**; la guarda falla abierta cuando su propio presupuesto de tiempo se agota («an exhausted time budget ... lets the command run»). Bajo la carga de cuatro shards en paralelo, el presupuesto se agota y la guarda devuelve `undefined`, que es exactamente lo observado. Hallazgo real: **esas dos pruebas son sensibles a la carga**, no fallan por lógica.
+
+Conclusión del corte: suite no verde en una sola pasada por dos pruebas sensibles a carga; el resto del conjunto ejecutado pasó. No se declara verde global.
 
 ## R9 — Arranque real de Pi con la extensión ASEN (08/12/2026)
 
