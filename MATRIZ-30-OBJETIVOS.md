@@ -146,7 +146,7 @@ Riesgos abiertos de este bloque:
 |---:|---|---|---|
 | 11 | PRESENTE | `src/flow/odd-routing.ts:10,139-146,208-222,318,330`; aplicación en el ejecutor `plan-risk-verifier-binding.ts:59-112`, `plan-dispatcher.ts:238-250,338-341,368-373` | Prueba del **dispatcher real** que demuestre el bloqueo; E3 hoy es unitaria sobre función pura |
 | 12 | PRESENTE | `src/runtime/lifecycle/review-acceptance.ts:64-160`; `src/evidence/review-receipt.ts:53-80`; `ordinary-review-command.ts:357` | Requiere recibo firmado real; sin recibo se bloquea (no se simula) |
-| 13 | PARCIAL | `src/review/judgment-day.ts:29-32,60`; `dual-rejudgment.ts:28-29`; `bounded-correction.ts:2,6-9`; `judgment-fix-odd-draft.ts:28-35` | `runDualReview`/`startDualRejudgment` **no tienen consumidor de producción**; la ruta viva declara `fixAgent:"not-launched"` |
+| 13 | PARCIAL | `src/review/judgment-day.ts:29-32,60`; `dual-rejudgment.ts:28-29`; `bounded-correction.ts:2,6-9`; `judgment-fix-odd-draft.ts:28-35` | `runDualReview`/`startDualRejudgment` **no tienen consumidor de producción**; la ruta viva declara `fixAgent:"not-launched"` | — **revalidado 08/12**: el invariante vivo es más estricto que el ledger (corrección única / candidato nuevo)
 | 14 | PARCIAL | `src/runtime/lifecycle/natural-plan-tool.ts:43-45`; `plan-dispatcher.ts:406-408,439`; `plan-context.ts:37` | «Pregunta única» es instrucción de prompt, no invariante; no hay ruta respuesta→reanudar el plan guardado |
 | 15 | PRESENTE | `plan-dispatcher.ts:211-234,327-341`; `git-isolated-environment.ts:28-40`; `extensions/asen.ts:294-310,810-814,2183-2198,2256-2259` | Falta prueba de que YOLO no puede saltarse la admisión del Writer |
 | Ad. 08 | PRESENTE | `src/security/primary-tool-policy.ts:85-148`; `permission-mode-policy.ts:11-38` | Confirmar cómo se acredita la frescura del veredicto Auto |
@@ -192,3 +192,4 @@ Riesgos abiertos de este bloque:
 ## Criterio de cierre global
 
 `globalFull:true` sólo cuando las 30 filas tengan evidencia positiva adecuada a su criterio, exista un recorrido auténtico completo desde Pi, y haya revisión independiente, CI y Release Gate sobre el **mismo SHA final**. Sin aprobación humana no se fusiona en `main`.
+
