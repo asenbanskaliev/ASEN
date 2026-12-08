@@ -31,7 +31,8 @@
 | `routineWaiver` vs ayuda | **FALSO POSITIVO**: la ayuda dice «when the host guard admits it» y el código lo implementa (`primary-tool-policy.ts:140-146`, `asen.ts:1452`) | **CERRADO sin cambio** |
 | Job de cierre sin ensayo | **FALSO POSITIVO parcial**: exige 12 celdas reales; 16/17 bloqueados es el diseño correcto en CI | **CERRADO sin cambio** |
 | Sustitución de checkpoint | Corregido: lectura ligada al descriptor | **CERRADO** |
-| Almacenamiento de recibo de revisión | Reescrito: atómico, rechaza symlink, CAS por contenido y lectura acotada a 64 KiB | **CERRADO** (`624f4ad`) |
+
+| Aislamiento Git en lease y worktrees | `git` se llamaba con entorno ambiente: un `GIT_DIR` heredado redirigía la comprobación | **CERRADO** (`bb8ccaa`): `isolatedGitEnvironment` + `core.fsmonitor=false` + EOL explícito; prueba con `GIT_DIR` trampa |
 | Credenciales y aislamiento | Sin defecto observado en la auditoría estática | revisión en curso |
 
 ## Megatanda D — Memoria, contexto y rendimiento
@@ -55,4 +56,5 @@
 ## Regla aplicada
 
 Ningún objetivo se ha elevado por CI verde ni por existir código. Los cierres de esta tanda son sólo los que tienen prueba observada.
+
 
