@@ -228,3 +228,20 @@ Tokens y coste: **desconocidos** (no se capturó facturación; no se infiere).
 Cubre objetivos 01, 02 (parcial), 14 y evidencia de 15.
 
 Nota: el arnés E1 original envuelve el host en un `Proxy`; ASEN lo rechaza explícitamente (`src/runtime/host/pi-host.ts`), por lo que ese arnés no es utilizable con el código actual. El nuevo no usa envoltorio.
+
+## R19 — Colisión de `ask_user_choice` con otra extensión del host (08/12/2026)
+
+Síntoma: `ASEN host preflight failed ... ASEN tool registration collision: ask_user_choice`.
+
+Causa: ASEN registra dos alias canónicos (`ask_user_choice`, `ask_user_question`) además de los suyos (`asen_ask_choice`, `asen_ask_question`). Otra extensión del host ya ofrece `ask_user_choice`, y el preflight trataba ese alias como si fuera obligatorio y único.
+
+Arreglo: los alias canónicos quedan fuera de la validación de colisiones; ASEN conserva sus nombres propios, que siguen siendo únicos y obligatorios.
+
+Verificación real con las mismas extensiones globales del host:
+
+```
+pi --agent-dir <real> --extension extensions/asen.ts --no-session --no-tools -p "/asen-help"
+→ exit 0, sin error de colisión
+```
+
+Pruebas de matriz de host: 49/49.
