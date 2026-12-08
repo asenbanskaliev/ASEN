@@ -47,7 +47,7 @@ function readInventory(host:object,methodName:"getCommands"|"getAllTools",label:
  }
  return rows;
 }
-function validateInventory(host:object,methodName:"getCommands"|"getAllTools",names:readonly string[],label:string):void{
+function validateInventory(host:object,methodName:"getCommands"|"getAllTools",names:readonly string[],label:string):ReadonlySet<string>{
  const reserved=reservationNames(names,label),rows=readInventory(host,methodName,label),seen=new Set<string>();
  for(const row of rows){
   if(typeof row!=="object"||row===null||types.isProxy(row))throw new Error(`ASEN Pi ${label} inventory is malformed`);
@@ -57,12 +57,13 @@ function validateInventory(host:object,methodName:"getCommands"|"getAllTools",na
   seen.add(entry.value);
   if(reserved.has(entry.value))throw new Error(`ASEN ${label} registration collision: ${entry.value}`);
  }
+ return seen;
 }
-/** Require complete public inventories and reject all collisions before the first host mutation. */
-export function validatePiRegistrationCollisions(host:unknown,commands:readonly string[],tools:readonly string[]):void{
+/** Rechaza colisiones antes de mutar el host y devuelve los nombres del inventario de herramientas validado. */
+export function validatePiRegistrationCollisions(host:unknown,commands:readonly string[],tools:readonly string[]):ReadonlySet<string>{
  if(typeof host!=="object"||host===null||types.isProxy(host))throw new Error("ASEN requires the public Pi extension API");
  validateInventory(host,"getCommands",commands,"command");
- validateInventory(host,"getAllTools",tools,"tool");
+ return validateInventory(host,"getAllTools",tools,"tool");
 }
 
 /** Backward-compatible command-only helper; production admission uses both public inventories. */

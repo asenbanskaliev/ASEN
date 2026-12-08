@@ -3051,7 +3051,8 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
     // nombres propios (asen_*) como obligatorios y unicos, pero no impide
     // arrancar por un nombre que el host ya sirve.
     const optionalNames=[...CANONICAL_INTERACTION_TOOL_NAMES,ASEN_CODEGRAPH_TOOL_NAME] as readonly string[];
-    validatePiRegistrationCollisions(pi,commandNames,toolNames.filter(name=>!optionalNames.includes(name)));
+    const occupiedTools=validatePiRegistrationCollisions(pi,commandNames,toolNames.filter(name=>!optionalNames.includes(name)));
+    const occupiedCompatibilityNames=new Set(optionalNames.filter(name=>occupiedTools.has(name)));
    const facade=createAsenExtension({...dependencies,contextGuidanceVariant,permissionSession,resolveParentDelegationMode,autoPermissionReview:autoReview,
     autoPermissionStatus:()=>autoPermission.status(),backgroundExecutor,enableAgentRuntime:dependencies.enableAgentRuntime??true,enableTodoRuntime:dependencies.enableTodoRuntime??true,enableWorkspaceRuntime:dependencies.enableWorkspaceRuntime??true,enableMemoryRuntime:dependencies.enableMemoryRuntime??true,deferSessionStart:true})({
     on:(event,handler)=>pi.on(event as any,(...args:any[])=>{
@@ -3068,7 +3069,11 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
     ...(typeof pi.getThinkingLevel==="function"?{getThinkingLevel:pi.getThinkingLevel.bind(pi) as NonNullable<PiLike["getThinkingLevel"]>}:{}),
     ...(typeof pi.setThinkingLevel==="function"?{setThinkingLevel:pi.setThinkingLevel.bind(pi) as NonNullable<PiLike["setThinkingLevel"]>}:{}),
     ...(typeof pi.sendUserMessage==="function"?{sendUserMessage:pi.sendUserMessage.bind(pi) as NonNullable<PiLike["sendUserMessage"]>}:{}),
-    registerTool:tool=>{publicWrites++;pi.registerTool({...tool,execute:async(...args:any[])=>{
+    registerTool:tool=>{
+     // La instantánea validada reserva los alias existentes al anfitrión.
+     if(occupiedCompatibilityNames.has(tool.name))return;
+     publicWrites++;
+     pi.registerTool({...tool,execute:async(...args:any[])=>{
      if(!registrationsReady)throw new Error("ASEN registrations are disabled after an incomplete host setup");
      validatePiExecutionContext(args[4]);
      return (tool.execute as any)(...args);

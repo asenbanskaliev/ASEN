@@ -11,6 +11,17 @@
 
 Ninguna fila se eleva por una CI verde. Un ensayo real aislado acredita sólo lo ensayado.
 
+## Evidencia incremental sobre la auditoría histórica
+
+| Evidencia | Cubre | Límite |
+|---|---|---|
+| R18 | Decisión natural y pregunta acotada (01, 14) | No acredita escritura ni aceptación |
+| R22 | Doble revisión: desacuerdo visible (11–13, adicional 10) | No acredita corrector, aprobación, ni independencia entre proveedores |
+| R23 | Dos Writers aislados y simultáneos (05, adicional 07) | Mismo modelo; no prueba diversidad de proveedores |
+| CI de `96a672b` | 24 celdas host sin modelos ejecutadas para Pi 1.2.0 y 1.6.0 | Falló la admisión agregada; no acredita matriz con modelos |
+
+R4 (09), rendimiento/consumo (16), compatibilidad con modelos (18), E4 y la aceptación F (17, adicional 12) siguen pendientes. El estado global permanece `globalFull:false`. Ver R25 en [resultados](RESULTADOS-PRUEBAS.md).
+
 ## Resumen revalidado · 08/12/2026
 
 Revalidación estática con evidencia `archivo:línea` sobre `30836b9` (anexos A–D). «Presente» significa que el contrato existe en el árbol, no que esté aceptado con proveedor real.

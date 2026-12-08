@@ -1,6 +1,6 @@
 # ASEN — Traspaso a GitHub (continuación desde ChatGPT)
 
-**Último SHA publicado:** `6ec4ff2e` · **Rama:** `development/asen-local` · **PR:** #192
+**Corte de referencia verificado en GitHub:** `96a672b3814652855f1801de34a43afdca075b67` · **Rama:** `development/asen-local` · **PR:** #192
 **Estado:** árbol limpio, remoto sincronizado, `globalFull:false`, `main` intacto.
 
 ## 1. Repositorio y ramas
@@ -14,7 +14,7 @@
 
 - `npx tsc --noEmit` → OK.
 - Inspección de árbol: 30/30 · Proyección: 17/17 (3 skip Windows) · Workspace-review: 11/11 · Autorización de evidencia: 20/20 · Evaluación de revisión: 31/31 · Checkpoint: 11/11.
-- CI completa y Release Gate: verdes en `bf6e858`; **pendientes de reejecutar sobre `6ec4ff2e`**.
+- La [CI de `96a672b`](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241535) registró fallos en partición nativa y compatibilidad Pi. El [Release Gate del mismo SHA](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241587) pasó. Ninguno de estos resultados se hereda al siguiente SHA.
 
 ## 3. Rendimiento (resuelto)
 
@@ -49,7 +49,7 @@ El informe de R3 dejó `fixHandoff` con `requiresFreshOddPlan:true` y `requiresF
 Con OpenAI por OAuth, ASEN exige modelo de catálogo antes de crear sesión (`pi-shared-auth-rpc.ts:29-30`), así que un id inválido muere en arranque y nunca pasa por `classifyAssistantError`. Diseño acordado, sin implementar:
 - servidor local que responda **429** tras iniciar la sesión;
 - proveedor simulado en un `models.json` aislado apuntando a ese endpoint;
-- alternativa real `openai/gpt-6.1-sol`;
+- alternativa NVIDIA mediante GitHub Secrets, sólo con coste adicional cero verificado; no usar OAuth personal ni Qwen;
 - exigir: categoría `rate_limit`, `shouldFallback` verdadero, un único switch, una única escritura, repo origen limpio.
 
 ## 8. E4 / F
@@ -63,7 +63,7 @@ Se solicitaron dos revisiones. Hallazgos corregidos: publicación de recibo con 
 
 ## 10. Autorizaciones vigentes
 
-- Consumo OpenAI para R1–R4 (≤5 USD). **Qwen excluido.**
+- Para la continuación, sólo NVIDIA mediante GitHub Secrets, sin gasto adicional ni permisos nuevos. Qwen y el OAuth personal de OpenAI quedan excluidos.
 - Camino de evidencia firmada para R3: **concedido e implementado**.
 - R5/R6: **sin autorización de gasto**.
 - `main`: no fusionar.
@@ -73,16 +73,18 @@ Se solicitaron dos revisiones. Hallazgos corregidos: publicación de recibo con 
 1. **R4**: falta el escenario con servidor simulado 429 (diseño listo, sin implementar).
 2. **R5/R6**: presupuesto no autorizado.
 3. **F**: auditor independiente humano inexistente.
-4. **CI sobre `6ec4ff2e`**: no reejecutada.
+4. **CI sobre `96a672b`**: hubo fallos; se debe corregir y verificar CI y Release Gate en el nuevo SHA.
 
 ## 12. Orden óptimo de continuación
 
-1. CI + Release Gate sobre `6ec4ff2e`; corregir si falla.
+1. Corregir la CI y verificar CI y Release Gate sobre el SHA exacto resultante.
 2. Implementar el escenario R4 con servidor local 429 → cerrar fila 09 y adicional 10.
 3. Ciclo de corrección R3 (autorización de plan + Writer) → filas 12/13 completas.
 4. Reconfirmar hilos de CodeRabbit y cerrar los resueltos con evidencia.
 5. R5/R6 con presupuesto aprobado.
 6. Actualizar `MATRIZ-30-OBJETIVOS.md` con estas evidencias.
+
+Ver [registro de coordinación](COORDINACION-CIERRE-30.md) para responsables y criterios de aceptación vigentes.
 
 ## 13. Archivos y funciones clave
 
