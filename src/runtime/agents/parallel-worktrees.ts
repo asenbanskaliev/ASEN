@@ -13,6 +13,7 @@ import {sameWorkspaceIdentityPath} from "../workspace-store.js";
 import {validateWriteGrant} from "../../policies/scopes.js";
 import {Dispatcher,type AgentRequest,type AgentResult} from "../../agents/dispatcher.js";
 import {matchesIssuedSkillContext} from "../../skills/context.js";
+import {checkoutEolSettings,isolatedGitEnvironment} from "./git-isolated-environment.js";
 
 const revisionPattern=/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 const taskPattern=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u;
@@ -21,7 +22,10 @@ const scoped=(path:unknown):path is string=>typeof path==="string"&&path.length>
  !path.startsWith("/")&&!path.includes("\\")&&!path.includes(":")&&!path.includes("*")&&
  path.split("/").every(part=>!!part&&part!=="."&&part!==".."&&part.toLowerCase()!==".git");
 function git(root:string,...args:string[]):string{
- return execFileSync("git",["-C",root,...args],{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:15000,windowsHide:true,maxBuffer:2_000_000});
+ // No heredar GIT_DIR/GIT_WORK_TREE ni configuración del usuario: el árbol debe
+ // ser el que se está preparando, nunca uno redirigido por el entorno.
+ return execFileSync("git",["-c","core.fsmonitor=false",...checkoutEolSettings(root).args,"-C",root,...args],
+  {encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"],timeout:15000,windowsHide:true,maxBuffer:2_000_000});
 }
 function gitHead(root:string):string{return git(root,"rev-parse","HEAD").trim();}
 function commonDirectory(root:string):string{return realpathSync(resolve(root,git(root,"rev-parse","--git-common-dir").trim()));}
