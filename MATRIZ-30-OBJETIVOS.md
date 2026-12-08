@@ -101,6 +101,55 @@ Riesgos abiertos de este bloque:
 4. `model-fallback-policy.ts:9-13`: `AUTH` y `QUOTA` provocan cambio de modelo antes de corregir credenciales.
 5. `parallel-native-child-plans.ts:125-129`: el hijo se persiste con `writeSurfaces` antes de cualquier confirmación; sólo el despacho exige `ui.confirm`.
 
+## Anexo C — Revalidación de código 11–15 y adicionales 08–10 (08/12/2026)
+
+| Nº | Estado | Evidencia | Falta real |
+|---:|---|---|---|
+| 11 | PRESENTE | `src/flow/odd-routing.ts:10,139-146,208-222,318,330`; aplicación en el ejecutor `plan-risk-verifier-binding.ts:59-112`, `plan-dispatcher.ts:238-250,338-341,368-373` | Prueba del **dispatcher real** que demuestre el bloqueo; E3 hoy es unitaria sobre función pura |
+| 12 | PRESENTE | `src/runtime/lifecycle/review-acceptance.ts:64-160`; `src/evidence/review-receipt.ts:53-80`; `ordinary-review-command.ts:357` | Requiere recibo firmado real; sin recibo se bloquea (no se simula) |
+| 13 | PARCIAL | `src/review/judgment-day.ts:29-32,60`; `dual-rejudgment.ts:28-29`; `bounded-correction.ts:2,6-9`; `judgment-fix-odd-draft.ts:28-35` | `runDualReview`/`startDualRejudgment` **no tienen consumidor de producción**; la ruta viva declara `fixAgent:"not-launched"` |
+| 14 | PARCIAL | `src/runtime/lifecycle/natural-plan-tool.ts:43-45`; `plan-dispatcher.ts:406-408,439`; `plan-context.ts:37` | «Pregunta única» es instrucción de prompt, no invariante; no hay ruta respuesta→reanudar el plan guardado |
+| 15 | PRESENTE | `plan-dispatcher.ts:211-234,327-341`; `git-isolated-environment.ts:28-40`; `extensions/asen.ts:294-310,810-814,2183-2198,2256-2259` | Falta prueba de que YOLO no puede saltarse la admisión del Writer |
+| Ad. 08 | PRESENTE | `src/security/primary-tool-policy.ts:85-148`; `permission-mode-policy.ts:11-38` | Confirmar cómo se acredita la frescura del veredicto Auto |
+| Ad. 09 | PRESENTE | `src/session/checkpoint.ts:10-35`; `src/runtime/task-replay.ts:16-23` | Continuidad de lotes paralelos sin evidencia propia |
+| Ad. 10 | PRESENTE | `src/verify/verifier.ts:27-53,90-99`; `src/flow/risk.ts:19-23` | La evidencia `review` exige agente Pi real: no verificable sin proveedor |
+
+Riesgos abiertos de este bloque:
+1. Sólo se infieren los riesgos 1, 2, 3 y 6 (`odd-routing.ts:216-220`): concurrencia (4) y entrega/entorno (5) existen únicamente si el modelo los declara, y el Verifier exige además `writes.length>0`.
+2. Dos jueces pueden compartir proveedor: sólo se exige identidad `provider/id` distinta y ≠ autor (`judgment-day.ts:29`, `pi-model-reviewer.ts:118`), sin diversidad de proveedor.
+3. El límite durable de dos rondas no rige la ruta viva (ledger sólo usado en pruebas).
+4. `routineWaiver` permite ignorar `delivery.blocked` en yolo/super-yolo (`primary-tool-policy.ts:143-146`), mientras la ayuda afirma que nunca se omite el preflight (`extensions/asen.ts:1452-1453`).
+5. El binding del Verifier se reejecuta en los tres puntos de lanzamiento del Writer, no en el despacho del lector.
+
+## Anexo D — Revalidación 16–18, adicionales 11–12, M5/M6, CTX-3/CTX-6 (08/12/2026)
+
+### Objetivos
+
+| Nº | Estado | Evidencia | Falta real |
+|---:|---|---|---|
+| 16 | PRESENTE en código, **medición ausente** | `src/runtime/agents/flow-metrics.ts:3,9-10,22-27,39,88-94` (`billingVerified:false`, `costUsd:null` sin coste válido, total `null` si falta un turno); `extensions/asen.ts:2901-2913` | Serie A/B real comparable en el mismo SHA; nada produce `ASEN_T16_EVIDENCE` (sólo lo consume `scripts/flow-closure-report.ts:32-33`) |
+| 17 | PREPARADO, no aceptado | `src/runtime/agents/flow-closure-evidence.ts:113-164` (testigo E2E: 2 Writers, doble juez, pruebas conjuntas, aceptación humana); sin testigo → `blocked` | **E4/F no existen**: no hay `scripts/*e4*` ni workflow E4; faltan autorización y carriles re-pinneados |
+| 18 | PARCIAL (sólo host, sin modelos) | `scripts/pi-support-matrix.mjs:58-59,73-90,80,99,229-230`; `ci.yml:454-492` (tres sistemas) | Modos que requieren modelos; **el gate de cierre sólo acepta 1.2.0** (`flow-closure-evidence.ts:10,85`) |
+| Ad. 11 | PARCIAL | `src/runtime/ui/request-guidance.ts:79-94`; `host-status-projection.ts:55-65` (`getContextUsage` → `null` = unknown) | Medición de tokens y calidad en la misma tarea; prefijo padre-hijos |
+| Ad. 12 | PREPARADA | `ci.yml:493-537` (exige `globalFull:false`, 12 celdas, `accepted:false`); `flow-closure-evidence.ts:74-78` | Ensayos reales y revisión independiente sobre un único SHA |
+
+### Piezas M5, M6, CTX-3, CTX-6
+
+| Pieza | Qué existe | Qué falta |
+|---|---|---|
+| M5 | P05 sintético 1 vs 2 Workers con `costConclusion:"unknown"`; comparador de series que devuelve `null` si falta un dato (`agent-flow-series-comparison.ts:87-97`) | Medición real de P05/CTX y atribución de proveedor/modelo por petición |
+| M6 | 12 celdas con `candidate`=SHA y `artifactSha256`; recibos de ecosistema con digest | **No hay código de attestation** (`attestation|sigstore|oidc` en `src` = 0); el cierre sigue clavado a 1.2.0 |
+| CTX-3 | Colapso por `normalized_hash` + `duplicate_count`, ventana de 15 min (`src/memory/sqlite-store.ts:13,44,235-241,507-508`) | Fuera de la ventana se crea fila nueva (por diseño); falta métrica de ahorro de contexto inyectado |
+| CTX-6 | Variante `anterior`/`nueva` por `ASEN_CONTEXT_GUIDANCE_VARIANT`, por defecto conservadora (`extensions/asen.ts:140,202-204,2995`) | Auditor independiente y CI del SHA exacto; medición de ahorro real |
+
+### Riesgos abiertos
+
+1. **Gate de 18 clavado a 1.2.0** (`flow-closure-evidence.ts:10,85`) mientras la base fija 1.6.0: las celdas 1.6.0 nunca se auditan en el cierre.
+2. Una celda PASS de la matriz exige `modelCalls===0`: acredita registro, salida y UI, **no** el modo operando con modelo.
+3. Carriles reales pinneados a 1.2.0 sobre base 1.6.0.
+4. El total de tokens de los jueces agrega dos modelos sin distinguir fuente (`native-integration-review.ts:309`), mitigado por `models[]` y la regla de `null`.
+5. El job de cierre puede quedar verde sin ensayo: sólo exige `accepted!==false` y el código fija `accepted:false` siempre (`ci.yml:530`, `flow-closure-evidence.ts:75-77`).
+
 ## Criterio de cierre global
 
 `globalFull:true` sólo cuando las 30 filas tengan evidencia positiva adecuada a su criterio, exista un recorrido auténtico completo desde Pi, y haya revisión independiente, CI y Release Gate sobre el **mismo SHA final**. Sin aprobación humana no se fusiona en `main`.

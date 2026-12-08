@@ -20,6 +20,17 @@
 | A7 | Dos techos de concurrencia: 2 raíces en la partición automática vs 4 unidades manuales | unificar criterio o justificar la diferencia |
 | A8 | La partición depende de que el modelo declare `taskUnits` y `writePaths` | prueba de recuperación cuando el modelo omite rutas en un caso divisible |
 
+## Bloque A-ter — Hallazgos de la revalidación 06–15
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| A9 | Sólo se infieren los riesgos 1/2/3/6: concurrencia (4) y entrega/entorno (5) dependen de que el modelo los declare (`src/flow/odd-routing.ts:216-220`) | regla de inferencia para 4 y 5, o justificación explícita de por qué no se infieren |
+| A10 | Dos jueces pueden compartir proveedor (`src/review/judgment-day.ts:29`) | exigir diversidad de proveedor o declarar que la independencia es sólo de identidad |
+| A11 | El límite durable de dos rondas no está cableado a la ruta viva (`dual-rejudgment.ts` sólo en pruebas) | cablear el ledger o retirar la afirmación de límite durable |
+| A12 | `routineWaiver` permite ignorar `delivery.blocked` en yolo (`src/security/primary-tool-policy.ts:143-146`) mientras la ayuda dice lo contrario (`extensions/asen.ts:1452-1453`) | alinear comportamiento y texto; prueba negativa |
+| A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
+| A14 | No hay prueba del dispatcher real que demuestre el bloqueo del Verifier (E3 es unitaria) | prueba de integración de `dispatchNextPlanTask` |
+
 ## Bloque B — M3/M4 (completar)
 
 | ID | Pendiente | Cierre |
@@ -54,9 +65,14 @@
 | ID | Pendiente | Cierre |
 |---|---|---|
 | E1 | 16: medición A/B comparable (tiempo, tokens, calidad, coste) | serie con mismo SHA y condiciones; coste desconocido declarado como `unknown` |
-| E2 | 17: recorrido integral E1 → E2 → E3 → E4/F sin proveedor primero | guion reproducible con recibos |
+| E2 | 17: recorrido integral E1 → E2 → E3 → E4/F sin proveedor primero | guion reproducible con recibos. **E4/F no existen hoy**: no hay `scripts/*e4*` ni workflow E4 |
 | E3 | 17: mismo recorrido con modelos reales | autorización explícita + control de consumo |
 | E4 | 18: matriz tres sistemas × cuatro modos sobre el SHA actual | recibos por celda o celdas marcadas como no ejecutadas |
+| E5 | Gate de cierre de 18 clavado a Pi **1.2.0** (`flow-closure-evidence.ts:10,85`) mientras la base fija 1.6.0 | admitir 1.6.0 o fijar la base a 1.2.0; una sola fuente de verdad |
+| E6 | El job de cierre puede quedar verde sin ensayo (`ci.yml:530` + `accepted:false` fijo) | distinguir «sin ejecución» de «ejecución fallida» |
+| E7 | M6 sin código de attestation (`attestation|sigstore|oidc` en `src` = 0) | implementar o declarar la procedencia como no criptográfica |
+| E8 | CTX-3 deduplica sólo dentro de 15 min y no mide ahorro de contexto inyectado | métrica de ahorro o aceptación explícita del límite |
+| E9 | CTX-6 tiene selector reversible pero sin auditor independiente ni medición | auditoría y CI del SHA exacto |
 
 ## Bloque F — Pruebas reales locales en Windows
 

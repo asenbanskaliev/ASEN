@@ -34,7 +34,7 @@
 | Node.js | 26.13.1 | cumple `engines: >=22` |
 | npm | 12.2.1 | OK |
 | Go | 1.26.2 | presente (el proyecto no lo requiere) |
-| Pi (`pi`) | 1.7.0 global | el proyecto fija `@earendil-works/pi-coding-agent@^0.87.1` |
+| Pi (`pi`) | 1.7.0 global | el proyecto fija `@earendil-works/pi-coding-agent@^1.6.0` (peer `>=1.2.0`) |
 | Paquete Pi instalado | 1.6.0 | instalado desde el lock |
 | pnpm / bun | ausentes | no requeridos por el repositorio |
 | `node-pty` | scripts de instalación bloqueados por `allowScripts` | **riesgo abierto**: las rutas PTY/ConPTY pueden no cargar en local |

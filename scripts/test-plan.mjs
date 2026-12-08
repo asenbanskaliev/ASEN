@@ -30,6 +30,14 @@ export const WINDOWS_PROCESS_TESTS=Object.freeze([
  // This test intentionally runs 40 contending private-store writes. Keep that
  // lock stress out of ordinary Windows chunks with unrelated filesystem work.
  "tests/workspace-attribution.test.ts",
+ // La guarda de marcadores falla abierta al agotar su presupuesto de 5 s bajo
+ // carga; se conserva ese presupuesto y se serializa la creación de repos Git.
+ "tests/delivery-conflict-markers.test.ts",
+ // Reinicia un Pi nativo headless completo: 76 s aislado, sensible a la carga.
+ "tests/ef604-native-pi-headless-restart.test.ts",
+ // Despacha un Worker real y espera la aceptación independiente: conserva sus
+ // plazos estrictos fuera de un chunk compartido.
+ "tests/extension-runtime-commands.test.ts",
 ]);
 
 // Spawn-heavy Pi RPC fixtures have strict *existing* timeouts: isolate the test
