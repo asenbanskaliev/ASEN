@@ -83,6 +83,21 @@ const outcome=(blockers:string[]):ClosurePoint=>Object.freeze({
  blockers:Object.freeze([...new Set(blockers)]),evidenceOnly:true as const,
  accepted:false as const,globalFull:false as const
 });
+/** Elige las celdas de UNA sola versión soportada. Los recibos de otras
+ * versiones no se descartan al leer, pero nunca se mezclan en la misma matriz:
+ * una matriz es válida sólo si tiene las 12 celdas de una versión. */
+export function selectPiMatrixVersion(rows:readonly PiMatrixEvidence[],requested?:string){
+ const byVersion=new Map<string,PiMatrixEvidence[]>();
+ for(const row of Array.isArray(rows)?rows:[]){
+  if(!row||typeof row.version!=="string"||!(SUPPORTED_PI_MATRIX_VERSIONS as readonly string[]).includes(row.version))continue;
+  const entries=byVersion.get(row.version)??[];entries.push(row);byVersion.set(row.version,entries);
+ }
+ const complete=[...byVersion.entries()]
+  .filter(([,cells])=>cells.length===12&&new Set(cells.map(cell=>cell.id)).size===12)
+  .map(([version])=>version).sort();
+ const version=requested===undefined?complete.at(-1):(byVersion.has(requested)?requested:undefined);
+ return Object.freeze({version:version??null,cells:Object.freeze(version?byVersion.get(version)??[]:[])});
+}
 export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):FlowClosureReport["point18"]{
  const blockers:string[]=[];
  const keys=new Set<string>(),byPlatform=new Map<string,string>(),versions=new Set<string>();

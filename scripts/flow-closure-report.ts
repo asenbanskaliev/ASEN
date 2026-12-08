@@ -2,7 +2,7 @@
  * No llama a proveedores, no reejecuta agentes y no autoriza escrituras. */
 import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from "node:fs";
 import {resolve,join,dirname} from "node:path";
-import {auditFlowPoints16to18,isPiMatrixReceiptPath} from "../src/runtime/agents/flow-closure-evidence.js";
+import {auditFlowPoints16to18,isPiMatrixReceiptPath,selectPiMatrixVersion} from "../src/runtime/agents/flow-closure-evidence.js";
 import type {PiMatrixEvidence,FlowEndToEndWitness} from "../src/runtime/agents/flow-closure-evidence.js";
 import type {AgentFlowSeriesPair} from "../src/review/agent-flow-series-comparison.js";
 
@@ -27,8 +27,9 @@ if(existsSync(dir)){
   .sort();
  for(const file of files)cells.push(readBounded(join(dir,file)) as PiMatrixEvidence);
 }
+const selection=selectPiMatrixVersion(cells,process.env.ASEN_PI_MATRIX_VERSION);
 const report=auditFlowPoints16to18({
- sha,matrix:cells,
+ sha,matrix:selection.cells,
  flow:optional<FlowEndToEndWitness>("ASEN_T17_EVIDENCE"),
  pairs:optional<AgentFlowSeriesPair[]>("ASEN_T16_EVIDENCE")
 });
@@ -36,5 +37,6 @@ mkdirSync(dirname(target),{recursive:true});
 writeFileSync(target,JSON.stringify(report,null,2)+"\n",{mode:0o600,flag:"wx"});
 process.stdout.write(JSON.stringify({
  sha,point18:report.point18.status,piCells:report.point18.cellsObserved,
+ piMatrixVersion:selection.version,
  point17:report.point17.status,point16:report.point16.status,globalFull:false
 })+"\n");

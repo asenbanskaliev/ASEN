@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {auditFlowPoints16to18,inspectFlow17,inspectComparison16,inspectPiMatrix18,
+import {auditFlowPoints16to18,inspectFlow17,inspectComparison16,inspectPiMatrix18,selectPiMatrixVersion,
  isPiMatrixReceiptPath,type PiMatrixEvidence,type FlowEndToEndWitness} from "../src/runtime/agents/flow-closure-evidence.js";
 import type {AgentFlowSeriesPair} from "../src/review/agent-flow-series-comparison.js";
 
@@ -123,4 +123,22 @@ test("18 incluye win32 al leer los recibos del mismo candidato en CI",()=>{
   "linux-1.2.0-rpc.json.bak","windows-1.2.0-rpc.json",
   "win32-1X2X0-rpcZjson"])
   assert.equal(isPiMatrixReceiptPath(name),false,name);
+});
+
+
+test("la matriz se selecciona por versión y nunca mezcla celdas de dos versiones",()=>{
+ const modern=mkMatrix("1.6.0"),legacy=mkMatrix("1.2.0");
+ const together=[...legacy,...modern];
+ const selected=selectPiMatrixVersion(together);
+ assert.equal(selected.version,"1.6.0","con dos matrices completas se informa la mayor");
+ assert.equal(selected.cells.length,12);
+ assert.equal(inspectPiMatrix18(sha,selected.cells).status,"evidence-ready-for-independent-audit");
+ const legacyOnly=selectPiMatrixVersion(together,"1.2.0");
+ assert.equal(legacyOnly.version,"1.2.0");
+ assert.equal(legacyOnly.cells[0]!.version,"1.2.0");
+ const partial=selectPiMatrixVersion([...legacy,...modern.slice(0,6)]);
+ assert.equal(partial.version,"1.2.0","una matriz incompleta no desplaza a la completa");
+ const unknown=selectPiMatrixVersion(together,"9.9.9");
+ assert.equal(unknown.version,null);
+ assert.equal(unknown.cells.length,0);
 });
