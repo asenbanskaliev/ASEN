@@ -21,6 +21,7 @@ import { lstat, mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWriteText } from "../io/atomic-write.js";
 import { readBoundedOrdinaryFile } from "../io/bounded-file.js";
+import { withExclusiveFileLock } from "../io/exclusive-file-lock.js";
 
 /** Cota de un recibo firmado. Un recibo real ocupa unos pocos KiB. */
 const MAX_REVIEW_RECEIPT_BYTES = 64 * 1024;
@@ -344,29 +345,31 @@ export async function writeReviewReceipt(
   const targetPath = join(storageDir, `${receipt.commitSha}.json`);
   const content = JSON.stringify(receipt, null, 2) + "\n";
   // El recibo es prueba autenticada de un commit concreto: no se sobrescribe ni
-  // se escribe a través de un enlace. Un destino existente solo se acepta si su
-  // contenido es exactamente el mismo (escritura idempotente).
-  let existing: string | undefined;
-  try {
-    const current = await lstat(targetPath);
-    if (current.isSymbolicLink() || !current.isFile()) {
-      throw new Error("Review receipt path is not an ordinary file");
+  // se escribe a través de un enlace. La comprobación y la escritura van bajo el
+  // mismo bloqueo entre procesos, para que dos escritores no se pisen.
+  return await withExclusiveFileLock(targetPath, async () => {
+    let existing: string | undefined;
+    try {
+      const current = await lstat(targetPath);
+      if (current.isSymbolicLink() || !current.isFile()) {
+        throw new Error("Review receipt path is not an ordinary file");
+      }
+      if (current.size > MAX_REVIEW_RECEIPT_BYTES) {
+        throw new Error("Existing review receipt exceeds its size bound");
+      }
+      existing = (await readBoundedOrdinaryFile(targetPath, MAX_REVIEW_RECEIPT_BYTES)).toString("utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    if (current.size > MAX_REVIEW_RECEIPT_BYTES) {
-      throw new Error("Existing review receipt exceeds its size bound");
+    if (existing !== undefined) {
+      if (existing !== content) {
+        throw new Error(`Review receipt conflict: ${receipt.commitSha} already holds different authenticated content`);
+      }
+      return targetPath;
     }
-    existing = (await readBoundedOrdinaryFile(targetPath, MAX_REVIEW_RECEIPT_BYTES)).toString("utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  if (existing !== undefined) {
-    if (existing !== content) {
-      throw new Error(`Review receipt conflict: ${receipt.commitSha} already holds different authenticated content`);
-    }
+    await atomicWriteText(targetPath, content);
     return targetPath;
-  }
-  await atomicWriteText(targetPath, content);
-  return targetPath;
+  });
 }
 
 export async function readReviewReceipt(
@@ -390,4 +393,5 @@ export async function readReviewReceipt(
     return null;
   }
 }
+
 
