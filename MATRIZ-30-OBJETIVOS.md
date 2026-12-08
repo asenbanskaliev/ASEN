@@ -88,7 +88,7 @@ Revalidación estática con evidencia `archivo:línea` sobre `30836b9` (anexos A
 | 09 | Continuidad | Presente: recibos, recuperación firmada | CI | Fallo/reinicio real sin repetir trabajo |
 | 10 | Verificación | Presente: Verifier, jueces y Fix Agent condicionados | CI | Dos identidades de proveedor y corrección real |
 | 11 | Contexto | Presente: selección modular y métricas de uso | CI | Medición de tokens y calidad en la misma tarea |
-| 12 | Aceptación | Preparada: matriz, puertas E1–E4/F | CI del SHA exacto | Ensayos reales y dictamen sobre un único SHA |
+| 12 | Aceptación | Preparada: matriz y puertas E1–E3; **E4/F no existen** | CI del SHA exacto | Ensayos reales y dictamen sobre un único SHA |
 
 ## Aportes del candidato `30836b9` respecto del corte del 25/11
 
@@ -177,7 +177,7 @@ Riesgos abiertos de este bloque:
 | Pieza | Qué existe | Qué falta |
 |---|---|---|
 | M5 | P05 sintético 1 vs 2 Workers con `costConclusion:"unknown"`; comparador de series que devuelve `null` si falta un dato (`agent-flow-series-comparison.ts:87-97`) | Medición real de P05/CTX y atribución de proveedor/modelo por petición |
-| M6 | 12 celdas con `candidate`=SHA y `artifactSha256`; recibos de ecosistema con digest | **No hay código de attestation** (`attestation\&#124;sigstore\&#124;oidc` en `src` = 0); el cierre sigue clavado a 1.2.0 |
+| M6 | 12 celdas con `candidate`=SHA y `artifactSha256`; recibos de ecosistema con digest | **No hay código de attestation** (`attestation&#124;sigstore&#124;oidc` en `src` = 0); el cierre sigue clavado a 1.2.0 |
 | CTX-3 | Colapso por `normalized_hash` + `duplicate_count`, ventana de 15 min (`src/memory/sqlite-store.ts:13,44,235-241,507-508`) | Fuera de la ventana se crea fila nueva (por diseño); falta métrica de ahorro de contexto inyectado |
 | CTX-6 | Variante `anterior`/`nueva` por `ASEN_CONTEXT_GUIDANCE_VARIANT`, por defecto conservadora (`extensions/asen.ts:140,202-204,2995`) | Auditor independiente y CI del SHA exacto; medición de ahorro real |
 
@@ -187,7 +187,7 @@ Riesgos abiertos de este bloque:
 2. Una celda PASS de la matriz exige `modelCalls===0`: acredita registro, salida y UI, **no** el modo operando con modelo.
 3. Carriles reales pinneados a 1.2.0 sobre base 1.6.0.
 4. El total de tokens de los jueces agrega dos modelos sin distinguir fuente (`native-integration-review.ts:309`), mitigado por `models[]` y la regla de `null`.
-5. El job de cierre puede quedar verde sin ensayo: sólo exige `accepted!==false` y el código fija `accepted:false` siempre (`ci.yml:530`, `flow-closure-evidence.ts:75-77`).
+5. El job de cierre puede quedar verde sin ensayo: exige `accepted===false` en 16 y 17 (falla cuando `accepted!==false`) y el código fija `accepted:false` siempre (`ci.yml:530`, `flow-closure-evidence.ts:75-77`).
 
 ## Criterio de cierre global
 

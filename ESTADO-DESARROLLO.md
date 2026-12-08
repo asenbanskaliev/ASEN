@@ -56,7 +56,7 @@
 - Nueva prueba de integración del Verifier en el dispatcher real: **4/4** (sin Verifier no hay consentimiento, ni agente, ni cambio de diario).
 - Sustitución de checkpoint de revisión: defecto reproducido en RED y cerrado en GREEN (**11/11** con las pruebas de checkpoint). Los bytes ya se leen de un descriptor con identidad verificada.
 - `tests/skill-lifecycle.test.ts` usaba la misma opción eliminada de Node; corregido → **12/12**. No quedan más apariciones.
-- **Suite completa en verde**: exit 0, 17 bloques, 5183 pruebas, 5108 correctas, 0 fallos, 75 omitidas declaradas (`RESULTADOS-PRUEBAS.md` R16).
+- **Suite completa en verde sobre `46c40a8`**: exit 0, 17 bloques, 5183 pruebas, 5108 correctas, 0 fallos, 75 omitidas declaradas (`RESULTADOS-PRUEBAS.md` R16). Las revisiones posteriores (`bf6e858`, `e522484`) no tienen pasada completa propia: su validación es `tsc --noEmit` más las suites de los archivos tocados.
 - **Paquete instalable verificado**: `verify:pack` → `PACK_ENV_BOUNDARY_PASS`, 712 archivos, 11 comandos RPC y 17 herramientas visibles en host Pi real, 0 invocaciones de modelo (R17).
 
 ## 5. Cambios locales (commits en `development/asen-local`)

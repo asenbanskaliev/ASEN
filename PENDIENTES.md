@@ -30,7 +30,7 @@
 | A12 | `routineWaiver` vs ayuda | **CERRADO 08/12: falso positivo.** La ayuda (asen.ts:1452) admite la excepción YOLO («when the host guard admits it») y el código la implementa en `primary-tool-policy.ts:140-146`. No hay contradicción; no se cambia comportamiento |
 | A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
 
-| A15 | `requiresIndependentVerification` se produce y **nadie lo consume** (`review-lens-selection.ts:17`; sólo lo usa su propia prueba) | **DECISIÓN PENDIENTE**: en el flujo `/asen-review` de severidad alta debería exigir un Verifier separado. El despacho ODD ya lo exige (`plan-risk-verifier-binding`, probado con `e3-verificador-bloqueo-dispatcher.test.ts`); falta el equivalente en la revisión ordinaria |
+| A15 | `requiresIndependentVerification` se produce (`review-lens-selection.ts:17`) y la revisión ordinaria **sí lo consume**: informa `independentVerification` como `required-not-run` o `not-required` (`src/review/ordinary-review-command.ts:479`) | **DECISIÓN PENDIENTE**: en el flujo `/asen-review` de severidad alta debería exigir un Verifier separado, no sólo informarlo. El despacho ODD ya lo exige (`plan-risk-verifier-binding`, probado con `e3-verificador-bloqueo-dispatcher.test.ts`); falta el equivalente en la revisión ordinaria |
 
 ## Bloque B — M3/M4 (completar)
 
@@ -71,7 +71,7 @@
 | E4 | 18: matriz tres sistemas × cuatro modos sobre el SHA actual | recibos por celda o celdas marcadas como no ejecutadas |
 | E5 | Gate de cierre de 18 clavado a Pi **1.2.0** | **CERRADO 08/12**: la matriz exige una única versión soportada (1.2.0 o 1.6.0) y mezclar versiones bloquea. `flow-closure-evidence.test.ts` 8/8 |
 | E6 | El job de cierre puede quedar verde sin ensayo | **CERRADO 08/12: falso positivo parcial.** Exige 12 celdas Pi reales y `point18.status=evidence-ready...`; que 16/17 estén bloqueados es el diseño correcto sin proveedor |
-| E7 | M6 sin código de attestation (`attestation\&#124;sigstore\&#124;oidc` en `src` = 0) | implementar o declarar la procedencia como no criptográfica |
+| E7 | M6 sin código de attestation (`attestation&#124;sigstore&#124;oidc` en `src` = 0) | implementar o declarar la procedencia como no criptográfica |
 | E8 | CTX-3 deduplica sólo dentro de 15 min y no mide ahorro de contexto inyectado | métrica de ahorro o aceptación explícita del límite |
 | E9 | CTX-6 tiene selector reversible pero sin auditor independiente ni medición | auditoría y CI del SHA exacto |
 

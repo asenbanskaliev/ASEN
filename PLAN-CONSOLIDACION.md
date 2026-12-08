@@ -9,7 +9,7 @@
 | Ramas remotas | 276 (sin contar `HEAD`) |
 | Solicitudes totales | 178 |
 | PR fusionadas | 120 |
-| PR cerradas sin fusión | 19 |
+| PR cerradas sin fusión | 20 (19 conservan rama; el PR #45 la tiene borrada) |
 | PR abiertas | 38 |
 | Ramas cuyo tip es ancestro del candidato | 119 |
 | Ramas divergentes del candidato | 157 |
@@ -57,7 +57,7 @@ El resto de las PR abiertas (131–188) son incrementos pequeños o andamiaje de
 
 ## 3. Reglas de recuperación
 
-1. Se compara **contenido**, no nombres de rama: `git diff <base>...<rama> -- <ruta>` antes de decidir.
+1. Se compara **contenido**, no nombres de rama. Se miran las dos caras antes de decidir: `git diff <base>...<rama> -- <ruta>` muestra lo que cambió la rama desde su ancestro común, y `git diff <candidato> <rama> -- <ruta>` muestra lo que el candidato cambió por su lado. El triple punto omite los cambios del candidato, así que puede hacer creer que se recupera algo ya integrado o esconder un conflicto.
 2. Nunca se fusiona una rama que borre archivos del producto sin justificación commit a commit.
 3. Una prueba recuperada debe pasar en local antes de entrar.
 4. Los duplicados se resuelven por comportamiento cubierto, no por tamaño del diff.

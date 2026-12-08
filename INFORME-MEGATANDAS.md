@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|---|---|
 | PR #192 auditado | draft, CI omitida | Marcado listo → dispara CI y Release Gate por el mecanismo previsto (`ready_for_review`) | CI completa + Release Gate en curso | CI rápida y Phase 0 en verde | Esperar veredicto | — | runs `48077721515`, `48077721646` |
 | Revalidar base | 5.183/5.108 local | Repetido sobre árbol commiteado | `npm test` | exit 0 · 0 fallos · 75 omitidas | — | — | `RESULTADOS-PRUEBAS.md` R16 |
-| Ramas y PR | 276 ramas · 178 PR | Clasificación por estado de PR y detección de ramas destructivas | auditoría git | 120 fusionadas · 19 cerradas · 38 abiertas | PR #180–191 por revisar | — | `PLAN-CONSOLIDACION.md` |
+| Ramas y PR | 276 ramas · 178 PR | Clasificación por estado de PR y detección de ramas destructivas | auditoría git | 120 fusionadas · 20 cerradas · 38 abiertas (la 20.ª es el PR #45, cerrado sin fusión y sin rama viva) | PR #180–191 por revisar | — | `PLAN-CONSOLIDACION.md` |
 | Divergencia con `main` | main 30/10 | No se fusiona; el PR apunta a la rama del #179 | — | sin pérdida de historial | conciliación futura | decisión del propietario | PR #192 base |
 
 ## Megatanda B — Flujo de agentes

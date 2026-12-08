@@ -30,6 +30,18 @@
 - **T8** [S7,S8] Pruebas reales locales Windows sin proveedor. Pendiente.
 - **T9** [S7] Objetivos 16/17/18: medición, recorrido integral y matriz de compatibilidad. Pendiente.
 
+## Reproducción de la auditoría (T2)
+
+Los CSV de la auditoría no se versionan: `.local-evidence/` está ignorado por Git. Se regeneran así, y con eso T2 deja de depender de archivos locales:
+
+- PR y estado: `gh api "repos/asenbanskaliev/ASEN/pulls?state=all&per_page=100&page=1"` y `...&page=2` → `prs.csv` (`number,state,mergedAt,headRefName,baseRefName,title`).
+- Ramas: `git ls-remote --heads origin` más `git merge-base --is-ancestor <rama> 30836b9` → `branch-audit.csv` (`Branch,Sha,Date,Inc,Ahead,Behind,Files,Ins,Del,Subject`).
+- Cruce rama↔PR: `branch-pr-join.csv` (`PR,PRState,MergedAt` o `SIN_PR`).
+- Patch-id: `git cherry 30836b9 <rama>` → `branch-cherry.csv` (`UniqueCommits,EqCommits`).
+- Ramas destructivas: `git ls-tree --name-only <commit>` y `git diff --shortstat 30836b9...<rama>`.
+
+Recuento derivado de esos archivos: 276 ramas; 119 con tip ancestro del candidato y 157 divergentes; 99 sin PR; 178 PR = 120 fusionadas + 20 cerradas sin fusión + 38 abiertas. El remoto tiene hoy 179 PR porque el #192 se abrió después del corte.
+
 ## Log
 
 ### L1
@@ -40,6 +52,8 @@
 ### L2 — 08/12/2026 · Recuperación
 
 Clon completo (`git clone --no-single-branch`), sin historial superficial. `main` en `3052048` (30/10), candidato en `30836b9` y confirmado como punta del PR #179, que a su vez se apoya en #163. Cifras remotas: 276 ramas, 178 PR (120 fusionadas, 19 cerradas, 38 abiertas).
+
+> Nota de recuento (08/12): el total real es 178 PR = 120 fusionadas + **20** cerradas + 38 abiertas. El «19» de este corte salió del cruce por rama (`branch-pr-join.csv`): el PR #45 está cerrado sin fusión y su rama ya no existe, por eso no aparece en ese cruce pero sí en `prs.csv`.
 
 Hallazgo: las ramas `coordination/asen-t16-*-once-*` contienen commits que borran el árbol completo del repositorio. Verificado por `git ls-tree` y `git diff --shortstat`. Se marcan como prohibidas para fusión.
 
@@ -55,7 +69,7 @@ Se crean los seis documentos de estado y este documento. `REGISTRO-AGENTES.md` f
 
 ### L5 — 08/12/2026 · Suite completa tras la corrección
 
-Pendiente de anexar resultado al cerrar la ejecución; se registra en `RESULTADOS-PRUEBAS.md` R5.
+Pendiente de anexar resultado al cerrar la ejecución; se registra en `RESULTADOS-PRUEBAS.md` R16.
 
 ## Próximo paso
 

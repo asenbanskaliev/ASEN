@@ -107,6 +107,8 @@ npx tsx --test tests/delivery-conflict-markers.test.ts → tests 16 · pass 16 �
 
 Ambas pruebas afirman que la guarda **bloquea**; la guarda falla abierta cuando su propio presupuesto de tiempo se agota («an exhausted time budget ... lets the command run»). Bajo la carga de cuatro shards en paralelo, el presupuesto se agota y la guarda devuelve `undefined`, que es exactamente lo observado. Hallazgo real: **esas dos pruebas son sensibles a la carga**, no fallan por lógica.
 
+**Límite de producción, no sólo de la prueba.** La guarda viva corre con `CONFLICT_MARKER_BUDGET_MS = 5_000` (`src/security/delivery-conflict-markers.ts:66`) y `checkConflictMarkers` devuelve `undefined` al agotarlo (`:286-288`); `primary-tool-policy.ts:148` sólo bloquea con `markerResult?.blocked`. Si el presupuesto se agota en producción, el comando continúa **sin** detección de marcadores. El presupuesto de 120 s que se añadió después vive sólo en `tests/delivery-conflict-markers.test.ts:25` y no cambia ese comportamiento: queda registrado como limitación de producto.
+
 Conclusión del corte: suite no verde en una sola pasada por dos pruebas sensibles a carga; el resto del conjunto ejecutado pasó. No se declara verde global.
 
 ### Correcciones y nueva pasada
