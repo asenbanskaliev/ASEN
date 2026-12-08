@@ -17,7 +17,7 @@
 |---|---|---|---|
 | 12 Revisión completa | PRESENTE | `review-acceptance.ts:64-160`, recibo HMAC | recibo firmado real |
 | 13 Dos jueces | PARCIAL | `judgment-day.ts:29-32`, `dual-rejudgment.ts:28-29` | ledger durable no cableado; diversidad de proveedor |
-| 16 Métricas | PRESENTE sin medición | `flow-metrics.ts:3,22-27` (`costUsd:null`, `billingVerified:false`) | serie A/B real |
+| 16 Métricas | PRESENTE, medición parcial | `flow-metrics.ts:3,22-27`; **nuevo** `observedElapsedMs` y `timedTurns` del padre | serie A/B real |
 | 17 Recorrido integral | PREPARADO | `flow-closure-evidence.ts:113-164` | E4/F inexistentes; proveedor real |
 | Ad. 10 Verificación | PRESENTE | `verifier.ts:27-53,90-99` | evidencia `review` exige Pi real |
 
@@ -31,6 +31,7 @@
 | `routineWaiver` vs ayuda | **FALSO POSITIVO**: la ayuda dice «when the host guard admits it» y el código lo implementa (`primary-tool-policy.ts:140-146`, `asen.ts:1452`) | **CERRADO sin cambio** |
 | Job de cierre sin ensayo | **FALSO POSITIVO parcial**: exige 12 celdas reales; 16/17 bloqueados es el diseño correcto en CI | **CERRADO sin cambio** |
 | Sustitución de checkpoint | Corregido: lectura ligada al descriptor | **CERRADO** |
+| Almacenamiento de recibo de revisión | Reescrito: atómico, rechaza symlink, CAS por contenido y lectura acotada a 64 KiB | **CERRADO** (`624f4ad`) |
 | Credenciales y aislamiento | Sin defecto observado en la auditoría estática | revisión en curso |
 
 ## Megatanda D — Memoria, contexto y rendimiento
@@ -54,3 +55,4 @@
 ## Regla aplicada
 
 Ningún objetivo se ha elevado por CI verde ni por existir código. Los cierres de esta tanda son sólo los que tienen prueba observada.
+

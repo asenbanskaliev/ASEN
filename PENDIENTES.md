@@ -24,8 +24,8 @@
 
 | ID | Pendiente | Cierre |
 |---|---|---|
-| A9 | Sólo se infieren los riesgos 1/2/3/6: concurrencia (4) y entrega/entorno (5) dependen de que el modelo los declare (`src/flow/odd-routing.ts:216-220`) | regla de inferencia para 4 y 5, o justificación explícita de por qué no se infieren |
-| A10 | Dos jueces pueden compartir proveedor (`src/review/judgment-day.ts:29`) | exigir diversidad de proveedor o declarar que la independencia es sólo de identidad |
+| A9 | Sólo se infieren los riesgos 1/2/3/6 | **ANÁLISIS 08/12**: inferir 4 desde `taskUnits` es falso positivo casi universal; inferir 5 desde `external_write` sí es fiable **pero** `namedRisks>0` desactiva la partición (`canMaterializeOddPartition`) y fuerza Verifier. Decisión del propietario: aceptar ese coste o añadir `OddRiskOperation` nuevo (`concurrent_shared_state`) |
+| A10 | Dos jueces pueden compartir proveedor | **ANÁLISIS 08/12**: la independencia estructural ya es real (dos llamadas sin herramientas, identidad distinta). Propuesta: exponer `providerDiverse` y exigir proveedores distintos **sólo** en `dual_explicit` con riesgo 2; exigirlo siempre inutiliza Judgment Day con un solo proveedor |
 | A11 | El límite durable de dos rondas no está cableado a la ruta viva (`dual-rejudgment.ts` sólo en pruebas) | cablear el ledger o retirar la afirmación de límite durable |
 | A12 | `routineWaiver` vs ayuda | **CERRADO 08/12: falso positivo.** La ayuda (asen.ts:1452) admite la excepción YOLO («when the host guard admits it») y el código la implementa en `primary-tool-policy.ts:140-146`. No hay contradicción; no se cambia comportamiento |
 | A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
@@ -106,6 +106,7 @@ No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo fac
 | G1 | Publicar `development/asen-local` y abrir PR | autorización del propietario |
 | G2 | Revisión independiente del SHA final | informe con hallazgos resueltos |
 | G3 | Dictamen final de la matriz 30 | `globalFull:true` sólo con evidencia completa |
+
 
 
 
