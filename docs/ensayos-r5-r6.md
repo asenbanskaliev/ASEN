@@ -4,7 +4,7 @@ Estado: pruebas deterministas verificadas en la base indicada abajo; los ensayos
 
 ## R5 · Rendimiento, calidad y consumo
 
-Comparar ASEN y la referencia fijada mediante un commit por sistema. Usar el mismo modelo efectivo NVIDIA, esfuerzo, SO, versiones de Node/Pi, herramientas y permisos en cada par. Sellar hash de entrada y criterio externo. Ordenar las parejas alternando A→B/B→A para reducir efectos de orden, con worktrees y estado nuevo en cada ejecución.
+Comparar el SHA candidato de ASEN con la referencia comparativa 4.9.0 fijada en `ce64a9a708e50c0ca899c8023140e63f29f293e1`; consultar el [dossier comparativo](plan-final-opt-contexto-y-agentes-2026-11-20.md) para la procedencia. No usar la punta de una rama como referencia. Usar el mismo modelo efectivo NVIDIA, esfuerzo, SO, versiones de Node/Pi, herramientas y permisos en cada par. Sellar hash de entrada y criterio externo. Ordenar las parejas alternando A→B/B→A para reducir efectos de orden, con worktrees y estado nuevo en cada ejecución.
 
 | Escenario | Encargo reproducible (fixture propio y benigno) | Oráculo externo |
 | --- | --- | --- |
