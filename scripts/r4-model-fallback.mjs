@@ -27,7 +27,7 @@
  *
  * Usage:
  *   node --import tsx scripts/r4-model-fallback.mjs --repo <root>
- *     [--live-nvidia] [--report <file>]
+ *     [--report <file>]
  *     [--timeout-ms <n>] [--cleanup]
  *
  * Exit code 0 only when the primary attempt fails with a fallback-eligible
@@ -56,7 +56,7 @@ import {validateParallelWorkerUnits} from "../src/runtime/agents/parallel-worktr
 import {sameWorkspaceIdentityPath} from "../src/runtime/workspace-store.js";
 import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt-validator.js";
 import {classifyAssistantError,shouldFallback} from "../src/runtime/lifecycle/model-fallback-policy.js";
-import {PRIMARY,OFFLINE_ALTERNATIVE,NVIDIA_ALTERNATIVE,startR4Loopback} from "./r4-loopback-provider.mjs";
+import {PRIMARY,OFFLINE_ALTERNATIVE,startR4Loopback} from "./r4-loopback-provider.mjs";
 
 const DEFAULT_TIMEOUT_MS=240_000;
 const MAX_TIMEOUT_MS=1_800_000;
@@ -137,7 +137,7 @@ function classifyWriterOutput(output){
 
 function parseOptions(argv){
   const options={
-    repo:undefined,primary:PRIMARY,fallback:OFFLINE_ALTERNATIVE,liveNvidia:false,report:undefined,
+    repo:undefined,primary:PRIMARY,fallback:OFFLINE_ALTERNATIVE,report:undefined,
     timeoutMs:DEFAULT_TIMEOUT_MS,cleanup:false,help:false
   };
   for(let index=0;index<argv.length;index++){
@@ -147,7 +147,8 @@ function parseOptions(argv){
       return value;
     };
     if(argument==="--repo")options.repo=take();
-    else if(argument==="--live-nvidia"){options.liveNvidia=true;options.fallback=NVIDIA_ALTERNATIVE;}
+    else if(argument==="--live-nvidia")
+      throw new Error("nvidia-live-disabled: NVIDIA real está deshabilitado hasta que exista una pasarela independiente y acotada.");
     else if(argument==="--report")options.report=take();
     else if(argument==="--timeout-ms"){
       const value=Number(take());
@@ -171,7 +172,7 @@ function printHelp(){
     "Usage: node --import tsx scripts/r4-model-fallback.mjs --repo <root> [options]",
     "",
     "  --repo <root>       Exact clean Git repository to branch the worktree from (required).",
-    "  --live-nvidia       Alternativa NVIDIA; exige autorización externa del SHA en GitHub Actions.",
+    "  --live-nvidia       Deshabilitado: requiere una pasarela independiente y acotada.",
     "  --report <file>     Also write the JSON report to this private file.",
     `  --timeout-ms <n>    Per-attempt budget, 1000..${MAX_TIMEOUT_MS} (default ${DEFAULT_TIMEOUT_MS}).`,
     "  --cleanup           On PASS, remove the generated worktree and prune metadata.",
@@ -250,9 +251,9 @@ function createReport(options){
     status:"FAIL",
     reason:null,
     summary:null,
-    providerMode:options.liveNvidia?"nvidia-live":"loopback-simulated",
+    providerMode:"loopback-simulated",
     controlledFailure:null,
-    costUnknown:options.liveNvidia,
+    costUnknown:false,
     problems:[],
     primary:options.primary,
     fallback:options.fallback,
@@ -303,9 +304,8 @@ async function main(){
   try{
     if(!existsSync(join(packageRoot,"extensions","authority.ts")))
       stop("package-root","The ASEN authority extension is missing under the harness package root");
-    const credential=options.liveNvidia?"NVIDIA_API_KEY":undefined;
-    report.providerCredential=credential?`env:${credential}`:"loopback-only";
-    report.auth=credential?"env":"private-fixture";
+    report.providerCredential="loopback-only";
+    report.auth="private-fixture";
 
     const requested=resolve(options.repo);
     if(!existsSync(requested))stop("repo-missing",`--repo does not exist: ${requested}`);
@@ -315,14 +315,6 @@ async function main(){
       stop("repo-root-mismatch","--repo must be the exact Git top-level directory");
     report.repo.root=root;
     report.repo.baseRevision=git(root,"rev-parse","HEAD");
-    if(options.liveNvidia){
-      // Estos marcadores deben proceder de una puerta de autorización externa;
-      // este arnés no la sustituye ni declara que se haya acreditado coste cero.
-      const head=report.repo.baseRevision;
-      if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_RUN_ATTEMPT!=="1"||
-         process.env.ASEN_EXPECTED_SHA!==head||process.env.ASEN_R4_NVIDIA_APPROVED_SHA!==head||!process.env.NVIDIA_API_KEY)
-        stop("nvidia-not-authorized","NVIDIA real requiere aprobación externa para el SHA exacto y clave de GitHub Actions.");
-    }
     report.repo.cleanBefore=gitStatus(root).trim()==="";
     if(!report.repo.cleanBefore)
       stop("source-dirty","The source repository must be clean before preparing the worktree");
@@ -338,7 +330,7 @@ async function main(){
     mkdirSync(attributionDir,{recursive:true,mode:0o700});
     if(pathInside(base,root)||pathInside(root,base))
       stop("scratch-overlaps-source","The scratch directory must not overlap the source repository");
-    scratch={base,worktreeParent,attributionDir,token:randomUUID().replace(/-/gu,"").slice(0,8).toUpperCase(),credential};
+    scratch={base,worktreeParent,attributionDir,token:randomUUID().replace(/-/gu,"").slice(0,8).toUpperCase()};
     report.scratch=base;
 
     // One detached worktree, created exactly as the parallel batch does:
@@ -416,7 +408,7 @@ async function main(){
       writeStarts:[],writeEnds:0,writeErrors:0,toolErrors:0
     };
 
-    loopback=await startR4Loopback({offline:!options.liveNvidia,writePath:WRITE_PATH,content,
+    loopback=await startR4Loopback({offline:true,writePath:WRITE_PATH,content,
       primarySelected:()=>state.selectedPrimary,
       alternativeSelected:()=>state.switches.length===1&&state.switches[0].to===options.fallback&&
         state.consents.length===1&&state.consents[0].approved});
@@ -424,8 +416,7 @@ async function main(){
     mkdirSync(config,{mode:0o700});
     writeFileSync(join(config,"models.json"),JSON.stringify(loopback.models),{mode:0o600,flag:"wx"});
     process.env.PI_CODING_AGENT_DIR=config;
-    if(!options.liveNvidia)process.env.PI_OFFLINE="1";
-    else delete process.env.PI_OFFLINE;
+    process.env.PI_OFFLINE="1";
     process.env.PI_SKIP_VERSION_CHECK="1";
 
     const launch=piLaunch(packageRoot);
@@ -434,7 +425,6 @@ async function main(){
       command:launch.command,
       ...(launch.rpcArgs?{rpcArgs:launch.rpcArgs}:{}),
       policyRoot:packageRoot,
-      ...(scratch.credential?{providerCredential:scratch.credential}:{}),
       requireChildModelBeforePrompt:true,
       attributionFile:join(scratch.attributionDir,`${TASK_ID}.json`),
       exactWriteReceipt:{path:WRITE_PATH,fileSha256:sha256(content)},
@@ -614,7 +604,7 @@ async function main(){
       problems.push({code:"primary-not-rate-limit"});
     if(http.primary429!==1||http.rejected!==0)
       problems.push({code:"loopback-sequence",detail:`429: ${http.primary429}, rechazos: ${http.rejected}`});
-    if(!options.liveNvidia&&(http.alternativeRequests!==2||http.writeOffered!==1||http.finalResponses!==1))
+    if(http.alternativeRequests!==2||http.writeOffered!==1||http.finalResponses!==1)
       problems.push({code:"offline-alternative-sequence"});
     if(state.switches.length>1)
       problems.push({code:"multiple-model-switches",detail:`${state.switches.length} switches observed`});
