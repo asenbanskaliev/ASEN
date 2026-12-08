@@ -122,6 +122,10 @@ function decide(claimedOddDecision:OddRouteDecision,value:LifecycleApplicability
   if (suppliedPaths.length !== expectedPaths.length || suppliedPaths.some((item, index) => item !== expectedPaths[index])) throw new Error("Applicability paths mismatch");
   const requiredArtifacts = unique(input.requiredArtifacts, "required artifacts", item => member(item, artifacts, "required artifact"));
   const derivedNature = nature(context.facts.writes, context.facts.intent === "analysis");
+ // changeNature es descriptivo y forma parte del payload que se hashea en
+ // applicabilityId: eliminarlo invalidaria identificadores y obligaciones ya
+ // persistidas. No es un control; el control esta en reasons, en la politica
+ // de riesgo y en la exigencia de Verifier del despacho.
   const changeNature: LifecycleChangeNature = derivedNature ?? "unknown";
   const contradictory = context.facts.intent === "analysis" && context.facts.writes.length > 0
     || context.facts.intent === "implementation" && context.facts.scope.kind === "known" && !context.facts.writes.length;
