@@ -85,6 +85,20 @@
 | F5 | Limpieza de procesos y archivos bloqueados | sin huérfanos tras matar el proceso raíz |
 | F6 | Instalación, actualización y desinstalación | ciclo completo desde el paquete |
 
+## Decisiones que requieren al propietario
+
+No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo facturable:
+
+| ID | Decisión | Por qué no es automática |
+|---|---|---|
+| D-A9 | Inferir también los riesgos 4 (concurrencia) y 5 (entrega/entorno) | Endurece la política: podría exigir Verifier en trabajos hoy aceptados |
+| D-A10 | Exigir proveedores distintos a los dos jueces | Cambia el coste y la disponibilidad de la revisión doble |
+| D-A11 | Cablear el ledger durable de dos rondas a la ruta viva | Cambia el flujo real de corrección y rejuicio |
+| D-A12 | Quitar el `routineWaiver` de YOLO o corregir la ayuda | Afecta a la garantía de entrega documentada |
+| D-B4 | Declarar la independencia como «estructural» o exigir modelo físico distinto | Afecta a la credibilidad del objetivo 13 |
+| D-C1/E3 | Ensayos con modelos reales | Consumo facturable y consentimiento |
+| D-G1 | Publicar rama y abrir PR | Publicación remota |
+
 ## Bloque G — Publicación (requiere autorización)
 
 | ID | Pendiente | Cierre |

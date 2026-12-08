@@ -181,6 +181,29 @@ Con el arreglo, la sustitución **falla cerrada** (`unavailable` incrementa) y n
 
 `tests/skill-lifecycle.test.ts:215` usaba `--experimental-transform-types`. Corregido a `--import tsx` → **12/12**. Búsqueda exhaustiva: no quedan más apariciones en `tests/`, `src/`, `scripts/` ni `extensions/`.
 
+## R16 — Suite completa en verde (08/12/2026)
+
+```
+ASEN_TEST_CHUNK_TIMEOUT_MS=3600000 ASEN_TEST_OVERALL_TIMEOUT_MS=7200000 npm test
+→ exit 0 · 17 bloques · 5183 pruebas · 5108 correctas · 0 fallos · 75 omitidas
+```
+
+Ejecutada sobre el árbol commiteado (`46c40a8`), sin modificar runner ni pruebas para conseguir el resultado. Duración ≈ 28 min, dominada por las pruebas serializadas por diseño (T06, EF604, ODD nativo).
+
+Las 75 omitidas son las declaradas por el repositorio (POSIX en Windows, privilegios de symlink, proveedor no autenticado); no se han convertido en verdes.
+
+## R17 — Frontera del paquete publicado (08/12/2026)
+
+```
+npm run verify:pack → PACK_ENV_BOUNDARY_PASS (exit 0)
+{"installedPiPackageVerified":true,"visibleRpcCommands":11,"modelInvocations":0,
+ "sessionRestartVerified":true,"crossSessionProjectionVerified":true,"naturalProcessExits":3,
+ "publicHost":{"mode":"rpc","hasUI":true,"canonicalCommands":11,"canonicalTools":17,"toolsEnabled":true}}
+{"tarball":"asen-0.1.0.tgz","files":712,"publicExports":30,"packedInstallVerified":true}
+```
+
+Esto acredita que el paquete **se instala**, registra sus comandos y herramientas en un host Pi real y reinicia sesión, **sin invocar ningún modelo** (`modelInvocations: 0`). No acredita los objetivos que exigen proveedor.
+
 ## R13 — Pendiente de ejecutar hoy
 
 - Pruebas reales locales con Pi: RPC, recuperación, permisos.
