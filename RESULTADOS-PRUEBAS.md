@@ -266,3 +266,20 @@ R3 no pudo completarse. No es consentimiento ni credenciales: son cuatro defecto
 El intento de arreglar (1) con `git diff` se revirtió porque viola la garantía de no ejecutar comandos configurados por el repositorio (`workspace-review-projection.test.ts:252`).
 
 **Consecuencia:** `/asen-review workspace …` no es funcional en Windows con este repositorio. R3 queda bloqueado hasta corregir (1) y (4) con pruebas de regresión.
+
+## R22 — R3 ejecutado sin TUI con dos modelos OpenAI (08/12/2026)
+
+Arnés `scripts/r3-evidence-review.mjs`: firma una autorización de evidencia y lanza `/asen-review workspace judgment-day` en modo JSON, sin ningún diálogo.
+
+| Juez | Modelo | Veredicto | Identidad |
+|---|---|---|---|
+| `jd-judge-a` | `openai/gpt-6.1-terra` | **fail** | `declared-match` |
+| `jd-judge-b` | `openai-codex/gpt-5.6-terra` | **pass** | `declared-match` |
+
+- `status`: **`disagreement-requires-review`** (1 hallazgo) — el desacuerdo lo gestiona el mecanismo existente, no se promedia ni se oculta.
+- `authorization`: `{authorizationId: r3-daf6c9be-…, mode: evidence-declared}`; `nonce` consumido una sola vez.
+- `acceptance: not-accepted`, `deliveryAuthority: false`, `autoMerge: false`.
+- `fixAgent: not-launched`; `fixHandoff.status: manual-triage-required`, `requiresFreshOddPlan: true`, `requiresFreshWriterConsent: true`, `writerAuthority: false`.
+- Sesiones distintas (ids `01a2573d-…` frente al de la evidencia), contextos separados y veredictos cruzados: A no conocía el de B.
+
+Cubre objetivos 11, 12, 13 y adicional 10 con evidencia real sobre el SHA del candidato revisado. El candidato fue una modificación de `README.md` en `C:\ASEN-REVIEW`.

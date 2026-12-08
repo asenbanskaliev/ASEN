@@ -117,7 +117,9 @@ const run=(()=>{
  // Windows PATH entries are usually .cmd shims; cmd.exe resolves them, so the
  // argument vector is quoted as one command line.
  const quote=value=>`"${String(value).replaceAll('"','\\"')}"`,executable=resolveExecutable(options.pi);
- return spawnSync(process.env.ComSpec??"cmd.exe",["/d","/s","/c",quote([executable,...piArgs].map(quote).join(" "))],spawnOptions);
+ const npmDir=executable.replace(/[\\\\/][^\\\\/]+$/u,"");
+ const cli=join(npmDir,"node_modules","@earendil-works","pi-coding-agent","dist","bundle","cli.js");
+ return spawnSync(process.execPath,[cli,...piArgs],spawnOptions);
 })();
 const exitCode=run.status??1;
 if(run.error)console.error(`Pi launch failed: ${run.error.message}`);
@@ -135,3 +137,5 @@ console.log(`exitCode: ${exitCode}`);
 console.error(`authorizationFile: ${authorizationFile}`);
 if(exitCode!==0)fail(`Pi exited ${exitCode}`);
 if(report?.authorization?.mode!=="evidence-declared")fail('Report does not declare authorization.mode === "evidence-declared"');
+
+
