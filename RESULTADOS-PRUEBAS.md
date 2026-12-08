@@ -283,3 +283,20 @@ Arnés `scripts/r3-evidence-review.mjs`: firma una autorización de evidencia y 
 - Sesiones distintas (ids `01a2573d-…` frente al de la evidencia), contextos separados y veredictos cruzados: A no conocía el de B.
 
 Cubre objetivos 11, 12, 13 y adicional 10 con evidencia real sobre el SHA del candidato revisado. El candidato fue una modificación de `README.md` en `C:\ASEN-REVIEW`.
+
+## R23 — R2: dos Writers reales simultáneos con OpenAI (08/12/2026)
+
+Arnés `scripts/r2-two-writers.mjs`, reutilizando `prepareParallelWorkerWorktrees`, `dispatchApprovedParallelWorkers` y el lease de escritura existentes.
+
+| Comprobación | Resultado |
+|---|---|
+| Modelo | `openai/gpt-6.1-sol`, `requestedModel == effectiveModel` |
+| Autenticación | `pi-config` (sin copiar credenciales) |
+| Solapamiento | `overlapped: true`, 9.626 – 22.122 ms según corrida |
+| Escrituras | ambos `write.ok: true`, `changedPaths: [a.txt]` / `[b.txt]`, hashes exactos |
+| Repositorio origen | `cleanBefore/cleanAfter: true`, `headAfter == baseRevision` |
+| Salida | 0, `problems: []`, `costUnknown: true` |
+
+Causa del fallo previo: **no era autenticación**. El arnés limitaba la salida retenida a 60 KB, el turno RPC de Pi la excedía y el runner mataba el árbol. Corregido a los límites reales del runner (1 MB retenido, 8 MB de stream).
+
+Cubre objetivos 05 y adicional 07 con evidencia real: dos procesos, escrituras aisladas y simultáneas, sin duplicados.

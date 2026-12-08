@@ -26,7 +26,7 @@
 import {execFileSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
-import {tmpdir} from "node:os";
+import {homedir,tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {Dispatcher} from "../src/agents/dispatcher.js";
@@ -84,11 +84,50 @@ function changedPaths(root){
     });
 }
 
-function sanitize(value){
+// Never emit credential material. Broad shapes first, so a partially matching
+// prefix cannot survive: bearer tokens, query credentials and provider keys.
+function redact(value){
   return String(value)
-    .replace(/\b(?:sk|nvapi|gsk|xai|key)[-_][A-Za-z0-9_-]{8,}/gu,"[redacted]")
-    .replace(/[\r\n]+/gu," ")
-    .slice(0,600);
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/giu,"Bearer [redacted]")
+    .replace(/([?&](?:key|api_key|apikey|apiKey|token|access_token|secret)=)[^&\s"'`]+/giu,"$1[redacted]")
+    .replace(/\b(?:sk|pk|rk|nvapi|gsk|xai|hf|key|token)[-_][A-Za-z0-9._-]{6,}/giu,"[redacted]")
+    .replace(/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{6,}/gu,"[redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/gu,"[redacted]");
+}
+
+function sanitize(value){
+  return redact(value).replace(/[\r\n]+/gu," ").slice(0,600);
+}
+
+/** Bounded, redacted child stderr. Never a credentials file's content. */
+function boundedStderr(value,limit=2048){
+  if(!value)return null;
+  const text=redact(value).replace(/\u001b\[[0-9;]*[A-Za-z]/gu,"");
+  return text.length<=limit?text:`…${text.slice(-limit)}`;
+}
+
+function piConfigDirectory(){
+  const override=process.env.PI_CODING_AGENT_DIR;
+  const home=process.env.HOME??process.env.USERPROFILE??homedir();
+  if(!override)return join(home,".pi","agent");
+  if(override.startsWith("file:"))return fileURLToPath(override);
+  if(override==="~")return home;
+  if(override.startsWith("~/")||override.startsWith("~\\"))return join(home,override.slice(2));
+  return resolve(override);
+}
+
+/** Which auth the runner will use, by name only: no value, no file content. */
+function authMode(credential,model){
+  if(credential)return "env";
+  try{
+    const file=join(piConfigDirectory(),"auth.json");
+    if(!existsSync(file))return "missing";
+    const parsed=JSON.parse(readFileSync(file,"utf8"));
+    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return "missing";
+    const provider=model.slice(0,model.indexOf("/"));
+    const entry=Object.hasOwn(parsed,provider)?parsed[provider]:undefined;
+    return entry&&typeof entry==="object"?"pi-config":"missing";
+  }catch{return "missing";}
 }
 
 function classifyWriterOutput(output){
@@ -205,7 +244,7 @@ function buildWorker({allocation,index,model,timeoutMs,scratch,policyRoot,eviden
     summary:"Stop without commit or merge; leave the change for review",createdAt});
 
   const observation={
-    pid:null,startedAt:null,finishedAt:null,exitCode:null,signal:null,
+    pid:null,startedAt:null,finishedAt:null,exitCode:null,signal:null,stderr:null,
     selectedModel:"unknown",writeStarts:0,writeEnds:0,writeErrors:0,toolErrors:0
   };
   const launch=piLaunch();
@@ -219,13 +258,17 @@ function buildWorker({allocation,index,model,timeoutMs,scratch,policyRoot,eviden
     attributionFile:join(scratch.attributionDir,`${taskId}.json`),
     exactWriteReceipt:{path,fileSha256:sha256(content)},
     timeoutMs,
-    maxOutputBytes:60_000,
-    maxStreamBytes:240_000,
+    // A real Pi RPC turn retains every assistant message_end and tool record.
+    // 60 KB aborted healthy writers after their exact write had landed, so the
+    // harness uses the runner's own default retained-output bound instead.
+    maxOutputBytes:1_000_000,
+    maxStreamBytes:8_000_000,
     onProcessStart:pid=>{observation.pid=pid;observation.startedAt=Date.now();},
     onProcessClose:details=>{
       observation.finishedAt=Date.now();
       observation.exitCode=details.code;
       observation.signal=details.signal;
+      observation.stderr=boundedStderr(details.stderr);
     },
     onToolExecution:event=>{
       if(event.type==="tool_execution_end"&&event.isError)observation.toolErrors++;
@@ -397,27 +440,38 @@ async function main(){
       dispatcher,allocations:prepared.allocations,requests:workers.map(worker=>worker.request)
     });
 
+    for(const worker of workers)report.files.push(verifyWorker(worker,report.repo.baseRevision));
+
     for(let index=0;index<workers.length;index++){
       const worker=workers[index],result=outcome.results[index];
       const observed=worker.observation;
       worker.dispatchOk=result.ok;
       worker.dispatchReason=result.ok?null:(result.reason??classifyWriterOutput(result.result?.output));
       worker.dispatchDetail=result.ok?null:(result.result?.output?sanitize(result.result.output):null);
+      const file=report.files.find(item=>item.taskId===worker.taskId);
       report.sessions.push({
         taskId:worker.taskId,sessionId:worker.sessionId,pid:observed.pid,
         startedAt:observed.startedAt===null?null:new Date(observed.startedAt).toISOString(),
         finishedAt:observed.finishedAt===null?null:new Date(observed.finishedAt).toISOString(),
         durationMs:observed.startedAt!==null&&observed.finishedAt!==null?observed.finishedAt-observed.startedAt:null,
-        exitCode:observed.exitCode,signal:observed.signal,selectedModel:observed.selectedModel,
+        exitCode:observed.exitCode,signal:observed.signal,
+        stderr:observed.stderr,
+        requestedModel:options.model,
+        effectiveModel:observed.selectedModel,
+        auth:authMode(scratch.credential,options.model),
         dispatchOk:worker.dispatchOk,dispatchReason:worker.dispatchReason,
-        ...(worker.dispatchDetail?{dispatchDetail:worker.dispatchDetail}:{})
+        ...(worker.dispatchDetail?{dispatchDetail:worker.dispatchDetail}:{}),
+        write:file?{
+          changedPaths:file.changedPaths,
+          expectedHashes:{[file.path]:file.expectedSha256},
+          actualHashes:{[file.path]:file.observedSha256},
+          ok:file.exactBytes&&file.exactScope&&file.headPinned
+        }:null
       });
       if(!worker.dispatchOk)
         problems.push({code:"dispatch-failed",taskId:worker.taskId,
           detail:worker.dispatchReason??"Worker dispatch did not complete"});
     }
-
-    for(const worker of workers)report.files.push(verifyWorker(worker,report.repo.baseRevision));
 
     for(const worker of workers){
       const observed=worker.observation,file=report.files.find(item=>item.taskId===worker.taskId);
