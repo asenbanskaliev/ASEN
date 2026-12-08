@@ -3046,7 +3046,12 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
     // Los nombres canonicos (ask_user_choice/ask_user_question) son alias de
     // compatibilidad: si el host ya los ofrece, ASEN conserva los suyos
     // (asen_ask_choice/asen_ask_question) y no debe impedir el arranque.
-    validatePiRegistrationCollisions(pi,commandNames,toolNames.filter(name=>!(CANONICAL_INTERACTION_TOOL_NAMES as readonly string[]).includes(name)));
+    // Nombres de compatibilidad: los alias canonicos y `codegraph` pueden
+    // estar ya ofrecidos por otra extension del host. ASEN conserva sus
+    // nombres propios (asen_*) como obligatorios y unicos, pero no impide
+    // arrancar por un nombre que el host ya sirve.
+    const optionalNames=[...CANONICAL_INTERACTION_TOOL_NAMES,ASEN_CODEGRAPH_TOOL_NAME] as readonly string[];
+    validatePiRegistrationCollisions(pi,commandNames,toolNames.filter(name=>!optionalNames.includes(name)));
    const facade=createAsenExtension({...dependencies,contextGuidanceVariant,permissionSession,resolveParentDelegationMode,autoPermissionReview:autoReview,
     autoPermissionStatus:()=>autoPermission.status(),backgroundExecutor,enableAgentRuntime:dependencies.enableAgentRuntime??true,enableTodoRuntime:dependencies.enableTodoRuntime??true,enableWorkspaceRuntime:dependencies.enableWorkspaceRuntime??true,enableMemoryRuntime:dependencies.enableMemoryRuntime??true,deferSessionStart:true})({
     on:(event,handler)=>pi.on(event as any,(...args:any[])=>{

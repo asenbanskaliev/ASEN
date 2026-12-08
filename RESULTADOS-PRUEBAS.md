@@ -245,3 +245,9 @@ pi --agent-dir <real> --extension extensions/asen.ts --no-session --no-tools -p 
 ```
 
 Pruebas de matriz de host: 49/49.
+
+## R20 — Colisión de `codegraph` con `@vndv/pi-codegraph` (08/12/2026)
+
+Segundo fallo de arranque en el host real: `ASEN tool registration collision: codegraph`. ASEN registra su propia herramienta `codegraph` y la extensión `@vndv/pi-codegraph` ya ofrece ese nombre.
+
+Arreglo: `codegraph` se suma a los nombres de compatibilidad (junto a los alias `ask_user_choice`/`ask_user_question`). Siguen siendo obligatorios y únicos los nombres propios de ASEN (`asen_*`). Verificado con el host real completo: `exit 0` y sesión iniciada.
