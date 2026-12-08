@@ -3,6 +3,7 @@ import {execFileSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {join,resolve} from "node:path";
 import {sameWorkspaceIdentityPath} from "../workspace-store.js";
+import {checkoutEolSettings,isolatedGitEnvironment} from "../agents/git-isolated-environment.js";
 
 function recoverDeadWriterLock(lock:string):boolean{
  let before,contents:string;
@@ -44,9 +45,11 @@ export function acquireWorkspaceWriter(input:{root:string;expectedHead:string;au
    catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")break;throw error;}
   }
  };
- const git=(...args:string[])=>execFileSync("git",["-C",worktree,...args],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+ const gitArgs=["-c","core.fsmonitor=false",...checkoutEolSettings(worktree).args];
+ const gitEnv=()=>isolatedGitEnvironment();
+ const git=(...args:string[])=>execFileSync("git",[...gitArgs,"-C",worktree,...args],{encoding:"utf8",env:gitEnv(),stdio:["ignore","pipe","pipe"]}).trim();
  const changedPaths=()=>{
-  const output=execFileSync("git",["-C",worktree,"status","--porcelain=v1","-z","--untracked-files=all"],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+  const output=execFileSync("git",[...gitArgs,"-C",worktree,"status","--porcelain=v1","-z","--untracked-files=all"],{encoding:"utf8",env:gitEnv(),stdio:["ignore","pipe","pipe"]});
   const rows=output.split("\0"),paths:string[]=[];
   for(let index=0;index<rows.length;index++){
    const row=rows[index]!;if(!row)continue;

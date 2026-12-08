@@ -10,6 +10,23 @@ export interface BackgroundJobJournalEntry extends BackgroundJobSnapshot{
  readonly expectedHead?:string;readonly allowedPaths?:readonly string[];readonly authorizationExpiresAt?:string;
 }
 const MAX_JOURNAL_BYTES=2*1024*1024,MAX_ENTRIES=500,MAX_TAIL_LINES=200,MAX_LINE_CHARS=10_000;
+// En Windows, renombrar sobre un destino que otro proceso mantiene abierto de
+// forma momentánea puede devolver EPERM/EACCES/EBUSY aunque el bloqueo propio ya
+// esté tomado: los lectores no participan del bloqueo del diario. Se reintenta
+// con el mismo esquema acotado que src/io/atomic-write.ts en lugar de fallar la
+// escritura durable.
+const WINDOWS_RENAME_RETRY_DELAYS_MS=[10,20,40,80,160,320] as const;
+const renameWaitCell=new Int32Array(new SharedArrayBuffer(4));
+function commitTemporaryFileSync(temporary:string,destination:string):void{
+ for(let attempt=0;;attempt+=1){
+  try{renameSync(temporary,destination);return;}
+  catch(error){
+   const code=(error as NodeJS.ErrnoException).code,delay=WINDOWS_RENAME_RETRY_DELAYS_MS[attempt];
+   if(process.platform!=="win32"||delay===undefined||(code!=="EPERM"&&code!=="EACCES"&&code!=="EBUSY"))throw error;
+   Atomics.wait(renameWaitCell,0,0,delay);
+  }
+ }
+}
 function privatePath(file:string):void{
  const parent=dirname(file);mkdirSync(parent,{recursive:true,mode:0o700});const directory=lstatSync(parent);
  if(!directory.isDirectory()||directory.isSymbolicLink()||(process.platform!=="win32"&&(directory.mode&0o077)!==0))throw new Error("Background journal directory is not private and safe");
@@ -88,7 +105,7 @@ export class BackgroundJobJournal{
    const serialized=JSON.stringify(validateRows(updated))+"\n";
    if(Buffer.byteLength(serialized)>MAX_JOURNAL_BYTES)throw new Error("Retry journal exceeds retention bound");
    privatePath(this.file);const temporary=`${this.file}.tmp-${process.pid}-${randomUUID()}`;let fd:number|undefined;
-   try{fd=openSync(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW??0),0o600);writeFileSync(fd,serialized,{encoding:"utf8"});fsyncSync(fd);closeSync(fd);fd=undefined;renameSync(temporary,this.file);}catch(error){if(fd!==undefined)try{closeSync(fd);}catch{}try{unlinkSync(temporary);}catch{}throw error;}
+   try{fd=openSync(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW??0),0o600);writeFileSync(fd,serialized,{encoding:"utf8"});fsyncSync(fd);closeSync(fd);fd=undefined;commitTemporaryFileSync(temporary,this.file);}catch(error){if(fd!==undefined)try{closeSync(fd);}catch{}try{unlinkSync(temporary);}catch{}throw error;}
    return Object.freeze(claim);
   });
  }
@@ -129,7 +146,7 @@ export class BackgroundJobJournal{
   const bounded=[...ordinary.slice(-Math.max(0,MAX_ENTRIES-protectedRows.length)),...protectedRows].sort((a,b)=>a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0),serialized=JSON.stringify(bounded)+"\n";if(Buffer.byteLength(serialized)>MAX_JOURNAL_BYTES)throw new Error("Background job journal exceeds its byte limit");
   const temporary=`${this.file}.tmp-${process.pid}-${randomUUID()}`;let fd:number|undefined;
   try{
-   fd=openSync(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW??0),0o600);writeFileSync(fd,serialized,{encoding:"utf8"});fsyncSync(fd);closeSync(fd);fd=undefined;renameSync(temporary,this.file);
+   fd=openSync(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW??0),0o600);writeFileSync(fd,serialized,{encoding:"utf8"});fsyncSync(fd);closeSync(fd);fd=undefined;commitTemporaryFileSync(temporary,this.file);
    try{const dirFd=openSync(dirname(this.file),constants.O_RDONLY);try{fsyncSync(dirFd);}finally{closeSync(dirFd);}}catch{/* Some platforms do not support syncing directories; file data is already flushed. */}
   }catch(error){if(fd!==undefined)try{closeSync(fd);}catch{}try{unlinkSync(temporary);}catch{}throw error;}
  }

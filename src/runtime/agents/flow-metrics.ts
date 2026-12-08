@@ -26,17 +26,30 @@ export function summarizeFlowUsage(samples:readonly Sample[],observationsOnly=fa
  return Object.freeze({assistantTurns:samples.length,observedUsageTurns:known.length,models:[...new Set(samples.flatMap(row=>row.model?[row.model]:[]))],
   inputTokens:sum("input"),outputTokens:sum("output"),totalTokens:sum("total"),reportedCostUsd:sum("costUsd"),billingVerified:false});
 }
+function entryTime(row:Record<string,unknown>):number|undefined{
+ const raw=row.timestamp??row.time??row.at;
+ if(typeof raw==="number"&&Number.isFinite(raw))return raw;
+ if(typeof raw==="string"){const parsed=Date.parse(raw);return Number.isFinite(parsed)?parsed:undefined;}
+ return undefined;
+}
 export function summarizeParentFlow(entries:readonly unknown[]){
- const messages:Sample[]=[];const seen=new Set<string>();
+ const messages:Sample[]=[];const seen=new Set<string>();const times:number[]=[];
  for(const entry of entries.slice(0,20000)){
   if(!entry||typeof entry!=="object")continue;
   const row=entry as Record<string,unknown>;
   if(row.type!=="message")continue;
   if(typeof row.id==="string"){if(seen.has(row.id))continue;seen.add(row.id);}
-  const s=sample(row.message);if(s)messages.push(s);
+  const s=sample(row.message);if(!s)continue;
+  messages.push(s);
+  const at=entryTime(row);if(at!==undefined)times.push(at);
  }
  const completeInventory=entries.length<=20000;
- return {...summarizeFlowUsage(messages),...(!completeInventory?{inputTokens:null,outputTokens:null,totalTokens:null,reportedCostUsd:null}:{}),completeInventory,source:"pi-session-messages"};
+ // Tiempo observado entre el primer y el último turno con instante legible. Es
+ // una medición parcial: no supone que falten turnos ni que la sesión empezara ahí.
+ let observedElapsedMs:number|null=null;
+ if(times.length>=2){let min=times[0]!,max=times[0]!;for(const at of times){if(at<min)min=at;if(at>max)max=at;}observedElapsedMs=max-min;}
+ return {...summarizeFlowUsage(messages),...(!completeInventory?{inputTokens:null,outputTokens:null,totalTokens:null,reportedCostUsd:null}:{}),completeInventory,
+  timedTurns:times.length,observedElapsedMs,source:"pi-session-messages"};
 }
 /** Los resultados conservados son una muestra, no necesariamente todos los
  * intentos de un agente. Un fallo, truncamiento o recuperación no puede

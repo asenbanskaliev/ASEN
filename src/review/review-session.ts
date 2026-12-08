@@ -3,7 +3,7 @@ import {inspectScopedWorkspaceReviewTree,type CandidateGitTreeManifest,type Scop
 import {materializeReviewView,materializeScopedWorkspaceReviewView,disposeReviewView,revalidateReviewView,type ReviewView} from "./review-view.js";
 import {planReviewRisk,type ReviewPlan,type ReviewRiskInput} from "./review-risk.js";
 import {assertOrdinaryReviewCheckoutGenuine,revalidateOrdinaryReviewCheckout,type OrdinaryReviewCheckout} from "./ordinary-review-controller.js";
-import {isWorkspaceReviewProjectionGenuine,revalidateWorkspaceReviewProjection,type WorkspaceReviewProjection,type WorkspaceReviewProjectionRequest} from "./workspace-review-projection.js";
+import {isWorkspaceReviewProjectionGenuine,revalidateWorkspaceReviewProjectionWorktree,type WorkspaceReviewProjection,type WorkspaceReviewProjectionRequest} from "./workspace-review-projection.js";
 import {isProxy} from "node:util/types";
 
 export type ReviewSessionState="open"|"closed";
@@ -78,14 +78,14 @@ export function bindReviewSessionWorkspaceSource(session:ReviewSession,projectio
  if(claim.viewProjection&&claim.viewProjection!==projection)throw new Error("Review session workspace source does not bind its view projection");
  const boundIdentity=exactWorkspaceIdentity(identity);
  if(projection.repositoryRoot!==session.checkoutRepository||projection.candidateTree!==session.checkoutTree||boundIdentity.treeIdentity!==projection.candidateTree||boundIdentity.revision!==projection.candidateTree||boundIdentity.parentIdentity!==(projection.baseCommit??projection.baseTree))throw new Error("Review session workspace source does not bind its exact candidate");
- const current=revalidateWorkspaceReviewProjection(projection,request);
+ const current=revalidateWorkspaceReviewProjectionWorktree(projection,request);
  if(current.candidateTree!==session.checkoutTree)throw new Error("Review session workspace candidate drifted");
  claim.workspace={projection,request:Object.freeze({repositoryRoot:current.repositoryRoot,intendedUntracked:Object.freeze([...current.intendedUntracked])}),review:boundIdentity};
 }
 
 export function assertReviewSessionCurrent(session:ReviewSession):void{
  const claim=claims.get(session);if(!claim||claim.state!=="open"||session.state!=="open")throw new Error("Review session is closed or not genuine");
- try{if(claim.checkout)revalidateOrdinaryReviewCheckout(claim.checkout);if(claim.workspace)revalidateWorkspaceReviewProjection(claim.workspace.projection,claim.workspace.request);revalidateReviewView(session.view,claim.manifest);}catch{claim.state="invalid";throw new Error("Review session candidate is stale; previous approval invalidated");}
+ try{if(claim.checkout)revalidateOrdinaryReviewCheckout(claim.checkout);if(claim.workspace)revalidateWorkspaceReviewProjectionWorktree(claim.workspace.projection,claim.workspace.request);revalidateReviewView(session.view,claim.manifest);}catch{claim.state="invalid";throw new Error("Review session candidate is stale; previous approval invalidated");}
 }
 
 /** Transfers genuine session provenance to one RDD-result receiver. */
@@ -118,4 +118,14 @@ export function closeReviewSession(session:ReviewSession):ReviewSession{
 
 export function assertReviewSessionOpen(session:ReviewSession):void{
  assertReviewSessionCurrent(session);
+}
+
+/** After {@link bindReviewSessionWorkspaceSource} just verified the full
+ * worktree in this same synchronous opening, re-check only that the session is
+ * still open and that its materialized view matches the manifest. Any later
+ * {@link assertReviewSessionOpen} still performs the full worktree verification. */
+export function assertReviewSessionViewBinding(session:ReviewSession):void{
+ const claim=claims.get(session);
+ if(!claim||claim.state!=="open"||session.state!=="open"||!claim.workspace)throw new Error("Review session is closed or not genuine");
+ revalidateReviewView(session.view,claim.manifest);
 }

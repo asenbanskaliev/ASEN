@@ -7,7 +7,7 @@ import {
 import {join,resolve,sep} from "node:path";
 import {pathToFileURL} from "node:url";
 import test from "node:test";
-import {inspectCandidateGitTree,type CandidateGitTreeManifest} from "../src/review/review-tree-inspection.js";
+import {inspectCandidateGitTree,inspectScopedWorkspaceReviewTree,type CandidateGitTreeManifest} from "../src/review/review-tree-inspection.js";
 
 let sequence=0;
 const fixtureRun=randomBytes(6).toString("hex");
@@ -41,6 +41,28 @@ function commitFixture(t:{after(callback:()=>void):void}){
  value.git("update-index","--chmod=+x","run.sh");
  value.git("commit","-q","-m","base");
  return value;
+}
+function blobFixture(t:{after(callback:()=>void):void},name:string,blobs:readonly (readonly [string,Buffer])[]){
+ const value=fixture(t,name);
+ for(const [path,bytes] of blobs)writeFileSync(join(value.root,path),bytes);
+ value.git("add","-A");
+ value.git("commit","-q","-m","blobs");
+ return value;
+}
+function volumeBlobs():readonly (readonly [string,Buffer])[]{
+ return [
+  ["big0.bin",Buffer.alloc(5*1024*1024,0x41)],["big1.bin",Buffer.alloc(5*1024*1024,0x42)],
+  ["big2.bin",Buffer.alloc(5*1024*1024,0x43)],["big3.bin",Buffer.alloc(5*1024*1024,0x44)],
+  ["selected.txt",Buffer.from("selected\n")],
+ ];
+}
+interface ListedTreeItem{readonly mode:string;readonly type:string;readonly oid:string;readonly path:string;}
+function treeListing(git:(...args:string[])=>string,tree:string):ListedTreeItem[]{
+ return git("ls-tree","-r","-t","--full-tree",tree).split("\n").filter(Boolean).map(line=>{
+  const tab=line.indexOf("\t");
+  const [mode,type,oid]=line.slice(0,tab).split(" ");
+  return {mode:mode!,type:type!,oid:oid!,path:line.slice(tab+1)};
+ });
 }
 function inspect(root:string,treeIdentity:string):CandidateGitTreeManifest{
  return inspectCandidateGitTree({repositoryRoot:root,treeIdentity});
@@ -333,7 +355,7 @@ test("fails closed when the physical Git directory is replaced during real Git e
  const owner=resolve(root,".."),gitDirectory=join(root,".git"),oldGit=join(owner,"git-old"),replacement=join(owner,"git-replacement");
  const preload=join(owner,"replace-gitdir.cjs"),runner=join(owner,"run-gitdir.mjs");
  mkdirSync(replacement);
- writeFileSync(preload,`const cp=require('node:child_process');const fs=require('node:fs');const mod=require('node:module');const original=cp.spawnSync;let done=false;cp.spawnSync=function(file,args,options){const value=original.apply(this,arguments);if(!done&&Array.isArray(args)&&args.includes('cat-file')&&args.includes('-t')){done=true;fs.renameSync(${JSON.stringify(gitDirectory)},${JSON.stringify(oldGit)});fs.renameSync(${JSON.stringify(replacement)},${JSON.stringify(gitDirectory)});}return value;};mod.syncBuiltinESMExports();\n`);
+ writeFileSync(preload,`const cp=require('node:child_process');const fs=require('node:fs');const mod=require('node:module');const original=cp.spawnSync;let done=false;cp.spawnSync=function(file,args,options){const value=original.apply(this,arguments);if(!done&&Array.isArray(args)&&args.includes('cat-file')&&args.some(flag=>flag==='--batch'||flag==='--batch-check')){done=true;fs.renameSync(${JSON.stringify(gitDirectory)},${JSON.stringify(oldGit)});fs.renameSync(${JSON.stringify(replacement)},${JSON.stringify(gitDirectory)});}return value;};mod.syncBuiltinESMExports();\n`);
  writeFileSync(runner,`import {inspectCandidateGitTree} from ${JSON.stringify(pathToFileURL(resolve("src/review/review-tree-inspection.ts")).href)};try{inspectCandidateGitTree({repositoryRoot:${JSON.stringify(root)},treeIdentity:${JSON.stringify(tree)}});process.exitCode=9;}catch(error){console.error(String(error));}\n`);
  const result=spawnSync(process.execPath,["--require",preload,"--import","tsx",runner],{encoding:"utf8",env:process.env,timeout:20_000});
  assert.equal(result.status,0,result.stderr);
@@ -369,5 +391,167 @@ test("does not lazily fetch a missing promisor blob or invoke local transport",t
  assert.throws(()=>inspect(candidate.root,tree),/object|missing|promisor|transport|protocol/u);
  assert.equal(readFileSync(marker,"utf8"),beforeInspection);
  assert.match(candidate.git("rev-list","--objects","--missing=print","HEAD"),new RegExp(`\\?${candidateMissing}`));
+});
+test("inspects a large repository with a small selection within ten seconds",{timeout:60_000},t=>{
+ const value=fixture(t);
+ const count=1805;
+ for(let index=0;index<count;index+=1)writeFileSync(join(value.root,`f${String(index).padStart(4,"0")}.txt`),`file ${index}\n`);
+ value.git("add","-A");
+ value.git("commit","-q","-m","many small files");
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ const started=Date.now();
+ const manifest=inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},["f0000.txt"]);
+ const elapsed=Date.now()-started;
+ t.diagnostic(`large repository small selection inspection took ${elapsed} ms`);
+ assert.equal(manifest.entries.length,1);
+ assert.equal(manifest.entries[0]!.path,"f0000.txt");
+ assert.equal(manifest.entries[0]!.bytesBase64,Buffer.from("file 0\n").toString("base64"));
+ assert.ok(elapsed<10_000,`inspection must complete under 10000 ms, took ${elapsed} ms`);
+});
+
+test("verifies every tree object but only reads the selected blob content",t=>{
+ const value=fixture(t);
+ const names:string[]=[];
+ for(let index=0;index<20;index+=1){
+  const name=`blob${String(index).padStart(2,"0")}.txt`;
+  names.push(name);
+  writeFileSync(join(value.root,name),`content ${index}\n`);
+ }
+ mkdirSync(join(value.root,"nested"));
+ writeFileSync(join(value.root,"nested","inner.txt"),"inner\n");
+ value.git("add","-A");
+ value.git("commit","-q","-m","twenty plus a subtree");
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ const items=treeListing(value.git,tree);
+ const treeOids=items.filter(item=>item.type==="tree").map(item=>item.oid);
+ const blobs=items.filter(item=>item.type==="blob");
+ const selectedPath=names[10]!;
+ const selectedOid=blobs.find(item=>item.path===selectedPath)!.oid;
+ const excludedOids=blobs.filter(item=>item.path!==selectedPath).map(item=>item.oid);
+ const manifest=inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},[selectedPath]);
+ assert.equal(manifest.entries.length,1);
+ assert.equal(manifest.entries[0]!.objectId,selectedOid);
+ const rawTree=execFileSync("git",["-C",value.root,"cat-file","tree",tree]);
+ assert.equal(manifest.treeSha256,createHash("sha256").update(rawTree).digest("hex"));
+ const stillListed=treeListing(value.git,tree).filter(item=>item.type==="blob").map(item=>item.path);
+ assert.deepEqual(stillListed.sort(),blobs.map(item=>item.path).sort());
+ const owner=resolve(value.root,".."),log=join(owner,"requested.txt");
+ const preload=join(owner,"requested.cjs"),runner=join(owner,"run-requested.mjs");
+ writeFileSync(preload,`const cp=require('node:child_process');const fs=require('node:fs');const mod=require('node:module');const original=cp.spawnSync;const log=${JSON.stringify(log)};cp.spawnSync=function(file,args,options){if(Array.isArray(args)&&args.includes('cat-file')&&args.includes('--batch')){const input=typeof options?.input==='string'?options.input:(Buffer.isBuffer(options?.input)?options.input.toString('utf8'):'');fs.appendFileSync(log,input);}return original.apply(this,arguments);};mod.syncBuiltinESMExports();\n`);
+ writeFileSync(runner,`import {inspectScopedWorkspaceReviewTree} from ${JSON.stringify(pathToFileURL(resolve("src/review/review-tree-inspection.ts")).href)};inspectScopedWorkspaceReviewTree({repositoryRoot:${JSON.stringify(value.root)},treeIdentity:${JSON.stringify(tree)}},[${JSON.stringify(selectedPath)}]);\n`);
+ const result=spawnSync(process.execPath,["--require",preload,"--import","tsx",runner],{encoding:"utf8",env:process.env,timeout:20_000});
+ assert.equal(result.status,0,result.stderr);
+ const requested=new Set(readFileSync(log,"utf8").split("\n").filter(Boolean));
+ assert.equal(requested.has(selectedOid),true,"the selected blob must be requested");
+ for(const oid of treeOids)assert.equal(requested.has(oid),true,`tree object ${oid} must be verified`);
+ for(const oid of excludedOids)assert.equal(requested.has(oid),false,`excluded blob ${oid} must never be read`);
+});
+
+test("never reads an excluded blob even when its object is corrupt",t=>{
+ const value=fixture(t);
+ writeFileSync(join(value.root,"selected.txt"),"selected\n");
+ writeFileSync(join(value.root,"excluded.txt"),"excluded\n");
+ value.git("add","-A");
+ value.git("commit","-q","-m","selected and excluded");
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ const excludedOid=value.git("rev-parse","HEAD:excluded.txt");
+ const target=ownedObjectPath(value.root,value.git,excludedOid);
+ chmodSync(target,0o600);
+ writeFileSync(target,"corrupt excluded blob");
+ const manifest=inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},["selected.txt"]);
+ assert.equal(manifest.entries.length,1);
+ assert.equal(manifest.entries[0]!.path,"selected.txt");
+});
+
+test("rejects a corrupt selected blob",t=>{
+ const value=fixture(t);
+ writeFileSync(join(value.root,"selected.txt"),"selected\n");
+ writeFileSync(join(value.root,"other.txt"),"other\n");
+ value.git("add","-A");
+ value.git("commit","-q","-m","selected and other");
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ const selectedOid=value.git("rev-parse","HEAD:selected.txt");
+ const target=ownedObjectPath(value.root,value.git,selectedOid);
+ chmodSync(target,0o600);
+ writeFileSync(target,"corrupt selected blob");
+ assert.throws(()=>inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},["selected.txt"]),
+  /object|missing|Git inspection command|corrupt|hash verification/u);
+});
+
+test("rejects a corrupt tree object before reading any blob",t=>{
+ const value=fixture(t);
+ mkdirSync(join(value.root,"nested"));
+ writeFileSync(join(value.root,"nested","inner.txt"),"inner\n");
+ writeFileSync(join(value.root,"selected.txt"),"selected\n");
+ value.git("add","-A");
+ value.git("commit","-q","-m","nested tree");
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ const nestedOid=value.git("rev-parse","HEAD:nested");
+ const target=ownedObjectPath(value.root,value.git,nestedOid);
+ chmodSync(target,0o600);
+ writeFileSync(target,"corrupt tree object");
+ assert.throws(()=>inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},["selected.txt"]),
+  /object|missing|Git inspection command|corrupt|unsafe/u);
+});
+
+test("does not charge excluded blobs to the retained aggregate bound",t=>{
+ const value=blobFixture(t,"excluded-volume",volumeBlobs());
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ const manifest=inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},["selected.txt"]);
+ assert.equal(manifest.entries.length,1);
+ assert.equal(manifest.entries[0]!.path,"selected.txt");
+ assert.equal(Buffer.from(manifest.entries[0]!.bytesBase64!,"base64").toString("utf8"),"selected\n");
+});
+
+test("reads a large selected volume in multiple batches before the aggregate bound fails closed",t=>{
+ const value=blobFixture(t,"chunked",[
+  ["big0.bin",Buffer.alloc(5*1024*1024,0x41)],["big1.bin",Buffer.alloc(5*1024*1024,0x42)],["big2.bin",Buffer.alloc(5*1024*1024,0x43)],
+ ]);
+ const tree=value.git("rev-parse","HEAD^{tree}");
+ assert.throws(
+  ()=>inspectScopedWorkspaceReviewTree({repositoryRoot:value.root,treeIdentity:tree},["big0.bin","big1.bin","big2.bin"]),
+  /aggregate inspection bounds/u,
+ );
+});
+
+test("rejects a single blob larger than the command limit without splitting it",t=>{
+ const value=blobFixture(t,"huge",[["huge.bin",Buffer.alloc(17*1024*1024,0x5a)],["small.txt",Buffer.from("small\n")]]);
+ assert.throws(()=>inspect(value.root,value.git("rev-parse","HEAD^{tree}")),/exceeds inspection bounds/u);
+});
+
+test("rejects truncated batch output in a later chunk",t=>{
+ const value=blobFixture(t,"truncate",volumeBlobs());
+ const tree=value.git("rev-parse","HEAD^{tree}"),owner=resolve(value.root,"..");
+ const preload=join(owner,"truncate.cjs"),runner=join(owner,"run-truncate.mjs");
+ writeFileSync(preload,`const cp=require('node:child_process');const mod=require('node:module');const original=cp.spawnSync;let batches=0;cp.spawnSync=function(file,args,options){const value=original.apply(this,arguments);if(Array.isArray(args)&&args.includes('cat-file')&&args.includes('--batch')){batches+=1;if(batches===2&&Buffer.isBuffer(value.stdout)&&value.stdout.length>1)value.stdout=value.stdout.subarray(0,value.stdout.length-1);}return value;};mod.syncBuiltinESMExports();\n`);
+ writeFileSync(runner,`import {inspectScopedWorkspaceReviewTree} from ${JSON.stringify(pathToFileURL(resolve("src/review/review-tree-inspection.ts")).href)};try{inspectScopedWorkspaceReviewTree({repositoryRoot:${JSON.stringify(value.root)},treeIdentity:${JSON.stringify(tree)}},["big0.bin","big1.bin","big2.bin"]);process.exitCode=9;}catch(error){console.error(String(error));}\n`);
+ const result=spawnSync(process.execPath,["--require",preload,"--import","tsx",runner],{encoding:"utf8",env:process.env,timeout:20_000});
+ assert.equal(result.status,0,result.stderr);
+ assert.match(result.stderr,/truncated|terminator|size changed|hash verification|unexpected output/u);
+});
+
+test("fails closed when the repository is replaced between batches",t=>{
+ const value=blobFixture(t,"rebind",volumeBlobs());
+ const tree=value.git("rev-parse","HEAD^{tree}"),owner=resolve(value.root,".."),root=value.root;
+ const oldRoot=join(owner,"root-old"),replacement=join(owner,"root-replacement");
+ mkdirSync(replacement);
+ const preload=join(owner,"rebind-batches.cjs"),runner=join(owner,"run-rebind-batches.mjs");
+ writeFileSync(preload,`const cp=require('node:child_process');const fs=require('node:fs');const mod=require('node:module');const original=cp.spawnSync;let batches=0;cp.spawnSync=function(file,args,options){const value=original.apply(this,arguments);if(Array.isArray(args)&&args.includes('cat-file')&&args.includes('--batch')){batches+=1;if(batches===2){fs.renameSync(${JSON.stringify(root)},${JSON.stringify(oldRoot)});fs.renameSync(${JSON.stringify(replacement)},${JSON.stringify(root)});}}return value;};mod.syncBuiltinESMExports();\n`);
+ writeFileSync(runner,`import {inspectScopedWorkspaceReviewTree} from ${JSON.stringify(pathToFileURL(resolve("src/review/review-tree-inspection.ts")).href)};try{inspectScopedWorkspaceReviewTree({repositoryRoot:${JSON.stringify(root)},treeIdentity:${JSON.stringify(tree)}},["big0.bin","big1.bin","big2.bin"]);process.exitCode=9;}catch(error){console.error(String(error));}\n`);
+ const result=spawnSync(process.execPath,["--require",preload,"--import","tsx",runner],{encoding:"utf8",env:process.env,timeout:20_000});
+ assert.equal(result.status,0,result.stderr);
+ assert.match(result.stderr,/changed|identity|repository/u);
+ assert.equal(lstatSync(root).isDirectory(),true);
+});
+
+test("enforces the operation deadline between batches",t=>{
+ const value=blobFixture(t,"deadline-batches",volumeBlobs());
+ const tree=value.git("rev-parse","HEAD^{tree}"),owner=resolve(value.root,"..");
+ const preload=join(owner,"deadline-between.cjs"),runner=join(owner,"run-deadline-between.mjs");
+ writeFileSync(preload,`const cp=require('node:child_process');const mod=require('node:module');let now=0n;process.hrtime.bigint=()=>now;const original=cp.spawnSync;let batches=0;cp.spawnSync=function(file,args,options){const value=original.apply(this,arguments);if(Array.isArray(args)&&args.includes('cat-file')&&args.includes('--batch')){batches+=1;if(batches===1)now=1000000000000n;}return value;};mod.syncBuiltinESMExports();\n`);
+ writeFileSync(runner,`import {inspectScopedWorkspaceReviewTree} from ${JSON.stringify(pathToFileURL(resolve("src/review/review-tree-inspection.ts")).href)};try{inspectScopedWorkspaceReviewTree({repositoryRoot:${JSON.stringify(value.root)},treeIdentity:${JSON.stringify(tree)}},["big0.bin","big1.bin","big2.bin"]);process.exitCode=9;}catch(error){console.error(String(error));}\n`);
+ const result=spawnSync(process.execPath,["--require",preload,"--import","tsx",runner],{encoding:"utf8",env:process.env,timeout:20_000});
+ assert.equal(result.status,0,result.stderr);
+ assert.match(result.stderr,/deadline|time budget/u);
 });
 // Fixtures are confined to the authorized project-local cache surface.

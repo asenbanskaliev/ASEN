@@ -1,0 +1,707 @@
+#!/usr/bin/env node
+/**
+ * R4: a real Writer survives a controlled primary-model failure.
+ *
+ * Reused ASEN architecture instead of a parallel implementation:
+ * - src/runtime/agents/git-isolated-environment.ts supplies the same isolated
+ *   Git environment and checkout EOL settings the worktree batch uses.
+ * - src/runtime/agents/parallel-worktrees.ts validateParallelWorkerUnits keeps
+ *   the exact scoped-write-grant admission for the single Writer surface.
+ * - src/agents/dispatcher.ts performs the Writer authorization (writer
+ *   admission, apply-phase grant, skill evidence, one-use write receiver).
+ * - src/agents/pi-process-runner.ts launches the real Pi child and owns the
+ *   switch: classifyAssistantError + shouldFallback + pickFallbackModel from
+ *   src/runtime/lifecycle/model-fallback-policy.ts. This harness OBSERVES that
+ *   policy (onModelFallback / authorizeModelFallback) and never reimplements
+ *   the error classification or the fallback selection.
+ *
+ * Why this does not call prepareParallelWorkerWorktrees: that proposal
+ * validator requires 2..4 units, so one Writer cannot be prepared through it.
+ * The single detached worktree is created with the same isolated Git
+ * invocation and verified with the same invariants (exact pinned HEAD, clean
+ * tree, real linked worktree of the source common directory).
+ *
+ * One Writer, one exact write path, no commit and no merge. The primary model
+ * is deliberately invalid; the alternative must do the single write after Pi
+ * confirms the switch.
+ *
+ * Usage:
+ *   node --import tsx scripts/r4-model-fallback.mjs --repo <root>
+ *     [--primary <provider/id>] [--fallback <provider/id>] [--report <file>]
+ *     [--timeout-ms <n>] [--cleanup]
+ *
+ * Exit code 0 only when the primary attempt fails with a fallback-eligible
+ * closed category, exactly one consent is granted, exactly one model switch is
+ * confirmed, the alternative performs the single exact write, and the source
+ * repository is still clean at the original commit. Otherwise exits non-zero
+ * with a JSON report.
+ */
+import {execFileSync} from "node:child_process";
+import {createHash,randomUUID} from "node:crypto";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
+import {homedir,tmpdir} from "node:os";
+import {dirname,isAbsolute,join,relative,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {Dispatcher} from "../src/agents/dispatcher.js";
+import {PiProcessRunner,configuredPiProviderCredential} from "../src/agents/pi-process-runner.js";
+import {EvidenceStore} from "../src/evidence/store.js";
+import {deriveOddFacts,planOddRoute} from "../src/flow/odd-routing.js";
+import {buildOrchestrationPlan} from "../src/orchestration/orchestrator.js";
+import {decideLifecycleApplicability} from "../src/lifecycle/applicability.js";
+import {issueOrganicWriterAdmission} from "../src/lifecycle/skill-lifecycle.js";
+import {issueSkillContext} from "../src/skills/context.js";
+import {selectSkills} from "../src/skills/registry.js";
+import {checkoutEolSettings,isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
+import {validateParallelWorkerUnits} from "../src/runtime/agents/parallel-worktrees.js";
+import {sameWorkspaceIdentityPath} from "../src/runtime/workspace-store.js";
+import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt-validator.js";
+import {classifyAssistantError,shouldFallback} from "../src/runtime/lifecycle/model-fallback-policy.js";
+
+const DEFAULT_PRIMARY="openai/modelo-inexistente-para-forzar-fallo";
+const DEFAULT_FALLBACK="openai/gpt-6.1-sol";
+const DEFAULT_TIMEOUT_MS=240_000;
+const MAX_TIMEOUT_MS=1_800_000;
+const WRITE_PATH="r4-model-fallback.txt";
+const TASK_ID="r4-writer";
+const SESSION_ID="r4-session";
+// Only the credential names PiProcessRunner accepts. OpenAI is intentionally
+// absent: it must be configured in Pi itself, never smuggled through the host.
+const CREDENTIAL_BY_PROVIDER=Object.freeze({
+  openrouter:"OPENROUTER_API_KEY",llm7:"LLM7_API_KEY",groq:"GROQ_API_KEY",
+  nvidia:"NVIDIA_API_KEY",ollama:"OLLAMA_API_KEY"
+});
+const MODEL_PATTERN=/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._\/-]*$/u;
+const SKILL_PATH_PATTERN=/^skills\/asen-[a-z-]+\/SKILL\.md$/u;
+
+class Stop extends Error{}
+
+function sha256(text){return createHash("sha256").update(text).digest("hex");}
+
+function runGit(cwd,...args){
+  return execFileSync("git",["-c","core.fsmonitor=false","-c","core.longpaths=true",
+    ...checkoutEolSettings(cwd).args,"-C",cwd,...args],{
+    encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"],
+    timeout:20_000,windowsHide:true,maxBuffer:4_000_000
+  }).replace(/\r\n/gu,"\n");
+}
+
+function git(cwd,...args){return runGit(cwd,...args).trim();}
+
+function gitStatus(root){return runGit(root,"status","--porcelain=v1","--untracked-files=all");}
+
+function changedPaths(root){
+  return gitStatus(root)
+    .split(/\r?\n/u).filter(Boolean).map(row=>{
+      if(row.length<4)throw new Error("git status returned a malformed row");
+      if(/[RC]/u.test(row.slice(0,2)))throw new Error("rename/copy is outside the R4 write contract");
+      return row.slice(3);
+    });
+}
+
+function pathInside(child,parent){
+  const rel=relative(resolve(parent),resolve(child));
+  return rel===""||!rel.startsWith("..")&&!isAbsolute(rel);
+}
+
+// Never emit credential material. Broad shapes first, so a partially matching
+// prefix cannot survive: bearer tokens, query credentials and provider keys.
+function redact(value){
+  return String(value)
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/giu,"Bearer [redacted]")
+    .replace(/([?&](?:key|api_key|apikey|apiKey|token|access_token|secret)=)[^&\s"'`]+/giu,"$1[redacted]")
+    .replace(/\b(?:sk|pk|rk|nvapi|gsk|xai|hf|key|token)[-_][A-Za-z0-9._-]{6,}/giu,"[redacted]")
+    .replace(/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{6,}/gu,"[redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/gu,"[redacted]");
+}
+
+function sanitize(value){
+  return redact(value).replace(/[\r\n]+/gu," ").slice(0,600);
+}
+
+/** Bounded, redacted child stderr. Never a credentials file's content. */
+function boundedStderr(value,limit=2048){
+  if(!value)return null;
+  const text=redact(value).replace(/\u001b\[[0-9;]*[A-Za-z]/gu,"");
+  return text.length<=limit?text:`…${text.slice(-limit)}`;
+}
+
+function piConfigDirectory(){
+  const override=process.env.PI_CODING_AGENT_DIR;
+  const home=process.env.HOME??process.env.USERPROFILE??homedir();
+  if(!override)return join(home,".pi","agent");
+  if(override.startsWith("file:"))return fileURLToPath(override);
+  if(override==="~")return home;
+  if(override.startsWith("~/")||override.startsWith("~\\"))return join(home,override.slice(2));
+  return resolve(override);
+}
+
+/** Which auth the runner will use, by name only: no value, no file content. */
+function authMode(credential,model){
+  if(credential)return "env";
+  try{
+    const file=join(piConfigDirectory(),"auth.json");
+    if(!existsSync(file))return "missing";
+    const parsed=JSON.parse(readFileSync(file,"utf8"));
+    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return "missing";
+    const provider=model.slice(0,model.indexOf("/"));
+    const entry=Object.hasOwn(parsed,provider)?parsed[provider]:undefined;
+    return entry&&typeof entry==="object"?"pi-config":"missing";
+  }catch{return "missing";}
+}
+
+function classifyWriterOutput(output){
+  if(!output)return "writer-error";
+  if(/child model selection was not confirmed/iu.test(output))return "model-not-confirmed";
+  if(/primary model selection was not confirmed/iu.test(output))return "primary-model-not-confirmed";
+  if(/fallback requires explicit consent|consent scope is no longer live/iu.test(output))return "fallback-consent";
+  if(/Exact model unavailable/iu.test(output))return "model-unavailable-at-launch";
+  if(/policy extension was not confirmed/iu.test(output))return "launch-rejected-before-policy";
+  if(/no se pudo iniciar Pi RPC|OAuth fallback requires|no credentials were copied/iu.test(output))
+    return "oauth-shared-auth-refused";
+  if(/authority extension/iu.test(output))return "authority-extension";
+  if(/skill/iu.test(output))return "skill";
+  if(/timed out|timeout/iu.test(output))return "timeout";
+  if(/cancelled/iu.test(output))return "cancelled";
+  if(/exited with code/iu.test(output))return "process-exit";
+  if(/exact write receipt/iu.test(output))return "exact-write-receipt";
+  return "writer-error";
+}
+
+function parseOptions(argv){
+  const options={
+    repo:undefined,primary:DEFAULT_PRIMARY,fallback:DEFAULT_FALLBACK,report:undefined,
+    timeoutMs:DEFAULT_TIMEOUT_MS,cleanup:false,help:false
+  };
+  for(let index=0;index<argv.length;index++){
+    const argument=argv[index],take=()=>{
+      const value=argv[++index];
+      if(value===undefined)throw new Error(`Missing value for ${argument}`);
+      return value;
+    };
+    if(argument==="--repo")options.repo=take();
+    else if(argument==="--primary")options.primary=take();
+    else if(argument==="--fallback")options.fallback=take();
+    else if(argument==="--report")options.report=take();
+    else if(argument==="--timeout-ms"){
+      const value=Number(take());
+      if(!Number.isInteger(value)||value<1_000||value>MAX_TIMEOUT_MS)
+        throw new Error(`--timeout-ms must be an integer between 1000 and ${MAX_TIMEOUT_MS}`);
+      options.timeoutMs=value;
+    }
+    else if(argument==="--cleanup")options.cleanup=true;
+    else if(argument==="--help"||argument==="-h")options.help=true;
+    else throw new Error(`Unknown argument: ${argument}`);
+  }
+  if(options.help)return options;
+  if(!options.repo)throw new Error("--repo <root> is required");
+  for(const [name,value] of [["--primary",options.primary],["--fallback",options.fallback]])
+    if(value!==value.trim()||value.length>256||!MODEL_PATTERN.test(value))
+      throw new Error(`${name} must be a provider/model identifier`);
+  if(options.primary===options.fallback)
+    throw new Error("--fallback must differ from --primary; an alternative is required");
+  return options;
+}
+
+function printHelp(){
+  process.stdout.write([
+    "R4 real Writer with a controlled primary-model failure.",
+    "",
+    "Usage: node --import tsx scripts/r4-model-fallback.mjs --repo <root> [options]",
+    "",
+    "  --repo <root>       Exact clean Git repository to branch the worktree from (required).",
+    `  --primary <id>      Model that must fail, provider/id (default ${DEFAULT_PRIMARY}).`,
+    `  --fallback <id>     Consented alternative, provider/id (default ${DEFAULT_FALLBACK}).`,
+    "  --report <file>     Also write the JSON report to this private file.",
+    `  --timeout-ms <n>    Per-attempt budget, 1000..${MAX_TIMEOUT_MS} (default ${DEFAULT_TIMEOUT_MS}).`,
+    "  --cleanup           On PASS, remove the generated worktree and prune metadata.",
+    "  --help              Show this help.",
+    ""
+  ].join("\n"));
+}
+
+function providerCredential(model){
+  const override=configuredPiProviderCredential(process.env);
+  if(override)return override;
+  const provider=model.slice(0,model.indexOf("/")),name=CREDENTIAL_BY_PROVIDER[provider];
+  return name&&process.env[name]?name:undefined;
+}
+
+function piLaunch(packageRoot){
+  const override=process.env.PI_EXECUTABLE;
+  if(override)
+    return process.platform!=="win32"
+      ?{command:override,rpcArgs:["--mode","rpc"],kind:"explicit-executable"}
+      :{command:process.env.COMSPEC??"cmd.exe",
+        rpcArgs:["/d","/s","/c",override,"--mode","rpc"],kind:"explicit-executable"};
+  // Prefer the audited Pi SDK that ships with ASEN: the runner's shared-OAuth
+  // path accepts only that exact version, and it is the supported launch for an
+  // OAuth provider with a configured alternative.
+  const sdkCli=resolve(packageRoot,"node_modules","@earendil-works","pi-coding-agent","dist","cli.js");
+  if(existsSync(sdkCli))
+    return {command:process.execPath,rpcArgs:[sdkCli,"--mode","rpc"],kind:"native-sdk"};
+  if(process.platform!=="win32")return {command:"pi",kind:"pi-cli"};
+  return {
+    command:process.env.COMSPEC??"cmd.exe",
+    rpcArgs:["/d","/s","/c","pi.cmd","--mode","rpc"],kind:"cmd-wrapper"
+  };
+}
+
+/**
+ * R4 contract vocabulary (auth/rate_limit/context/unknown) derived from the
+ * policy's closed category. The exact policy category is always reported too.
+ */
+function classificationBucket(category){
+  if(category==="auth")return "auth";
+  if(category==="rate_limit"||category==="quota")return "rate_limit";
+  if(category==="context_length")return "context";
+  return "unknown";
+}
+
+/** Assistant failures retained by the runner, classified by the shared policy. */
+function assistantFailures(output){
+  const rows=[];
+  if(!output)return rows;
+  for(const line of String(output).split(/\r?\n/u)){
+    if(!line.trim())continue;
+    let record;
+    try{record=JSON.parse(line);}catch{continue;}
+    const message=record?.type==="message_end"?record.message:undefined;
+    if(!message||message.role!=="assistant")continue;
+    rows.push({category:classifyAssistantError(message)??null});
+  }
+  return rows;
+}
+
+function verifyWrite(root,content){
+  const target=join(root,WRITE_PATH);
+  const present=existsSync(target);
+  const observedBytes=present?readFileSync(target,"utf8"):null;
+  const changed=changedPaths(root);
+  const exactBytes=present&&observedBytes===content;
+  const exactScope=changed.length===1&&changed[0]===WRITE_PATH;
+  return {
+    path:WRITE_PATH,
+    worktree:root,
+    present,
+    expectedSha256:sha256(content),
+    observedSha256:present?sha256(observedBytes):null,
+    exactBytes,
+    exactScope,
+    changedPaths:changed,
+    headPinned:false
+  };
+}
+
+function createReport(options){
+  return {
+    schema:"asen.r4.model-fallback/v1",
+    status:"FAIL",
+    reason:null,
+    summary:null,
+    costUnknown:true,
+    problems:[],
+    primary:options.primary,
+    fallback:options.fallback,
+    providerCredential:undefined,
+    auth:undefined,
+    repo:{root:null,requested:options.repo,baseRevision:null,cleanBefore:null,cleanAfter:null,headAfter:null},
+    worktree:null,
+    scratch:null,
+    launch:null,
+    dispatch:null,
+    failurePhase:null,
+    diagnosis:null,
+    attempts:[],
+    switch:{fired:false,switches:[],consents:[],primaryCategory:null},
+    write:null,
+    process:null,
+    cleanup:"not-run",
+    startedAt:new Date().toISOString(),
+    finishedAt:null
+  };
+}
+
+async function main(){
+  let options;
+  try{options=parseOptions(process.argv.slice(2));}
+  catch(error){
+    process.stderr.write(`r4-model-fallback: ${sanitize(error.message)}\n`);
+    process.exitCode=2;
+    return;
+  }
+  if(options.help){printHelp();return;}
+
+  const report=createReport(options);
+  const problems=report.problems;
+  const stop=(code,detail)=>{
+    problems.push({code,...(detail?{detail:sanitize(detail)}:{})});
+    throw new Stop(code);
+  };
+  const packageRoot=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+  let scratch;
+  let worktreeRoot;
+  let removedWorktree=false;
+
+  try{
+    if(!existsSync(join(packageRoot,"extensions","authority.ts")))
+      stop("package-root","The ASEN authority extension is missing under the harness package root");
+    const credential=providerCredential(options.primary);
+    report.providerCredential=credential?`env:${credential}`:"pi-config";
+    report.auth=authMode(credential,options.primary);
+
+    const requested=resolve(options.repo);
+    if(!existsSync(requested))stop("repo-missing",`--repo does not exist: ${requested}`);
+    const root=realpathSync(requested);
+    const top=resolve(git(root,"rev-parse","--show-toplevel"));
+    if(!sameWorkspaceIdentityPath(top,root))
+      stop("repo-root-mismatch","--repo must be the exact Git top-level directory");
+    report.repo.root=root;
+    report.repo.baseRevision=git(root,"rev-parse","HEAD");
+    report.repo.cleanBefore=gitStatus(root).trim()==="";
+    if(!report.repo.cleanBefore)
+      stop("source-dirty","The source repository must be clean before preparing the worktree");
+
+    // Same scoped-unit admission the parallel batch applies; a single unit is
+    // allowed by this validator, unlike the 2..4 batch proposal.
+    validateParallelWorkerUnits(root,[{taskId:TASK_ID,writeSurfaces:[WRITE_PATH]}]);
+
+    const base=resolve(mkdtempSync(join(tmpdir(),"asen-r4-")));
+    const worktreeParent=join(base,"worktrees");
+    const attributionDir=join(base,"attribution");
+    mkdirSync(worktreeParent,{recursive:true,mode:0o700});
+    mkdirSync(attributionDir,{recursive:true,mode:0o700});
+    if(pathInside(base,root)||pathInside(root,base))
+      stop("scratch-overlaps-source","The scratch directory must not overlap the source repository");
+    scratch={base,worktreeParent,attributionDir,token:randomUUID().replace(/-/gu,"").slice(0,8).toUpperCase(),credential};
+    report.scratch=base;
+
+    // One detached worktree, created exactly as the parallel batch does:
+    // isolated Git environment, no repository hooks, explicit pinned revision.
+    const target=resolve(worktreeParent,`asen-worker-${TASK_ID}-${randomUUID()}`);
+    const noHooks=resolve(worktreeParent,`.asen-no-hooks-${randomUUID()}`);
+    execFileSync("git",["-c","core.fsmonitor=false","-c","core.longpaths=true",
+      ...checkoutEolSettings(root).args,"-c","core.hooksPath="+noHooks,
+      "-C",root,"worktree","add","--detach","--",target,report.repo.baseRevision],{
+      encoding:"utf8",env:isolatedGitEnvironment(),stdio:["ignore","pipe","pipe"],
+      timeout:20_000,windowsHide:true,maxBuffer:2_000_000
+    });
+    worktreeRoot=realpathSync(target);
+    const baseRevision=git(worktreeRoot,"rev-parse","HEAD");
+    const linked=git(root,"worktree","list","--porcelain")
+      .split(/\r?\n\r?\n/u).some(block=>{
+        const line=block.split(/\r?\n/u).find(row=>row.startsWith("worktree "));
+        return line?sameWorkspaceIdentityPath(line.slice(9).trim(),worktreeRoot):false;
+      });
+    if(baseRevision!==report.repo.baseRevision)
+      stop("worktree-head-mismatch","The detached worktree is not at the pinned source revision");
+    if(!linked)stop("worktree-not-linked","The new directory is not a linked worktree of the source repository");
+    if(gitStatus(worktreeRoot).trim()!=="")
+      stop("worktree-dirty","The new worktree is not clean at the pinned revision");
+    report.worktree={root:worktreeRoot,baseRevision,sourceRoot:root,writeSurface:WRITE_PATH};
+
+    const content=`ASEN-R4-${scratch.token}`;
+    const candidate={
+      id:TASK_ID,repository:worktreeRoot,revision:baseRevision,createdAt:new Date().toISOString()
+    };
+    const decision=planOddRoute(deriveOddFacts({
+      taskIdentity:TASK_ID,repositoryIdentity:worktreeRoot,intent:"implementation",
+      scope:{kind:"known",expectedPaths:[WRITE_PATH]},
+      writes:[{path:WRITE_PATH,changeKind:"behavior"}],riskOperations:[],
+      session:{estimatedMinutes:15,continuation:false},testing:{kind:"required"},
+      review:{kind:"none",estimatedMinutes:0},unresolvedDecisions:[]
+    }));
+    const plan=buildOrchestrationPlan({
+      taskId:TASK_ID,repository:worktreeRoot,prompt:`R4 model fallback writer ${TASK_ID}`,candidate
+    },decision);
+    if(!plan.routeEvidence)throw new Error("R4 orchestration route evidence was not issued");
+    const applicability=decideLifecycleApplicability(decision,{
+      taskIdentity:TASK_ID,repositoryIdentity:worktreeRoot,
+      candidate:{id:TASK_ID,repository:worktreeRoot,revision:baseRevision},
+      explicitMode:"organic",affectedSubsystems:["r4-model-fallback"],
+      expectedPaths:[WRITE_PATH],requiredArtifacts:[]
+    });
+    const writerAdmission=issueOrganicWriterAdmission(applicability,[WRITE_PATH]);
+    const skillContext=issueSkillContext(`${TASK_ID}:worker`,worktreeRoot,candidate,{
+      phase:"apply",codeChange:true,risk:"high"
+    });
+    const skillPaths=selectSkills(skillContext).map(skill=>skill.path);
+    const now=new Date().toISOString();
+    const evidence=new EvidenceStore();
+    evidence.addRouteDecision(candidate,plan.routeEvidence,{
+      id:`${TASK_ID}:route`,summary:"R4 harness route for one model-fallback writer",createdAt:now
+    });
+    evidence.add(candidate,{id:`${TASK_ID}:work-unit`,kind:"work-unit",status:"pass",
+      summary:"One isolated R4 write unit",createdAt:now});
+    evidence.add(candidate,{id:`${TASK_ID}:scope`,kind:"scope",status:"pass",
+      summary:`Only ${WRITE_PATH} is authorized`,createdAt:now});
+    evidence.add(candidate,{id:`${TASK_ID}:rollback`,kind:"rollback",status:"pass",
+      summary:"Stop without commit or merge; leave the change for review",createdAt:now});
+    for(const skillPath of skillPaths){
+      if(!SKILL_PATH_PATTERN.test(skillPath))
+        stop("skill-path-invalid","A selected skill path is not Pi-native");
+      if(!existsSync(join(worktreeRoot,skillPath)))
+        stop("skill-missing",`${skillPath} is not present at the pinned commit`);
+    }
+
+    // Factual observations only: no model text, no provider text, no secrets.
+    const state={
+      pid:null,startedAt:null,finishedAt:null,exitCode:null,signal:null,stderr:null,
+      selections:[],selectedPrimary:false,consents:[],switches:[],invalidRequests:[],
+      writeStarts:[],writeEnds:0,writeErrors:0,toolErrors:0
+    };
+
+    const launch=piLaunch(packageRoot);
+    report.launch={kind:launch.kind,command:launch.command===process.execPath?"node":launch.command};
+    const runner=new PiProcessRunner({
+      command:launch.command,
+      ...(launch.rpcArgs?{rpcArgs:launch.rpcArgs}:{}),
+      policyRoot:packageRoot,
+      ...(scratch.credential?{providerCredential:scratch.credential}:{}),
+      requireChildModelBeforePrompt:true,
+      attributionFile:join(scratch.attributionDir,`${TASK_ID}.json`),
+      exactWriteReceipt:{path:WRITE_PATH,fileSha256:sha256(content)},
+      timeoutMs:options.timeoutMs,
+      maxOutputBytes:1_000_000,
+      maxStreamBytes:8_000_000,
+      onProcessStart:pid=>{state.pid=pid;state.startedAt=Date.now();},
+      onProcessClose:details=>{
+        state.finishedAt=Date.now();
+        state.exitCode=details.code;
+        state.signal=details.signal;
+        state.stderr=boundedStderr(details.stderr);
+      },
+      onToolExecution:event=>{
+        if(event.type==="tool_execution_end"&&event.isError)state.toolErrors++;
+        if(event.toolName==="write"&&event.type==="tool_execution_start"){
+          state.writeStarts.push(Date.now());
+        }
+        if(event.toolName==="write"&&event.type==="tool_execution_end"){
+          state.writeEnds++;
+          if(event.isError)state.writeErrors++;
+        }
+      },
+      onInvalidRequest:facts=>{state.invalidRequests.push(facts);},
+      // The single consent decision. The alternative is authorized only after
+      // Pi confirmed the primary selection, for this exact task/session/project.
+      authorizeModelFallback:(attempt,signal)=>{
+        const at=Date.now();
+        const approved=!signal?.aborted&&
+          attempt.role==="worker"&&
+          attempt.taskId===`${TASK_ID}:worker`&&
+          attempt.sessionId===SESSION_ID&&
+          sameWorkspaceIdentityPath(attempt.projectId,worktreeRoot)&&
+          attempt.to===options.fallback&&
+          state.selectedPrimary&&
+          state.consents.filter(entry=>entry.approved).length===0;
+        state.consents.push({at,to:attempt.to,approved});
+        return approved;
+      },
+      // Published only after Pi accepted the switch and confirmed get_state.
+      onModelFallback:event=>{
+        state.switches.push({at:Date.now(),from:event.from??null,to:event.to,category:event.category});
+      }
+    });
+    runner.subscribeChildSelection(event=>{
+      if(!event.sessionId||event.sessionId!==SESSION_ID)return;
+      if(!sameWorkspaceIdentityPath(event.projectId,worktreeRoot))return;
+      const model=normalizeT06PiChildSelection(event.model,options.primary)??null;
+      state.selections.push({at:Date.now(),model});
+      if(model===options.primary)state.selectedPrimary=true;
+    });
+
+    const prompt=[
+      "ASEN R4 model-fallback write check.",
+      `Use exactly ONE native write call to create or replace only "${WRITE_PATH}".`,
+      "Write this exact UTF-8 content with no trailing newline and no extra characters:",
+      content,
+      "Do not use shell, commands, commits, or any other file. Stop right after writing."
+    ].join("\n");
+
+    const request={
+      id:`${TASK_ID}:worker`,role:"worker",repository:worktreeRoot,isolationKey:SESSION_ID,
+      candidate,writeSurfaces:[WRITE_PATH],skillContext,skillPaths,writerAdmission,
+      model:options.primary,thinking:"minimal",
+      modelFallback:{chain:[{model:options.fallback}]},
+      prompt
+    };
+
+    const dispatcher=new Dispatcher(runner,evidence,1);
+    let result;
+    try{result=await dispatcher.dispatch(request);}
+    catch(error){result={id:request.id,ok:false,output:error instanceof Error?error.message:String(error)};}
+
+    const write=verifyWrite(worktreeRoot,content);
+    write.headPinned=git(worktreeRoot,"rev-parse","HEAD")===baseRevision;
+    report.write=write;
+    report.dispatch={
+      ok:result.ok===true,
+      reason:result.ok===true?null:classifyWriterOutput(result.output),
+      detail:result.ok===true?null:sanitize(result.output??"")
+    };
+    report.process={
+      pid:state.pid,
+      startedAt:state.startedAt===null?null:new Date(state.startedAt).toISOString(),
+      finishedAt:state.finishedAt===null?null:new Date(state.finishedAt).toISOString(),
+      durationMs:state.startedAt!==null&&state.finishedAt!==null?state.finishedAt-state.startedAt:null,
+      exitCode:state.exitCode,signal:state.signal,stderr:state.stderr,
+      writeStarts:state.writeStarts.length,writeEnds:state.writeEnds,
+      writeErrors:state.writeErrors,toolErrors:state.toolErrors
+    };
+    report.switch={
+      fired:state.switches.length>0,
+      switches:state.switches.map(entry=>({
+        at:new Date(entry.at).toISOString(),from:entry.from,to:entry.to,category:entry.category
+      })),
+      consents:state.consents.map(entry=>({
+        at:new Date(entry.at).toISOString(),to:entry.to,approved:entry.approved
+      })),
+      primaryCategory:null
+    };
+    if(state.selections.length)report.switch.selections=state.selections.map(entry=>({
+      at:new Date(entry.at).toISOString(),model:entry.model
+    }));
+    if(state.invalidRequests.length)report.switch.invalidRequests=state.invalidRequests.map(facts=>({
+      providerCategory:facts.providerCategory,rejectedParameter:facts.rejectedParameter,
+      httpStatus:facts.httpStatus
+    }));
+
+    const failures=assistantFailures(result.output);
+    const primaryFailureCategory=failures.find(row=>row.category)?.category??null;    const firstSwitch=state.switches[0]??null;
+    const switchAt=firstSwitch?.at??null;
+    const primaryEnd=switchAt??state.finishedAt??Date.now();
+    const primaryCategory=primaryFailureCategory??firstSwitch?.category??null;
+    const writesAfterSwitch=switchAt===null?[]:state.writeStarts.filter(at=>at>=switchAt);
+
+    report.attempts.push({
+      index:1,
+      kind:"primary",
+      requestedModel:options.primary,
+      effectiveModel:state.selections.find(entry=>entry.model===options.primary)?.model??null,
+      modelConfirmed:state.selectedPrimary,
+      category:primaryCategory,
+      classification:classificationBucket(primaryCategory),
+      fallbackEligible:shouldFallback(primaryCategory??undefined),
+      categorySource:primaryFailureCategory?"policy:classifyAssistantError":"policy:onModelFallback",
+      authorized:false,
+      durationMs:state.startedAt===null?null:primaryEnd-state.startedAt,
+      wrote:state.writeStarts.some(at=>at<=primaryEnd)
+    });
+    report.switch.primaryCategory=primaryCategory;
+
+    if(firstSwitch){
+      report.attempts.push({
+        index:2,
+        kind:"fallback",
+        requestedModel:firstSwitch.to,
+        effectiveModel:firstSwitch.to,
+        modelConfirmed:true,
+        category:firstSwitch.category,
+        classification:classificationBucket(firstSwitch.category),
+        fallbackEligible:shouldFallback(firstSwitch.category),
+        categorySource:"policy:onModelFallback",
+        authorized:state.consents.some(entry=>entry.approved),
+        durationMs:state.finishedAt===null?null:state.finishedAt-firstSwitch.at,
+        wrote:writesAfterSwitch.length>0
+      });
+    }
+
+    // Where the run actually stopped. A launch-level rejection never reaches a
+    // provider, so no closed failure category can exist for that attempt.
+    report.failurePhase=result.ok===true?"none"
+      :primaryCategory?"provider"
+      :/policy extension was not confirmed|failed to start|exact model unavailable|OAuth|not confirmed/iu.test(result.output??"")
+        ?"before-model-call":"unknown";
+    report.diagnosis=report.failurePhase==="before-model-call"
+      ?"The child never announced the ASEN policy extension, so no prompt and no provider request were issued; the failure is a fail-closed launch rejection, not a classifiable provider error."
+      :report.failurePhase==="provider"
+        ?"A provider-turn failure was classified by the shared policy."
+        :null;
+    if(report.attempts[0])report.attempts[0].providerAttemptObserved=failures.length>0;
+
+    // Acceptance: a fallback-eligible primary failure, one consent, one
+    // confirmed switch, one exact write performed by the alternative.
+    if(!result.ok)
+      problems.push({code:"dispatch-failed",detail:classifyWriterOutput(result.output)});
+    if(!state.selectedPrimary)
+      problems.push({code:"primary-model-not-confirmed",
+        detail:"Pi never reported the requested primary model before the prompt"});
+    if(!report.switch.fired)
+      problems.push({code:"fallback-not-triggered",
+        detail:primaryCategory?
+          `primary failed with category ${primaryCategory}; ${shouldFallback(primaryCategory)?
+            "the policy allows an alternative but Pi did not complete a switch":"the policy does not permit an alternative for this category"}`
+          :"no closed failure category was observed for the primary attempt"});
+    if(state.switches.length>1)
+      problems.push({code:"multiple-model-switches",detail:`${state.switches.length} switches observed`});
+    if(state.consents.filter(entry=>entry.approved).length>1)
+      problems.push({code:"multiple-consents",detail:`${state.consents.length} consent decisions observed`});
+    if(report.switch.fired&&!state.consents.some(entry=>entry.approved))
+      problems.push({code:"fallback-not-authorized",
+        detail:"The alternative ran without an approved consent"});
+    if(report.switch.fired&&switchAt!==null&&state.writeStarts.some(at=>at<switchAt))
+      problems.push({code:"write-before-fallback",
+        detail:"A write started before the model switch; the primary may have written"});
+    if(report.switch.fired&&writesAfterSwitch.length===0)
+      problems.push({code:"write-not-after-fallback",
+        detail:"No write started after the confirmed model switch"});
+    if(write.present&&!write.exactBytes)
+      problems.push({code:"write-content-mismatch",
+        detail:`expected ${write.expectedSha256}, observed ${write.observedSha256??"missing"}`});
+    if(!write.exactScope)
+      problems.push({code:"write-scope-violation",detail:`changed [${write.changedPaths.join(", ")}]`});
+    if(!write.headPinned)problems.push({code:"worktree-head-changed"});
+    if(state.writeStarts.length!==1||state.writeEnds!==1)
+      problems.push({code:"write-count",detail:`starts ${state.writeStarts.length}, ends ${state.writeEnds}`});
+    if(state.writeErrors>0||state.toolErrors>0)
+      problems.push({code:"tool-error",detail:`writeErrors ${state.writeErrors}, toolErrors ${state.toolErrors}`});
+
+    report.repo.cleanAfter=gitStatus(root).trim()==="";
+    report.repo.headAfter=git(root,"rev-parse","HEAD");
+    if(!report.repo.cleanAfter||report.repo.headAfter!==report.repo.baseRevision)
+      problems.push({code:"source-not-clean-after",
+        detail:`clean ${report.repo.cleanAfter}, head ${report.repo.headAfter}`});
+  }catch(error){
+    if(!(error instanceof Stop))
+      problems.push({code:"exception",detail:sanitize(error instanceof Error?error.message:String(error))});
+  }finally{
+    report.status=problems.length===0?"PASS":"FAIL";
+    report.reason=problems.length?problems[0].code:null;
+    report.summary=report.status==="PASS"
+      ?"Primary failed with a fallback-eligible category, Pi switched once with one consent, and the alternative performed the single exact write."
+      :report.switch.fired
+        ?"The model switch happened but the single-write contract was not fully satisfied."
+        :"No model switch was observed; the primary failure was not recovered.";
+    report.finishedAt=new Date().toISOString();
+    if(options.cleanup&&report.status==="PASS"&&worktreeRoot&&report.repo.root){
+      try{
+        git(report.repo.root,"worktree","remove","--force",worktreeRoot);
+        git(report.repo.root,"worktree","prune");
+        removedWorktree=true;
+        report.cleanup="removed";
+      }catch(error){
+        report.cleanup="failed";
+        report.status="FAIL";
+        report.reason="cleanup-failed";
+        problems.push({code:"cleanup-failed",detail:sanitize(error instanceof Error?error.message:String(error))});
+      }
+    }else if(options.cleanup){
+      report.cleanup="skipped-on-failure";
+    }else{
+      report.cleanup="kept-for-inspection";
+    }
+    if(removedWorktree&&scratch){
+      try{rmSync(scratch.base,{recursive:true,force:true});report.scratch=null;}
+      catch{/* The temporary directory is outside the repository and only reported. */}
+    }
+    const text=JSON.stringify(report,null,2)+"\n";
+    if(options.report){
+      const output=resolve(options.report);
+      mkdirSync(dirname(output),{recursive:true,mode:0o700});
+      writeFileSync(output,text,{encoding:"utf8",mode:0o600});
+    }
+    process.stdout.write(text);
+    process.exitCode=report.status==="FAIL"?1:0;
+  }
+}
+
+await main();

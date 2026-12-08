@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test,{type TestContext} from "node:test";
 import {createAsenExtension} from "../extensions/asen.js";
-import {summarizeChildFlow} from "../src/runtime/agents/flow-metrics.js";
+import {summarizeChildFlow,summarizeParentFlow} from "../src/runtime/agents/flow-metrics.js";
 const at="2026-01-01T00:00:00Z",end="2026-01-01T00:00:05Z";
 const message={type:"message_end",message:{id:"m1",role:"assistant",provider:"nvidia",model:"modelo",usage:{input:10,output:2,totalTokens:12,cost:{total:0.01}}}};
 const settled={type:"agent_settled",aborted:false};
@@ -117,4 +117,26 @@ test("/asen-flow-metrics publica el coste cero, el desconocido y la suma mixta s
   assert.equal(published.billingVerified,false,"el informe no verifica facturación");
   assert.match(published.note,/no son facturas/u);
  });
+});
+
+
+test("el padre mide el tiempo solo entre turnos con instante legible",()=>{
+ const base={type:"message",message:{role:"assistant",usage:{input:1,output:1,totalTokens:2}}};
+ const entries=[
+  {...base,id:"m1",timestamp:"2026-01-01T00:00:00Z"},
+  {...base,id:"m2",timestamp:"2026-01-01T00:00:07Z"},
+  {...base,id:"m3"},
+  {type:"tool",id:"t1",timestamp:"2026-01-01T00:00:30Z"},
+ ];
+ const flow=summarizeParentFlow(entries);
+ assert.equal(flow.timedTurns,2,"solo dos turnos tienen instante");
+ assert.equal(flow.observedElapsedMs,7000);
+ assert.equal(flow.assistantTurns,3);
+});
+test("el padre no inventa tiempo con un solo instante ni con instantes ilegibles",()=>{
+ const base={type:"message",message:{role:"assistant",usage:{input:1,output:1,totalTokens:2}}};
+ assert.equal(summarizeParentFlow([{...base,id:"m1",timestamp:"2026-01-01T00:00:00Z"}]).observedElapsedMs,null);
+ assert.equal(summarizeParentFlow([{...base,id:"m1",timestamp:"no-es-fecha"},{...base,id:"m2",timestamp:"tampoco"}]).observedElapsedMs,null);
+ const reversed=summarizeParentFlow([{...base,id:"m1",timestamp:"2026-01-01T00:00:09Z"},{...base,id:"m2",timestamp:"2026-01-01T00:00:04Z"}]);
+ assert.equal(reversed.observedElapsedMs,5000,"el desorden no produce un tiempo negativo");
 });

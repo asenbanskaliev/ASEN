@@ -2,15 +2,15 @@
  * Writer ni confundir el informe de modelos con pruebas o aceptación. */
 import {tmpdir} from "node:os";
 import {createHash,createHmac,timingSafeEqual} from "node:crypto";
-import {readFile,lstat,readdir} from "node:fs/promises";
+import {open,lstat,readdir} from "node:fs/promises";
 import {preparePrivateFile} from "../../io/private-file.js";
 import {atomicWriteText} from "../../io/atomic-write.js";
 import {withExclusiveFileLock} from "../../io/exclusive-file-lock.js";
 import {loadReceiptSigningKey} from "../../evidence/review-receipt.js";
-import {exactReviewModel,reviewIdentityEvidence,splitPiModelIdentity} from "../../review/model-identity.js";
+import {exactReviewModel,reviewIdentityEvidence,splitPiModelIdentity,reviewModelVendor} from "../../review/model-identity.js";
 import {summarizeFlowUsage,type FlowUsage} from "../agents/flow-metrics.js";
 import {execFileSync} from "node:child_process";
-import {mkdtempSync,rmSync,realpathSync,lstatSync,fstatSync,openSync,closeSync,readSync,writeFileSync,fsyncSync,constants} from "node:fs";
+import {mkdtempSync,rmSync,realpathSync,lstatSync,fstatSync,openSync,closeSync,readSync,writeFileSync,fsyncSync,constants,type BigIntStats} from "node:fs";
 import {join} from "node:path";
 import {isolatedGitEnvironment,checkoutEolSettings} from "../agents/git-isolated-environment.js";
 import {readFrozenIntegrationReviewEvidence} from "../../review/workspace-review-session.js";
@@ -56,8 +56,8 @@ export async function reviewNativeIntegratedCandidate(input:{
  const author={provider:provider!,id:parts.join("/")};
  const available=availableIndependentPiReviewers(filtered,author);
  const a=exactReviewModel(available,input.judgeA?.model),b=exactReviewModel(available,input.judgeB?.model);
- if(!a||!b||reviewModelIdentityKey(a)===reviewModelIdentityKey(b)||input.judgeA?.thinking!==undefined||input.judgeB?.thinking!==undefined)
-  return blocked("Configura dos modelos juez autenticados, distintos entre sí y de todos los Writers observados. Este transporte no aplica esfuerzo por llamada.");
+ if(!a||!b||reviewModelIdentityKey(a)===reviewModelIdentityKey(b)||(process.env.ASEN_REQUIRE_VENDOR_DIVERSITY==="1"&&reviewModelVendor(a)===reviewModelVendor(b))||input.judgeA?.thinking!==undefined||input.judgeB?.thinking!==undefined)
+  return blocked("Configura dos modelos juez autenticados y distintos entre sí (y de distinto fabricante si ese requisito está configurado), diferentes de todos los Writers observados. Este transporte no aplica esfuerzo por llamada.");
  const validate=async()=>{
   if(input.signal?.aborted)throw new Error("Revisión cancelada");
   await input.validate();readNativeIntegrationDiff(candidate);
@@ -261,10 +261,29 @@ export function assertNativeReviewCheckpointProgress(data:ReviewCheckpoint):void
   judges.some(judge=>!validUsage(judge.usage)||(judge.elapsedMs!==undefined&&(!Number.isSafeInteger(judge.elapsedMs)||judge.elapsedMs<0))))
   throw Error("Checkpoint de revisión inválido");
 }
+async function readBoundedCheckpointText(file:string,limit:number):Promise<string>{
+ const first=await lstat(file,{bigint:true});
+ if(!first.isFile()||first.isSymbolicLink())throw Error("Checkpoint de revisión inseguro");
+ if(first.size>BigInt(limit))throw Error("Checkpoint de revisión demasiado grande");
+ // La ruta se comprobó arriba; los bytes deben venir del descriptor cuya
+ // identidad física coincidió, no de una ruta que puede sustituirse entre la
+ // comprobación y la lectura. La identidad se compara como BigInt: en Windows
+ // el inodo numérico redondea y dos archivos distintos pueden coincidir.
+ const handle=await open(file,process.platform==="win32"?constants.O_RDONLY:constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+ try{
+  const same=(value:BigIntStats):boolean=>value.isFile()&&value.dev===first.dev&&value.ino===first.ino&&
+   value.size===first.size&&value.mtimeNs===first.mtimeNs&&value.ctimeNs===first.ctimeNs;
+  if(!same(await handle.stat({bigint:true})))throw Error("Checkpoint de revisión cambiado durante la lectura");
+  const bytes=Buffer.alloc(limit+1),{bytesRead}=await handle.read(bytes,0,bytes.length,0);
+  const last=await lstat(file,{bigint:true});
+  if(bytesRead!==Number(first.size)||!same(await handle.stat({bigint:true}))||!same(last)||last.isSymbolicLink())
+   throw Error("Checkpoint de revisión cambiado durante la lectura");
+  return new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,bytesRead));
+ }finally{await handle.close();}
+}
 async function readSignedCheckpointEnvelope(file:string,storageDir:string):Promise<ReviewCheckpoint|undefined>{
  if(!await preparePrivateFile(file))return;
- if((await lstat(file)).size>65536)throw Error("Checkpoint de revisión demasiado grande");
- const value=JSON.parse(await readFile(file,"utf8")) as {body?:unknown;mac?:unknown};
+ const value=JSON.parse(await readBoundedCheckpointText(file,65536)) as {body?:unknown;mac?:unknown};
  if(typeof value.body!=="string"||typeof value.mac!=="string"||!/^[a-f0-9]{64}$/u.test(value.mac))throw Error("Checkpoint de revisión inválido");
  const expected=checkpointMac(await loadReceiptSigningKey(storageDir),value.body);
  if(!timingSafeEqual(Buffer.from(expected,"hex"),Buffer.from(value.mac,"hex")))throw Error("Checkpoint de revisión sin firma válida");
@@ -436,8 +455,9 @@ async function verifyCheckpoint(input:CheckpointInput,expected?:string){
   if(models.length!==2||models.some(model=>!model)||!authors.length||authors.some(model=>!model)||
    data.judges.some(judge=>judge.evidence==="unknown")||
    new Set(models.map(model=>reviewModelIdentityKey(model!))).size!==2||
+   (process.env.ASEN_REQUIRE_VENDOR_DIVERSITY==="1"&&reviewModelVendor(models[0]!)===reviewModelVendor(models[1]!))||
    models.some(model=>authors.some(author=>reviewModelIdentityKey(author!)===reviewModelIdentityKey(model!))))
-   throw Error("No se acredita independencia declarada en la revisión recuperada");
+   throw Error("No se acredita independencia declarada y de proveedor distinto en la revisión recuperada");
  }else if(data.judges.length)throw Error("Checkpoint proporcional incompatible");
  return {data,receipt};
 }
@@ -507,16 +527,17 @@ export async function acceptNativeIntegration(input:Parameters<typeof verifyNati
  const marker=join(git(["rev-parse","--absolute-git-dir"]).trim(),"asen-integration-"+candidate.batchId+".json");
  const markerText=(branch:string)=>JSON.stringify([branch,candidate.batchId,candidate.baseCommit,candidate.commit,candidate.tree,input.sessionId]);
  const readMarker=()=>{
-  const first=lstatSync(marker,{throwIfNoEntry:false});if(!first)return undefined;
-  if(!first.isFile()||first.isSymbolicLink()||first.size>4096)throw Error("Registro de integración inseguro");
+  const first=lstatSync(marker,{throwIfNoEntry:false,bigint:true});if(!first)return undefined;
+  if(!first.isFile()||first.isSymbolicLink()||first.size>4096n)throw Error("Registro de integración inseguro");
   const fd=openSync(marker,process.platform==="win32"?constants.O_RDONLY:constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   try{
-   const same=(value:ReturnType<typeof fstatSync>)=>value.isFile()&&value.dev===first.dev&&value.ino===first.ino&&
-    value.size===first.size&&value.mtimeMs===first.mtimeMs&&value.ctimeMs===first.ctimeMs;
-   if(!same(fstatSync(fd)))throw Error("Registro de integración cambiado");
+   // Identidad física en BigInt: el inodo numérico de Windows redondea.
+   const same=(value:BigIntStats)=>value.isFile()&&value.dev===first.dev&&value.ino===first.ino&&
+    value.size===first.size&&value.mtimeNs===first.mtimeNs&&value.ctimeNs===first.ctimeNs;
+   if(!same(fstatSync(fd,{bigint:true})))throw Error("Registro de integración cambiado");
    const bytes=Buffer.alloc(4097),size=readSync(fd,bytes,0,bytes.length,0);
-   const last=lstatSync(marker);
-   if(size!==first.size||!same(fstatSync(fd))||!same(last)||last.isSymbolicLink())throw Error("Registro de integración cambiado");
+   const last=lstatSync(marker,{bigint:true});
+   if(size!==Number(first.size)||!same(fstatSync(fd,{bigint:true}))||!same(last)||last.isSymbolicLink())throw Error("Registro de integración cambiado");
    return new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,size));
   }finally{closeSync(fd);}
  };
@@ -591,3 +612,4 @@ export async function acceptNativeIntegration(input:Parameters<typeof verifyNati
   sessionId:input.sessionId,repository:candidate.repository,tests:evidence.tests,remotePush:false as const,writerAuthority:false as const});
  acceptedIntegrations.set(accepted,integrationKey(candidate,input.sessionId));return accepted;
 }
+

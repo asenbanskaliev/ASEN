@@ -28,6 +28,7 @@ import {prepareReviewPanelDescriptor,renderReviewPanel} from "../runtime/ui/revi
 import {createNativeRddControl,type NativeRddControl,type NativeRddObservation} from "./native-rdd-control.js";
 import type {ReviewLens,ReviewRiskInput} from "./review-risk.js";
 import {assessReviewPolicy,type ReviewAssessmentPolicyResult} from "./review-assessment-policy.js";
+import {loadEvidenceAuthorization,assertEvidenceAuthorization,consumeEvidenceAuthorization,writeEvidenceReport} from "./evidence-authorization.js";
 
 interface CandidateReviewComponent{render(width:number):string[];invalidate():void;handleInput(data:string):void}
 interface CandidateReviewBindings{matches(data:string,action:"tui.select.cancel"|"tui.select.confirm"):boolean}
@@ -179,7 +180,15 @@ async function assessWorkspaceReviewRisk(nativeRdd:NativeRddControl,context:Revi
 }
 async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeRddControl,correctionId?:string,fourR=false,resolveLensRoute?:(context:ReviewCommandContext,lens:ReviewLens|"jd-judge-a"|"jd-judge-b"|"jd-fix-agent")=>Promise<RouteChoice|undefined>,adaptive=false,judgmentDay=false,boundOdd?:BoundOddReview,persistFixProposal?:(context:ReviewCommandContext,proposal:JudgmentFixHandoff)=>Promise<{id:string}>):Promise<unknown>{
  const sessionId=context.sessionManager?.getSessionId?.(),registry=context.modelRegistry,author=context.model;
- if(!context.hasUI||!sessionId||!registry||!author||!context.ui.select||!context.ui.editor||!context.ui.confirm){
+ // Owner-declared evidence is loaded before the UI guard: a present declaration
+ // is authoritative for this run and is never silently downgraded to a dialog.
+ const declaredEvidence=judgmentDay&&!correctionId?await loadEvidenceAuthorization(process.env):undefined;
+ const interactiveSelect=context.ui.select,interactiveEditor=context.ui.editor,interactiveConfirm=context.ui.confirm;
+ // Evidence mode never opens these dialogs; the interactive path keeps them.
+ const selectDialog=(title:string,options:string[],opts?:{signal?:AbortSignal})=>interactiveSelect?interactiveSelect(title,options,opts):Promise.resolve(undefined);
+ const editorDialog=(title:string,prefill?:string)=>interactiveEditor?interactiveEditor(title,prefill):Promise.resolve(undefined);
+ const confirmDialog=(title:string,message:string)=>interactiveConfirm?interactiveConfirm(title,message):Promise.resolve(false);
+ if(!sessionId||!registry||!author||(!declaredEvidence&&(!context.hasUI||!context.ui.select||!context.ui.editor||!context.ui.confirm))){
   const unavailable="Revisión independiente no disponible: se requiere una sesión Pi interactiva, modelo autor conocido y un modelo revisor autenticado distinto.";
   context.ui.notify(unavailable,"error");return {status:"unavailable",reason:unavailable};
  }
@@ -206,22 +215,39 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
  await assertOddCurrent();
  const reviewers=availableIndependentPiReviewers(registry,author).filter(model=>!correction||"pi-model:"+model.provider+"/"+model.id!==correction.priorReviewerId),labels=reviewers.map(model=>model.provider+"/"+model.id);
  if(!reviewers.length){const unavailable="Revisión independiente no disponible: no hay otro modelo Pi autenticado en el registro.";context.ui.notify(unavailable,"error");return {status:"unavailable",reason:unavailable};}
- const selected=await context.ui.select("Selecciona un modelo revisor independiente",labels,context.signal?{signal:context.signal}:undefined);
- assertCorrectionReserved();assertContextCurrent();
- if(!selected)return {status:"cancelled"};
- const model=reviewers[labels.indexOf(selected)];
- if(!model)throw new Error("El modelo revisor seleccionado ya no está disponible");
- const requirements=correction?.requirements??await context.ui.editor("Requisitos que debe comprobar el revisor",boundOdd?.requirements??"Revisar el cambio completo, alcance autorizado, errores funcionales, riesgos de seguridad, regresiones y pruebas ausentes.");
+ const reviewerLabel=(candidate:PiReviewerModel)=>candidate.provider+"/"+candidate.id;
+ // Declared evidence names both judges; they must exist among the independent
+ // authenticated reviewers and be different. No dialog is opened.
+ let evidenceJudges:readonly [PiReviewerModel,PiReviewerModel]|undefined;
+ if(declaredEvidence){
+  const [declaredA,declaredB]=declaredEvidence.judges;
+  if(declaredA===declaredB)throw new Error("Evidence authorization judges must be different");
+  const judgeA=reviewers.find(candidate=>reviewerLabel(candidate)===declaredA);
+  const judgeB=reviewers.find(candidate=>reviewerLabel(candidate)===declaredB);
+  if(!judgeA||!judgeB)throw new Error("Evidence authorization judges must be authenticated independent reviewers");
+  evidenceJudges=[judgeA,judgeB];
+ }
+ let model:PiReviewerModel|undefined;
+ if(evidenceJudges)model=evidenceJudges[0];
+ else{
+  const selected=await selectDialog("Selecciona un modelo revisor independiente",labels,context.signal?{signal:context.signal}:undefined);
+  assertCorrectionReserved();assertContextCurrent();
+  if(!selected)return {status:"cancelled"};
+  model=reviewers[labels.indexOf(selected)];
+  if(!model)throw new Error("El modelo revisor seleccionado ya no está disponible");
+ }
+ const requirements=correction?.requirements??(declaredEvidence?declaredEvidence.requirements:await editorDialog("Requisitos que debe comprobar el revisor",boundOdd?.requirements??"Revisar el cambio completo, alcance autorizado, errores funcionales, riesgos de seguridad, regresiones y pruebas ausentes."));
  assertContextCurrent();
  if(!requirements?.trim())return {status:"cancelled"};
  let reviewPaths:readonly string[];
  if(correction)reviewPaths=correction.reviewPaths;
+ else if(declaredEvidence)reviewPaths=[...declaredEvidence.reviewPaths];
  else if(boundOdd){
   reviewPaths=validatePortableReviewPaths([...boundOdd.writeSurfaces]);
   assertNoSensitiveReviewPaths(reviewPaths);
   await assertOddCurrent();
  }else{
-  const reviewPathsText=await context.ui.editor("Rutas exactas incluidas en esta revisión (JSON array; incluye archivos eliminados)","[]");
+  const reviewPathsText=await editorDialog("Rutas exactas incluidas en esta revisión (JSON array; incluye archivos eliminados)","[]");
   assertContextCurrent();
   if(!reviewPathsText)return {status:"cancelled"};
   try{
@@ -240,8 +266,9 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
  }
  let intendedUntracked:string[];
  if(correction)intendedUntracked=[...correction.intendedUntracked];
+ else if(declaredEvidence)intendedUntracked=[...declaredEvidence.untrackedPaths];
  else{
-  const untrackedText=await context.ui.editor("Rutas untracked que deben incluirse (JSON array; [] si ninguna)","[]");
+  const untrackedText=await editorDialog("Rutas untracked que deben incluirse (JSON array; [] si ninguna)","[]");
   assertContextCurrent();
   if(!untrackedText)return {status:"cancelled"};
   try{
@@ -255,11 +282,16 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
    throw new Error("El alcance untracked debe ser un array JSON válido y no incluir rutas sensibles");
   }
  }
+ if(declaredEvidence&&boundOdd){
+  const outside=[...declaredEvidence.reviewPaths,...declaredEvidence.untrackedPaths].filter(path=>!boundOdd.writeSurfaces.includes(path));
+  if(outside.length)throw new Error("Evidence authorization scope exceeds the frozen ODD task scope");
+ }
  assertNoSensitiveReviewPaths([...reviewPaths,...intendedUntracked]);
  await assertOddCurrent();
  const observed=await assessWorkspaceReviewRisk(nativeRdd,context);
  const assessed=observed.risk,verificationAdvice=observed.policy;
- const selectedLenses:readonly ReviewLens[]=fourR?[...REVIEW_LENSES]:adaptive?selectAdaptiveReviewLenses(assessed).lenses:[];
+ const adaptiveSelection=adaptive?selectAdaptiveReviewLenses(assessed):undefined;
+ const selectedLenses:readonly ReviewLens[]=fourR?[...REVIEW_LENSES]:adaptiveSelection?.lenses??[];
  const specialized=fourR||adaptive;
  const risk:ReviewRiskInput=specialized?{...assessed,lenses:[...selectedLenses]}:assessed;
  const lensModels=new Map<ReviewLens,PiReviewerModel>();
@@ -286,21 +318,31 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
   assertContextCurrent();
   if(routeA?.thinking!==undefined||routeB?.thinking!==undefined)
    throw new Error("Judgment Day thinking is configured but the in-process Pi review API cannot prove applying it");
-  const judgeA=routeA?.model===undefined?model:reviewers.find(candidate=>modelId(candidate)===routeA.model);
-  if(!judgeA)throw new Error("Judgment Day Judge A model is not authenticated or differs from available Pi models");
-  const candidates=reviewers.filter(candidate=>modelId(candidate)!==modelId(judgeA));
-  if(candidates.length===0)throw new Error("Judgment Day requires a second independent authenticated reviewer model");
-  let judgeB:PiReviewerModel|undefined;
-  if(routeB?.model!==undefined){
-   judgeB=candidates.find(candidate=>modelId(candidate)===routeB.model);
+  if(evidenceJudges){
+   // The declared judges are authoritative; a conflicting route blocks instead
+   // of silently choosing another model.
+   if(routeA?.model!==undefined&&routeA.model!==declaredEvidence!.judges[0])
+    throw new Error("Evidence authorization Judge A conflicts with the configured judge route");
+   if(routeB?.model!==undefined&&routeB.model!==declaredEvidence!.judges[1])
+    throw new Error("Evidence authorization Judge B conflicts with the configured judge route");
+   judges=evidenceJudges;
   }else{
-   const choice=await context.ui.select("Selecciona segundo modelo independiente para Judgment Day",candidates.map(modelId),context.signal?{signal:context.signal}:{});
-   assertContextCurrent();
-   if(!choice)return {status:"cancelled",reason:"No second judge selected"};
-   judgeB=candidates.find(candidate=>modelId(candidate)===choice);
+   const judgeA=routeA?.model===undefined?model:reviewers.find(candidate=>modelId(candidate)===routeA.model);
+   if(!judgeA)throw new Error("Judgment Day Judge A model is not authenticated or differs from available Pi models");
+   const candidates=reviewers.filter(candidate=>modelId(candidate)!==modelId(judgeA));
+   if(candidates.length===0)throw new Error("Judgment Day requires a second independent authenticated reviewer model");
+   let judgeB:PiReviewerModel|undefined;
+   if(routeB?.model!==undefined){
+    judgeB=candidates.find(candidate=>modelId(candidate)===routeB.model);
+   }else{
+    const choice=await selectDialog("Selecciona segundo modelo independiente para Judgment Day",candidates.map(modelId),context.signal?{signal:context.signal}:{});
+    assertContextCurrent();
+    if(!choice)return {status:"cancelled",reason:"No second judge selected"};
+    judgeB=candidates.find(candidate=>modelId(candidate)===choice);
+   }
+   if(!judgeB)throw new Error("Judgment Day Judge B must be different, authenticated and available");
+   judges=[judgeA,judgeB];
   }
-  if(!judgeB)throw new Error("Judgment Day Judge B must be different, authenticated and available");
-  judges=[judgeA,judgeB];
  }
  await assertOddCurrent();
  const reviewerId="pi-model:"+(judges?judges[0].provider+"/"+judges[0].id:model.provider+"/"+model.id);
@@ -337,7 +379,23 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
   const evidence=readWorkspaceReviewEvidence(workspace),paths=evidence.modifiedFiles.map(file=>file.path);
   assertNoSensitiveReviewPaths([...evidence.modifiedFiles.map(file=>file.path),...evidence.candidateFiles.map(file=>file.path)]);
   if(paths.length===0){const result={status:"not-required",reason:"El snapshot no contiene cambios revisables.",candidate:evidence.candidate};closeWorkspace();context.ui.notify(JSON.stringify(result,null,2),"info");return result;}
-  const consent=await context.ui.confirm(judgmentDay?"Autorizar dos jueces independientes Judgment Day?":fourR?"Autorizar cuatro solicitudes de revisión 4R?":adaptive?`Autorizar ${selectedLenses.length} revisiones proporcionales?`:"Enviar el diff al modelo revisor?",[
+  // Evidence mode validates the declared scope and candidate before consuming
+  // the nonce. It may replace only the consent dialog; it grants no write,
+  // acceptance, merge or delivery permission.
+  let declaredAuthorization:{authorizationId:string;mode:"evidence-declared"}|undefined;
+  if(declaredEvidence){
+   const untrackedSet=new Set(evidence.repositoryState.intendedUntracked);
+   assertEvidenceAuthorization(declaredEvidence,{
+    repositoryRoot:projectRoot,candidateRevision:evidence.candidate.revision,
+    judges:[...declaredEvidence.judges],
+    reviewPaths:paths.filter(path=>!untrackedSet.has(path)),
+    untrackedPaths:evidence.repositoryState.intendedUntracked
+   });
+   assertContextCurrent();await assertOddCurrent();assertReviewSessionOpen(workspace.session);
+   const consumed=await consumeEvidenceAuthorization(declaredEvidence,process.env,context.signal);
+   declaredAuthorization={authorizationId:consumed.authorizationId,mode:"evidence-declared"};
+  }
+  const consent=declaredAuthorization?true:await confirmDialog(judgmentDay?"Autorizar dos jueces independientes Judgment Day?":fourR?"Autorizar cuatro solicitudes de revisión 4R?":adaptive?`Autorizar ${selectedLenses.length} revisiones proporcionales?`:"Enviar el diff al modelo revisor?",[
    judgmentDay?"Pi enviará el mismo diff en DOS llamadas separadas a dos modelos independientes (posible coste por llamada):":fourR?"Pi enviará el mismo diff en CUATRO llamadas separadas a los modelos indicados abajo (posible coste por llamada):":adaptive?`Pi enviará el mismo diff en ${selectedLenses.length} llamadas separadas (posible coste por llamada):`:"Pi enviará el diff completo del candidato a:",
    reviewerId,
    "",
@@ -354,7 +412,7 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
   revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
   if(judgmentDay){
    assertContextCurrent();await assertOddCurrent();assertReviewSessionOpen(workspace.session);
-   const report=await runJudgmentDay({registry,author,judgeA:judges![0],judgeB:judges![1],evidence,requirements,...(context.signal?{signal:context.signal}:{}),validateBeforeJudge:async()=>{await assertOddCurrent();assertContextCurrent();assertReviewSessionOpen(workspace.session);revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});}});
+   const report=await runJudgmentDay({registry,author,judgeA:judges![0],judgeB:judges![1],requireVendorDiversity:process.env.ASEN_REQUIRE_VENDOR_DIVERSITY==="1",evidence,requirements,...(context.signal?{signal:context.signal}:{}),validateBeforeJudge:async()=>{await assertOddCurrent();assertContextCurrent();assertReviewSessionOpen(workspace.session);revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});}});
    await assertOddCurrent();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
    assertContextCurrent();
@@ -388,11 +446,13 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
     status:report.status,requestId:report.requestId,candidate:evidence.candidate,judges:report.judges,
     findings:visible,omittedFindings:report.findings.length-visible.length,
     acceptance:report.acceptance,deliveryAuthority:report.deliveryAuthority,autoMerge:report.autoMerge,
-    fixAgent:report.fixAgent,fixHandoff,fixStorage,...(fixProposalId?{fixProposalId}:{}),nativeRddAdmission:"not-attempted",verificationAdvice
+    fixAgent:report.fixAgent,fixHandoff,fixStorage,...(fixProposalId?{fixProposalId}:{}),...(declaredAuthorization?{authorization:declaredAuthorization}:{}),nativeRddAdmission:"not-attempted",verificationAdvice
    });
    closeWorkspace();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
-   assertContextCurrent();context.ui.notify(JSON.stringify(result,null,2),report.status==="analysis-complete"?"info":"error");
+   assertContextCurrent();
+   if(declaredAuthorization)await writeEvidenceReport(process.env,result);
+   context.ui.notify(JSON.stringify(result,null,2),report.status==="analysis-complete"?"info":"error");
    return result;
   }
   if(specialized){
@@ -416,7 +476,7 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
       verdict:report.verdict,findingsCount:report.findings.length})),
     findings:visible,omittedFindings:bundle.findings.length-visible.length,
     acceptance:"not-accepted",deliveryAuthority:false,nativeRddAdmission:"not-attempted",
-    ...(adaptive?{independentVerification:assessed.severity==="high"?"required-not-run":"not-required"}:{}),verificationAdvice
+    ...(adaptiveSelection?{independentVerification:adaptiveSelection.requiresIndependentVerification?"required-not-run":"not-required"}:{}),verificationAdvice
    });
    closeWorkspace();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
@@ -659,7 +719,10 @@ export function registerOrdinaryReviewCommand(register:(name:string,command:Revi
    if(!readOddTodos)return Promise.resolve({status:"unavailable",reason:"ODD Todo store is not enabled"});
    return (async()=>{
     const manager=context.sessionManager,sessionId=manager?.getSessionId?.(),cwd=context.cwd;
-    if(!sessionId||!context.hasUI||!cwd||context.signal?.aborted)
+    // Declared evidence also unlocks a Judgment Day Todo review without UI;
+    // every other Todo mode keeps the interactive requirement.
+    const todoEvidence=oddMatch[2]==="judgment-day"?await loadEvidenceAuthorization(process.env):undefined;
+    if(!sessionId||!cwd||context.signal?.aborted||(!todoEvidence&&!context.hasUI))
      throw new Error("ODD review needs the active Pi UI session");
     const projectId=realpathSync(cwd),identity={sessionId,projectId};
     const validate=()=>{
@@ -745,3 +808,4 @@ export function registerOrdinaryReviewCommand(register:(name:string,command:Revi
   pending.set(request.requestId,request);return request;
  }});
 }
+

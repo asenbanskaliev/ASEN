@@ -173,13 +173,12 @@ test("D4 admite binding genuino una vez y recupera datos sin emitir procedencia"
  for(const other of [{...v.candidate,id:"otro"},{...v.candidate,repository:"otro"},{...v.candidate,revision:"f".repeat(40)},{...v.candidate,createdAt:"otro"}])await assert.rejects(()=>loadEvidence(path,other,key),/mismatch/);
  await assert.rejects(()=>loadEvidence(path,v.candidate,randomBytes(32)),/integrity/);
  assert.equal(Object.isFrozen(restored.forCandidate(v.candidate)[0]!.defect!.runtimeJourney.command),true);
- const hook='data:text/javascript,import{registerHooks}from"node:module";registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.endsWith(".js"))return n(s.slice(0,-3)+".ts",c);throw e}}})';
  const childCode=`import assert from "node:assert/strict";import{EvidenceStore,loadEvidence}from ${JSON.stringify(new URL("../src/evidence/store.ts",import.meta.url).href)};
  const c=JSON.parse(process.env.ASEN_D4_CANDIDATE);
  const s=await loadEvidence(process.env.ASEN_D4_PATH,c,Buffer.from(process.env.ASEN_D4_KEY,"hex"));
  const item=s.forCandidate(c)[0];
  assert.throws(()=>new EvidenceStore().addDefectIntake(c,item.defect),/genuine/);console.log(JSON.stringify({items:s.forCandidate(c).length,kind:item.kind,live:false}));`;
- const output=execFileSync(process.execPath,["--experimental-transform-types","--import",hook,"--input-type=module","-e",childCode],{encoding:"utf8",stdio:["ignore","pipe","pipe"],env:{...process.env,ASEN_D4_CANDIDATE:JSON.stringify(v.candidate),ASEN_D4_PATH:path,ASEN_D4_KEY:key.toString("hex")}});
+ const output=execFileSync(process.execPath,["--import","tsx","--input-type=module","-e",childCode],{encoding:"utf8",stdio:["ignore","pipe","pipe"],env:{...process.env,ASEN_D4_CANDIDATE:JSON.stringify(v.candidate),ASEN_D4_PATH:path,ASEN_D4_KEY:key.toString("hex")}});
  assert.deepEqual(JSON.parse(output),{items:1,kind:"defect-intake",live:false});
 });
 test("D4 consume el binding antes de rechazar identidad inválida",async(t:TestContext)=>{

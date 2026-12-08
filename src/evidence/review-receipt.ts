@@ -16,9 +16,14 @@
  *   pattern as the agent store receipt key (agent-store.ts).
  */
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdir, open, readFile, writeFile } from "node:fs/promises";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { link, lstat, mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { readBoundedOrdinaryFile } from "../io/bounded-file.js";
+import { withExclusiveFileLock } from "../io/exclusive-file-lock.js";
+
+/** Cota de un recibo firmado. Un recibo real ocupa unos pocos KiB. */
+const MAX_REVIEW_RECEIPT_BYTES = 64 * 1024;
 
 export interface TestSuiteOutcome {
   readonly total: number;
@@ -338,8 +343,40 @@ export async function writeReviewReceipt(
   await mkdir(storageDir, { recursive: true });
   const targetPath = join(storageDir, `${receipt.commitSha}.json`);
   const content = JSON.stringify(receipt, null, 2) + "\n";
-  await writeFile(targetPath, content, { encoding: "utf8", mode: 0o644 });
-  return targetPath;
+  if (Buffer.byteLength(content, "utf8") > MAX_REVIEW_RECEIPT_BYTES) {
+    throw new Error("Review receipt exceeds its size bound");
+  }
+  // El recibo es prueba autenticada de un commit concreto: no se sobrescribe ni
+  // se escribe a través de un enlace. La comprobación y la escritura van bajo el
+  // mismo bloqueo entre procesos, para que dos escritores no se pisen.
+  return await withExclusiveFileLock(targetPath, async () => {
+    let existing: string | undefined;
+    try {
+      const current = await lstat(targetPath);
+      if (current.isSymbolicLink() || !current.isFile()) {
+        throw new Error("Review receipt path is not an ordinary file");
+      }
+      if (current.size > MAX_REVIEW_RECEIPT_BYTES) {
+        throw new Error("Existing review receipt exceeds its size bound");
+      }
+      existing = (await readBoundedOrdinaryFile(targetPath, MAX_REVIEW_RECEIPT_BYTES)).toString("utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    if (existing !== undefined) {
+      if (existing !== content) {
+        throw new Error(`Review receipt conflict: ${receipt.commitSha} already holds different authenticated content`);
+      }
+      return targetPath;
+    }
+    // Publicación sin sobrescritura: el enlace falla si el destino ya existe,
+    // así un escritor que no comparte el bloqueo no puede pisar el recibo.
+    const temporary = `${targetPath}.tmp-${randomUUID()}`;
+    const handle = await open(temporary, "wx", 0o600);
+    try { await handle.writeFile(content, "utf8"); await handle.sync(); } finally { await handle.close(); }
+    try { await link(temporary, targetPath); } finally { await unlink(temporary).catch(() => undefined); }
+    return targetPath;
+  });
 }
 
 export async function readReviewReceipt(
@@ -352,7 +389,8 @@ export async function readReviewReceipt(
 
   const targetPath = join(storageDir, `${commitSha.toLowerCase()}.json`);
   try {
-    const raw = await readFile(targetPath, "utf8");
+    // Un lector nunca debe seguir un enlace ni aceptar un archivo gigante.
+    const raw = (await readBoundedOrdinaryFile(targetPath, MAX_REVIEW_RECEIPT_BYTES)).toString("utf8");
     const parsed = JSON.parse(raw);
     if (!isPersistableReceipt(parsed)) return null;
     if (parsed.signature.startsWith(HMAC_PREFIX) &&
@@ -362,3 +400,7 @@ export async function readReviewReceipt(
     return null;
   }
 }
+
+
+
+

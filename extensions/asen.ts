@@ -19,7 +19,7 @@ import type {MemoryContext} from "../src/memory/context.js";import type {MemoryS
 import {SqliteMemoryStore} from "../src/memory/sqlite-store.js";
 import {ASEN_MEMORY_GUIDANCE,ASEN_MEMORY_GUIDANCE_SECTION,ASEN_MEMORY_TOOL_NAMES,createPiMemoryBinding,finishPiMemorySession,preparePrivateMemoryDirectory,projectMemoryContext,registerPiMemoryTools,type PiMemoryBinding,type PiMemoryStore} from "../src/memory/pi-integration.js";
 import type {TaskEvent} from "../src/runtime/task-replay.js";
-import {ALL_INTERACTION_TOOL_NAMES,registerInteractionTools} from "../src/interaction/pi-tools.js";
+import {ALL_INTERACTION_TOOL_NAMES,CANONICAL_INTERACTION_TOOL_NAMES,registerInteractionTools} from "../src/interaction/pi-tools.js";
 import {createLocalBashOperations,type ToolDefinition} from "@earendil-works/pi-coding-agent";
 import {ASEN_CODEGRAPH_TOOL_NAME,registerCodeGraphTools,type CodeIntelligenceOptions} from "../src/interaction/code-intelligence.js";
 import {buildStatus,statusLines,type AsenStatusInput} from "../src/runtime/ui/status.js";
@@ -3043,7 +3043,15 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
   try{
    validatePiExecutionContext(ctx);
    // Pi's public inventory methods can exist before their runtime is initialized; read them only here.
-   validatePiRegistrationCollisions(pi,commandNames,toolNames);
+    // Los nombres canonicos (ask_user_choice/ask_user_question) son alias de
+    // compatibilidad: si el host ya los ofrece, ASEN conserva los suyos
+    // (asen_ask_choice/asen_ask_question) y no debe impedir el arranque.
+    // Nombres de compatibilidad: los alias canonicos y `codegraph` pueden
+    // estar ya ofrecidos por otra extension del host. ASEN conserva sus
+    // nombres propios (asen_*) como obligatorios y unicos, pero no impide
+    // arrancar por un nombre que el host ya sirve.
+    const optionalNames=[...CANONICAL_INTERACTION_TOOL_NAMES,ASEN_CODEGRAPH_TOOL_NAME] as readonly string[];
+    validatePiRegistrationCollisions(pi,commandNames,toolNames.filter(name=>!optionalNames.includes(name)));
    const facade=createAsenExtension({...dependencies,contextGuidanceVariant,permissionSession,resolveParentDelegationMode,autoPermissionReview:autoReview,
     autoPermissionStatus:()=>autoPermission.status(),backgroundExecutor,enableAgentRuntime:dependencies.enableAgentRuntime??true,enableTodoRuntime:dependencies.enableTodoRuntime??true,enableWorkspaceRuntime:dependencies.enableWorkspaceRuntime??true,enableMemoryRuntime:dependencies.enableMemoryRuntime??true,deferSessionStart:true})({
     on:(event,handler)=>pi.on(event as any,(...args:any[])=>{
@@ -3095,4 +3103,5 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
 export default function asen(pi:ExtensionAPI):void{
  createPiExtension()(pi);
 }
+
 

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawn,spawnSync} from "node:child_process";
-import {chmodSync,mkdirSync,mkdtempSync,readFileSync,rmSync,unlinkSync,writeFileSync} from "node:fs";
+import fs,{chmodSync,mkdirSync,mkdtempSync,readFileSync,rmSync,unlinkSync,writeFileSync} from "node:fs";
+import {syncBuiltinESMExports} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -274,4 +275,30 @@ test("F4-B expired, malformed or repeated Writer retry grants cannot revive an i
   const rows=journal.load("s",root);
   assert.equal(rows.filter(row=>row.originalJobId==="original").length,1);
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+
+test("el reclamo de reintento sobrevive a una denegación transitoria del reemplazo en Windows",t=>{
+ if(process.platform!=="win32"){t.skip("La denegación EPERM del reemplazo sólo aplica a Windows");return;}
+ const root=mkdtempSync(join(tmpdir(),"asen-retry-rename-"));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const file=join(root,"jobs.json"),moduleUrl=pathToFileURL(join(process.cwd(),"src/runtime/agents/background-job-journal.ts")).href;
+ const script=`
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {syncBuiltinESMExports} from "node:module";
+const file=process.env.ASEN_TEST_JOURNAL,root=process.env.ASEN_TEST_ROOT;
+const {BackgroundJobJournal}=await import(process.env.ASEN_TEST_MODULE);
+const journal=new BackgroundJobJournal(file),now=new Date().toISOString();
+journal.record({id:"original",sessionId:"s",projectId:root,command:"original-command",mode:"background",state:"running",createdAt:now,updatedAt:now,exitCode:null,eventCount:0,tail:[]});
+const original=fs.renameSync;let denials=0;
+fs.renameSync=function(from,to){if(to===file&&denials===0){denials+=1;throw Object.assign(new Error("injected EPERM"),{code:"EPERM"});}return original(from,to);};
+syncBuiltinESMExports();
+const claim=journal.claimInterruptedForRetry({sessionId:"s",projectId:root,interruptedJobId:"original",newJobId:"retry-1",authorizedCommand:"safe-command",authorizationId:"fresh-approval",operationDigest:"a".repeat(64),expectedHead:"b".repeat(40),allowedPaths:["allowed.txt"],authorizationExpiresAt:new Date(Date.now()+60000).toISOString()});
+assert.equal(claim.id,"retry-1");
+assert.equal(denials,1,"el primer reemplazo debe ser denegado y reintentado");
+assert.ok(new BackgroundJobJournal(file).load("s",root).some(row=>row.id==="retry-1"),"el reclamo debe quedar durable");
+`;
+ const result=spawnSync(process.execPath,["--import","tsx","--input-type=module","-e",script],{cwd:process.cwd(),env:{...process.env,ASEN_TEST_JOURNAL:file,ASEN_TEST_ROOT:root,ASEN_TEST_MODULE:moduleUrl},encoding:"utf8",timeout:60000});
+ assert.equal(result.status,0,`${result.stderr||result.error?.message||"unknown error"}`);
 });

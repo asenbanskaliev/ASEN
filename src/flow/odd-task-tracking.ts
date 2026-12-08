@@ -53,7 +53,7 @@ export async function trackOddTask(contract:OddExecutionContract,context:MemoryC
  const binding=oddExecutionBinding(contract);
  if(claims.has(contract))throw new Error("ODD tracking contract already consumed");claims.add(contract);
  // Read-only work never reads a task artifact or invokes persistence, even when substantial.
- if(contract.readOnly||!contract.substantial)return undefined;
+ if(!contract.requiresTodo)return undefined;
  if(!(context instanceof MemoryContext)||context.projectId!==binding.facts.repositoryIdentity)throw new Error("ODD tracking memory project mismatch");
  const state=progress(input,binding.facts.taskIdentity,binding.facts.repositoryIdentity),document=await documentBytes(binding.facts.repositoryIdentity,documentPath);
  if(state.taskEvents?.length&&state.taskEvents[0]?.sessionId!==context.sessionId)throw new Error("ODD task event session mismatch");
@@ -64,7 +64,7 @@ export async function trackOddTask(contract:OddExecutionContract,context:MemoryC
 /** Reconstructs TODO/resume only after exact live binding and task-document byte validation. No authority is restored. */
 export async function resumeOddTask(contract:OddExecutionContract,store:Pick<MemoryStore,"get">,context:MemoryContext):Promise<Readonly<TrackingRecord>|undefined>{
  const binding=oddExecutionBinding(contract);
- if(contract.readOnly||!contract.substantial)return undefined;
+ if(!contract.requiresResume)return undefined;
  if(!(context instanceof MemoryContext)||context.projectId!==binding.facts.repositoryIdentity)throw new Error("ODD tracking memory project mismatch");
  const sessionId=context.sessionId;
  const {facts,candidate}=binding,id=`odd-task-${digest(JSON.stringify([facts.repositoryIdentity,facts.taskIdentity,candidate.id]))}`,item=store.get(id);
@@ -83,7 +83,7 @@ export async function resumeOddTask(contract:OddExecutionContract,store:Pick<Mem
 
 /** Append a validated replay event to the same durable MemoryStore record used by ODD resume. */
 export async function appendOddTaskEvent(contract:OddExecutionContract,context:MemoryContext,store:Pick<MemoryStore,"get">,event:TaskEvent):Promise<Readonly<TrackingRecord>|undefined>{
- const binding=oddExecutionBinding(contract);if(contract.readOnly||!contract.substantial)return undefined;
+ const binding=oddExecutionBinding(contract);if(!contract.requiresTodo)return undefined;
  if(!(context instanceof MemoryContext)||context.projectId!==binding.facts.repositoryIdentity)throw new Error("ODD tracking memory project mismatch");
  const {facts,candidate}=binding,id=`odd-task-${digest(JSON.stringify([facts.repositoryIdentity,facts.taskIdentity,candidate.id]))}`,item=store.get(id);
  if(!item||item.projectId!==context.projectId||item.kind!=="decision"||item.topic!=="odd-task-tracking-v1")throw new Error("ODD task record is unavailable");
@@ -100,3 +100,4 @@ export async function appendOddTaskEvent(contract:OddExecutionContract,context:M
  context.rememberIfUnchanged(item,{id:item.id,kind:item.kind,topic:item.topic,content:JSON.stringify(updated),createdAt:item.createdAt});
  return Object.freeze(updated);
 }
+

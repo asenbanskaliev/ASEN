@@ -189,3 +189,23 @@ test("B+: dos nombres del mismo modelo NVIDIA no forman una pareja de jueces",as
  await assert.rejects(()=>runJudgmentDay({registry:actual,author,judgeA,judgeB,evidence,requirements:"Comprobar independencia"}),/distinct independent/u);
  assert.equal(calls,0);closeWorkspaceReview(workspace);
 });
+
+test("la diversidad de fabricante es opt-in y rechaza dos modelos del mismo fabricante sin llamar al modelo",async t=>{
+ const {workspace,evidence}=fixture(t),models=registry();
+ await assert.rejects(()=>runJudgmentDay({registry:models.value,author,judgeA:a,judgeB:b,requireVendorDiversity:true,
+  evidence,requirements:"Verify exact candidate"}),/different manufacturers/u);
+ assert.deepEqual(models.calls,[],"no se gasta ninguna llamada");
+ closeWorkspaceReview(workspace);
+});
+test("la diversidad de fabricante opt-in acepta fabricantes distintos",async t=>{
+ const {workspace,evidence}=fixture(t),models=registry();
+ const other={provider:"other",id:"judge-b"};
+ const reg={...models.value,getAvailable:()=>[author,a,other],hasConfiguredAuth:()=>true};
+ const result=await runJudgmentDay({registry:reg,author,judgeA:a,judgeB:other,requireVendorDiversity:true,
+  evidence,requirements:"Verify exact candidate"});
+ assert.equal(result.status,"analysis-complete");
+ assert.equal(result.judges.length,2);
+ closeWorkspaceReview(workspace);
+});
+
+

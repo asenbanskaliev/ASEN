@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
 import {inspectSelectedCandidateGitTree,type ScopedWorkspaceReviewTree} from "./review-tree-inspection.js";
-import {openScopedWorkspaceReviewSession,bindReviewSessionWorkspaceSource,type ReviewSession,assertReviewSessionOpen,closeReviewSession} from "./review-session.js";
+import {openScopedWorkspaceReviewSession,bindReviewSessionWorkspaceSource,type ReviewSession,assertReviewSessionOpen,assertReviewSessionViewBinding,closeReviewSession} from "./review-session.js";
 import {captureWorkspaceReviewProjection,diffWorkspaceReviewProjection,isWorkspaceReviewProjectionGenuine,type WorkspaceReviewProjection,type WorkspaceReviewProjectionRequest,type WorkspaceCorrectionConstraint} from "./workspace-review-projection.js";
 export {WorkspaceReviewScopeError} from "./workspace-review-projection.js";
 import {isProxy} from "node:util/types";
@@ -79,7 +79,7 @@ export function openWorkspaceReview(input:WorkspaceReviewSessionInput,selection?
  const parentIsInside=relativeParent===""||(!isAbsolute(relativeParent)&&relativeParent!==".."&&!relativeParent.startsWith(".."+sep));
  if(parentIsInside)throw new Error("Workspace review view parent must be outside the repository");
  const projectionRequest=Object.freeze({repositoryRoot:root,intendedUntracked:Object.freeze([...input.intendedUntracked])});
- const projection=captureWorkspaceReviewProjection(projectionRequest,selected,correction);
+  const projection=captureWorkspaceReviewProjection(projectionRequest,selected,correction,true);
  const {session,manifest}=openScopedWorkspaceReviewSession(projection,parent,input.risk);
  try{
   const requestId=createHash("sha256").update("asen.workspace-review.v1\0").update(JSON.stringify({
@@ -92,7 +92,7 @@ export function openWorkspaceReview(input:WorkspaceReviewSessionInput,selection?
    requestId,sessionId:input.sessionId,reviewerId:input.reviewerId,revision:projection.candidateTree,
    treeIdentity:projection.candidateTree,parentIdentity:projection.baseCommit??projection.baseTree,
   });
-  assertReviewSessionOpen(session);
+  assertReviewSessionViewBinding(session);
   const result=Object.freeze({requestId,session,projection,manifest});
   liveWorkspaceReviews.set(result,{session,projection,manifest,request:projectionRequest,requestId,sessionId:input.sessionId,reviewerId:input.reviewerId});
   return result;

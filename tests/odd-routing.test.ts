@@ -203,3 +203,18 @@ test("riesgos mal formados y duplicados no permiten plan ni autorizaciones",()=>
   Array.from({length:7},(_,i)=>({item:i+1,reason:"Exceso"}))
  ])assert.throws(()=>deriveOddFacts(request({namedRisks:risks as NonNullable<OddRoutingRequest["namedRisks"]>})));
 });
+
+test("los riesgos 4 y 5 solo se infieren desde operaciones explicitas",()=>{
+ const concurrency=deriveOddFacts(request({riskOperations:["concurrent_shared_state"]}));
+ assert.deepEqual(concurrency.namedRisks.map(risk=>risk.item),[4]);
+ const delivery=deriveOddFacts(request({riskOperations:["external_write"]}));
+ assert.deepEqual(delivery.namedRisks.map(risk=>risk.item),[5]);
+ const git=deriveOddFacts(request({riskOperations:["destructive_git"]}));
+ assert.deepEqual(git.namedRisks.map(risk=>risk.item),[5]);
+ const parallel=deriveOddFacts(request({riskOperations:[],taskUnits:[
+  {id:"a",objective:"uno",estimatedMinutes:40,dependsOn:[]},
+  {id:"b",objective:"dos",estimatedMinutes:40,dependsOn:[]},
+ ]}));
+ assert.deepEqual(parallel.namedRisks,[] ,"dos unidades independientes no infieren concurrencia");
+ assert.equal(parallel.independentUnits,2);
+});
