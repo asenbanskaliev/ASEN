@@ -27,7 +27,7 @@
 | A9 | Sólo se infieren los riesgos 1/2/3/6: concurrencia (4) y entrega/entorno (5) dependen de que el modelo los declare (`src/flow/odd-routing.ts:216-220`) | regla de inferencia para 4 y 5, o justificación explícita de por qué no se infieren |
 | A10 | Dos jueces pueden compartir proveedor (`src/review/judgment-day.ts:29`) | exigir diversidad de proveedor o declarar que la independencia es sólo de identidad |
 | A11 | El límite durable de dos rondas no está cableado a la ruta viva (`dual-rejudgment.ts` sólo en pruebas) | cablear el ledger o retirar la afirmación de límite durable |
-| A12 | `routineWaiver` permite ignorar `delivery.blocked` en yolo (`src/security/primary-tool-policy.ts:143-146`) mientras la ayuda dice lo contrario (`extensions/asen.ts:1452-1453`) | alinear comportamiento y texto; prueba negativa |
+| A12 | `routineWaiver` vs ayuda | **CERRADO 08/12: falso positivo.** La ayuda (asen.ts:1452) admite la excepción YOLO («when the host guard admits it») y el código la implementa en `primary-tool-policy.ts:140-146`. No hay contradicción; no se cambia comportamiento |
 | A13 | «Pregunta única» del Clarifier es texto de prompt, no invariante (`natural-plan-tool.ts:43-45`) | prueba de comportamiento o aceptación explícita como guía |
 | A14 | No hay prueba del dispatcher real que demuestre el bloqueo del Verifier (E3 es unitaria) | **CERRADO 08/12**: `tests/e3-verificador-bloqueo-dispatcher.test.ts`, 4/4; sin Verifier no hay consentimiento ni agente |
 
@@ -68,8 +68,8 @@
 | E2 | 17: recorrido integral E1 → E2 → E3 → E4/F sin proveedor primero | guion reproducible con recibos. **E4/F no existen hoy**: no hay `scripts/*e4*` ni workflow E4 |
 | E3 | 17: mismo recorrido con modelos reales | autorización explícita + control de consumo |
 | E4 | 18: matriz tres sistemas × cuatro modos sobre el SHA actual | recibos por celda o celdas marcadas como no ejecutadas |
-| E5 | Gate de cierre de 18 clavado a Pi **1.2.0** (`flow-closure-evidence.ts:10,85`) mientras la base fija 1.6.0 | admitir 1.6.0 o fijar la base a 1.2.0; una sola fuente de verdad |
-| E6 | El job de cierre puede quedar verde sin ensayo (`ci.yml:530` + `accepted:false` fijo) | distinguir «sin ejecución» de «ejecución fallida» |
+| E5 | Gate de cierre de 18 clavado a Pi **1.2.0** | **CERRADO 08/12**: la matriz exige una única versión soportada (1.2.0 o 1.6.0) y mezclar versiones bloquea. `flow-closure-evidence.test.ts` 8/8 |
+| E6 | El job de cierre puede quedar verde sin ensayo | **CERRADO 08/12: falso positivo parcial.** Exige 12 celdas Pi reales y `point18.status=evidence-ready...`; que 16/17 estén bloqueados es el diseño correcto sin proveedor |
 | E7 | M6 sin código de attestation (`attestation|sigstore|oidc` en `src` = 0) | implementar o declarar la procedencia como no criptográfica |
 | E8 | CTX-3 deduplica sólo dentro de 15 min y no mide ahorro de contexto inyectado | métrica de ahorro o aceptación explícita del límite |
 | E9 | CTX-6 tiene selector reversible pero sin auditor independiente ni medición | auditoría y CI del SHA exacto |
@@ -106,3 +106,5 @@ No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo fac
 | G1 | Publicar `development/asen-local` y abrir PR | autorización del propietario |
 | G2 | Revisión independiente del SHA final | informe con hallazgos resueltos |
 | G3 | Dictamen final de la matriz 30 | `globalFull:true` sólo con evidencia completa |
+
+
