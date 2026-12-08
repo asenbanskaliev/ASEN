@@ -51,6 +51,10 @@
 - El fallo era real, no ambiental: `background-job-journal` usaba `renameSync` sobre un destino que otro proceso puede tener abierto; en Windows eso devuelve `EPERM`. Corregido reutilizando el esquema de reintento acotado ya vigente en `src/io/atomic-write.ts`. Archivo afectado: `src/runtime/agents/background-job-journal.ts`.
 - Tras la corrección, `tests/background-job-journal.test.ts` da 14/14 en tres ejecuciones consecutivas.
 - `node-pty` y `esbuild` cargan correctamente pese al aviso de `allowScripts` del instalador.
+- `tests/rdd-reproduction.test.ts` usaba `--experimental-transform-types`, eliminado en Node 26; corregido a `--import tsx` → **24/24**.
+- Nueva prueba de integración del Verifier en el dispatcher real: **4/4** (sin Verifier no hay consentimiento, ni agente, ni cambio de diario).
+- Sustitución de checkpoint de revisión: defecto reproducido en RED y cerrado en GREEN (**11/11** con las pruebas de checkpoint). Los bytes ya se leen de un descriptor con identidad verificada.
+- `tests/skill-lifecycle.test.ts` usaba la misma opción eliminada de Node; corregido → **12/12**. No quedan más apariciones.
 
 ## 5. Cambios locales (commits en `development/asen-local`)
 
@@ -60,6 +64,8 @@
 | `102899e` | el mismo reintento aplicado a `claimInterruptedForRetry` + prueba con denegación inyectada |
 | `bb7a355` | presupuesto de detección de 120 s en las pruebas de marcadores de conflicto |
 | `b558c02` | aislamiento de tres pruebas pesadas en el planificador de pruebas de Windows + anexos de auditoría |
+| `1f99a70` | bloqueo del Verifier probado en el dispatcher real + compatibilidad de `rdd-reproduction` con Node 26 |
+| `cce8808` | checkpoint de revisión ligado a la identidad del descriptor (B5) + `skill-lifecycle` compatible con Node 26 |
 
 ## 6. Documentos de este registro
 
