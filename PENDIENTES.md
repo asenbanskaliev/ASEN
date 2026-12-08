@@ -65,8 +65,8 @@
 | ID | Pendiente | Cierre |
 |---|---|---|
 | E1 | 16: medición A/B comparable (tiempo, tokens, calidad, coste) | serie con mismo SHA y condiciones; coste desconocido declarado como `unknown` |
-| E2 | 17: recorrido integral E1 → E2 → E3 → E4/F sin proveedor primero | guion reproducible con recibos. **E4/F no existen hoy**: no hay `scripts/*e4*` ni workflow E4 |
-| E3 | 17: mismo recorrido con modelos reales | autorización explícita + control de consumo |
+| E2 | 17/E4: ensayos reales y comparación controlada (plan §E4: 3 repeticiones, coste real o `unknown`) | **BLOQUEADO POR AUTORIZACIÓN**: requiere proveedores reales y presupuesto. El comparador A/B existe (`agent-flow-ab-comparison.ts`); no hay script de E4 |
+| E3 | 17/F: auditoría independiente final (plan §F) | **BLOQUEADO**: exige auditor externo y 0 hallazgos graves sobre un SHA final, además de CI completo en tres sistemas |
 | E4 | 18: matriz tres sistemas × cuatro modos sobre el SHA actual | recibos por celda o celdas marcadas como no ejecutadas |
 | E5 | Gate de cierre de 18 clavado a Pi **1.2.0** | **CERRADO 08/12**: la matriz exige una única versión soportada (1.2.0 o 1.6.0) y mezclar versiones bloquea. `flow-closure-evidence.test.ts` 8/8 |
 | E6 | El job de cierre puede quedar verde sin ensayo | **CERRADO 08/12: falso positivo parcial.** Exige 12 celdas Pi reales y `point18.status=evidence-ready...`; que 16/17 estén bloqueados es el diseño correcto sin proveedor |
@@ -106,5 +106,6 @@ No las tomo por mi cuenta porque cambian comportamiento, seguridad o consumo fac
 | G1 | Publicar `development/asen-local` y abrir PR | autorización del propietario |
 | G2 | Revisión independiente del SHA final | informe con hallazgos resueltos |
 | G3 | Dictamen final de la matriz 30 | `globalFull:true` sólo con evidencia completa |
+
 
 
