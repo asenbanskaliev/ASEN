@@ -58,3 +58,23 @@
 Ningún objetivo se ha elevado por CI verde ni por existir código. Los cierres de esta tanda son sólo los que tienen prueba observada.
 
 
+
+## Confirmación de los 12 campos huérfanos (08/12/2026)
+
+Pregunta: ¿alguno deja una funcionalidad **necesaria** sin ejecutar?
+
+| Campo | ¿Deja algo necesario sin ejecutar? | Quién lo cubre de verdad |
+|---|---|---|
+| `requiresIndependentVerification` | No | El despacho exige Verifier con riesgo nombrado (`plan-risk-verifier-binding`, prueba de integración). El flag alimenta el informe |
+| `requiresFreshOddPlan` | No | `requiredAction:"new-odd-plan"` se persiste y valida en el diario |
+| `independentVerifier`/`writerSelfVerification`/`structuralReadbackOnly` | No | Son diagnóstico dentro de `verificationAdvice`; la decisión real la toma el despacho |
+| `requiresTodo`/`requiresResume`/`requiresFullMemoryMirror`/`artifactPolicy` | No | `readOnly` y `substantial` gobiernan `trackOddTask`; las banderas son redundantes |
+| `changeNature` | No | `outcome` se decide por `reasons`; la clasificación no altera el ciclo |
+| `requiresUserInstruction` | No | El handoff de Fix exige consentimiento Writer nuevo por otra vía |
+| `filesTouched`/`nonTrivialWrites` | No | Se recalculan desde `scope.expectedPaths` |
+| `ReviewPlan.status` | No | Constante descriptiva |
+| `isTreeAlreadyVerified`/`isTreeVerifiedLegacy` | No | Producción usa `readReceiptState`; el legacy está marcado como no seguro |
+| `requiresNewConsent` | No | El consentimiento se exige en el plan/draft |
+| `RuntimeRoutingMetadata.actual` | No | Contrato de salida con valor fijo `"unknown"` |
+
+**Conclusión:** ninguno deja una función necesaria sin ejecutar. Hay dos promesas duplicadas por controles reales, tres campos de diagnóstico y varios campos muertos que conviene limpiar **sin prisa** y con prueba de no-regresión. No se elimina nada en esta tanda.
