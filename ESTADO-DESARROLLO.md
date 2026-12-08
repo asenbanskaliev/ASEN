@@ -1,0 +1,64 @@
+# ASEN — Estado del desarrollo local
+
+**Actualizado:** 08/12/2026 · **Responsable:** desarrollo autónomo local · **Carpeta:** `C:\ASEN-DEVELOPER`
+**Estado global:** `globalFull:false` (ninguna fila se eleva sin evidencia real sobre el mismo SHA).
+
+## 1. Base de trabajo
+
+| Elemento | Valor |
+|---|---|
+| Repositorio | https://github.com/asenbanskaliev/ASEN |
+| Clon | completo, `--no-single-branch`, sin historial superficial |
+| Rama local | `development/asen-local` |
+| Commit base | `30836b90f931c679b5c6fc22bc42efd2f2da8691` (03/12/2026) |
+| Origen del base | PR #179 «Candidato E: consolidar P04, CTX-3, RPC y CTX-6 sobre #163», punta de `feat/asen-equipo-E-E1-g2-integracion-p04-ctx-rpc-20261203` |
+| Base del PR #179 | `feat/asen-equipo-E-M3-M4-g2-consolidacion-20261128` (PR #163) |
+| Estado del PR #179 | abierto, no borrador, `MERGEABLE`, CI completa en verde, CodeRabbit `COMMENTED` |
+
+`main` **no** se usa como fuente de desarrollo y permanece intacto. Su punta es del 30/10/2026 y está contenida en la historia del candidato.
+
+## 2. Por qué este base
+
+- Es la única rama que ya consolida #163 (M3/M4), #169 (cierre P04), #176 (CTX-3), #177 (RPC) y #178 (CTX-6).
+- Sus comprobaciones CI del SHA exacto están todas en verde (incluye Windows, Linux y macOS, cuatro shards de pruebas en Windows, matriz de soporte Pi y empaquetado).
+- Las ramas posteriores (04/12) son sólo pruebas y documentación de O16/T17 encima de este SHA, no código de producto más avanzado.
+- Las ramas `coordination/asen-t16-*-once-*` y `coordination/asen-megatandas-20261125` **no** son bases válidas: sus commits eliminan el árbol completo del repositorio (≈233.900 líneas) y dejan sólo archivos de evidencia en la raíz. Nunca deben fusionarse.
+
+## 3. Entorno local (Windows)
+
+| Herramienta | Versión | Estado |
+|---|---|---|
+| Windows | win32 | soportado por CI |
+| Git | 2.54.0.windows.1 | OK |
+| GitHub CLI | 2.96.0, cuenta `asenbanskaliev` | autenticado (scopes `repo`, `workflow`, `gist`, `read:org`) |
+| Node.js | 26.13.1 | cumple `engines: >=22` |
+| npm | 12.2.1 | OK |
+| Go | 1.26.2 | presente (el proyecto no lo requiere) |
+| Pi (`pi`) | 1.7.0 global | el proyecto fija `@earendil-works/pi-coding-agent@^0.87.1` |
+| Paquete Pi instalado | 1.6.0 | instalado desde el lock |
+| pnpm / bun | ausentes | no requeridos por el repositorio |
+| `node-pty` | scripts de instalación bloqueados por `allowScripts` | **riesgo abierto**: las rutas PTY/ConPTY pueden no cargar en local |
+
+## 4. Estado verificado hoy
+
+- `npm ci` correcto (129 paquetes).
+- `npm run typecheck` correcto (`tsc --noEmit`, 0 errores).
+- Suite completa: **425 correctas, 1 fallo, 5 omitidas** en el primer corte.
+- El fallo era real, no ambiental: `background-job-journal` usaba `renameSync` sobre un destino que otro proceso puede tener abierto; en Windows eso devuelve `EPERM`. Corregido reutilizando el esquema de reintento acotado ya vigente en `src/io/atomic-write.ts`. Archivo afectado: `src/runtime/agents/background-job-journal.ts`.
+- Tras la corrección, `tests/background-job-journal.test.ts` da 14/14 en tres ejecuciones consecutivas.
+
+## 5. Documentos de este registro
+
+- `PLAN-CONSOLIDACION.md` — clasificación de las 276 ramas y reglas de recuperación.
+- `MATRIZ-30-OBJETIVOS.md` — 18 objetivos + 12 puntos, con evidencia y faltantes.
+- `REGISTRO-AGENTES.md` — equipos A–E, superficies y coordinación.
+- `RESULTADOS-PRUEBAS.md` — evidencia reproducible por comando.
+- `PENDIENTES.md` — cola ordenada de trabajo.
+
+## 6. Reglas vigentes
+
+- Todo el artefacto técnico en español; sin atribución de IA en commits; conventional commits.
+- No se toca `main`; no se publican cambios remotos sin autorización explícita.
+- No se declara un objetivo cerrado sin evidencia actual sobre el SHA indicado.
+- Las pruebas fallidas, omitidas o no ejecutadas se informan tal cual.
+- Primero pruebas sin proveedor; los modelos reales sólo con autorización y con control de consumo.

@@ -1,0 +1,69 @@
+# ASEN — Pendientes
+
+**Actualizado:** 08/12/2026 · Ordenado por dependencia real. Cada ítem indica la evidencia que lo cierra.
+
+## Bloque A — Base y estabilidad (en curso)
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| A1 | Suite completa tras la corrección del diario | `npm test` verde en `development/asen-local` |
+| A2 | `npm run check` (paridad, skills, memoria, frontera upstream) | siete auditorías correctas |
+| A3 | `node-pty`: permitir scripts de instalación o documentar la degradación | PTY/ConPTY operativo o limitación declarada y probada |
+| A4 | Revalidar M1 y M2 sobre el SHA actual | objetivos 01–03 y adicionales 01/02 con evidencia de código y prueba |
+
+## Bloque B — M3/M4 (completar)
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| B1 | G05/P06: contrato versionado v2 con linaje, dictámenes por hallazgo y límite durable de dos rondas | contrato + pruebas sintéticas; v1 intacta |
+| B2 | G05: almacenamiento y cableado autenticados del contrato v2 | flujo E3 consume v2 sin proveedor |
+| B3 | G06: vista de archivos ya rastreados sensibles en el Verifier | prueba negativa de fuga |
+| B4 | G04/P01: independencia real más allá del descriptor solicitado | identidad física del proveedor o limitación explícita aceptada |
+| B5 | M4: el lector de anexos no liga la ruta preparada al descriptor abierto | corrección + prueba de ruta sustituida |
+| B6 | M3: fronteras restantes de P04 (reinicio en cada límite del diario) | matriz de reinicios con conciliación por ID exacto |
+
+## Bloque C — P04 y G02–G07 (estado real)
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| C1 | P04: ensayo de recuperación con dos Writers reales (autorización pendiente) | recibo con dos procesos y cero repeticiones |
+| C2 | G02: presión activa de contexto sobre la base actual | prueba sin inferencia y sin compactación espuria |
+| C3 | G03: recuperación del diario bajo bloqueo transaccional | pruebas de reinicio y rechazo de duplicado |
+| C4 | G07: `/asen-stats --by-day` y `--by-model` sobre la base actual | diferencial de invocaciones previas sin cambios |
+| C5 | G05/P06: rechazo de rejuicio sin linaje verificable | prueba negativa |
+
+## Bloque D — Contexto (CTX)
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| D1 | CTX-3: deduplicación de memoria del proyecto | prueba de repetición exacta + métrica de contexto |
+| D2 | CTX-6: selector reversible de la guía de contexto | reversión verificada sin pérdida de contexto |
+| D3 | CTX-2 modular: medición de tokens en padre e hijos | medición real o declaración de imposibilidad |
+
+## Bloque E — Objetivos 16, 17, 18
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| E1 | 16: medición A/B comparable (tiempo, tokens, calidad, coste) | serie con mismo SHA y condiciones; coste desconocido declarado como `unknown` |
+| E2 | 17: recorrido integral E1 → E2 → E3 → E4/F sin proveedor primero | guion reproducible con recibos |
+| E3 | 17: mismo recorrido con modelos reales | autorización explícita + control de consumo |
+| E4 | 18: matriz tres sistemas × cuatro modos sobre el SHA actual | recibos por celda o celdas marcadas como no ejecutadas |
+
+## Bloque F — Pruebas reales locales en Windows
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| F1 | Arranque real de Pi con la extensión ASEN | sesión iniciada, sin proveedor si es posible |
+| F2 | Comunicación padre ↔ hijos por RPC | petición y respuesta correlacionadas |
+| F3 | Recuperación tras cierre inesperado | sesión reanudada sin duplicar escrituras |
+| F4 | Permisos y confirmaciones | consentimiento exacto y rechazo de ampliación |
+| F5 | Limpieza de procesos y archivos bloqueados | sin huérfanos tras matar el proceso raíz |
+| F6 | Instalación, actualización y desinstalación | ciclo completo desde el paquete |
+
+## Bloque G — Publicación (requiere autorización)
+
+| ID | Pendiente | Cierre |
+|---|---|---|
+| G1 | Publicar `development/asen-local` y abrir PR | autorización del propietario |
+| G2 | Revisión independiente del SHA final | informe con hallazgos resueltos |
+| G3 | Dictamen final de la matriz 30 | `globalFull:true` sólo con evidencia completa |
