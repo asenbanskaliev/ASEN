@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {PRIMARY,OFFLINE_ALTERNATIVE,PROVIDER,startR4Loopback} from "../scripts/r4-loopback-provider.mjs";
 
 const writePath="r4-model-fallback.txt",content="ASEN-R4-FIXTURE";
@@ -47,4 +49,19 @@ test("R4 rechaza peticiones no autorizadas sin ofrecer una escritura",async t=>{
       assert.equal(rejected.status,403);assert.equal(server.receipt().writeOffered,0);
     }finally{await server.close();}
   }
+});
+
+test("R4 CLI rechaza NVIDIA antes de validar el repositorio o leer credenciales",()=>{
+  const entry=fileURLToPath(new URL("../scripts/r4-model-fallback.mjs",import.meta.url));
+  const env=Object.fromEntries(Object.entries(process.env)
+    .filter(([name])=>["path","home","userprofile","systemroot","windir","temp","tmp","tmpdir"].includes(name.toLowerCase())));
+  const sha="a".repeat(40);
+  Object.assign(env,{GITHUB_ACTIONS:"true",GITHUB_RUN_ATTEMPT:"1",ASEN_EXPECTED_SHA:sha,ASEN_R4_NVIDIA_APPROVED_SHA:sha});
+  // No copiar secrets en el subproceso. Marcadores del SHA no pueden habilitar la vía real.
+  const result=spawnSync(process.execPath,["--import","tsx",entry,"--live-nvidia"],
+    {env,encoding:"utf8",timeout:20_000,windowsHide:true});
+  assert.ifError(result.error);
+  assert.equal(result.status,2);
+  assert.equal(result.stdout,"");
+  assert.match(result.stderr,/nvidia-live-disabled/u);
 });
