@@ -106,7 +106,10 @@ function read(raw:string):Document{
  return doc;
 }
 
-export function createFixConsentVerifier(host:Readonly<{publicKey:KeyObject;journal:FixConsentJournal;clock?:()=>number}>){
+type FixConsentHost=Readonly<{publicKey:KeyObject;journal:FixConsentJournal;clock?:()=>number}>;
+type ExpectedFixConsent=Readonly<{purpose:FixConsentPurpose;scope:FixConsentScope}>;
+
+function createVerifier(host:FixConsentHost){
  if(host.publicKey.type!=="public"||host.publicKey.asymmetricKeyType!=="ed25519")
   throw new Error("Se requiere una clave pública Ed25519 fijada por el host");
  const pinnedKey=createPublicKey({key:host.publicKey.export({type:"spki",format:"der"}),type:"spki",format:"der"});
@@ -116,7 +119,7 @@ export function createFixConsentVerifier(host:Readonly<{publicKey:KeyObject;jour
   const now=clock();
   if(!time(now)||now<doc.notBefore||now>=doc.expiresAt)throw new Error("El consentimiento Fix no está vigente");
  };
- return async function verifyAndConsumeFixConsent(raw:string,expected:Readonly<{purpose:FixConsentPurpose;scope:FixConsentScope}>){
+ return async function verifyAndConsumeFixConsent(raw:string,expected:ExpectedFixConsent,recheck?:()=>Promise<void>){
   const doc=read(raw);
   if(doc.purpose!==expected.purpose||JSON.stringify(doc.scope)!==JSON.stringify(scopeOf(expected.scope)))
    throw new Error("El consentimiento Fix no corresponde al propósito, candidato y ámbito esperados");
@@ -126,8 +129,42 @@ export function createFixConsentVerifier(host:Readonly<{publicKey:KeyObject;jour
   assertCurrent(doc);
   const claim=Object.freeze({nonce:doc.nonce,purpose:doc.purpose,notBefore:doc.notBefore,expiresAt:doc.expiresAt});
   if(await claimNonce(claim)!==true)throw new Error("No se pudo consumir el nonce único del consentimiento Fix");
+  if(recheck)await recheck();
   assertCurrent(doc);
   return Object.freeze({status:"verified-and-consumed" as const,purpose:doc.purpose,nonce:doc.nonce,
    writerAuthority:false as const,dispatch:false as const});
+ };
+}
+
+export function createFixConsentVerifier(host:FixConsentHost){
+ const verify=createVerifier(host);
+ return (raw:string,expected:ExpectedFixConsent)=>verify(raw,expected);
+}
+
+export interface LiveFixConsentSnapshot{
+ /** Revisión CAS del Todo; no es el SHA Git candidato. */
+ readonly todoRevision:number;
+ readonly scope:FixConsentScope;
+}
+
+/**
+ * Frontera sin despacho: el lector pertenece al host, reconstruye datos desde
+ * el Todo y el candidato vivos, y no deriva el ámbito del documento firmado.
+ * La doble lectura no sustituye la comprobación bajo el bloqueo de lanzamiento.
+ */
+export function createLiveFixConsentVerifier(host:FixConsentHost,readLive:()=>Promise<LiveFixConsentSnapshot>){
+ const verify=createVerifier(host);
+ const readSnapshot=async()=>{
+  const {todoRevision,scope}=await readLive();
+  if(!Number.isSafeInteger(todoRevision)||todoRevision<0)throw new Error("Revisión del Todo Fix inválida");
+  return {todoRevision,scope:scopeOf(scope)};
+ };
+ return async (raw:string,purpose:FixConsentPurpose)=>{
+  const before=await readSnapshot();
+  return verify(raw,{purpose,scope:before.scope},async()=>{
+   const after=await readSnapshot();
+   if(after.todoRevision!==before.todoRevision||JSON.stringify(after.scope)!==JSON.stringify(before.scope))
+    throw new Error("El plan Fix cambió durante el consentimiento; se requiere una autorización nueva");
+  });
  };
 }
