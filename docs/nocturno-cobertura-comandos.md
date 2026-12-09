@@ -1,0 +1,47 @@
+# Nocturno: cobertura de los 39 comandos ASEN
+
+Fuente: src/runtime/ui/command-catalog.ts y tests/command-catalog.test.ts. Inventario del PR #201. No es un cierre de pruebas. 38 estándar + 1 de la extensión opcional de autoridad. Los tests referenciados son trazas del contrato, no resultados del comando ni garantía de un caso positivo. C = consulta real sin efecto; F = fixture efímero con sesión/proyecto/home propios y red apagada; A = confirmaciones simuladas con dobles, nunca elevación/autoridad/modelos/Writer real; K = sólo contrato o dependencia interceptada. Paths de pruebas abajo relativos a tests/.
+
+| Pantalla y comando | Ensayo y oráculo | Prueba de partida / hueco |
+|---|---|---|
+| Inicio /asen | C estado/identidad, sin ejecutar | extension-runtime-commands.test.ts |
+| Inicio /asen-help | C exacto, desconocido, inventario vivo | command-guide.test.ts |
+| Inicio /asen-commands | C/F lista, filtros, vacío y sin UI | command-palette-integration.test.ts |
+| Inicio /asen-palette | F buscar, cancelar, seleccionar sólo presenta ruta | command-palette-integration.test.ts, native-command-palette.test.ts |
+| Sesión /asen-panel | F ancho/estrecho, sección disponible/ausente, sesión cambiada | ide-panel.test.ts, panel-observation-integration.test.ts |
+| Sesión /asen-continue | F sin sesión, sin almacén, vacío, >5 y finalizadas excluidas: sólo resume, no despacha | primer contrato público en nocturno-command-entrypoints.test.ts |
+| Sesión /asen-todos | F activos, archivo, vacío y aislamiento de otra sesión/proyecto | extension-state-commands.test.ts |
+| Sesión /asen-history | F/A redacción, cancelar no rellena editor, borrar sólo fixture | history-usage.test.ts, history-selection-scope.test.ts |
+| Flujo /asen-route | F decisión directa/ambigua/delegada, no despacha | workflow-selection-extension.test.ts, odd-route-evidence.test.ts |
+| Flujo /asen-plan | F/A mostrar/validar/cancelar; dispatcher spy | workflow-selection-extension.test.ts, plan-dispatcher-role-boundaries.test.ts |
+| Flujo /asen-worktrees | F/A preview/estado; operación interceptada; alcance inválido rechazado | parallel-worktree-command.test.ts |
+| Actividad /asen-agents | F sólo propios y observado, ausencia de proveedor | agent-lifecycle.test.ts, extension-state-commands.test.ts |
+| Actividad /asen-task-agents | F dependencias/bloqueos, falta de almacenes, sólo consulta | workflow-selection-extension.test.ts |
+| Actividad /asen-agent-inspect | F ID propio/ajeno/ausente, salida saneada | agent-inspect-output-boundary.test.ts |
+| Actividad /asen-agent-follow | F diario presembrado y tail finito, cancelar y cambiar sesión, no acredita entrega | job-inspection-integration.test.ts |
+| Actividad /asen-job-inspect | F trabajo propio/ajeno/ausente, salida acotada, no detener/repetir | job-inspection-integration.test.ts |
+| Cambios /asen-changes-view | F diff Git temporal, navegar/cancelar, Git no cambia | changes-view-isolation.test.ts |
+| Cambios /asen-changes | F/A lista, argumentos, resolve interceptado, confirmación nunca real | t10-public-workspace-actions.test.ts |
+| Revisión /asen-review | F/A ayuda, cancelar, fallo y desacuerdo con revisores dobles; no aplicar | ordinary-review-command-ui.test.ts, ordinary-review-workspace-flow.test.ts |
+| Revisión /asen-accept-review | F/A ID inválido, sin UI/confirmación, evidencia caducada/candidato cambiado, caso elegible efímero | e3-verificacion-proporcional-runtime.test.ts, review-acceptance-receipt.test.ts |
+| Ajustes /asen-profiles | F/A sesión distinto de default, editar/restaurar global/proyecto, cancelar no escribe | profile-selection.test.ts, profile-persona-native-access.test.ts, p10-fallback-editor.test.ts |
+| Ajustes /asen-persona | F/A lectura/edición/cancelar, persistir sólo en home temporal | persona.test.ts, profile-persona-native-access.test.ts |
+| Ajustes /asen-mode | C/A status; rechazo sin UI y default vs sesión con dobles, nunca activar Auto/YOLO real | permission-modes.test.ts |
+| Ajustes /asen-yolo | C/A status, entrada inválida, cancelación con política simulada | permission-modes.test.ts |
+| Ajustes /asen-customize | F/A header/surface/preset, elegir/cancelar, scope visual ≠ autoridad | t11-appearance-command.test.ts, t11-chrome-command.test.ts; regresión de acceso, cancelación, modo no interactivo y sesión caducada en keymaps.test.ts |
+| Ajustes /asen-language | F estado, entrada inválida, cambio sólo home temporal | language-command.test.ts |
+| Ajustes /asen-banner | C explica que no existe preferencia propia, no cambia estado | primer contrato público en nocturno-command-entrypoints.test.ts |
+| Ajustes /asen-presentation | C/F status, compact/complete, inválido y persistencia en home temporal | primer contrato público en nocturno-command-entrypoints.test.ts |
+| Datos locales /asen-memory | F/A status/search dentro de proyecto, olvidar sólo fixture y confirmar simulado | pi-memory-integration.test.ts, memory-search-context.test.ts |
+| Datos locales /asen-usage | C/F/A status/preview y consentimiento/borrado sólo efímeros | history-usage.test.ts |
+| Datos locales /asen-telemetry | C informativo, indica /asen-usage, no lee estado vivo ni cambia consent. | primer contrato público en nocturno-command-entrypoints.test.ts |
+| Diagnóstico /asen-status | C/F modelo/contexto desconocido, alertas y costes no inventados | extension-runtime-commands.test.ts, panel-observation-integration.test.ts |
+| Diagnóstico /asen-doctor | C/F diagnóstico local saneado, no reparar | status-doctor.test.ts |
+| Diagnóstico /asen-integrations | C/F presencia, vacío y fuente caída; presencia no prueba conexión | integrations-narrow-command.test.ts, integrations-panel.test.ts |
+| Diagnóstico /asen-stats | F registros propios y ajenos, rango/grupos y corrupto/no disponible | pi-history-stats.test.ts |
+| Diagnóstico /asen-flow-metrics | F sesión e hijos observados, desconocido no es 0, duración/tokens no son factura | asen-d-flow-usage.test.ts |
+| Diagnóstico /asen-research-probe | K ayuda sin URL y entrada inválida sin petición, fetch interceptado | research-probe-help.test.ts |
+| Diagnóstico /asen-authority-status | K/F ausente por defecto, disponible sólo cargando extensión opcional en fixture; no emitir autoridad | pi-authority.test.ts, pi-authority-temp-load.test.ts |
+| Capacidades /asen-skill-registry | F regeneración sólo en raíz temporal; verificar destinos, no cargar skills/modelos | skill-registry-extension.test.ts, skill-registry-contract.test.ts |
+
+Orden óptimo: comprobar coincidencia catálogo ↔ registro público principal/opcional ↔ esta matriz, no contar tools/aliases/hints; comenzar por los cuatro handlers P0 y los atajos sin destino; parametrizar trazas sin efectos, luego hacer PTY Pi normal/fullscreen sólo para navegación segura y comprobar visualmente Nocturno. Separar contrato, ejecución real vía Pi y visual: ninguna demuestra automáticamente las otras. Correr los tests directos en entorno efímero, sin secretos ni modelos: node --import tsx --test tests/command-catalog.test.ts tests/extension-runtime-commands.test.ts.

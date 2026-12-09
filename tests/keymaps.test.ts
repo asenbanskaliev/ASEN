@@ -298,3 +298,31 @@ test("UFC-M1-04 a refused registration surfaces visibly and never silently drops
 	host.emitSessionStart();
 	assert.ok(host.notices.some(row=>row.includes("alt+k")),`the refusal becomes a visible notice: ${JSON.stringify(host.notices)}`);
 });
+
+test("el acceso público de personalización abre atajos sin inventar un comando ni guardar al cancelar",async t=>{
+ const {home,dispose}=fixtureHome();t.after(dispose);
+ const commands=new Map<string,(...args:any[])=>unknown>();
+ createAsenExtension({homeDir:()=>home,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})({
+  registerCommand(name,command){commands.set(name,command.handler);}
+ });
+ let choice:string|undefined,opened=0,session="keymaps-tui";
+ const ctx={cwd:home,mode:"tui",hasUI:true,
+  sessionManager:{getSessionId:()=>session},
+  ui:{notify(){},select:async(label:string,rows:string[])=>{
+   assert.equal(label,"Edit keybindings");assert.ok(rows.includes("Reset all to defaults"));opened++;return choice;
+  }}};
+ const customize=commands.get("asen-customize");assert.ok(customize);
+ assert.equal(commands.has("asen-keymaps"),false);
+ const before=readKeymaps(home);
+ const homeMenu=await customize("",ctx) as {customize_surfaces:Array<{name:string}>};
+ assert.ok(homeMenu.customize_surfaces.some(item=>item.name==="asen-customize keymaps"));
+ assert.ok(homeMenu.customize_surfaces.every(item=>item.name!=="asen-keymaps"));
+ assert.deepEqual(await customize("keymaps",ctx),{cancelled:true});
+ choice="Reset all to defaults";
+ assert.match(String(await customize("keymaps",ctx)),/requires confirmation/u);
+ const stale={...ctx,ui:{...ctx.ui,confirm:async()=>{session="otra-sesion";return true;}}};
+ await assert.rejects(async()=>customize("keymaps",stale),/panel session changed/u);
+ assert.match(String(await customize("keymaps",{...ctx,mode:"rpc"})),/requires interactive TUI/u);
+ assert.deepEqual(readKeymaps(home),before);
+ assert.equal(opened,3);
+});

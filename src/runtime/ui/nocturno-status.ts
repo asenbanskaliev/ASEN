@@ -7,6 +7,8 @@ const DIVIDER=" · ";
 type Access=(typeof ACCESS)[number];
 
 interface NocturnoStatusOptions extends Omit<T11StatusOptions,"panelCommand">{
+ /** Panel registrado por esta extensión, no depende del inventario de terceros. */
+ readonly ownPanel?:boolean;
  readonly readCommands?:()=>unknown;
 }
 
@@ -29,8 +31,8 @@ export function renderNocturnoStatus(
  snapshot:AsenPanelSnapshot,columns:number,options:NocturnoStatusOptions={}
 ):string{
  const width=Number.isSafeInteger(columns)?Math.min(1000,Math.max(1,columns)):80;
- const available=availableAccess(options.readCommands);
- const panel=available.has("asen-panel");
+ const available=width<140&&options.ownPanel===true?undefined:availableAccess(options.readCommands);
+ const panel=options.ownPanel===true||available?.has("asen-panel")===true;
  // El render compacto conserva la prioridad de alertas y su límite inferior.
  // En ancho, se reserva únicamente el acceso principal; los demás no desplazan estado.
  const panelAccess=panel?"/asen-panel":"";
@@ -39,8 +41,9 @@ export function renderNocturnoStatus(
   :renderAsenStatusLine(snapshot,width-(panel?visibleWidth(DIVIDER+panelAccess):0))+
    (panel?DIVIDER+panelAccess:"");
  // No confundir el diff de consulta con el comando que puede corregir conflictos.
+ if(width<140)return line;
  for(const name of ACCESS.slice(1)){
-  if(!available.has(name))continue;
+  if(!available?.has(name))continue;
   const candidate=line+DIVIDER+"/"+name;
   if(visibleWidth(candidate)<=width)line=candidate;
  }

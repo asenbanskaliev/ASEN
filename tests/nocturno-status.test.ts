@@ -75,3 +75,10 @@ test("una observación repetida no redibuja; una alerta nueva sí y el cierre li
  }finally{await fire("session_shutdown");}
  assert.deepEqual(output.slice(2),[undefined]);
 });
+
+test("el panel local sigue visible aunque no se consulte inventario en estrecho",()=>{
+ let reads=0;
+ const readCommands=()=>{reads++;throw Error("Inventario no necesario");};
+ assert.match(renderNocturnoStatus(empty,80,{ownPanel:true,readCommands}),/\/asen-panel/u);
+ assert.equal(reads,0);
+});

@@ -528,10 +528,11 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      ...(review?.known&&review.pending?{review:{pending:review.pending}}:{}),
      ...(changes?{changes}:{}),...(permission==="normal"?{}:{permission:permission.toUpperCase()})};
     // Se reutiliza la misma ranura sin reemplazar el pie de Pi.
-    // Solo se anuncian destinos que el inventario del anfitrión expone.
+    // El panel se conoce por su registro local; los demás accesos, por el inventario público.
     const line=renderNocturnoStatus(info,terminalColumns(),{
      headerAtTop:t11Header!=="below-input",activityUnavailable:t11ActivityUnavailable,
-     agentFlowUnavailable:t11ChildFlowUnavailable,readCommands:()=>pi.getCommands?.()
+     agentFlowUnavailable:t11ChildFlowUnavailable,ownPanel:keymapCommandHandlers.has("asen-panel"),
+     readCommands:()=>pi.getCommands?.()
     });
     if(newest){hostStatusSettingsFingerprint=settingsSnapshot;hostPublishedSample=sample;}
     hostStatusSnapshot=info;
@@ -1613,10 +1614,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const details=`/${row.name} [${row.group}]\n${row.description||"No public description reported."}\nTo invoke manually, type /${row.name} with any required arguments. Nothing was executed.`;
    assertCurrent();ctx.ui?.notify?.(details,"info");
   }});
-  registerData("asen-continue",{description:"Resume current pending work in plain language",handler:async(_args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise)return ["Continue unavailable: no local task store."];let identity:any;try{identity=await sessionIdentity(ctx);}catch{return ["Continue unavailable: no active Pi session/project."];}try{const rows=await (await todoStorePromise).list(identity),unfinished=rows.filter((row:any)=>row.current?.state!=="done");if(!unfinished.length)return ["Continue: no active tasks. You can start a new request."];const out=["Restarting from where you left off:","- unfinished tasks: "+unfinished.length];for(const row of unfinished.slice(0,5))out.push(`  ${row.taskId}: ${row.title ?? row.current?.state ?? "pending"} (${String(row.current?.state??"pending")})`);if(unfinished.length>5)out.push(`  ... plus ${unfinished.length-5} more`);return out;}catch{return ["Continue unavailable: could not load local task data."]}}});
+  registerData("asen-continue",{description:"Summarize pending work without starting or resuming tasks",handler:async(_args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise)return ["Continue unavailable: no local task store."];let identity:any;try{identity=await sessionIdentity(ctx);}catch{return ["Continue unavailable: no active Pi session/project."];}try{const rows=await (await todoStorePromise).list(identity),unfinished=rows.filter((row:any)=>row.current?.state!=="done");if(!unfinished.length)return ["Continue: no active tasks. You can start a new request."];const out=["Pending work (no task was started):","- unfinished tasks: "+unfinished.length];for(const row of unfinished.slice(0,5))out.push(`  ${row.taskId}: ${row.title ?? row.current?.state ?? "pending"} (${String(row.current?.state??"pending")})`);if(unfinished.length>5)out.push(`  ... plus ${unfinished.length-5} more`);return out;}catch{return ["Continue unavailable: could not load local task data."]}}});
   registerData("asen-presentation",{description:"Show/switch short vs rich ASEN presentation mode: [status | compact | complete]",handler:async(args?:string,_ctx?:CommandContext)=>{
    const homePath=dependencies.homeDir?.() ?? home();
    const parts=String(args??"").trim().toLowerCase().split(/\s+/u).filter(Boolean);
+   const usageError={error:"Use /asen-presentation status|compact|complete"};
+   if(parts.length>1)return usageError;
    const requested=parts.length>0?parts[0]:"status";
    const prefFile=path.join(homePath,".asen","presentation.json");
    async function read():Promise<"compact"|"complete">{try{const raw=await readFile(prefFile,"utf8");const value=JSON.parse(raw);return value.mode==="complete"?"complete":"compact";}catch{return "compact";}}
@@ -1624,7 +1627,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const current=await read();
    if(requested==="status"||requested==="show"||!parts.length) return {mode:current,note:"Use /asen-presentation compact or /asen-presentation complete"};
    if(requested==="compact"||requested==="complete"){if(requested!==current)await save(requested);return {mode:requested};}
-   return {error:"Use /asen presentation status, /asen presentation compact or /asen presentation complete"};
+   return usageError;
   }});
 
   registerData("asen-customize",{description:"Show ASEN visual preferences and primary permission modes",handler:async(raw:string|undefined,ctx:CommandContext)=>{
@@ -1698,23 +1701,15 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(ctx?.mode==="tui"&&ctx.hasUI===true)await refreshWorkRow(ctx);
     return {preset:choice,source:"saved",scope:"user",note:"Presentation only; model and permissions unchanged."};
    }
-   if(String(raw??"").trim()!=="permissions")return {customize_surfaces:[
-    {name:"asen-profiles",role:"model and routing profiles"},
-    {name:"asen-persona",role:"reply tone and persona"},
-    {name:"asen-mode",role:"primary session and global permission defaults"},
-    {name:"asen-history",role:"local task/session history"},
-    {name:"asen-usage",role:"runtime usage and accounting"},
-    {name:"asen-stats",role:"Pi history aggregates"},
-    {name:"asen-keymaps",role:"keyboard shortcut bindings"},
-    {name:"asen-customize appearance",role:"Light/Neutral/Power visual presets"},
-    {name:"asen-customize position",role:"auto/right/bottom/hidden layout position"},
-    {name:"asen-customize density",role:"comfortable/compact/minimal panel density"},
-    {name:"asen-customize header",role:"top/below-input/split ASEN header"},
-    {name:"asen-customize surface",role:"transparent/tinted interface surface"}],
-    implemented:true,note:"Use /asen-customize permissions for the live primary selection menu. Use /asen-customize keymaps to edit shortcuts."};
-   if(String(raw??"").trim()==="keymaps"){
+   if(appearanceArgs.join(" ")==="keymaps"){
     if(ctx?.mode!=="tui"||ctx?.hasUI!==true||typeof ctx.ui.select!=="function")return "Keymap editing requires interactive TUI.";
-    const configHome=home();
+    const configHome=home(),guard=panelScope(ctx);
+    const assertCurrent=()=>{guard();if(ctx.signal?.aborted)throw Error("La edición de atajos se canceló");};
+    const saveKeys=(before:ReturnType<typeof readKeymaps>,bindings:Parameters<typeof writeKeymaps>[1])=>{
+     assertCurrent();
+     if(JSON.stringify(readKeymaps(configHome))!==JSON.stringify(before))throw Error("Los atajos cambiaron; vuelve a abrir el editor");
+     writeKeymaps(configHome,bindings);
+    };
     for(;;){
      const file=readKeymaps(configHome);
      const rows=ASEN_KEYMAP_ACTIONS.map(action=>{
@@ -1723,26 +1718,44 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      });
      const chosen=await ctx.ui.select("Edit keybindings",[...rows,"Reset all to defaults","Back"],ctx.signal?{signal:ctx.signal}:undefined);
      if(ctx.signal?.aborted||chosen===undefined||chosen==="Back")return {cancelled:true};
+     assertCurrent();
      if(chosen==="Reset all to defaults"){
-      if(typeof ctx.ui.confirm==="function"&&!(await ctx.ui.confirm("Reset keymaps","Restore all shortcuts to their defaults?")))continue;
+      if(typeof ctx.ui.confirm!=="function")return "Resetting keymaps requires confirmation.";
+      if(await ctx.ui.confirm("Reset keymaps","Restore all shortcuts to their defaults?")!==true)return {cancelled:true};
       let bindings=file.bindings;for(const action of ASEN_KEYMAP_ACTIONS)bindings=resetKeymap(bindings,action.id);
-      writeKeymaps(configHome,bindings);return `All keymaps reset to defaults. ${KEYMAP_RELOAD_NOTICE}`;
+      saveKeys(file,bindings);return `All keymaps reset to defaults. ${KEYMAP_RELOAD_NOTICE}`;
      }
      const index=rows.indexOf(chosen);
-     if(index<0)continue;
+     if(index<0)return {error:"Unknown keymap selection."};
      const action=ASEN_KEYMAP_ACTIONS[index]!;
      if(typeof ctx.ui.input!=="function")return "Keymap editing requires interactive input.";
      const input=await ctx.ui.input(`New key for ${action.label}`,effectiveKey(action.id,process.env,file.bindings)??"",ctx.signal?{signal:ctx.signal}:undefined);
-     if(ctx.signal?.aborted||input===undefined)continue;
+     if(ctx.signal?.aborted||input===undefined)return {cancelled:true};
+     assertCurrent();
      const change=prepareKeymapChange(action.id,input,process.env,file);
      if(change.kind==="refused"){ctx.ui.notify(change.message,change.type);continue;}
-     if(change.confirm&&typeof ctx.ui.confirm==="function"){
-      if(!(await ctx.ui.confirm("Keymap conflict",change.confirm))){ctx.ui.notify("Keymap change cancelled.","info");continue;}
+     if(change.confirm){
+      if(typeof ctx.ui.confirm!=="function")return "Resolving a keymap conflict requires confirmation.";
+      if(await ctx.ui.confirm("Keymap conflict",change.confirm)!==true)return {cancelled:true};
      }
-     writeKeymaps(configHome,change.bindings);
+     saveKeys(file,change.bindings);
      return keymapSavedNotice(action.id,action.label,process.env,change.bindings);
     }
    }
+   if(String(raw??"").trim()!=="permissions")return {customize_surfaces:[
+    {name:"asen-profiles",role:"model and routing profiles"},
+    {name:"asen-persona",role:"reply tone and persona"},
+    {name:"asen-mode",role:"primary session and global permission defaults"},
+    {name:"asen-history",role:"local task/session history"},
+    {name:"asen-usage",role:"runtime usage and accounting"},
+    {name:"asen-stats",role:"Pi history aggregates"},
+    {name:"asen-customize keymaps",role:"keyboard shortcut bindings"},
+    {name:"asen-customize appearance",role:"Light/Neutral/Power visual presets"},
+    {name:"asen-customize position",role:"auto/right/bottom/hidden layout position"},
+    {name:"asen-customize density",role:"comfortable/compact/minimal panel density"},
+    {name:"asen-customize header",role:"top/below-input/split ASEN header"},
+    {name:"asen-customize surface",role:"transparent/tinted interface surface"}],
+    implemented:true,note:"Use /asen-customize permissions for the live primary selection menu. Use /asen-customize keymaps to edit shortcuts."};
    requirePrimaryPermissionUI(ctx);
    if(typeof ctx.ui.select!=="function")throw new Error("ASEN permission menu requires native Pi select UI");
    const identity=await sessionIdentity(ctx),manager=ctx.sessionManager;

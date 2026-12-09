@@ -32,4 +32,4 @@ jobs:
       - name: Comprobar el anfitrión y el diario de consentimiento
         run: node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/r3-fix-signed-consent-red-green.test.ts tests/nocturno-theme.test.ts tests/nocturno-welcome.test.ts
       - name: Comprobar control directo y barra Nocturno
-        run: node --import tsx --test tests/asen-flow-acceptance-journeys.test.ts tests/nocturno-status.test.ts
+        run: node --import tsx --test tests/asen-flow-acceptance-journeys.test.ts tests/nocturno-status.test.ts tests/nocturno-command-entrypoints.test.ts tests/keymaps.test.ts tests/focus-extension-integration.test.ts tests/panel-observation-integration.test.ts
