@@ -19,7 +19,8 @@ import type {AgentRuntime} from "../src/agents/agent-runtime.js";
 import type {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
 
 function fixture(t:TestContext){
- const base=realpathSync(mkdtempSync(join(tmpdir(),"asen-fix-real-plan-")));
+ const scratch=process.platform==="win32"?(process.env.RUNNER_TEMP??tmpdir()):tmpdir();
+ const base=realpathSync(mkdtempSync(join(scratch,"asen-fix-real-plan-")));
  t.after(()=>rmSync(base,{recursive:true,force:true}));
  const repo=join(base,"repo");mkdirSync(repo);
  const git=(...args:string[])=>execFileSync("git",["-C",repo,...args],{
@@ -30,7 +31,8 @@ function fixture(t:TestContext){
  mkdirSync(join(repo,"src"));writeFileSync(join(repo,"src","fix.ts"),"original\n");
  git("add","src/fix.ts");git("commit","-qm","base");
  writeFileSync(join(repo,"src","fix.ts"),"cambio revisado\n");
- const root=realpathSync(repo),tree=captureWorkspaceReviewProjection({
+ // Partir de la raíz que Git reconoce evita alias DOS del directorio temporal.
+ const root=realpathSync(git("rev-parse","--show-toplevel")),tree=captureWorkspaceReviewProjection({
   repositoryRoot:root,intendedUntracked:[]
  },["src/fix.ts"]).candidateTree;
  const sessionId="pi-revisión-real",requestId="juicio-fix",id=createHash("sha256")
