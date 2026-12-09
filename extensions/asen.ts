@@ -104,7 +104,7 @@ import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palet
 import {applyAsenNocturnoDefault} from "../src/runtime/ui/nocturno-theme.js";
 import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
-import {renderAsenT11CompactStatus} from "../src/runtime/ui/t11-compact-status.js";
+import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
 import {createT11GitObservationCache} from "../src/runtime/ui/t11-git-observation.js";
 import {readT11Chrome,writeT11Chrome,validT11Header,validT11Surface,type T11HeaderPlacement,type T11Surface} from "../src/runtime/ui/t11-chrome-settings.js";
@@ -484,6 +484,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   let t11ActivityUnavailable=false,t11ChildFlowUnavailable=false,t11ChildObservedAt=0;
   let hostStatusUI:CommandContext["ui"]|undefined;
+  let hostStatusText:string|undefined;
   let hostStatusSnapshot:AsenPanelSnapshot|undefined;
   let hostRefreshGeneration=0,hostPressureGeneration=0,hostObservationGeneration=0,hostSampleGeneration=0,hostPublishedSample=0;
   let hostStatusSettingsFingerprint:string|undefined;
@@ -495,7 +496,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const clearHostStatus=()=>{
    stopHostCompactionObserver();
    try{hostStatusUI?.setStatus?.("asen:host",undefined);}catch{/* Optional presentation only. */}
-   hostStatusUI=undefined;hostStatusSnapshot=undefined;hostStatusSettingsFingerprint=undefined;hostPublishedSample=0;
+   hostStatusUI=undefined;hostStatusText=undefined;hostStatusSnapshot=undefined;hostStatusSettingsFingerprint=undefined;hostPublishedSample=0;
   };
   const refreshHostStatus=async(ctx:CommandContext,pressureOnly=false):Promise<void>=>{
    const refreshEpoch=panelEpoch;
@@ -526,15 +527,20 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const info:AsenPanelSnapshot={todos:live?.todos??[],agents:live?.agents??[],jobs:live?.jobs??[],hostStatus:publishedHostStatus,
      ...(review?.known&&review.pending?{review:{pending:review.pending}}:{}),
      ...(changes?{changes}:{}),...(permission==="normal"?{}:{permission:permission.toUpperCase()})};
-    // En modo estrecho se priorizan avisos y acceso al panel, sin reemplazar
-    // el pie de Pi ni duplicar el widget. La vista ancha conserva la barra anterior.
-    const width=terminalColumns();
-    const line=width<140?renderAsenT11CompactStatus(info,Math.max(1,width),
-     {headerAtTop:t11Header!=="below-input",panelCommand:true,activityUnavailable:t11ActivityUnavailable,agentFlowUnavailable:t11ChildFlowUnavailable}):
-     renderAsenStatusLine(info,width);
+    // Se reutiliza la misma ranura sin reemplazar el pie de Pi.
+    // Solo se anuncian destinos que el inventario del anfitrión expone.
+    const line=renderNocturnoStatus(info,terminalColumns(),{
+     headerAtTop:t11Header!=="below-input",activityUnavailable:t11ActivityUnavailable,
+     agentFlowUnavailable:t11ChildFlowUnavailable,readCommands:()=>pi.getCommands?.()
+    });
     if(newest){hostStatusSettingsFingerprint=settingsSnapshot;hostPublishedSample=sample;}
     hostStatusSnapshot=info;
-    ctx.ui.setStatus("asen:host",(tone==="warning"||tone==="error")&&typeof ctx.ui.theme?.fg==="function"?ctx.ui.theme.fg(tone,line):line);
+    const text=(tone==="warning"||tone==="error")&&typeof ctx.ui.theme?.fg==="function"?ctx.ui.theme.fg(tone,line):line;
+    // Pi solicita redibujar el pie incluso si el contenido no ha cambiado.
+    if(text!==hostStatusText){
+     ctx.ui.setStatus("asen:host",text);
+     hostStatusText=text;
+    }
     ensureHostCompactionObserver(ctx,publishedSettingsFingerprint);
    }catch{if(refreshEpoch===panelEpoch&&observation===hostObservationGeneration&&(pressureOnly?pressureGeneration===hostPressureGeneration:generation===hostRefreshGeneration)&&!hostStatusClosed)clearHostStatus();}
   };
@@ -1396,7 +1402,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   pi.on?.("turn_end",async(_event,ctx)=>{await flushAgentBoundary(ctx as CommandContext);await refreshWorkRow(ctx as CommandContext);await refreshHostStatus(ctx as CommandContext);});
   pi.on?.("session_compact",async(_event,ctx)=>flushAgentBoundary(ctx as CommandContext));
   pi.on?.("session_compact_failed",async(_event,ctx)=>flushAgentBoundary(ctx as CommandContext));
-  for(const event of ["model_select","thinking_level_select","session_compact","session_compact_failed","session_tree","turn_end","agent_settled"])
+  for(const event of ["model_select","thinking_level_select","session_compact","session_compact_failed","session_tree","agent_settled"])
    pi.on?.(event,async(_event,ctx)=>{await refreshHostStatus(ctx as CommandContext);});
   pi.on?.("session_shutdown",async(_event,ctx)=>{
    clearNocturnoWelcome(ctx as CommandContext);

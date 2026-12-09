@@ -49,6 +49,10 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 
 Un run verde no prueba todos sus jobs; un artefacto histórico no acredita otro árbol; simulación y autoauditoría no sustituyen prueba real ni revisión independiente. Auditoría automatizada independiente no constituye aceptación humana ni habilita Writer o fusión.
 
+## Recorridos de aceptación añadidos
+
+El [control directo y el recorrido coordinado con reinicio](aceptacion-recorridos-agentes.md) cubren límites de 01, 04–08, 11–14 y 17 sin sustituir sus criterios. El diseño no es un resultado de ensayo; conservar abiertas las filas que no tienen evidencia integral.
+
 ## Retención de los artefactos
 
 Fechas UTC y SHA-256 devueltos por la API de GitHub Actions el 9 de diciembre de 2026. Estos datos permiten identificar un ZIP recuperado; **no** acreditan que exista una copia duradera ni que se haya recalculado su hash.

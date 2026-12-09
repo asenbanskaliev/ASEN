@@ -45,3 +45,21 @@ test("muestra ejemplos pasivos y sólo los comandos registrados de la lista perm
  assert.ok(lines.every(line=>!line.includes("externo")&&!line.includes("/asen-panel")));
  assert.ok(renderNocturnoWelcome(own,{columns:96}).every(line=>!line.includes("/asen-")));
 });
+
+test("prioriza accesos completos al redimensionar y no arrastra filas de la vista anterior",()=>{
+ const render=(columns:number,maxRows:number)=>renderNocturnoWelcome(own,{columns,maxRows,availableCommands:commands});
+ const first=render(100,6);
+ assert.deepEqual(render(24,2),["¿Qué quieres hacer?","/asen-panel"]);
+ assert.deepEqual(render(24,3),["¿Qué quieres hacer?","/asen-panel","/asen-profiles"]);
+ assert.deepEqual(render(24,4),["¿Qué quieres hacer?","/asen-panel","/asen-profiles","/asen-commands"]);
+ let state=0x5e46bc90;
+ for(let i=0;i<256;i++){
+  state=(Math.imul(state,1664525)+1013904223)>>>0;
+  const columns=16+((state>>>8)%180),maxRows=1+(state%9);
+  const rows=render(columns,maxRows);
+  assert.ok(rows.length<=Math.min(maxRows,6));
+  assert.ok(rows.every(row=>visibleWidth(row)<=columns));
+  if(columns>=24&&maxRows>=4)assert.ok(commands.every(command=>rows.some(row=>row.includes("/"+command))));
+ }
+ assert.deepEqual(render(100,6),first);
+});

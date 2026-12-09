@@ -18,3 +18,9 @@ Para cada pantalla, comparar tres variantes con el mismo escenario y la misma ve
 La batería combina contrato y permisos, navegación real en pseudoterminal, capturas, Unicode/fuzzing determinista, recuperación, pruebas de duración, latencia y memoria. Las cifras de rendimiento se comparan contra la línea base del mismo entorno; el tiempo del proveedor se mide aparte. Mostrar como pendiente cualquier plataforma, flujo o medida que no se haya probado.
 
 No se incorpora Desktop ni un segundo motor de terminal. El flujo de agentes avanza en paralelo, con autorizaciones separadas y sin confundir pruebas de laboratorio con evidencias de un Writer real.
+
+Los [recorridos de aceptación del flujo de agentes](aceptacion-recorridos-agentes.md) dan dos escenarios de referencia al chat y al panel: respuesta directa sin agentes y trabajo coordinado con reanudación. Los estados de Nocturno deben poder distinguir un bloqueo que requiere al usuario de una espera automática.
+
+Primer corte del bloque 1: la bienvenida conserva accesos completos antes que ejemplos cuando falta espacio. La barra ya existente conserva las alertas y añade accesos observados a Panel, Perfiles y Cambios de solo lectura cuando hay ancho. No añade otra barra, no altera el pie de Pi y no implementa clics, panel nuevo ni los estados finos del agente.
+
+Simplificación: se retira un refresco redundante de fin de turno. Si el texto visible no cambia, no se pide otro redibujado a Pi; se conservan las observaciones, las alertas nuevas y el reinicio del estado visual al cambiar de sesión. Esto reduce trabajo redundante, no demuestra aún una mejora de latencia.

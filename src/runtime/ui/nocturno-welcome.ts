@@ -53,15 +53,14 @@ export function renderNocturnoWelcome(session:NocturnoWelcomeSession,layout:Noct
   if(previous&&visibleWidth(combined)<=columns)commandRows[commandRows.length-1]=combined;
   else if(visibleWidth(command)<=columns)commandRows.push(command);
  }
- // En poca altura reservar una fila para accesos sin desplazar el editor nativo.
- const available=limit-rows.length-(commandRows.length?1:0);
- if(available>0){
-  if(columns>=48&&available>=2)rows.push("Escribe tu petición o prueba un ejemplo:");
-  for(const prompt of suggestions){
-   if(rows.length>=limit-(commandRows.length?1:0))break;
-   rows.push(truncateForTerminal("› "+prompt,columns));
-  }
+ // Conservar los accesos antes que ejemplos repetibles; ninguna fila desplaza el editor.
+ const accessRows=commandRows.slice(0,limit-rows.length);
+ const suggestionLimit=limit-accessRows.length;
+ if(columns>=48&&suggestionLimit-rows.length>=2)rows.push("Escribe tu petición o prueba un ejemplo:");
+ for(const prompt of suggestions){
+  if(rows.length>=suggestionLimit)break;
+  rows.push(truncateForTerminal("› "+prompt,columns));
  }
- rows.push(...commandRows.slice(0,limit-rows.length));
+ rows.push(...accessRows);
  return rows;
 }

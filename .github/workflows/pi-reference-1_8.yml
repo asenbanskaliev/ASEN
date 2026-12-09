@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/pi-reference-1_8.yml"
+      - "extensions/asen.ts"
+      - "src/runtime/ui/nocturno-*.ts"
       - "registry/parity/pi-matrix/pi-1.8.0.package-lock.json"
       - "scripts/pi-support-matrix.mjs"
       - "scripts/pi-matrix-install-lock.mjs"
