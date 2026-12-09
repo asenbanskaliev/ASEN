@@ -1,0 +1,86 @@
+name: R3 revisión NVIDIA gratuita de fixture
+on:
+  pull_request:
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  revisar:
+    if: github.repository == 'asenbanskaliev/ASEN' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/asen-nvidia-gratis-revision-fixture-20261209' && github.base_ref == 'work/asen-r3-host-diario-20261209' && github.actor == 'asenbanskaliev' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    concurrency:
+      group: asen-r3-gratis-fixture-20261209
+      cancel-in-progress: false
+    steps:
+      - name: Validar el caso y consultar exclusivamente dos modelos gratuitos
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, http.client, json, os, re, sys
+
+          # Fixture fijo: no se lee código del repositorio ni se ejecuta texto de un modelo.
+          before = 'def discount(cents, bps): return cents * bps // 10000'
+          after = 'def discount(cents, bps): return (cents * bps + 5000) // 10000'
+          cases = [(57, 1500, 9), (250, 1000, 25), (0, 1000, 0), (5, 1000, 1)]
+          red = sum(c * b // 10000 == e for c, b, e in cases)
+          green = sum((c * b + 5000) // 10000 == e for c, b, e in cases)
+          sha = os.environ.get('ASEN_EXPECTED_SHA', '')
+          if not re.fullmatch(r'[0-9a-f]{40}', sha) or not (red < len(cases) == green):
+              sys.exit('Fixture o SHA inválido; no se llama a NVIDIA.')
+          key = os.environ.get('NVIDIA_API_KEY')
+          if not key:
+              sys.exit('El secreto NVIDIA_API_KEY no está disponible; no hubo llamadas.')
+          prompt = ('Revisa un ejemplo sintético. Requisito: porcentajes en puntos básicos; '
+                    'centavos no negativos; redondeo al entero más cercano con mitades hacia arriba. '
+                    'Versión inicial: ' + before + '. Corrección propuesta: ' + after +
+                    '. Devuelve exactamente PASS si la corrección cumple el requisito, si no FAIL. '
+                    'Sin explicación ni acciones.')
+          models = ('nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')
+          print(json.dumps({'sha': sha, 'fixture_sha256': hashlib.sha256((before+'\n'+after).encode()).hexdigest(),
+                            'before_passed': red, 'after_passed': green, 'cases': len(cases),
+                            'evidence': 'REAL_NVIDIA_READ_ONLY_SYNTHETIC_FIXTURE', 'writer_ran': False,
+                            'globalFull': False, 'billing_account_verified': False}), flush=True)
+          verdicts = []
+          for model in models:
+              conn = http.client.HTTPSConnection('integrate.api.nvidia.com', 443, timeout=40)
+              try:
+                  body = json.dumps({'model': model, 'messages': [{'role': 'user', 'content': prompt}],
+                                     'max_tokens': 384, 'temperature': 0, 'stream': False,
+                                     'chat_template_kwargs': {'enable_thinking': False}})
+                  conn.request('POST', '/v1/chat/completions', body,
+                               {'Authorization': 'Bearer '+key, 'Content-Type': 'application/json'})
+                  reply = conn.getresponse()
+                  if reply.status != 200:
+                      print(json.dumps({'model_requested': model, 'http': reply.status,
+                                        'verdict': 'UNKNOWN'}), flush=True)
+                      sys.exit('NVIDIA no confirmó una respuesta; sin reintentos ni sustitutos.')
+                  raw = reply.read(131073)
+                  if len(raw) > 131072:
+                      sys.exit('Respuesta fuera de límite.')
+                  data = json.loads(raw)
+                  actual = data.get('model')
+                  matches = actual in (model, model.split('/', 1)[1])
+                  answer = data['choices'][0]['message']['content']
+                  verdict = answer.strip().upper() if isinstance(answer, str) else ''
+                  if not matches or verdict not in ('PASS', 'FAIL'):
+                      verdict = 'UNKNOWN'
+                  usage = data.get('usage', {})
+                  tokens = usage.get('total_tokens') if isinstance(usage, dict) else None
+                  if type(tokens) is not int or tokens < 0:
+                      tokens = None
+                  print(json.dumps({'model_requested': model, 'model_identity_matches': matches, 'http': 200,
+                                    'verdict': verdict, 'total_tokens': tokens}), flush=True)
+                  verdicts.append(verdict)
+              except Exception:
+                  sys.exit('Error al consultar el endpoint gratuito; no se publica el cuerpo ni se reintenta.')
+              finally:
+                  conn.close()
+          if verdicts != ['PASS', 'PASS']:
+              sys.exit('Resultado no concluyente; no se acepta la corrección.')
+          print('DOS_VEREDICTOS_REALES_COMPATIBLES_FIXTURE_SOLO_LECTURA')
+          PY
