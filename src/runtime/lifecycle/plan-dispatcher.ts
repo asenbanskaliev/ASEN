@@ -10,6 +10,7 @@ import type {AgentModelFallback} from "../../agents/dispatcher.js";
 import {isPartitionUnitBasis,parsePartitionUnitBasis,integratedSuccessorBasis} from "./odd-unit-plan.js";
 import type {Candidate} from "../../core/types.js";
 import {deriveOddFacts,planOddRoute,type OddRoutingRequest} from "../../flow/odd-routing.js";
+import type {LiveFixConsentSnapshot} from "../../review/fix-run-consent.js";
 import {inspectStoredFixSourceTree} from "../../review/judgment-fix-odd-preflight.js";
 import {decideLifecycleApplicability} from "../../lifecycle/applicability.js";
 import {issueOrganicWriterAdmission} from "../../lifecycle/skill-lifecycle.js";
@@ -173,7 +174,14 @@ async function verifiedContinuationBasis(task:TodoItem,identity:AgentSessionIden
   throw Error("Las dependencias no pertenecen a la partición original");
  return integratedSuccessorBasis(unit,taskIdentity);
 }
-async function workerAuthorization(task:TodoItem,identity:AgentSessionIdentity,input:Pick<DispatchInput,"todos"|"agents"|"links"|"runtimeProfiles"|"expectedTodoId">):Promise<{candidate:Candidate;writeSurfaces:string[];instruction:string;taskIdentity:string;routeEvidence:NonNullable<ReturnType<typeof buildOrchestrationPlan>["routeEvidence"]>;workerSelection:SkillSelectionContext;admission:object;riskVerifier?:RiskVerifierBinding}|{reason:string}>{
+type WorkerAuthorizationInput={
+ todos:Pick<SessionTodoStore,"list">;
+ agents:Pick<AgentRuntime,"list">;
+ links:Pick<TaskAgentLinkStore,"list">;
+ runtimeProfiles?:ProfileLayer;
+ expectedTodoId?:string;
+};
+async function workerAuthorization(task:TodoItem,identity:AgentSessionIdentity,input:WorkerAuthorizationInput):Promise<{candidate:Candidate;writeSurfaces:string[];instruction:string;taskIdentity:string;routeEvidence:NonNullable<ReturnType<typeof buildOrchestrationPlan>["routeEvidence"]>;workerSelection:SkillSelectionContext;applicability:ReturnType<typeof decideLifecycleApplicability>;riskVerifier?:RiskVerifierBinding}|{reason:string}>{
  const metadata=task.plan,basisText=metadata?.writerAuthorizationBasis,candidate=metadata?.candidate,surfaces=metadata?.writeSurfaces;
  if(!metadata||metadata.role!=="worker"||!metadata.skillSelection||metadata.skillSelection.phase!=="apply"||!basisText||!candidate||!surfaces?.length)return {reason:"The worker plan lacks a persisted candidate, exact file scope or original ODD authorization facts; rebuild the plan in a Git project."};
  if(candidate.repository!==identity.projectId)return {reason:"The persisted worker candidate belongs to another project; rebuild the plan."};
@@ -272,9 +280,42 @@ async function workerAuthorization(task:TodoItem,identity:AgentSessionIdentity,i
  const applicability=decideLifecycleApplicability(decision,{taskIdentity:facts.taskIdentity,repositoryIdentity:identity.projectId,candidate:{id:candidateBound.id,repository:candidateBound.repository,revision:candidateBound.revision},explicitMode:"unspecified",affectedSubsystems:subsystems,expectedPaths:[...originalScope.expectedPaths],requiredArtifacts:[]});
  if(applicability.outcome!=="organic")return {reason:`The controlled worker requires an organic, bounded lifecycle; applicability is ${applicability.outcome}.`};
  if(!plan.routeEvidence)return {reason:"The writer route lacks candidate-bound ODD evidence."};
- const admission=issueOrganicWriterAdmission(applicability,exactSurfaces);
- return {candidate:candidateBound,writeSurfaces:exactSurfaces,instruction:authorizedInstruction,taskIdentity:facts.taskIdentity,routeEvidence:plan.routeEvidence,workerSelection:metadata.skillSelection,admission,
+ return {candidate:candidateBound,writeSurfaces:exactSurfaces,instruction:authorizedInstruction,taskIdentity:facts.taskIdentity,routeEvidence:plan.routeEvidence,workerSelection:metadata.skillSelection,applicability,
   ...(riskVerifier?{riskVerifier}:{})};
+}
+
+/** Evidencia de alcance del Writer Fix persistido, sin emitir WriterAdmission.
+ * Debe ejecutarla un host de confianza con su identidad y sus almacenes.
+ * No modifica el Todo ni el árbol de trabajo; la proyección Git puede crear objetos.
+ * No autoriza ni inicia agentes. La confirmación del despachador no cambia.
+ */
+export async function readFixWriterConsentSnapshot(
+ input:WorkerAuthorizationInput&{identity:AgentSessionIdentity;validateIdentity:()=>Promise<void>;expectedTodoId:string}
+):Promise<LiveFixConsentSnapshot>{
+ const {identity,todos,expectedTodoId}=input;
+ await input.validateIdentity();
+ const rows=await todos.list(identity),matches=rows.filter(row=>row.taskId===expectedTodoId);
+ const task=matches.length===1?matches[0]:undefined,source=task?.plan?.fixSource;
+ if(!task||!source||task.current.state!=="planned"||
+  (task.dependsOn??[]).some(id=>!rows.some(row=>row.taskId===id&&
+   (row.current.state==="done"||row.current.state==="succeeded"))))
+  throw new Error("No hay un Todo Fix único y listo para obtener evidencia");
+ const prepared=await workerAuthorization(task,identity,input);
+ if("reason" in prepared)throw new Error(prepared.reason);
+ await input.validateIdentity();
+ const fresh=(await todos.list(identity)).filter(row=>row.taskId===expectedTodoId);
+ if(fresh.length!==1||!sameApprovedTaskSnapshot(task,fresh[0]))
+  throw new Error("El Todo Fix cambió durante la inspección de su ámbito");
+ const observed=inspectStoredFixSourceTree(identity.projectId,prepared.writeSurfaces,source.treeIdentity);
+ if(observed.repositoryHead!==prepared.candidate.revision||currentRevision(identity.projectId)!==prepared.candidate.revision)
+  throw new Error("El candidato Fix cambió durante la inspección de su ámbito");
+ const planDigest=createHash("sha256").update("asen.fix-writer-live-plan/v1\0","utf8")
+  .update(JSON.stringify({task,instruction:prepared.instruction,routeEvidence:prepared.routeEvidence}),"utf8").digest("hex");
+ return Object.freeze({todoRevision:task.current.revision,scope:Object.freeze({
+  repository:identity.projectId,sessionId:identity.sessionId,taskId:task.taskId,
+  proposalId:source.proposalId,baseRevision:observed.repositoryHead,candidateRevision:prepared.candidate.revision,
+  candidateTree:observed.candidateTreeIdentity,planDigest,writePaths:Object.freeze([...prepared.writeSurfaces])
+ })});
 }
 
 /** Dispatches one dependency-ready plan task. Writes require a fresh exact candidate, ODD scope, and one-use user approval. */
@@ -326,6 +367,7 @@ export async function dispatchNextPlanTask(input:DispatchInput):Promise<Dispatch
 
  if(role==="worker"){
   const prepared=await workerAuthorization(task,input.identity,input);if("reason" in prepared)return {status:"blocked",reason:prepared.reason};
+  const writerAdmission=issueOrganicWriterAdmission(prepared.applicability,prepared.writeSurfaces);
   const approved=await input.confirm({id:task.taskId,title:task.title,role,instruction:prepared.instruction,writeSurfaces:prepared.writeSurfaces,candidateRevision:prepared.candidate.revision});
   if(approved!==true)return {status:"blocked",reason:"Pi user declined the exact scoped write authorization; the plan was not changed."};
   await input.validateIdentity();
@@ -356,7 +398,7 @@ export async function dispatchNextPlanTask(input:DispatchInput):Promise<Dispatch
      await verifiedContinuationBasis(fresh,input.identity,input.todos,prepared.candidate.revision,prepared.taskIdentity);
      if(currentRevision(input.identity.projectId)!==prepared.candidate.revision)throw Error("El candidato integrado cambió antes de la ejecución efectiva de la sucesora");
     }
-   },taskIdentity:prepared.taskIdentity,prompt:prepared.instruction,session:input.identity,candidate:prepared.candidate,writeSurfaces:prepared.writeSurfaces,skillSelection:prepared.workerSelection,...(task.plan.model?{model:task.plan.model}:{}),...(task.plan.thinking?{thinking:task.plan.thinking}:{}),writerAdmission:prepared.admission,routeEvidence:prepared.routeEvidence,onPrepared:async(id,enqueue,dispatch)=>{
+   },taskIdentity:prepared.taskIdentity,prompt:prepared.instruction,session:input.identity,candidate:prepared.candidate,writeSurfaces:prepared.writeSurfaces,skillSelection:prepared.workerSelection,...(task.plan.model?{model:task.plan.model}:{}),...(task.plan.thinking?{thinking:task.plan.thinking}:{}),writerAdmission,routeEvidence:prepared.routeEvidence,onPrepared:async(id,enqueue,dispatch)=>{
     const validateLaunch=async()=>{
      await input.validateIdentity();
      if(currentRevision(input.identity.projectId)!==prepared.candidate.revision)throw Error("El candidato cambió antes de iniciar el Writer");

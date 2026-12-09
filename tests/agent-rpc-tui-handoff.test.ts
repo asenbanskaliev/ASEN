@@ -268,3 +268,67 @@ test("EF-601 unchanged TUI scope still wakes exactly once after the durable enqu
  assert.equal((await fileState(home,scope)).rows[0]?.delivery,"enqueued");
  await host.fire("session_shutdown");
 });
+
+
+test("E2B el padre TUI recupera B aunque A siga incierto, sin repetir agentes ni avisos",
+ {timeout:45000},async t=>{
+ const home=await mkdtemp(join(tmpdir(),"asen-entrega-mixta-"));
+ t.after(()=>rm(home,{recursive:true,force:true,maxRetries:8,retryDelay:100}));
+ const project=join(home,"proyecto"),otherProject=join(home,"otro-proyecto");
+ await mkdir(project);await mkdir(otherProject);
+ const identity={sessionId:"padre-entrega-mixta",projectId:await realpath(project)};
+ let calls=0;
+ const completed=async(id:string)=>{calls++;return {id,ok:true,output:"Resultado acotado de prueba"};};
+ const noReplay=async()=>{calls++;throw Error("El arranque no debe repetir un agente");};
+ const first=await open(home,identity,"tui",completed,true);
+ const startedA=await first.use("asen_agent_start",{prompt:"Consultar A sin escribir"});
+ await first.waitNotice(s=>s.includes("no puede confirmar la entrega"));
+ const firstState=await fileState(home,identity);
+ assert.equal(firstState.rows.length,1);
+ const a=firstState.rows[0]!;
+ assert.equal(a.agentId,startedA.details.id);
+ assert.equal(a.delivery,"attempted");
+ assert.deepEqual(first.sent,[]);
+ await first.fire("session_shutdown");
+
+ const headless=await open(home,identity,"rpc",completed);
+ const startedB=await headless.use("asen_agent_start",{prompt:"Consultar B sin escribir"});
+ await headless.waitNotice(s=>s.includes("ASEN terminó"));
+ const b=(await fileState(home,identity)).rows.find(row=>row.agentId===startedB.details.id);
+ assert.ok(b);
+ assert.notEqual(a.eventId,b.eventId);
+ assert.equal(b.delivery,"pending");
+ assert.deepEqual(headless.sent,[]);
+ await headless.fire("session_shutdown");
+
+ const before=await readFile(firstState.path);
+ for(const foreign of [{...identity,sessionId:"padre-ajeno"},{...identity,projectId:await realpath(otherProject)}]){
+  const isolated=await open(home,foreign,"tui",noReplay);
+  assert.deepEqual(isolated.sent,[]);
+  assert.deepEqual(await readFile(firstState.path),before);
+  await isolated.fire("session_shutdown");
+ }
+
+ const recovered=await open(home,identity,"tui",noReplay);
+ const results=recovered.sent.filter(x=>x.message.customType==="asen.agent.result");
+ assert.deepEqual(results.map(x=>x.message.details.eventId),[b.eventId]);
+ assert.equal(results[0]!.message.details.deliveryConfirmed,false);
+ assert.ok(recovered.notices.some(s=>s.includes("entrega incierta")));
+ const after=await readFile(firstState.path);
+ assert.deepEqual((await fileState(home,identity)).rows.find(row=>row.agentId===a.agentId),a);
+ await recovered.use("asen_agent_status",{id:a.agentId});
+ await assert.rejects(()=>recovered.use("asen_agent_ack",{eventId:a.eventId}),
+  /Inspect this exact terminal agent|enqueued/u);
+ await assert.rejects(()=>recovered.use("asen_agent_ack",{eventId:b.eventId}),/Inspect this exact terminal agent/u);
+ assert.deepEqual(await readFile(firstState.path),after);
+ await recovered.use("asen_agent_status",{id:b.agentId});
+ const ack=await recovered.use("asen_agent_ack",{eventId:b.eventId});
+ assert.equal(ack.details.acknowledged,true);
+ assert.equal(ack.details.humanReadConfirmed,false);
+ assert.equal(ack.details.writerAuthorized,false);
+ const final=(await fileState(home,identity)).rows;
+ assert.deepEqual(final.find(row=>row.agentId===a.agentId),a);
+ assert.equal(final.find(row=>row.agentId===b.agentId)?.delivery,"acknowledged");
+ assert.equal(calls,2);
+ await recovered.fire("session_shutdown");
+});

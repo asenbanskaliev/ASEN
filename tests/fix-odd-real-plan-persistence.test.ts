@@ -1,13 +1,15 @@
 import test,{type TestContext} from "node:test";
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {execFileSync} from "node:child_process";
+import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
 import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {SessionTodoStore} from "../src/runtime/lifecycle/todo-store.js";
 import {controlledInstructionPlanCommand} from "../src/runtime/lifecycle/route-command.js";
-import {dispatchNextPlanTask} from "../src/runtime/lifecycle/plan-dispatcher.js";
+import {createLiveFixConsentVerifier,FIX_CONSENT_SCHEMA,type FixConsentScope} from "../src/review/fix-run-consent.js";
+import {dispatchNextPlanTask,readFixWriterConsentSnapshot} from "../src/runtime/lifecycle/plan-dispatcher.js";
 import {captureWorkspaceReviewProjection} from "../src/review/workspace-review-projection.js";
 import {draftOddFromStoredFix} from "../src/review/judgment-fix-odd-draft.js";
 import {validateFreshFixOddRequest} from "../src/review/judgment-fix-odd-planning.js";
@@ -21,7 +23,7 @@ function fixture(t:TestContext){
  t.after(()=>rmSync(base,{recursive:true,force:true}));
  const repo=join(base,"repo");mkdirSync(repo);
  const git=(...args:string[])=>execFileSync("git",["-C",repo,...args],{
-  encoding:"utf8",stdio:["ignore","pipe","pipe"]
+  env:isolatedGitEnvironment(),encoding:"utf8",stdio:["ignore","pipe","pipe"]
  }).trim();
  git("init","-q");git("config","user.name","ASEN prueba");
  git("config","user.email","asen@example.invalid");
@@ -106,6 +108,49 @@ test("T04/T08 almacena un ODD real con origen Fix, sin ejecutar agentes",async t
   validateIdentity:async()=>{},
   confirm:async()=>{asks++;return false;}
  };
+ // El lector usa el plan que el despachador acaba de reconstruir, pero no
+ // emite WriterAdmission y su recibo no cambia el confirm interactivo.
+ const scopeInput={todos:store,agents:runtime,links,identity,validateIdentity:input.validateIdentity};
+ const readScope=()=>readFixWriterConsentSnapshot({...scopeInput,expectedTodoId:worker.taskId});
+ const snapshot=await readScope();
+ assert.equal(snapshot.todoRevision,worker.current.revision);
+ assert.equal(snapshot.scope.proposalId,f.id);
+ assert.equal(snapshot.scope.candidateTree,f.tree);
+ assert.equal(snapshot.scope.candidateRevision,candidate.revision);
+ assert.equal(snapshot.scope.baseRevision,candidate.revision);
+ assert.deepEqual(snapshot.scope.writePaths,["src/fix.ts"]);
+ assert.equal((await readScope()).scope.planDigest,snapshot.scope.planDigest);
+ await assert.rejects(readFixWriterConsentSnapshot({...scopeInput,expectedTodoId:"todo-ajeno"}),/Todo Fix/u);
+ const {publicKey,privateKey}=generateKeyPairSync("ed25519");
+ const now=1000,used=new Set<string>();
+ let modifyAfterClaim=false;
+ const verify=createLiveFixConsentVerifier({publicKey,clock:()=>now,journal:{async claimFreshNonce({nonce}){
+  if(used.has(nonce))return false;
+  used.add(nonce);
+  if(modifyAfterClaim)writeFileSync(join(f.root,"src","fix.ts"),"alterado tras consumir nonce\n");
+  return true;
+ }}},readScope);
+ const encode=(scope:FixConsentScope,nonce:string)=>{
+  const body={schema:FIX_CONSENT_SCHEMA,purpose:"authorize-fix-writer",scope,nonce,notBefore:999,expiresAt:1001};
+  const signature=sign(null,Buffer.from(FIX_CONSENT_SCHEMA+"\0"+JSON.stringify(body),"utf8"),privateKey).toString("hex");
+  return JSON.stringify({...body,signature});
+ };
+ await assert.rejects(verify(encode({...snapshot.scope,planDigest:"0".repeat(64)},"e".repeat(64)),"authorize-fix-writer"),/ámbito/u);
+ assert.equal(used.size,0,"Un plan distinto no consume el nonce");
+ const receipt=await verify(encode(snapshot.scope,"a".repeat(64)),"authorize-fix-writer");
+ assert.equal(receipt.writerAuthority,false);
+ assert.equal(receipt.dispatch,false);
+ assert.equal(asks,0);
+ assert.equal(starts,0);
+ assert.deepEqual((await store.list(identity)).find(row=>row.taskId===worker.taskId),worker);
+ const staleConsent=encode(snapshot.scope,"b".repeat(64));
+ modifyAfterClaim=true;
+ await assert.rejects(verify(staleConsent,"authorize-fix-writer"),/Fix ODD reviewed tree changed/u);
+ assert.equal(used.size,2,"La firma no revive si el candidato cambió tras el consumo");
+ writeFileSync(join(f.root,"src","fix.ts"),"cambio revisado\n");
+ modifyAfterClaim=false;
+ await assert.rejects(verify(staleConsent,"authorize-fix-writer"),/nonce/u);
+ assert.equal(starts,0);
  const declined=await dispatchNextPlanTask(input);
  assert.equal(declined.status,"blocked");
  assert.equal(asks,1,"La escritura necesita un consentimiento nuevo, no heredado");

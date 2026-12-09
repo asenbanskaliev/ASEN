@@ -45,6 +45,17 @@ ASEN_EXPECTED_SHA="$(git rev-parse HEAD)" ASEN_T16_EVIDENCE=/ruta/recibos.json \
 
 El comparador `src/review/agent-flow-series-comparison.ts` admite recibos independientes en el contrato de `AgentFlowSeriesPair`. No es un productor de recibos ni valida por sí solo su autenticidad. No admite los resultados del A/B interno ni los de resiliencia en esa misma serie; se presentan aparte, sin reconvertir ASEN optimizado en una supuesta referencia ni declarar cerrada la admisión automática de ambas comparativas. No entregar al informe sintéticos como si fueran mediciones de proveedor. Las 3 pruebas de series y las 4 de comparación A/B ejecutaron con PASS en el [shard de Ubuntu del SHA 96a672b](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241535/job/147807224389). El shard completo falló por otros casos; no debe reportarse verde.
 
+## Informe separado R5 (no constituye admisión E4/T16)
+
+```bash
+node scripts/r5-e4-report.mjs < observaciones-r5.json > informe-r5.json
+node --test tests/r5-e4-report.test.mjs
+```
+
+El clasificador no ejecuta Pi, no usa red y no admite evidencias para la puerta 16. Recibe un documento `asen.r5-observations/v1` con `candidateSha`, `source` (`sintetico` o `evidencia-declarada`) y observaciones normalizadas con los campos que fija el módulo. Deriva la identidad de cada ejecución del preflight: SHA, variante efectiva y Pi deben coincidir. Rechaza reutilización de sesión o hash de recibo entre series y conserva las ejecuciones ausentes como bloqueos. El origen declarado y los datos del oráculo son afirmaciones: requieren un verificador independiente antes de informar resultados reales.
+
+Produce cuatro secciones: interna nominal, interna de resiliencia, externa nominal y externa de resiliencia. Exige comparabilidad de entrada, herramientas, permisos, oráculo, SO, Node, Pi, modelo, esfuerzo y número de Writers dentro de cada par. Los pares nominales exigen finalización, duración positiva y tokens conocidos; los de resiliencia esperan un estado terminal específico, sin dependiente, entrega, reintento ni reejecución tras reiniciar. En ambos grupos retiene el coste como `null` si no consta y nunca lo valida como facturación. No sustituir el clasificador oficial ni reutilizar su salida como autorización.
+
 ## R6 · Pi, separar anfitrión de proveedor
 
 Base observada: `7f6e25af6ac97f0fa177476cddd475a3be4cf13c`, [CI 48252982429](https://github.com/asenbanskaliev/ASEN/actions/runs/48252982429). Los tres trabajos de anfitrión y la agregación terminaron en verde sin llamadas de modelo. No heredar esa evidencia a otro SHA.
