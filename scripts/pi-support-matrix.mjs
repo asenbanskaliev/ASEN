@@ -8,6 +8,7 @@ import {createHash} from "node:crypto";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
 import {cleanupMatrixWorkspace} from "./pi-matrix-cleanup.mjs";
+import {prepareLockedPiMatrixHost} from "./pi-matrix-install-lock.mjs";
 
 const piPackageName="@earendil-works/pi-coding-agent";
 const piInstallTimeoutMs=600_000;
@@ -208,8 +209,12 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
   const expected=createHash("sha256").update(readFileSync(join(root,packed[0].filename))).digest("hex");
   assert.equal(artifactSha256,expected,"Tarball must match the clean exact candidate checkout");
   for(const version of versions){
-   const host=join(root,version);mkdirSync(host);writeFileSync(join(host,"package.json"),'{"private":true}');
-   execFileSync(process.execPath,[npmCli,"install","--no-audit","--no-fund","--package-lock=false",artifact,`@earendil-works/pi-coding-agent@${version}`],{cwd:host,stdio:"inherit",timeout:piInstallTimeoutMs});
+   const host=join(root,version);mkdirSync(host);
+   const locked=prepareLockedPiMatrixHost(host,artifact,packageMetadata(),version);
+   if(!locked)writeFileSync(join(host,"package.json"),'{"private":true}');
+   const install=locked?["ci","--ignore-scripts","--no-audit","--no-fund"]:
+    ["install","--no-audit","--no-fund","--package-lock=false",artifact,`@earendil-works/pi-coding-agent@${version}`];
+   execFileSync(process.execPath,[npmCli,...install],{cwd:host,stdio:"inherit",timeout:piInstallTimeoutMs});
    const peer=join(host,"node_modules","@earendil-works","pi-coding-agent");
    const metadata=JSON.parse(readFileSync(join(peer,"package.json"),"utf8"));assert.equal(metadata.version,version);
    const cli=join(peer,typeof metadata.bin==="string"?metadata.bin:metadata.bin.pi);

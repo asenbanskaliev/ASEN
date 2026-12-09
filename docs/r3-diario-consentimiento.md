@@ -27,3 +27,5 @@ El fixture abre un repositorio temporal y el almacén Todo real, comprueba el re
 `openFixWriterConsentEvidenceHost` une el lector canónico con el diario durable y la clave pública fijada por el anfitrión. Acepta sólo el propósito Writer y rechaza otro repositorio o un diario que se solape con el árbol candidato. La prueba usa claves efímeras y el Todo y Git reales: una firma de otra clave se rechaza; la correcta no puede repetirse al reabrir el diario. Windows rechaza el diario por diseño.
 
 El anfitrión de pruebas no arranca ningún Writer, no sustituye la aprobación interactiva y no lee secretos. Para activar un anfitrión operativo queda por elegir la custodia del propietario y comprobar que el proceso Writer no puede alterar la política ni el diario. El chequeo de rutas no demuestra ese aislamiento.
+
+El carril de evidencia firmada mantiene un máximo conservador de 64 rutas y 16 KiB por documento; un plan más amplio no entra en este carril. El tipo de objetos Git debe ser homogéneo: las revisiones y el árbol son todos SHA-1 o todos SHA-256. El formato no afirma que se haya ensayado Pi con un repositorio SHA-256.

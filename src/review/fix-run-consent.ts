@@ -16,7 +16,8 @@ import {validatePortableReviewPaths} from "./review-tree-paths.js";
  */
 export const FIX_CONSENT_SCHEMA="asen.fix-consent/v1";
 const DOMAIN=FIX_CONSENT_SCHEMA+"\0",MAX_BYTES=16_384,MAX_WINDOW_MS=10*60_000;
-const SHA=/^[a-f0-9]{40}$/u,DIGEST=/^[a-f0-9]{64}$/u;
+export const FIX_CONSENT_MAX_WRITE_PATHS=64;
+const SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u,DIGEST=/^[a-f0-9]{64}$/u;
 const CONTROL=/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 const SCOPES=["repository","sessionId","taskId","proposalId","baseRevision","candidateRevision","candidateTree","planDigest","writePaths"] as const;
 const FIELDS=["schema","purpose","scope","nonce","notBefore","expiresAt","signature"] as const;
@@ -73,8 +74,9 @@ function time(value:unknown):value is number{
 function scopeOf(value:unknown):FixConsentScope{
  if(!exact(value,SCOPES)||!text(value.repository,4096)||!text(value.sessionId,256)||!text(value.taskId,256)||
   !format(value.proposalId,DIGEST)||!format(value.baseRevision,SHA)||!format(value.candidateRevision,SHA)||
-  !format(value.candidateTree,SHA)||!format(value.planDigest,DIGEST)||
-  !Array.isArray(value.writePaths)||value.writePaths.length<1||value.writePaths.length>64)
+  !format(value.candidateTree,SHA)||value.baseRevision.length!==value.candidateRevision.length||
+  value.baseRevision.length!==value.candidateTree.length||!format(value.planDigest,DIGEST)||
+  !Array.isArray(value.writePaths)||value.writePaths.length<1||value.writePaths.length>FIX_CONSENT_MAX_WRITE_PATHS)
   throw new Error("Ámbito inválido para el consentimiento Fix");
  const requestedPaths=value.writePaths;
  const paths=validatePortableReviewPaths(requestedPaths);

@@ -107,3 +107,32 @@ test("G01 RPC exige una respuesta correlacionada de una sesión en reposo",()=>{
  }
  assert.throws(()=>validateCellObservation(cell,valid));
 });
+
+
+test("la instalación de las anclas Pi reutiliza el grafo íntegro y liga el paquete ASEN",async()=>{
+ const {readFileSync}=await import("node:fs");
+ // @ts-expect-error Proyector JavaScript de infraestructura CI.
+ const {projectPiMatrixHostLock}=await import("../scripts/pi-matrix-install-lock.mjs");
+ const read=(name:string)=>JSON.parse(readFileSync(new URL(name,import.meta.url),"utf8"));
+ const manifest=read("../package.json"),pi="@earendil-works/pi-coding-agent";
+ const piPath="node_modules/"+pi,integrity="sha512-"+"A".repeat(86)+"==";
+ for(const [version,file] of [
+  ["1.2.0","../registry/parity/pi-matrix/pi-1.2.0.package-lock.json"],
+  ["1.6.0","../package-lock.json"]
+ ]){
+  const source=read(file);
+  const {pkg,lock}=projectPiMatrixHostLock(source,manifest,version,integrity);
+  assert.equal(pkg.dependencies[pi],version);
+  assert.deepEqual(pkg.overrides,manifest.overrides);
+  assert.equal(lock.packages["node_modules/asen"].integrity,integrity);
+  assert.equal(lock.packages["node_modules/asen"].resolved,"file:asen-candidate.tgz");
+  assert.equal(lock.packages[piPath].integrity,source.packages[piPath].integrity);
+  assert.equal(lock.packages[piPath].dev,undefined);
+  assert.equal(lock.packages["node_modules/@earendil-works/pi-codemode"].version,
+   version==="1.2.0"?"1.5.0":version);
+  assert.equal(lock.packages["node_modules/typescript"],undefined);
+  assert.throws(()=>projectPiMatrixHostLock(source,manifest,"9.9.9",integrity),/versión Pi/u);
+  source.packages[piPath].integrity="sin-fijar";
+  assert.throws(()=>projectPiMatrixHostLock(source,manifest,version,integrity),/integridad/u);
+ }
+});

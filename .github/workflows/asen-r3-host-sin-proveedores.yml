@@ -27,7 +27,7 @@ jobs:
         run: |
           node -e "if(require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==process.env.ASEN_EXPECTED_SHA)process.exit(1)"
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Comprobar tipos
+        run: npm run typecheck
       - name: Comprobar el anfitrión y el diario de consentimiento
-        run: |
-          npm run typecheck
-          node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts
+        run: node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/r3-fix-signed-consent-red-green.test.ts
