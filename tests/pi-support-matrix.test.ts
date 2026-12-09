@@ -119,7 +119,7 @@ test("la instalación de las anclas Pi reutiliza el grafo íntegro y liga el paq
  for(const [version,file] of [
   ["1.2.0","../registry/parity/pi-matrix/pi-1.2.0.package-lock.json"],
   ["1.6.0","../package-lock.json"]
- ]){
+ ] as const){
   const source=read(file);
   const {pkg,lock}=projectPiMatrixHostLock(source,manifest,version,integrity);
   assert.equal(pkg.dependencies[pi],version);
