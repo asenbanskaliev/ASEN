@@ -1,6 +1,6 @@
 # ASEN: registro de evidencias de los 30 objetivos
 
-Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus criterios ni declarar nuevos objetivos cerrados. Corte documental: 8 de diciembre de 2026. **globalFull:false**.
+Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus criterios ni declarar nuevos objetivos cerrados. Corte documental: 9 de diciembre de 2026. **globalFull:false**.
 
 ## Fuentes
 
@@ -9,6 +9,7 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - **X4**: [run 46076256326](https://github.com/asenbanskaliev/ASEN/actions/runs/46076256326), [job 140764643437](https://github.com/asenbanskaliev/ASEN/actions/runs/46076256326/job/140764643437); SHA **6a75f8ef24bfaab941f25e8e749d7a57512aac83**. R4 Explorer histórico; [artefacto de cierre 16–18 del mismo run](https://github.com/asenbanskaliev/ASEN/actions/runs/46076256326/artifacts/15235641740), no identificado como recibo individual de Explorer.
 - **P16**: [run 44812419140](https://github.com/asenbanskaliev/ASEN/actions/runs/44812419140), [artefacto 14667761928](https://github.com/asenbanskaliev/ASEN/actions/runs/44812419140/artifacts/14667761928); SHA **6fcb9d9fb2df0b8322e088ba97e80acc3fc6f2e9**. Sesiones reales históricas; no comparación E4 ni facturación verificada.
 - **M18**: [CI 48161882707](https://github.com/asenbanskaliev/ASEN/actions/runs/48161882707), SHA **452f0a0bdd52fd3df95123738967aa1ea2a187c9**. Pasaron los jobs de matriz Pi Windows, Ubuntu y macOS y la admisión agregada sin proveedores. Este dato acredita la compatibilidad sin modelos probada en esos jobs, no NVIDIA ni otros jobs de la CI.
+- **M197**: [CI 48252982429](https://github.com/asenbanskaliev/ASEN/actions/runs/48252982429), SHA **7f6e25af6ac97f0fa177476cddd475a3be4cf13c**. Matrices Pi sin proveedor en tres sistemas y agregado 16–18 verdes; los carriles NVIDIA no se ejecutaron.
 - **L18, L22, L23**: [R18/R22/R23 en RESULTADOS-PRUEBAS.md](https://github.com/asenbanskaliev/ASEN/blob/96a672b3814652855f1801de34a43afdca075b67/RESULTADOS-PRUEBAS.md). El SHA fija el documento, no la ejecución. Reportados localmente como reales con OpenAI histórico, sin run ni artefacto remoto asociado verificado. L18: decisión natural; L22: revisión dual sin TUI y desacuerdo sin aceptación; L23: dos Writers concurrentes de un mismo modelo, rutas/hashes acotados y origen intacto.
 
 ## Matriz de trazabilidad
@@ -47,3 +48,17 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 | A12 | Aceptación | Pendiente integral | No hay candidato único con E4/F, CI, Release Gate y aceptación verificadas |
 
 Un run verde no prueba todos sus jobs; un artefacto histórico no acredita otro árbol; simulación y autoauditoría no sustituyen prueba real ni revisión independiente. Auditoría automatizada independiente no constituye aceptación humana ni habilita Writer o fusión.
+
+## Retención de los artefactos
+
+Fechas UTC y SHA-256 devueltos por la API de GitHub Actions el 9 de diciembre de 2026. Estos datos permiten identificar un ZIP recuperado; **no** acreditan que exista una copia duradera ni que se haya recalculado su hash.
+
+| Evidencia | Artefacto | Caducidad UTC | SHA-256 del ZIP según GitHub |
+|---|---|---|---|
+| X4 agregado 16–18; no es el recibo Explorer | [15235641740](https://github.com/asenbanskaliev/ASEN/actions/runs/46076256326/artifacts/15235641740) | 2026-12-11 22:30:21 | `8ee49809d6793779511368d273ba047d0ffa901e200fbc29b2cd94afba6a580c` |
+| S4: R4 Writer simulado | [16217790743](https://github.com/asenbanskaliev/ASEN/actions/runs/48161882700/artifacts/16217790743) | 2026-12-15 21:09:33 | `6eade48d5f70f73f8bd0f5a997b14b5d8a884af71907608f8f8739a3bc37c70f` |
+| P16 histórico de solo lectura | [14667761928](https://github.com/asenbanskaliev/ASEN/actions/runs/44812419140/artifacts/14667761928) | 2026-12-20 20:35:06 | `541c1205ac2e16a36b6b6e2f149843cd3e1c50d5e7265826e3a7019126ce0abc` |
+| M197 agregado Pi 16–18, sin proveedor | [16260295838](https://github.com/asenbanskaliev/ASEN/actions/runs/48252982429/artifacts/16260295838) | 2026-12-23 07:41:50 | `de5c8803857893192287c3dd25090706be9fb63a55a33d75a46fcad1594b80c7` |
+| E3 focalizado con consentimiento de prueba | [14966716482](https://github.com/asenbanskaliev/ASEN/actions/runs/45491178357/artifacts/14966716482) | 2026-12-24 21:28:41 | `1f53e831a5826f2a518064883471fea36554380fa2220c6946be7be8b56cd4d3` |
+
+Extracto verificado del [job X4](https://github.com/asenbanskaliev/ASEN/actions/runs/46076256326/job/140764643437), sin rutas de máquina, identificadores de sesión ni registros completos: `PASS_CONTROLLED_429_REAL_CHILD_FALLBACK`; 1 HTTP 429 local, clasificación `rate_limit`, 1 consentimiento, 1 cambio, 1 solicitud a NVIDIA y HTTP 200; contexto conservado y Git limpio. No prueba Writer, reinicio del Pi padre ni facturación. El job registró la carga de otro ZIP individual (15235360531), pero ya no figuraba en el inventario del run ni se pudo descargar en esta comprobación.
