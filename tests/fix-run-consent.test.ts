@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {generateKeyPairSync,sign,type KeyObject} from "node:crypto";
 import test from "node:test";
-import {createFixConsentVerifier,FIX_CONSENT_SCHEMA,type FixConsentClaim,type FixConsentPurpose,type FixConsentScope} from "../src/review/fix-run-consent.js";
+import {createLiveFixConsentVerifier,createFixConsentVerifier,FIX_CONSENT_SCHEMA,type FixConsentClaim,type FixConsentPurpose,type FixConsentScope} from "../src/review/fix-run-consent.js";
 
 const TIME=1_000_000;
 const PLAN="save-odd-fix-plan",WRITER="authorize-fix-writer";
@@ -119,4 +119,66 @@ test("un fallo del diario o una respuesta después del vencimiento bloquean el r
  const delayed=createFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>clock,
   journal:{claimFreshNonce:async()=>{clock=value.expiresAt;return true;}}});
  await assert.rejects(delayed(raw,expected),/vigente/u);
+});
+
+test("ámbito vivo estable: dos lecturas independientes y recibo sin autoridad",async()=>{
+ const f=fixture();
+ let reads=0,claims=0;
+ const verify=createLiveFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>TIME,
+  journal:{claimFreshNonce:async()=>{assert.equal(reads,1);claims++;return true;}}},
+  async()=>{reads++;return {todoRevision:7,scope:{...scope,writePaths:[...scope.writePaths]}};});
+ const result=await verify(f.issue(),WRITER);
+ assert.equal(reads,2);
+ assert.equal(claims,1);
+ assert.equal(result.writerAuthority,false);
+ assert.equal(result.dispatch,false);
+});
+
+test("el lector del host fija el ámbito antes del diario, no el documento firmado",async()=>{
+ const f=fixture();
+ let claims=0;
+ const verify=createLiveFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>TIME,
+  journal:{claimFreshNonce:async()=>{claims++;return true;}}},
+  async()=>({todoRevision:7,scope:{...scope,candidateTree:"1".repeat(40)}}));
+ await assert.rejects(verify(f.issue(),WRITER),/ámbito/u);
+ assert.equal(claims,0);
+});
+
+test("cambios de CAS, árbol, plan o rutas tras el consumo bloquean y no devuelven el nonce",async()=>{
+ for(const next of [
+  {todoRevision:8,scope},
+  {todoRevision:7,scope:{...scope,candidateTree:"1".repeat(40)}},
+  {todoRevision:7,scope:{...scope,planDigest:"1".repeat(64)}},
+  {todoRevision:7,scope:{...scope,writePaths:["fixture/otra.ts"]}},
+ ]){
+  const f=fixture(),raw=f.issue();
+  const used=new Set<string>();
+  const before={todoRevision:7,scope};
+  let current=before;
+  const verify=createLiveFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>TIME,
+   journal:{claimFreshNonce:async({nonce})=>{
+    if(used.has(nonce))return false;
+    used.add(nonce);current=next;return true;
+   }}},async()=>current);
+  await assert.rejects(verify(raw,WRITER),/cambió/u);
+  current=before;
+  await assert.rejects(verify(raw,WRITER),/nonce/u);
+  assert.equal(used.size,1);
+ }
+});
+
+test("caducidad durante la segunda lectura y fallo de lectura bloquean el recibo",async()=>{
+ for(const failedRead of [false,true]){
+  const f=fixture(),value=body();
+  let time=TIME,reads=0;
+  const verify=createLiveFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>time,
+   journal:{claimFreshNonce:async()=>true}},async()=>{
+    if(++reads===2){
+     if(failedRead)throw Error("candidato no disponible");
+     time=value.expiresAt;
+    }
+    return {todoRevision:7,scope};
+   });
+  await assert.rejects(verify(f.issue(value),WRITER),failedRead?/no disponible/u:/vigente/u);
+ }
 });
