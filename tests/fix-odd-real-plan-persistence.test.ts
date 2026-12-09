@@ -9,6 +9,7 @@ import {join} from "node:path";
 import {SessionTodoStore} from "../src/runtime/lifecycle/todo-store.js";
 import {controlledInstructionPlanCommand} from "../src/runtime/lifecycle/route-command.js";
 import {createLiveFixConsentVerifier,FIX_CONSENT_SCHEMA,type FixConsentScope} from "../src/review/fix-run-consent.js";
+import {openFixWriterConsentEvidenceHost} from "../src/review/fix-run-consent-host.js";
 import {dispatchNextPlanTask,readFixWriterConsentSnapshot} from "../src/runtime/lifecycle/plan-dispatcher.js";
 import {captureWorkspaceReviewProjection} from "../src/review/workspace-review-projection.js";
 import {draftOddFromStoredFix} from "../src/review/judgment-fix-odd-draft.js";
@@ -145,6 +146,32 @@ test("T04/T08 almacena un ODD real con origen Fix, sin ejecutar agentes",async t
  assert.equal(asks,0);
  assert.equal(starts,0);
  assert.deepEqual((await store.list(identity)).find(row=>row.taskId===worker.taskId),worker);
+
+ // Un anfitrión sin proveedor compone el lector real con el diario durable.
+ const journalDir=join(f.base,"diario-host");mkdirSync(journalDir,{mode:0o700});
+ const policy={repository:f.root,storageDir:realpathSync(journalDir),publicKey,clock:()=>now};
+ await assert.rejects(openFixWriterConsentEvidenceHost({...policy,storageDir:f.root},readScope),/árboles disjuntos/u);
+ const durable=encode(snapshot.scope,"d".repeat(64));
+ if(process.platform==="win32"){
+  await assert.rejects(openFixWriterConsentEvidenceHost(policy,readScope),/no admitido/u);
+ }else{
+  const alien=await openFixWriterConsentEvidenceHost(policy,async()=>{
+   const state=await readScope();
+   return {...state,scope:{...state.scope,repository:f.base}};
+  });
+  await assert.rejects(alien.verifyWriterEvidence(durable),/otro repositorio/u);
+  const otherKey=generateKeyPairSync("ed25519").publicKey;
+  const wrongSigner=await openFixWriterConsentEvidenceHost({...policy,publicKey:otherKey},readScope);
+  await assert.rejects(wrongSigner.verifyWriterEvidence(durable),/firma/u);
+  const host=await openFixWriterConsentEvidenceHost(policy,readScope);
+  const durableReceipt=await host.verifyWriterEvidence(durable);
+  assert.equal(durableReceipt.writerAuthority,false);
+  assert.equal(durableReceipt.dispatch,false);
+  const reopened=await openFixWriterConsentEvidenceHost(policy,readScope);
+  await assert.rejects(reopened.verifyWriterEvidence(durable),/nonce/u);
+ }
+ assert.equal(asks,0);
+ assert.equal(starts,0);
  const staleConsent=encode(snapshot.scope,"b".repeat(64));
  modifyAfterClaim=true;
  await assert.rejects(verify(staleConsent,"authorize-fix-writer"),/Fix ODD reviewed tree changed/u);
