@@ -61,8 +61,10 @@ export function projectPiMatrixHostLock(source,manifest,version,integrity){
 
 export function prepareLockedPiMatrixHost(host,artifact,manifest,version){
  const baseline=JSON.parse(readFileSync(new URL("../package-lock.json",import.meta.url),"utf8"));
- // Lock histórico de la rama ASEN (4bbda023f66f965cf8ed908a846af7f8f7fbcbb2), con Pi 1.2.0 y sus satélites probados 1.5.0.
- const file=version==="1.2.0"?new URL("../registry/parity/pi-matrix/pi-1.2.0.package-lock.json",import.meta.url):null;
+ // Dos snapshots de infraestructura; no cambian el runtime de producción.
+ // El lock histórico (4bbda023f66f965cf8ed908a846af7f8f7fbcbb2) fija Pi 1.2.0.
+ const file=version==="1.2.0"||version==="1.8.0"?
+  new URL("../registry/parity/pi-matrix/pi-"+version+".package-lock.json",import.meta.url):null;
  const source=file?JSON.parse(readFileSync(file,"utf8")):baseline.packages[piPath]?.version===version?baseline:null;
  // Los extras son ensayos optativos distintos de las anclas documentadas.
  if(!source){

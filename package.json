@@ -45,6 +45,10 @@
     ],
     "skills": [
       "./skills"
+    ],
+    "themes": [
+      "./themes/ASEN-Nocturno.json",
+      "./themes/ASEN.json"
     ]
   },
   "peerDependencies": {

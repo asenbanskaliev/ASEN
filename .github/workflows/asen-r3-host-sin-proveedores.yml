@@ -30,4 +30,4 @@ jobs:
       - name: Comprobar tipos
         run: npm run typecheck
       - name: Comprobar el anfitrión y el diario de consentimiento
-        run: node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/r3-fix-signed-consent-red-green.test.ts
+        run: node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/r3-fix-signed-consent-red-green.test.ts tests/nocturno-theme.test.ts tests/nocturno-welcome.test.ts

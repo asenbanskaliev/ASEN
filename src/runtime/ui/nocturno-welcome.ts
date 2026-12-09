@@ -1,0 +1,67 @@
+import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
+
+export const NOCTURNO_WELCOME_WIDGET="asen:nocturno-welcome";
+
+export interface NocturnoWelcomeSession{
+ readonly mode?:unknown;
+ readonly hasUI?:unknown;
+ readonly isChild?:unknown;
+ readonly sessionId?:unknown;
+ readonly reason?:unknown;
+ /** El anfitrión debe demostrar que abrió una sesión nueva, no que la cargó. */
+ readonly freshStartup?:boolean;
+ readonly readEntries?:(()=>unknown)|undefined;
+}
+
+/** Una sesión vacía restaurada no equivale a una nueva. Sin prueba, no mostramos nada. */
+export function canShowNocturnoWelcome(session:NocturnoWelcomeSession):boolean{
+ if(session.mode!=="tui"||session.hasUI!==true||session.isChild!==false||
+  typeof session.sessionId!=="string"||!session.sessionId.trim()||
+  (session.reason!=="new"&&(session.reason!=="startup"||session.freshStartup!==true)))return false;
+ try{
+  const entries=session.readEntries?.();
+  return Array.isArray(entries)&&entries.length===0;
+ }catch{return false;}
+}
+
+export interface NocturnoWelcomeLayout{
+ readonly columns:number;
+ /** Filas disponibles para el widget, no la altura total de Pi. */
+ readonly maxRows?:number;
+ /** Nombres exactos, sin barra inicial, observados en el inventario del anfitrión. */
+ readonly availableCommands?:readonly string[];
+}
+
+const suggestions=Object.freeze([
+ "Explora el proyecto sin cambiar archivos.",
+ "Propón un plan antes de editar.",
+ "Resume los cambios pendientes.",
+]);
+const shortcuts=Object.freeze(["asen-panel","asen-profiles","asen-commands"]);
+
+/** Filas de presentación exclusivamente: no inicia agentes ni modifica la conversación. */
+export function renderNocturnoWelcome(session:NocturnoWelcomeSession,layout:NocturnoWelcomeLayout):string[]{
+ const {columns,maxRows=6}=layout;
+ if(!Number.isSafeInteger(columns)||columns<24||columns>1000||
+  !Number.isSafeInteger(maxRows)||maxRows<2||!canShowNocturnoWelcome(session))return [];
+ const limit=Math.min(maxRows,6);
+ const rows=["¿Qué quieres hacer?"];
+ const commands=shortcuts.filter(name=>layout.availableCommands?.includes(name)).map(name=>"/"+name);
+ const commandRows:string[]=[];
+ for(const command of commands){
+  const previous=commandRows.at(-1),combined=previous?previous+" · "+command:command;
+  if(previous&&visibleWidth(combined)<=columns)commandRows[commandRows.length-1]=combined;
+  else if(visibleWidth(command)<=columns)commandRows.push(command);
+ }
+ // En poca altura reservar una fila para accesos sin desplazar el editor nativo.
+ const available=limit-rows.length-(commandRows.length?1:0);
+ if(available>0){
+  if(columns>=48&&available>=2)rows.push("Escribe tu petición o prueba un ejemplo:");
+  for(const prompt of suggestions){
+   if(rows.length>=limit-(commandRows.length?1:0))break;
+   rows.push(truncateForTerminal("› "+prompt,columns));
+  }
+ }
+ rows.push(...commandRows.slice(0,limit-rows.length));
+ return rows;
+}

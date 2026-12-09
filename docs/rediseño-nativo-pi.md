@@ -1,0 +1,20 @@
+# Rediseño de ASEN dentro de Pi
+
+Candidato de seguimiento: PR #201. Nocturno será el tema por defecto de ASEN si el usuario no ha elegido uno; cambiar el aspecto no modifica perfil, modo de permisos ni herramientas. Las versiones históricas conservan su evidencia; Pi 1.8.0 se comprueba en un carril separado antes de cambiar el lock de ejecución.
+
+Este registro separa intención, implementación, validación y aceptación. No confirma todavía ningún bloque nuevo. Los comandos existentes son una entrada compatible, no la navegación principal.
+
+| Bloque | Pantallas y alcance | Evidencia previa a aceptación |
+| --- | --- | --- |
+| 0. Tema y compatibilidad | Paleta Nocturno, tema explícito respetado y degradación sin color. Arranque de Pi 1.8.0, TUI/RPC/JSON/print. | Tema elegido antes/después, contraste, arranque sin proveedor y ningún cambio de permisos. |
+| 1. Sesión | Bienvenida sólo en chat nuevo; conversación y editor nativos; actividad del agente junto al editor, contexto en el pie; lateral facultativo o panel a demanda. | Sesión nueva y reanudada, foco al cerrar, estado observado vs ausente, anchos reales y redimensionado. |
+| 2. Perfiles | Tabla por rol, origen, modelo, esfuerzo y alternativas. Guardar, usar en sesión y predeterminar separados. | Borrador, cancelar, guardado sin activar, foco, ratón y teclado. |
+| 3. Plan y agentes | Tareas y dependencias, roles, trabajos, avisos y recuperación sin duplicados. | Un permiso explícito para el alcance correcto; consulta por separado de escritura, reanudación y detención. |
+| 4. Cambios y revisión | Diff por archivo en el mismo inspector; evidencia, veredictos y aceptación por separado. | Sólo lectura por defecto; no aceptar un candidato cambiado; volver al mismo punto. |
+| 5. Navegación y ajustes | Sesiones recientes, historial, memoria, habilidades, uso, diagnóstico, apariencia y ayuda. Los comandos se mantienen y son buscables. | Aislamiento por proyecto/sesión, vista previa sin persistencia, permisos sin cambios, consumo desconocido sin falsos ceros. |
+
+Para cada pantalla, comparar tres variantes con el mismo escenario y la misma versión de Pi. Criterios: número de pasos, foco, comprensión del siguiente paso, errores y latencia. Elegir con evidencia, no por cantidad de controles. Después de aceptar la variante, aplicar al menos tres mejoras concretas y volver a probar.
+
+La batería combina contrato y permisos, navegación real en pseudoterminal, capturas, Unicode/fuzzing determinista, recuperación, pruebas de duración, latencia y memoria. Las cifras de rendimiento se comparan contra la línea base del mismo entorno; el tiempo del proveedor se mide aparte. Mostrar como pendiente cualquier plataforma, flujo o medida que no se haya probado.
+
+No se incorpora Desktop ni un segundo motor de terminal. El flujo de agentes avanza en paralelo, con autorizaciones separadas y sin confundir pruebas de laboratorio con evidencias de un Writer real.

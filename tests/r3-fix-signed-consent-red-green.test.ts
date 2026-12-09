@@ -16,8 +16,15 @@ import {draftOddFromStoredFix} from "../src/review/judgment-fix-odd-draft.js";
 import {validateFreshFixOddRequest} from "../src/review/judgment-fix-odd-planning.js";
 import {inspectLiveFixCandidate} from "../src/review/judgment-fix-odd-preflight.js";
 import type {StoredJudgmentFixProposal} from "../src/review/judgment-fix-proposal-journal.js";
-import type {AgentRuntime} from "../src/agents/agent-runtime.js";
-import type {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
+import {AgentRuntime} from "../src/agents/agent-runtime.js";
+import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
+
+import {executeRddRepositoryInspection,prepareRddRepositoryInspection} from "../src/defects/rdd-repository-inspection.js";
+import {parseRddPolicyBytes} from "../src/defects/rdd-policy-source.js";
+import {authorizeRepositoryOperation,type RepositoryOperationBinding} from "../src/repository/operation-policy.js";
+import {recordRddReproduction} from "../src/defects/rdd-reproduction.js";
+import {bindRddDefectEvidence} from "../src/defects/rdd-defect-binding.js";
+import {executeNodeTestObservation} from "../src/test/tdd-observation.js";
 
 const redSource="export const discount = (cents, bps) => Math.floor(cents * bps / 10000);\n";
 const greenSource="export const discount = (cents, bps) => Math.floor((cents * bps + 5000) / 10000);\n";
@@ -36,13 +43,18 @@ function fixture(t:TestContext){
  git("config","user.email","asen@example.invalid");
  mkdirSync(join(repo,"src"));
  writeFileSync(join(repo,target),redSource);
+ git("add",target);git("commit","-qm","Base con el defecto sintético");
+ const fixtureBase=git("rev-parse","HEAD");
+ // Rama de referencia exclusivamente dentro del repositorio temporal.
+ git("update-ref","refs/heads/main",fixtureBase);
+ git("checkout","-qb","caso-r3");
  writeFileSync(join(repo,suite),`import test from "node:test";
 import assert from "node:assert/strict";
 import { discount } from "./src/discount.mjs";
 test("redondea los medios centavos hacia arriba",()=>assert.equal(discount(5,1000),1));
 test("conserva valores exactos",()=>assert.equal(discount(250,1000),25));
 `);
- git("add",target,suite);git("commit","-qm","base");
+ git("add",suite);git("commit","-qm","Demostrar el defecto sin cambiar la implementación");
  // Partir de la raíz que Git reconoce evita alias DOS del directorio temporal.
  const root=realpathSync(git("rev-parse","--show-toplevel")),tree=captureWorkspaceReviewProjection({
   repositoryRoot:root,intendedUntracked:[]
@@ -68,10 +80,10 @@ test("conserva valores exactos",()=>assert.equal(discount(250,1000),25));
   testing:{kind:"required"},review:{kind:"dual_explicit",estimatedMinutes:10},
   unresolvedDecisions:[]
  });
- return {base,root,git,tree,id,sessionId,raw,draft};
+ return {base,root,git,tree,id,sessionId,raw,draft,fixtureBase};
 }
 // Sólo Linux/macOS implementan el diario durable; Windows ya verifica el rechazo.
-test("R3 de laboratorio: una evidencia firmada y un sí separado preceden un cambio rojo→verde de un archivo",
+test("R3 de laboratorio: Binder y Runtime reales enlazan una sola corrección rojo→verde",
  {skip:process.platform!=="linux"&&process.platform!=="darwin"},async t=>{
  const f=fixture(t),observed=inspectLiveFixCandidate(f.draft);
  assert.equal(observed.matchedSource,true);
@@ -125,22 +137,26 @@ test("R3 de laboratorio: una evidencia firmada y un sí separado preceden un cam
  assert.match(red.stdout,/# pass 1\b/u);
  assert.match(red.stdout,/# fail 1\b/u);
  let confirmations=0, writes=0, independentlyConfirmed=false, evidenceVerified=false;
- const runtime={
-  // Doble explícito: no Binder, AgentRuntime real, Pi ni herramientas.
-  async startControlledWorker(args:Parameters<AgentRuntime["startControlledWorker"]>[0]){
+ const runtime=await AgentRuntime.open({storeFile:join(f.base,"agents.json"),maxConcurrency:1,runner:{
+  // Proceso local fijo; no interpreta instrucciones ni ejecuta Pi.
+  async run(request){
    assert.equal(evidenceVerified,true);
    assert.equal(independentlyConfirmed,true);
-   assert.deepEqual(args.writeSurfaces,[target]);
-   assert.equal(args.candidate.revision,head);
-   assert.equal(args.session.sessionId,identity.sessionId);
-   assert.ok(args.writerAdmission);
-   await args.validateStart?.();
+   assert.equal(request.role,"worker");
+   assert.deepEqual(request.writeSurfaces,[target]);
+   assert.equal(request.candidate?.revision,head);
+   assert.equal(request.repository,identity.projectId);
+   assert.equal(request.isolationKey,identity.sessionId);
    assert.equal(writes++,0);
-   writeFileSync(join(f.root,target),greenSource);
-   return "writer-fijo-del-fixture";
+   const child=spawnSync(process.execPath,["--input-type=module","-e",
+    "import {writeFileSync} from 'node:fs'; writeFileSync('src/discount.mjs',process.argv[1]);",
+    greenSource],{cwd:f.root,encoding:"utf8",env:isolatedGitEnvironment(),timeout:10000});
+   assert.equal(child.error,undefined);
+   assert.equal(child.status,0,child.stderr);
+   return {id:request.id,ok:true,output:"Una escritura del proceso fijo de laboratorio"};
   }
- } as unknown as AgentRuntime;
- const links={} as TaskAgentLinkStore;
+ }});
+ const links=new TaskAgentLinkStore(join(f.base,"task-agent-links.json"));
  const validateIdentity=async()=>{
   assert.equal(realpathSync(f.root),identity.projectId);
   assert.equal(f.git("rev-parse","HEAD"),head);
@@ -167,22 +183,70 @@ test("R3 de laboratorio: una evidencia firmada y un sí separado preceden un cam
  const declined=await dispatchNextPlanTask({...dispatch,confirm:async()=>{confirmations++;return false;}});
  assert.equal(declined.status,"blocked");
  assert.equal(writes,0);
+ assert.deepEqual(await links.list(identity),[]);
+ assert.deepEqual(await runtime.list(identity),[]);
  assert.equal(readFileSync(join(f.root,target),"utf8"),redSource);
- // El fixture simula un sí independiente. Jamás lo deriva del recibo.
- const launched=await dispatchNextPlanTask({...dispatch,confirm:async task=>{
-  assert.deepEqual(task.writeSurfaces,[target]);
-  assert.equal(task.candidateRevision,head);
-  confirmations++;independentlyConfirmed=true;return true;
+ // La autorización Writer no sustituye la admisión RDD: el host del
+ // laboratorio registra el defecto con dos observaciones reales de Node.
+ const repositoryUrl="https://github.example/asen/fixture",issueUrl=repositoryUrl+"/issues/1";
+ const bytes=new TextEncoder().encode('{"schemaVersion":1,"reviewMode":"enabled","issueApproval":{"requiredLabels":["kind:defect","status:approved"]}}');
+ const policyId=createHash("sha256").update("asen.rdd-policy.v1\0").update(bytes).digest("hex");
+ const rddPolicy=parseRddPolicyBytes(bytes,policyId);
+ const binding:RepositoryOperationBinding={host:"github.example",owner:"asen",repository:"fixture",sessionId:identity.sessionId,actor:"test-maintainer",action:"remote_read"};
+ const claim=prepareRddRepositoryInspection({binding,repositoryUrl,branch:"main",
+  observedMainCommitIdentity:f.fixtureBase,expectedMainCommitIdentity:f.fixtureBase,
+  issueUrl,policyLocator:".asen/rdd-policy.json"},rddPolicy);
+ const inspection=await executeRddRepositoryInspection(claim,authorizeRepositoryOperation(binding),binding,{read(){
+  return {repositoryUrl,branch:"main",observedMainCommitIdentity:f.fixtureBase,issueUrl,issueNumber:1,issueState:"open",
+   issueLabels:["kind:defect","status:approved"],policyLocator:".asen/rdd-policy.json",policyBytes:[...bytes],
+   policyContentIdentity:policyId,pullRequestAudit:{complete:true,truncated:false,saturated:false,totalCount:0,rows:[]}};
  }});
- assert.equal(launched.status,"dispatched");
- assert.equal(confirmations,2);
- assert.equal(writes,1);
- assert.equal(readFileSync(join(f.root,suite),"utf8"),unchangedSuite);
- assert.equal(f.git("status","--porcelain","--untracked-files=all"),"M "+target);
- assert.equal(f.git("rev-parse","HEAD"),head);
- const green=check();
- assert.equal(green.error,undefined);
- assert.equal(green.status,0,green.stderr);
- assert.match(green.stdout,/# pass 2\b/u);
- assert.match(green.stdout,/# fail 0\b/u);
+ const first=await executeNodeTestObservation(candidate,[suite]);
+ const second=await executeNodeTestObservation(candidate,[suite]);
+ const reproduction=recordRddReproduction(inspection,{repositoryUrl,issueUrl,mainCommitIdentity:f.fixtureBase,
+  candidate:{id:candidate.id,repository:candidate.repository,revision:candidate.revision},
+  reproductionCaseIds:["redondea los medios centavos hacia arriba"],negativeControlCaseIds:["conserva valores exactos"]},first,second);
+ const defect=bindRddDefectEvidence(reproduction,{invariantIds:["approved-issue","current-main","deterministic-reproduction"],
+  operatorFlows:[{id:"reproducir",from:"fixture aprobado",to:"prueba reproducida",failureTo:"blocked"}],
+  runtimeJourney:{command:[process.execPath,"--test","--test-reporter=tap",suite],commandFingerprint:first.commandFingerprint,
+   result:"reproduced",candidateId:candidate.id,candidateRevision:candidate.revision,
+   limitations:["fixture sintético de laboratorio; sin autoridad productiva"]},
+  rollback:{boundary:"candidate",targetRevision:f.fixtureBase,procedure:["descartar el repositorio temporal"]},
+  forecast:{changedLines:1,verificationEffort:"prueba Node y comprobación del alcance",
+   remainingUncertainty:["falta Writer de Pi con proveedor"],deferredVerification:["flujo real"]}});
+ runtime.recordDefectIntake(candidate,defect);
+ // El fixture simula un sí independiente. Jamás lo deriva del recibo.
+ try {
+  const launched=await dispatchNextPlanTask({...dispatch,confirm:async task=>{
+   assert.deepEqual(task.writeSurfaces,[target]);
+   assert.equal(task.candidateRevision,head);
+   confirmations++;independentlyConfirmed=true;return true;
+  }});
+  assert.equal(launched.status,"dispatched");
+  const linked=await links.list(identity);
+  assert.equal(linked.length,1);
+  assert.equal(linked[0]?.taskId,worker.taskId);
+  assert.equal(linked[0]?.agentId,launched.agentId);
+  assert.equal((await store.list(identity)).find(item=>item.taskId===worker.taskId)?.current.state,"running");
+  const limit=Date.now()+10000;
+  let persistedAgent=await runtime.query(launched.agentId,identity);
+  while(persistedAgent&&["queued","running"].includes(persistedAgent.record.state)&&Date.now()<limit){
+   await new Promise(resolve=>setTimeout(resolve,25));
+   persistedAgent=await runtime.query(launched.agentId,identity);
+  }
+  assert.equal(persistedAgent?.record.state,"completed",persistedAgent?.record.summary??"Sin diagnóstico");
+  assert.equal((await runtime.list(identity)).length,1);
+  assert.equal(confirmations,2);
+  assert.equal(writes,1);
+  assert.equal(readFileSync(join(f.root,suite),"utf8"),unchangedSuite);
+  assert.equal(f.git("status","--porcelain","--untracked-files=all"),"M "+target);
+  assert.equal(f.git("rev-parse","HEAD"),head);
+  const green=check();
+  assert.equal(green.error,undefined);
+  assert.equal(green.status,0,green.stderr);
+  assert.match(green.stdout,/# pass 2\b/u);
+  assert.match(green.stdout,/# fail 0\b/u);
+ }finally{await runtime.cancelSession(identity);}
+
 });
+

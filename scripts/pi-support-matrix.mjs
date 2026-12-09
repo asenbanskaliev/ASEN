@@ -54,6 +54,16 @@ export function supplementalPiVersions(env=process.env){
  return versions;
 }
 
+// Ensayo de referencia separado: ni sustituye ni repite las celdas del cierre.
+export function matrixReferenceVersion(env=process.env){
+ const version=env.ASEN_PI_MATRIX_REFERENCE_VERSION;
+ if(version===undefined)return undefined;
+ assert.equal(version,"1.8.0","La prueba de referencia exige Pi 1.8.0 exacto");
+ assert.ok(env.ASEN_PI_MATRIX_EXTRA_VERSION===undefined&&env.ASEN_PI_MATRIX_EXTRA_VERSIONS===undefined,
+  "No combinar la referencia con ensayos adicionales");
+ return version;
+}
+
 export function planPiSupportMatrix(metadata,additionalVersions=[]){
  const versions=piVersionAnchors(metadata,additionalVersions);
  return ["linux","win32","darwin"].flatMap(platform=>versions.flatMap(version=>
@@ -97,14 +107,16 @@ async function runCell(cell,cli,packageRoot,root){
  writeFileSync(probe,`import {writeFileSync,readFileSync} from 'node:fs';
  export default function(pi){
   let modelCalls=0;
+  let themeAtStart=null;
   pi.on('before_agent_start',()=>{modelCalls++;throw Error('Matrix forbids model calls');});
   const observe=(ctx,shutdownObserved)=>{
    writeFileSync(${JSON.stringify(observation)},JSON.stringify({mode:ctx.mode,hasUI:ctx.hasUI,
     commands:pi.getCommands().filter(c=>c.source==='extension'&&c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),
-    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved}));
+    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved,themeAtStart}));
   };
   pi.on('session_shutdown',(_event,ctx)=>observe(ctx,true));
   pi.on('session_start',(_event,ctx)=>{
+   if(ctx.mode==='tui')themeAtStart=ctx.ui.theme?.name??null;
    observe(ctx,false);
    if(ctx.mode==='tui'){
     writeFileSync(${JSON.stringify(ready)},"ready");
@@ -200,8 +212,9 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
  const results=[];
  // La versión adicional solo se prueba cuando una ejecución concreta la solicita.
  // No sustituye el Pi principal ni se usan proveedores o modelos.
- const additionalVersions=supplementalPiVersions();
- const versions=piVersionAnchors(packageMetadata(),additionalVersions);
+ const reference=matrixReferenceVersion();
+ const additionalVersions=reference?[reference]:supplementalPiVersions();
+ const versions=reference?[reference]:piVersionAnchors(packageMetadata(),additionalVersions);
  const npmCli=process.env.npm_execpath;
  assert.ok(npmCli,"Run through npm run verify:pi-matrix");
  try{
@@ -211,6 +224,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
   for(const version of versions){
    const host=join(root,version);mkdirSync(host);
    const locked=prepareLockedPiMatrixHost(host,artifact,packageMetadata(),version);
+   assert.ok(!reference||locked,"La referencia Pi requiere un lock exacto");
    if(!locked)writeFileSync(join(host,"package.json"),'{"private":true}');
    const install=locked?["ci","--ignore-scripts","--no-audit","--no-fund"]:
     ["install","--no-audit","--no-fund","--package-lock=false",artifact,`@earendil-works/pi-coding-agent@${version}`];
@@ -222,7 +236,9 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
     let record={...cell,candidate,sourceCommit:baseline.commit,artifactSha256,result:"FAIL"};
     try{const observation=await runCell(cell,cli,join(host,"node_modules","asen"),root);
      writeFileSync(join(out,`${cell.id}.log`),observation.log);delete observation.log;
-     record={...record,observation};validateCellObservation(cell,observation);record.result="PASS";
+     record={...record,observation};validateCellObservation(cell,observation);
+     if(reference&&cell.mode==="tui")assert.equal(observation.themeAtStart,"ASEN-Nocturno","Pi debe cargar el tema ASEN por defecto en el anfitrión limpio");
+     record.result="PASS";
     }catch(error){record.error=String(error);}
     writeFileSync(join(out,`${cell.id}.json`),JSON.stringify(record,null,2)+"\n");results.push(record);
     console.log(`${cell.id}: ${record.result}`);

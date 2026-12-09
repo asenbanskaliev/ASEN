@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {visibleWidth} from "../src/runtime/responsive-layout.js";
+import {
+ canShowNocturnoWelcome,renderNocturnoWelcome,type NocturnoWelcomeSession
+} from "../src/runtime/ui/nocturno-welcome.js";
+
+const own:NocturnoWelcomeSession={mode:"tui",hasUI:true,isChild:false,sessionId:"sesion-1",reason:"new",readEntries:()=>[]};
+const commands=["asen-panel","asen-profiles","asen-commands"];
+
+test("bienvenida Nocturno: sólo sesión TUI propia, nueva y probadamente vacía",()=>{
+ assert.equal(canShowNocturnoWelcome(own),true);
+ assert.equal(canShowNocturnoWelcome({...own,reason:"startup",freshStartup:true}),true);
+ for(const values of [
+  {mode:"rpc"},{mode:"json"},{mode:"print"},{hasUI:false},{isChild:true},{isChild:undefined},
+  {sessionId:" "},{reason:"resume",freshStartup:true},{reason:"fork"},{reason:"reload"},{reason:"startup"},
+  {reason:undefined},{readEntries:undefined},{readEntries:()=>undefined},{readEntries:()=>({length:0})},
+  {readEntries:()=>[{type:"message",message:{role:"user"}}]},{readEntries:()=>{throw Error("host sin historial");}},
+ ] as const){
+  assert.equal(canShowNocturnoWelcome({...own,...values}),false);
+  assert.deepEqual(renderNocturnoWelcome({...own,...values},{columns:96,availableCommands:commands}),[]);
+ }
+});
+
+test("respeta el ancho y la altura sin cortar nombres de comandos",()=>{
+ for(const columns of [24,31,48,80,140,200])for(const maxRows of [2,3,4,6,40]){
+  const lines=renderNocturnoWelcome(own,{columns,maxRows,availableCommands:commands});
+  assert.equal(lines[0],"¿Qué quieres hacer?");
+  assert.ok(lines.length<=Math.min(maxRows,6));
+  assert.ok(lines.every(row=>visibleWidth(row)<=columns&&!row.includes("\u001b")));
+  const shown=lines.flatMap(row=>row.match(/\/asen-[a-z]+/gu)??[]);
+  assert.ok(shown.length>=1);
+  assert.ok(shown.every(action=>commands.includes(action.slice(1))));
+ }
+ for(const layout of [{columns:23},{columns:100,maxRows:1},{columns:100,maxRows:Number.NaN},{columns:Infinity}]){
+  assert.deepEqual(renderNocturnoWelcome(own,layout),[]);
+ }
+});
+
+test("muestra ejemplos pasivos y sólo los comandos registrados de la lista permitida",()=>{
+ const lines=renderNocturnoWelcome(own,{columns:96,availableCommands:["asen-commands","externo","asen-commands"]});
+ assert.ok(lines.some(line=>line.includes("Explora el proyecto")));
+ assert.ok(lines.some(line=>line.includes("Propón un plan")));
+ assert.equal(lines.filter(line=>line.includes("/asen-commands")).length,1);
+ assert.ok(lines.every(line=>!line.includes("externo")&&!line.includes("/asen-panel")));
+ assert.ok(renderNocturnoWelcome(own,{columns:96}).every(line=>!line.includes("/asen-")));
+});

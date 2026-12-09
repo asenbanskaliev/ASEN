@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 // @ts-expect-error CI-only matrix planner.
-import {planPiSupportMatrix,validateCellObservation,supplementalPiVersions,observeMatrixRpcReply} from "../scripts/pi-support-matrix.mjs";
+import {planPiSupportMatrix,validateCellObservation,supplementalPiVersions,observeMatrixRpcReply,matrixReferenceVersion} from "../scripts/pi-support-matrix.mjs";
 
 test("La matriz normal conserva Pi 1.2.0 y prueba la versión de desarrollo 1.6.0",()=>{
  const cells=planPiSupportMatrix();
@@ -118,7 +118,8 @@ test("la instalación de las anclas Pi reutiliza el grafo íntegro y liga el paq
  const piPath="node_modules/"+pi,integrity="sha512-"+"A".repeat(86)+"==";
  for(const [version,file] of [
   ["1.2.0","../registry/parity/pi-matrix/pi-1.2.0.package-lock.json"],
-  ["1.6.0","../package-lock.json"]
+  ["1.6.0","../package-lock.json"],
+  ["1.8.0","../registry/parity/pi-matrix/pi-1.8.0.package-lock.json"]
  ] as const){
   const source=read(file);
   const {pkg,lock}=projectPiMatrixHostLock(source,manifest,version,integrity);
@@ -135,4 +136,12 @@ test("la instalación de las anclas Pi reutiliza el grafo íntegro y liga el paq
   source.packages[piPath].integrity="sin-fijar";
   assert.throws(()=>projectPiMatrixHostLock(source,manifest,version,integrity),/integridad/u);
  }
+});
+
+test("la referencia Pi 1.8.0 es exacta y no cambia la matriz de cierre",()=>{
+ assert.equal(matrixReferenceVersion({}),undefined);
+ assert.equal(matrixReferenceVersion({ASEN_PI_MATRIX_REFERENCE_VERSION:"1.8.0"}),"1.8.0");
+ assert.throws(()=>matrixReferenceVersion({ASEN_PI_MATRIX_REFERENCE_VERSION:"1.8"}),/1\.8\.0 exacto/u);
+ assert.throws(()=>matrixReferenceVersion({ASEN_PI_MATRIX_REFERENCE_VERSION:"1.8.0",ASEN_PI_MATRIX_EXTRA_VERSION:"1.6.0"}),/combinar/u);
+ assert.equal(planPiSupportMatrix().some((c:{version:string})=>c.version==="1.8.0"),false);
 });

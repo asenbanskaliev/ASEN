@@ -101,7 +101,8 @@ import {hostContentColumns,layoutMode,sanitizeTerminalText,truncateForTerminal} 
 import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenWorkRow,renderAsenStatusLine,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
 import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
-import {createAsenFocusTheme} from "../src/runtime/ui/focus-theme.js";
+import {applyAsenNocturnoDefault} from "../src/runtime/ui/nocturno-theme.js";
+import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
 import {renderAsenT11CompactStatus} from "../src/runtime/ui/t11-compact-status.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
@@ -869,7 +870,25 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     renderAsenFocusHeader(t11ChromeInfo,terminalColumns(),t11ChromeTheme,{part,surface:t11Surface}):undefined;
    ctx.ui.setWidget("asen:t11-chrome",lines?.length?lines:undefined,{placement:"belowEditor"});
   };
+  const clearNocturnoWelcome=(ctx:CommandContext|undefined)=>{
+   try{if(ctx?.mode==="tui"&&ctx.hasUI===true)ctx.ui?.setWidget?.(NOCTURNO_WELCOME_WIDGET,undefined,{placement:"aboveEditor"});}
+   catch{/* La bienvenida no participa en el ciclo de ejecución. */}
+  };
+  const publishNocturnoWelcome=(ctx:CommandContext,event?:{reason?:unknown})=>{
+   if(ctx.mode!=="tui"||ctx.hasUI!==true||typeof ctx.ui?.setWidget!=="function")return;
+   try{
+    // Pi puede emitir startup también al recuperar una sesión vacía.
+    // Sólo /new aporta hoy una señal positiva y pública inequívoca.
+    const rows=renderNocturnoWelcome({mode:ctx.mode,hasUI:ctx.hasUI,isChild:!!process.env.ASEN_PI_AUTHORITY,
+     reason:event?.reason,sessionId:ctx.sessionManager?.getSessionId?.(),readEntries:()=>ctx.sessionManager?.getEntries?.()},
+    {columns:terminalColumns(),maxRows:Math.min(6,Math.max(0,Number(process.stdout.rows??24)-12)),
+     availableCommands:(pi.getCommands?.()??[]).flatMap(command=>typeof command.name==="string"?[command.name]:[])});
+    if(rows.length)ctx.ui.setWidget(NOCTURNO_WELCOME_WIDGET,rows,{placement:"aboveEditor"});
+   }catch{/* La navegación inicial no debe bloquear el anfitrión. */}
+  };
   const startSession=async(ctx:CommandContext,event?:{reason?:unknown})=>{
+   clearNocturnoWelcome(ctx);
+   publishNocturnoWelcome(ctx,event);
    t11Observer?.stop();t11Observer=undefined;
    t11ChildExpiry?.stop();t11ChildExpiry=undefined;
    t11Rail?.dispose();t11Rail=undefined;t11Snapshot=undefined;t11ActivityCache.clear();t11GitObservation.clear();++workRowGeneration;++todoWidgetGeneration;t11ActivityUnavailable=false;t11ChildFlowUnavailable=false;t11ChildObservedAt=0;
@@ -892,22 +911,15 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const preference=permissionDefault();
    permissionSession.initialize(preference.malformed?"normal":preference.mode==="auto"&&
     typeof dependencies.autoPermissionReview!=="function"?"normal":preference.mode,ctx);
-   // El lateral no puede depender de `instanceof Theme`: Pi 1.2 puede
-   // entregar una fachada del tema que no comparte el prototipo exportado.
-   // Solo cambiar la paleta necesita la instancia concreta; la cabecera
-   // y el lateral usan la `theme` real suministrada por el host Pi.
+   // Nocturno es el valor inicial de ASEN si Pi no tiene preferencia.
+   // En modo regular y fullscreen se usa el tema público, sin guardar ajustes.
+   if(startupCurrent()&&ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.setTheme==="function")
+    applyAsenNocturnoDefault(hostSettings(),ctx.ui.theme,ctx.ui.setTheme.bind(ctx.ui),process.argv.slice(2));
    if(ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.setHeader==="function"){
     try{
      let asenVersion="unavailable";
      try{const metadata=JSON.parse(await readFile(path.join(productionPackageRoot,"package.json"),"utf8"));if(typeof metadata.version==="string"&&metadata.version.trim())asenVersion=metadata.version;}catch{/* Metadatos no disponibles. */}
-     let allowed=true;
-     if(ctx.ui.theme instanceof Theme&&typeof ctx.ui.setTheme==="function"){
-      const applied=ctx.ui.setTheme(createAsenFocusTheme(ctx.ui.theme));
-      allowed=applied.success===true;
-     }
-     // Si el cambio de tema fue rechazado, preservar la cabecera existente.
-     // Una fachada sin Theme sí admite diseño y nunca concede herramientas.
-     if(allowed&&parentGeneration===parentBindingGeneration){
+     if(startupCurrent()){
       ctx.ui.setHeader((tui,theme)=>{
        t11ChromeInfo={asenVersion,piVersion:VERSION};t11ChromeTheme=theme;
        t11Rail?.dispose();
@@ -1357,7 +1369,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   });
   // Parent Pi run lifecycle is separate from child task state. A running
   // parent receives steer; an idle parent receives queued data then one wake.
-  pi.on?.("agent_start",()=>{agentParentRunActive=true;agentWakeOwed=undefined;
+  pi.on?.("input",(_event,ctx)=>{clearNocturnoWelcome(ctx as CommandContext);});
+  pi.on?.("agent_start",(_event,ctx)=>{clearNocturnoWelcome(ctx as CommandContext);agentParentRunActive=true;agentWakeOwed=undefined;
    if(agentWakeTimer){clearTimeout(agentWakeTimer);agentWakeTimer=undefined;}
   });
   // Pi emits agent_end for each failed attempt; only the final attempt is classified at agent_settled.
@@ -1386,6 +1399,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   for(const event of ["model_select","thinking_level_select","session_compact","session_compact_failed","session_tree","turn_end","agent_settled"])
    pi.on?.(event,async(_event,ctx)=>{await refreshHostStatus(ctx as CommandContext);});
   pi.on?.("session_shutdown",async(_event,ctx)=>{
+   clearNocturnoWelcome(ctx as CommandContext);
    t11Observer?.stop();t11Observer=undefined;
    t11ChildExpiry?.stop();t11ChildExpiry=undefined;
    t11Rail?.dispose();t11Rail=undefined;t11Snapshot=undefined;t11ActivityCache.clear();t11GitObservation.clear();++workRowGeneration;++todoWidgetGeneration;t11ActivityUnavailable=false;t11ChildFlowUnavailable=false;t11ChildObservedAt=0;
