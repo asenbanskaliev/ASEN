@@ -3,8 +3,32 @@ import {pathToFileURL} from "node:url";
 
 const SHA=/^[0-9a-f]{40}$/u;
 const REFERENCE_SHA="ce64a9a708e50c0ca899c8023140e63f29f293e1";
-const PI_VERSION="1.6.0";
+const REQUIRED_PI_VERSION="1.2.0";
+const OPTIONAL_PI_VERSION="1.6.0";
 const SCENARIOS=Object.freeze(["directo","investigacion","varias-unidades"]);
+const RESILIENCE_SCENARIOS=Object.freeze(["cancelacion-controlada","fallo-controlado"]);
+const CONTEXT_SELECTOR="ASEN_CONTEXT_GUIDANCE_VARIANT";
+const COMPOSITE_FIXTURE=Object.freeze({
+ id:"calculo-compuesto/v1",
+ tasks:Object.freeze([
+  Object.freeze({id:"subtotal",writePath:"fixture/subtotal.mjs",dependsOn:Object.freeze([])}),
+  Object.freeze({id:"descuento",writePath:"fixture/descuento.mjs",dependsOn:Object.freeze([])}),
+  Object.freeze({id:"total",writePath:"fixture/total.mjs",dependsOn:Object.freeze(["subtotal","descuento"])})
+ ]),
+ vectors:Object.freeze([
+  Object.freeze({quantity:2,unitCents:125,discountBps:1000,subtotalCents:250,discountCents:25,totalCents:225}),
+  Object.freeze({quantity:3,unitCents:19,discountBps:1500,subtotalCents:57,discountCents:9,totalCents:48}),
+  Object.freeze({quantity:0,unitCents:200,discountBps:1000,subtotalCents:0,discountCents:0,totalCents:0}),
+  Object.freeze({quantity:1,unitCents:5,discountBps:1000,subtotalCents:5,discountCents:1,totalCents:4})
+ ]),
+ oracle:Object.freeze(["predecesores-validados-antes-del-dependiente","pruebas-conjuntas","rutas-exactas","sin-duplicados","resto-del-arbol-intacto"])
+});
+const RESILIENCE_FIXTURES=Object.freeze({
+ "cancelacion-controlada":Object.freeze({fixtureId:COMPOSITE_FIXTURE.id,signal:"cancelar-predecesor-antes-de-entrega",
+  expectedStatus:"cancelled",oracle:Object.freeze(["cancelacion-observable","dependiente-no-iniciado","sin-entrega","sin-reintento-implicito","reinicio-sin-modelo-no-relanza"]) }),
+ "fallo-controlado":Object.freeze({fixtureId:COMPOSITE_FIXTURE.id,signal:"fallar-validacion-de-predecesor-antes-de-entrega",
+  expectedStatus:"failed",oracle:Object.freeze(["fallo-observable","dependiente-no-iniciado","sin-entrega","sin-reintento-implicito","reinicio-sin-modelo-no-relanza"]) })
+});
 const PLATFORMS=Object.freeze(["linux","win32","darwin"]);
 const MODES=Object.freeze(["tui","rpc","json","print"]);
 const FIELDS=Object.freeze(["r5RequestsPerRun","r6RequestsPerCell","inputTokensPerRequest","outputTokensPerRequest",
@@ -37,32 +61,48 @@ function budget(limits,r5Runs,r6Cells){
   estimatedMaximumUsdMicros:String(ceiling),pricingVerified:false};
 }
 
-export function buildR5R6Plan(candidateSha,limits){
- if(typeof candidateSha!=="string"||!SHA.test(candidateSha))throw new TypeError("Se requiere el SHA completo y exacto del candidato");
- const r5=SCENARIOS.flatMap((scenario,index)=>[1,2,3].map(repetition=>{
-  const systems=(index*3+repetition)%2===1?["asen","reference"]:["reference","asen"];
-  return {scenario,repetition,runs:systems.map(system=>({
-   id:scenario+"-"+repetition+"-"+system,system,commit:system==="asen"?candidateSha:REFERENCE_SHA
+function buildSeries(candidateSha,external){
+ const id=external?"equivalencia-externa":"guia-contexto-interna";
+ const asen=(variant)=>({system:"asen",commit:candidateSha,contextGuidance:Object.freeze({key:CONTEXT_SELECTOR,value:variant})});
+ const systems=external?[asen("anterior"),{system:"reference",commit:REFERENCE_SHA,contextGuidance:null}]
+  :[asen("anterior"),asen("nueva")];
+ const variants=external?["asen-conservador","referencia"]:["asen-conservador","asen-optimizado"];
+ const ids=[...SCENARIOS,...RESILIENCE_SCENARIOS];
+ const pairs=ids.flatMap((scenario,index)=>[1,2,3].map(repetition=>{
+  const first=(index*3+repetition+(external?1:0))%2===1?0:1;
+  return {scenario,repetition,runs:[first,1-first].map(n=>({
+   id:[id,scenario,repetition,variants[n]].join("-"),arm:variants[n],...systems[n]
   }))};
  }));
- const r6=PLATFORMS.flatMap(platform=>MODES.map(mode=>({
-  id:platform+"-"+PI_VERSION+"-"+mode,platform,mode,piVersion:PI_VERSION,candidateSha
+ return {id,piVersion:REQUIRED_PI_VERSION,claims:external?"comparacion-funcional-externa":"solo-efecto-del-selector-de-guia",
+  nominalPairs:pairs.slice(0,SCENARIOS.length*3),resiliencePairs:pairs.slice(SCENARIOS.length*3)};
+}
+
+export function buildR5R6Plan(candidateSha,limits){
+ if(typeof candidateSha!=="string"||candidateSha.length!==40||!SHA.test(candidateSha))throw new TypeError("Se requiere el SHA completo y exacto del candidato");
+ const series=[buildSeries(candidateSha,false),buildSeries(candidateSha,true)];
+ const r5Runs=series.reduce((count,row)=>count+2*(row.nominalPairs.length+row.resiliencePairs.length),0);
+ const cellsFor=piVersion=>PLATFORMS.flatMap(platform=>MODES.map(mode=>({
+  id:platform+"-"+piVersion+"-"+mode,platform,mode,piVersion,candidateSha
  })));
- const spend=budget(limits,r5.reduce((count,pair)=>count+pair.runs.length,0),r6.length);
+ const requiredCells=cellsFor(REQUIRED_PI_VERSION),optionalCells=cellsFor(OPTIONAL_PI_VERSION);
+ const spend=budget(limits,r5Runs,requiredCells.length);
  return {
-  schema:"asen.r5-r6-preflight/v1",candidateSha,referenceSha:REFERENCE_SHA,piVersion:PI_VERSION,
-  r5:{kind:"benchmark-flow-with-independent-oracle",maxSecondsPerRun:480,pairs:r5},
-  r6:{kind:"model-host-matrix",maxSecondsPerCell:120,cells:r6},
+  schema:"asen.r5-r6-preflight/v2",candidateSha,referenceSha:REFERENCE_SHA,
+  r5:{kind:"benchmark-flow-with-independent-oracle",maxSecondsPerRun:480,maximumRuns:r5Runs,series,
+   fixtures:{composite:COMPOSITE_FIXTURE,resilience:RESILIENCE_FIXTURES}},
+  r6:{kind:"model-host-matrix",maxSecondsPerCell:120,requiredCells,optionalCells,optionalCellsScheduled:false},
   excludedEvidence:[
    {id:"P16-44812419140",scope:"benchmark histórico RPC de sólo lectura",reuseAsCandidateEvidence:false,repeat:false},
    {id:"P16-44811868817",scope:"sesión histórica ya incorporada en P16",reuseAsCandidateEvidence:false,repeat:false},
    {id:"R6-HOST-ZERO-MODEL",scope:"matriz sin llamadas, ya separada en CI",reuseAsCandidateEvidence:false,repeat:false}
   ],
   budget:spend,
+  budgetIncludingOptionalR6:budget(limits,r5Runs,requiredCells.length+optionalCells.length),
   stopConditions:[
    "Falta acreditar modalidad sin coste incremental o presupuesto aprobado para la tarifa efectiva",
-   "El SHA, Pi, modelo, esfuerzo, herramientas, permisos o digest de entrada no coinciden",
-   "Hay un fallo, omisión, recibo incompleto o exceso de solicitudes, tokens o tiempo",
+   "El SHA, Pi, modelo, variante efectiva, esfuerzo, herramientas, permisos o digest de entrada no coinciden",
+   "Hay un resultado no previsto, omisión, recibo incompleto o exceso de solicitudes, tokens o tiempo",
    "Se intenta repetir un caso histórico o inferir una aceptación a partir de este plan"
   ],
   syntheticPlanOnly:true,providerExperimentExecuted:false,authorizedToExecute:false,globalFull:false
