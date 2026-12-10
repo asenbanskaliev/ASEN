@@ -34,10 +34,11 @@ export function shouldObserveT11Surface(input:Readonly<{
  * Si envejeció, "desconocido" es distinto de "no hay agentes".
  * No se arrastran Git, permisos, revisiones ni estado local del panel previo. */
 export function combineT11LocalWithChild(
- local:Pick<AsenPanelSnapshot,"todos"|"agents"|"jobs">,
+ local:Pick<AsenPanelSnapshot,"todos"|"todosObserved"|"agents"|"jobs">,
  previous:AsenPanelSnapshot|undefined,childFresh:boolean
 ):AsenPanelSnapshot{
- const base={todos:local.todos,agents:local.agents,jobs:local.jobs};
+ const base={todos:local.todos,agents:local.agents,jobs:local.jobs,
+  ...(local.todosObserved===undefined?{}:{todosObserved:local.todosObserved})};
  if(previous?.agentFlowUnavailable===true)return {...base,agentFlowUnavailable:true};
  if(previous?.agentFlow)return childFresh?
   {...base,agentFlow:previous.agentFlow}:{...base,agentFlowUnavailable:true};

@@ -333,7 +333,9 @@ test("M2 public Pi native work panel uses custom overlay without launching agent
  assert.match(seen[0]!.join("\n"),/TODOS/u);
  assert.match(seen[1]![0]??"",/JOBS/u);
  assert.equal(closes,1);
- assert.deepEqual(options,[{overlay:true,overlayOptions:{width:"100%",maxHeight:"90%"}}]);
+ // La hoja nace arriba y deja siete filas para el editor y el estado de Pi.
+ assert.deepEqual(options,[{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:7}}}]);
+ assert.ok(seen.every(frame=>frame.length<=13));
  assert.ok(notices.every(text=>!text.includes("Permission granted")));
 });
 

@@ -3,7 +3,7 @@ import {access,lstat,mkdir,readFile,realpath,writeFile} from "node:fs/promises";
 import {W_OK,X_OK} from "node:constants";
 import {homedir} from "node:os";
 import {execFileSync} from "node:child_process";
-import path from "node:path";import {existsSync,realpathSync} from "node:fs";import {fileURLToPath} from "node:url";
+import path from "node:path";import {existsSync,realpathSync,statSync} from "node:fs";import {fileURLToPath} from "node:url";
 import {refreshSkillRegistry,summarizeSkillRegistryDiagnostics,type SkillRegistryMirror} from "../src/skills/generated-registry.js";
 import type {SkillSource} from "../src/skills/discovery.js";
 import {decideLifecycleApplicability,type LifecycleApplicability,type LifecycleApplicabilityInput} from "../src/lifecycle/applicability.js";
@@ -132,7 +132,7 @@ import {isAsenPermissionMode,readPermissionModeDefault,savePermissionModeDefault
 import type {PrimaryModeOptions} from "../src/security/primary-tool-policy.js";
 
 type CreateProfileCatalogModel=ParentCatalogModel&{reasoning?:boolean|undefined;thinkingLevelMap?:Partial<Record<Thinking,string|null|undefined>>|undefined};
-type CommandContext=HostStatusInput&{cwd:string;hasUI?:boolean;mode?:string;isIdle?:()=>boolean;signal?:AbortSignal|undefined;model?:ParentCatalogModel|undefined;modelRegistry?:{getAll?:()=>readonly CreateProfileCatalogModel[];find(provider:string,id:string):ParentCatalogModel|undefined}|undefined;sessionManager?:{getSessionId?:()=>string;getSessionDir?:()=>string;getEntries?:()=>readonly unknown[]};ui:{theme?:{fg:(color:"warning"|"error",text:string)=>string};setTheme?:ExtensionContext["ui"]["setTheme"];setHeader?:ExtensionContext["ui"]["setHeader"];notify(message:string,level:"info"|"error"|"warning"):void;select?:(title:string,options:string[],opts?:{signal?:AbortSignal})=>Promise<string|undefined>;input?:(title:string,placeholder?:string,opts?:{signal?:AbortSignal})=>Promise<string|undefined>;confirm?:(title:string,message:string,opts?:{signal?:AbortSignal})=>Promise<boolean>;editor?:(title:string,prefill?:string)=>Promise<string|undefined>;setWidget?:(key:string,content:string[]|undefined,options?:{placement?:"aboveEditor"|"belowEditor"})=>void;setStatus?:(key:string,value:string|undefined)=>void;pasteToEditor?:(text:string)=>void;custom?:(...args:any[])=>Promise<any>}};
+type CommandContext=HostStatusInput&{cwd:string;hasUI?:boolean;mode?:string;isIdle?:()=>boolean;signal?:AbortSignal|undefined;model?:ParentCatalogModel|undefined;modelRegistry?:{getAll?:()=>readonly CreateProfileCatalogModel[];find(provider:string,id:string):ParentCatalogModel|undefined}|undefined;sessionManager?:{getSessionId?:()=>string;getSessionDir?:()=>string;getSessionFile?:()=>string|undefined;getEntries?:()=>readonly unknown[]};ui:{theme?:{fg:(color:"warning"|"error",text:string)=>string};setTheme?:ExtensionContext["ui"]["setTheme"];setHeader?:ExtensionContext["ui"]["setHeader"];notify(message:string,level:"info"|"error"|"warning"):void;select?:(title:string,options:string[],opts?:{signal?:AbortSignal})=>Promise<string|undefined>;input?:(title:string,placeholder?:string,opts?:{signal?:AbortSignal})=>Promise<string|undefined>;confirm?:(title:string,message:string,opts?:{signal?:AbortSignal})=>Promise<boolean>;editor?:(title:string,prefill?:string)=>Promise<string|undefined>;setWidget?:(key:string,content:string[]|undefined,options?:{placement?:"aboveEditor"|"belowEditor"})=>void;setStatus?:(key:string,value:string|undefined)=>void;pasteToEditor?:(text:string)=>void;custom?:(...args:any[])=>Promise<any>}};
 type PiLike={getSettings?:()=>unknown;getCommands?:()=>readonly PublicInventoryRow[];getAllTools?:()=>readonly PublicInventoryRow[];on?:(event:string,handler:(...args:any[])=>unknown)=>void;getFlag?:(name:string)=>unknown;registerCommand?:(name:string,command:{description:string;handler:(...args:any[])=>unknown})=>void;registerTool?:(tool:ToolDefinition<any>)=>void;registerShortcut?:(shortcut:string,options:{description?:string;handler:(context:any)=>Promise<void>|void})=>void;sendMessage?:(message:{customType:string;content:string;display:boolean;details?:unknown},options?:{triggerTurn?:boolean;deliverAs?:"steer"|"followUp"|"nextTurn"})=>void;setModel?:(model:ParentCatalogModel)=>boolean|Promise<boolean>;getThinkingLevel?:()=>Thinking;setThinkingLevel?:(level:Thinking)=>void;sendUserMessage?:(message:string,options?:{deliverAs?:"steer"|"followUp"})=>void};
 type Refresh=typeof refreshSkillRegistry;
 const activationRegistryKey=Symbol.for("asen.pi.activation.registry.v1");
@@ -715,7 +715,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const now=await sessionIdentity(ctx);guard();
     if(generation!==workRowGeneration||todoReadGeneration!==todoWidgetGeneration||
        startedLocal!==t11LocalPublicationVersion||hostStatusClosed||now.sessionId!==identity.sessionId||now.projectId!==identity.projectId)return;
-    const width=terminalColumns(),snapshot={todos,agents,jobs};
+    const width=terminalColumns(),snapshot={todos,todosObserved:!!todoStorePromise,agents,jobs};
     // Solo la lectura más reciente al iniciarse puede publicar progreso en Pi.
     ++t11LocalPublicationVersion;
     ctx.ui.setWidget("asen-todo-progress",todoStorePromise?
@@ -905,18 +905,24 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const publishNocturnoWelcome=(ctx:CommandContext,event?:{reason?:unknown})=>{
    if(ctx.mode!=="tui"||ctx.hasUI!==true||typeof ctx.ui?.setWidget!=="function")return;
    try{
-    // Pi puede emitir startup también al recuperar una sesión vacía.
-    // Sólo /new aporta hoy una señal positiva y pública inequívoca.
+    const sessionId=ctx.sessionManager?.getSessionId?.();
+    const startupFile=event?.reason==="startup"?ctx.sessionManager?.getSessionFile?.():undefined;
+    // Pi asigna un nombre antes de persistir una sesión nueva. Un archivo
+    // presente, una ruta desconocida o un arranque no verificable no habilitan la marca.
+    const freshStartup=!!startupFile&&!!sessionId&&
+     path.basename(startupFile).endsWith("_"+sessionId+".jsonl")&&
+     statSync(startupFile,{throwIfNoEntry:false})===undefined;
+    const theme=ctx.ui.theme as ExtensionContext["ui"]["theme"]|undefined;
     const rows=renderNocturnoWelcome({mode:ctx.mode,hasUI:ctx.hasUI,isChild:!!process.env.ASEN_PI_AUTHORITY,
-     reason:event?.reason,sessionId:ctx.sessionManager?.getSessionId?.(),readEntries:()=>ctx.sessionManager?.getEntries?.()},
+     reason:event?.reason,sessionId,freshStartup,readEntries:()=>ctx.sessionManager?.getEntries?.()},
     {columns:terminalColumns(),maxRows:Math.min(6,Math.max(0,Number(process.stdout.rows??24)-12)),
-     availableCommands:(pi.getCommands?.()??[]).flatMap(command=>typeof command.name==="string"?[command.name]:[])});
+     availableCommands:(pi.getCommands?.()??[]).flatMap(command=>typeof command.name==="string"?[command.name]:[]),
+     ...(theme&&typeof theme.fg==="function"?{paintMark:(line:string)=>theme.fg("accent",typeof theme.bold==="function"?theme.bold(line):line)}:{})});
     if(rows.length)ctx.ui.setWidget(NOCTURNO_WELCOME_WIDGET,rows,{placement:"aboveEditor"});
    }catch{/* La navegación inicial no debe bloquear el anfitrión. */}
   };
   const startSession=async(ctx:CommandContext,event?:{reason?:unknown})=>{
    clearNocturnoWelcome(ctx);
-   publishNocturnoWelcome(ctx,event);
    t11Observer?.stop();t11Observer=undefined;
    t11ChildExpiry?.stop();t11ChildExpiry=undefined;
    t11Rail?.dispose();t11Rail=undefined;t11Snapshot=undefined;t11ActivityCache.clear();t11GitObservation.clear();++workRowGeneration;++todoWidgetGeneration;t11ActivityUnavailable=false;t11ChildFlowUnavailable=false;t11ChildObservedAt=0;
@@ -943,6 +949,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    // En modo regular y fullscreen se usa el tema público, sin guardar ajustes.
    if(startupCurrent()&&ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.setTheme==="function")
     applyAsenNocturnoDefault(hostSettings(),ctx.ui.theme,ctx.ui.setTheme.bind(ctx.ui),process.argv.slice(2));
+   publishNocturnoWelcome(ctx,event);
    if(ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.setHeader==="function"){
     try{
      let asenVersion="unavailable";

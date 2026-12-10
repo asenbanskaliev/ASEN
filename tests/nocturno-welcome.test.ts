@@ -3,7 +3,7 @@ import test from "node:test";
 import {SessionManager} from "@earendil-works/pi-coding-agent";
 import {visibleWidth} from "../src/runtime/responsive-layout.js";
 import {
- canShowNocturnoWelcome,renderNocturnoWelcome,type NocturnoWelcomeSession
+ canShowNocturnoWelcome,renderNocturnoMark,renderNocturnoWelcome,type NocturnoWelcomeSession
 } from "../src/runtime/ui/nocturno-welcome.js";
 
 const own:NocturnoWelcomeSession={mode:"tui",hasUI:true,isChild:false,sessionId:"sesion-1",reason:"new",readEntries:()=>[]};
@@ -31,7 +31,7 @@ test("acepta los metadatos iniciales reales de Pi sin tratar una sesión reanuda
  manager.appendThinkingLevelChange("off");
  assert.deepEqual(readEntries().map(entry=>entry.type),["model_change","thinking_level_change"]);
  assert.equal(canShowNocturnoWelcome(session),true);
- assert.equal(renderNocturnoWelcome(session,{columns:96})[0],"¿Qué quieres hacer?");
+ assert.ok(renderNocturnoWelcome(session,{columns:96}).includes("¿Qué quieres hacer?"));
  assert.equal(canShowNocturnoWelcome({...session,reason:"resume"}),false);
  manager.appendMessage({role:"user",content:"Ejemplo de conversación",timestamp:0});
  assert.equal(canShowNocturnoWelcome(session),false);
@@ -47,7 +47,7 @@ test("no presume que una entrada desconocida o malformada sea metadato de arranq
 test("respeta el ancho y la altura sin cortar nombres de comandos",()=>{
  for(const columns of [24,31,48,80,140,200])for(const maxRows of [2,3,4,6,40]){
   const lines=renderNocturnoWelcome(own,{columns,maxRows,availableCommands:commands});
-  assert.equal(lines[0],"¿Qué quieres hacer?");
+  assert.ok(lines.includes("¿Qué quieres hacer?"));
   assert.ok(lines.length<=Math.min(maxRows,6));
   assert.ok(lines.every(row=>visibleWidth(row)<=columns&&!row.includes("\u001b")));
   const shown=lines.flatMap(row=>row.match(/\/asen-[a-z]+/gu)??[]);
@@ -62,7 +62,7 @@ test("respeta el ancho y la altura sin cortar nombres de comandos",()=>{
 test("muestra ejemplos pasivos y sólo los comandos registrados de la lista permitida",()=>{
  const lines=renderNocturnoWelcome(own,{columns:96,availableCommands:["asen-commands","externo","asen-commands"]});
  assert.ok(lines.some(line=>line.includes("Explora el proyecto")));
- assert.ok(lines.some(line=>line.includes("Propón un plan")));
+ assert.ok(lines.some(line=>line.includes("ASEN · Nocturno")));
  assert.equal(lines.filter(line=>line.includes("/asen-commands")).length,1);
  assert.ok(lines.every(line=>!line.includes("externo")&&!line.includes("/asen-panel")));
  assert.ok(renderNocturnoWelcome(own,{columns:96}).every(line=>!line.includes("/asen-")));
@@ -84,4 +84,18 @@ test("prioriza accesos completos al redimensionar y no arrastra filas de la vist
   if(columns>=24&&maxRows>=4)assert.ok(commands.every(command=>rows.some(row=>row.includes("/"+command))));
  }
  assert.deepEqual(render(100,6),first);
+});
+
+
+test("firma propia vertical en terminal ancha y compacta si falta espacio",()=>{
+ const wide=renderNocturnoMark(100,6);
+ assert.equal(wide.length,3);
+ assert.match(wide.join("\n"),/ASEN · Nocturno/u);
+ assert.ok(wide.every(line=>visibleWidth(line)<=100));
+ assert.deepEqual(renderNocturnoMark(40,6),["ASEN · Nocturno"]);
+ assert.deepEqual(renderNocturnoMark(100,2),["ASEN · Nocturno"]);
+ assert.deepEqual(renderNocturnoMark(23,6),[]);
+ const startup=renderNocturnoWelcome({...own,reason:"startup",freshStartup:true},{columns:96});
+ assert.deepEqual(startup,wide,"el inicio fresco sólo se identifica; no abre una segunda bienvenida");
+ assert.ok(!startup.includes("¿Qué quieres hacer?"));
 });

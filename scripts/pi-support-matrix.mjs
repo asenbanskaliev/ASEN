@@ -135,7 +135,7 @@ async function runCell(cell,cli,packageRoot,root){
   PI_CODING_AGENT_DIR:join(work,"agent"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
  let log="",timedOut=false,exitCode,signal=null,keyboardAcknowledged=false;
  const checkWelcome=cell.mode==="tui"&&(cell.version==="1.6.0"||cell.version==="1.8.0");
- let welcomeObserved=false,welcomeBeforeNew=false;
+ let welcomeObserved=false,welcomeBeforeNew=false,startupMarkObserved=false;
  let rpcReplies=[],rpcMalformed=false,rpcTrailingOutput="";
  if(cell.mode==="tui"){
   prepareDarwinPtyHelper();
@@ -154,6 +154,7 @@ async function runCell(cell,cli,packageRoot,root){
    child.onData(data=>{
     log=(log+data).slice(-1_000_000);
     if(checkWelcome&&!newRequested&&log.includes("¿Qué quieres hacer?"))welcomeBeforeNew=true;
+    if(checkWelcome&&!newRequested&&log.includes("ASEN · Nocturno"))startupMarkObserved=true;
     if(checkWelcome&&newRequested&&!welcomeBeforeNew&&!welcomeObserved&&log.includes("¿Qué quieres hacer?")){
      welcomeObserved=true;
      setTimeout(()=>{try{child.write("/asen-changes\r");}catch{/* La salida natural y el comando siguen siendo obligatorios. */}},100);
@@ -204,7 +205,7 @@ async function runCell(cell,cli,packageRoot,root){
  try{observed=JSON.parse(readFileSync(observation,"utf8"));}
  catch{observed={mode:null,hasUI:null,commands:[],tools:[],modelCalls:null};}
  assert.ok(!log.includes('"type":"agent_start"'),"host must not start an agent");
- return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged,...(checkWelcome?{welcomeObserved,welcomeBeforeNew}:{})}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
+ return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged,...(checkWelcome?{welcomeObserved,welcomeBeforeNew,startupMarkObserved}:{})}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
 }
 
 export async function main({tarball=process.argv[2],output=process.argv[3],candidate=process.env.ASEN_EXPECTED_SHA}={}){
@@ -250,7 +251,10 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
       assert.equal(observation.welcomeBeforeNew,false,"El arranque ambiguo no debe mostrar una bienvenida de sesión nueva");
       assert.equal(observation.welcomeObserved,true,"La bienvenida de una sesión nueva debe aparecer tras /new");
      }
-     if(reference&&cell.mode==="tui")assert.equal(observation.themeAtStart,"ASEN-Nocturno","Pi debe cargar el tema ASEN por defecto en el anfitrión limpio");
+     if(reference&&cell.mode==="tui"){
+      assert.equal(observation.themeAtStart,"ASEN-Nocturno","Pi debe cargar el tema ASEN por defecto en el anfitrión limpio");
+      if(reference==="1.8.0")assert.equal(observation.startupMarkObserved,true,"El arranque limpio debe dibujar la firma ASEN");
+     }
      record.result="PASS";
     }catch(error){record.error=String(error);}
     writeFileSync(join(out,`${cell.id}.json`),JSON.stringify(record,null,2)+"\n");results.push(record);

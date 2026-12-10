@@ -2,6 +2,26 @@ import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
 
 export const NOCTURNO_WELCOME_WIDGET="asen:nocturno-welcome";
 
+// Marca propia en cinco píxeles de alto; los medios bloques la reducen a tres filas.
+const wordmarkPixels=[
+ ["01110","10001","11111","10001","10001"],
+ ["11111","10000","11111","00001","11111"],
+ ["11111","10000","11110","10000","11111"],
+ ["10001","11001","10101","10011","10001"],
+] as const;
+const pixel=" ▄▀█";
+const wordmark=Array.from({length:3},(_,row)=>wordmarkPixels.map(letter=>
+ Array.from({length:5},(_,col)=>pixel[2*Number(letter[row*2]?.[col]??0)+Number(letter[row*2+1]?.[col]??0)]).join("")
+).join("  ").trimEnd());
+const startupMark="ASEN · Nocturno";
+export function renderNocturnoMark(columns:number,maxRows:number):readonly string[]{
+ if(!Number.isSafeInteger(columns)||columns<24||columns>1000||
+    !Number.isSafeInteger(maxRows)||maxRows<1)return [];
+ return columns>=52&&maxRows>=3
+  ?wordmark.map((line,index)=>index===1?line+"   "+startupMark:line)
+  :[startupMark];
+}
+
 export interface NocturnoWelcomeSession{
  readonly mode?:unknown;
  readonly hasUI?:unknown;
@@ -37,6 +57,8 @@ export interface NocturnoWelcomeLayout{
  readonly maxRows?:number;
  /** Nombres exactos, sin barra inicial, observados en el inventario del anfitrión. */
  readonly availableCommands?:readonly string[];
+ /** La marca cae al formato compacto antes de ocupar el espacio de los accesos. */
+ readonly paintMark?:(line:string)=>string;
 }
 
 const suggestions=Object.freeze([
@@ -52,7 +74,11 @@ export function renderNocturnoWelcome(session:NocturnoWelcomeSession,layout:Noct
  if(!Number.isSafeInteger(columns)||columns<24||columns>1000||
   !Number.isSafeInteger(maxRows)||maxRows<2||!canShowNocturnoWelcome(session))return [];
  const limit=Math.min(maxRows,6);
- const rows=["¿Qué quieres hacer?"];
+ // En el arranque ambiguo no entra aquí. Si es nuevo y está comprobado,
+ // mostrar la firma sin simular una bienvenida de /new.
+ const paint=layout.paintMark??((line:string)=>line);
+ if(session.reason==="startup")return renderNocturnoMark(columns,limit).map(paint);
+ const rows: string[]=[];
  const commands=shortcuts.filter(name=>layout.availableCommands?.includes(name)).map(name=>"/"+name);
  const commandRows:string[]=[];
  for(const command of commands){
@@ -61,7 +87,12 @@ export function renderNocturnoWelcome(session:NocturnoWelcomeSession,layout:Noct
   else if(visibleWidth(command)<=columns)commandRows.push(command);
  }
  // Conservar los accesos antes que ejemplos repetibles; ninguna fila desplaza el editor.
- const accessRows=commandRows.slice(0,limit-rows.length);
+ const accessRows=commandRows.slice(0,limit-1);
+ const available=limit-1-accessRows.length;
+ if(columns>=48&&available>=2){
+  rows.push(...renderNocturnoMark(columns,Math.min(3,available-1)).map(paint));
+ }
+ rows.push("¿Qué quieres hacer?");
  const suggestionLimit=limit-accessRows.length;
  if(columns>=48&&suggestionLimit-rows.length>=2)rows.push("Escribe tu petición o prueba un ejemplo:");
  for(const prompt of suggestions){

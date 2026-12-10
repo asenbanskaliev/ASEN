@@ -297,9 +297,9 @@ test("T11: sin observación viva, el lateral indica indisponibilidad en vez de c
  const scroll=(f.root[NODE] as ()=>any)().entries[1].component;
  const content=scroll[NODE]().component;
  const rows=content.render(50).join("\n");
- assert.match(rows,/TODOS · unavailable/);
- assert.match(rows,/JOBS · unavailable/);
- assert.match(rows,/AGENTS · unavailable/);
+ assert.match(rows,/TODOS +tareas \?/);
+ assert.match(rows,/JOBS +procesos \?/);
+ assert.match(rows,/AGENTS +local \? · hijos \?/);
  assert.match(rows,/Actividad no disponible/);
  assert.doesNotMatch(rows,/No tasks in this session|No owned jobs|No agents|0 running/);
  h.dispose();
@@ -313,17 +313,42 @@ test("T11: el lateral derecho muestra actividad no disponible tras error y se re
  };
  const rail=installAsenNativeRail(f.ui,fakeTheme,()=>current);
  const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
- assert.match(content.render(50).join("\n"),/1 needs review/u);
+ assert.match(content.render(50).join("\n"),/1 por revisar/u);
  current=unavailableT11RailSnapshot();rail.refresh();
  const unknown=content.render(50).join("\n");
- assert.match(unknown,/TODOS · unavailable/u);
- assert.match(unknown,/REVIEW · unverified/u);
+ assert.match(unknown,/TODOS +tareas \?/u);
+ assert.match(unknown,/REVIEW +Sin verificar/u);
  assert.match(unknown,/Actividad no disponible/u);
- assert.doesNotMatch(unknown,/Tarea anterior|1 needs review|0\/0/u);
+ assert.doesNotMatch(unknown,/Tarea anterior|1 por revisar|0\/0/u);
  current={todos:[],agents:[],jobs:[],todosObserved:true,review:{pending:0}};
  rail.refresh();
  const fresh=content.render(50).join("\n");
- assert.match(fresh,/TODOS · 0\/0/u);
+ assert.match(fresh,/TODOS +0\/0/u);
  assert.doesNotMatch(fresh,/Actividad no disponible|Tarea anterior/u);
+ rail.dispose();
+});
+
+
+test("Lateral editorial: seis títulos y contadores sin pies diagnósticos en reposo",()=>{
+ const f=host(160),current:AsenPanelSnapshot={...snapshot,changes:{branch:"dev",files:0},todosObserved:true};
+ const rail=installAsenNativeRail(f.ui,fakeTheme,()=>current);
+ const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const rows=content.render(50) as string[];
+ assert.equal(rows.filter(row=>row.trim()).length,6);
+ assert.match(rows.join("\n"),/TODOS +0\/0[\s\S]*JOBS +0 activos[\s\S]*AGENTS +0 activos[\s\S]*CHANGES +Sin cambios/u);
+ assert.doesNotMatch(rows.join("\n"),/\/asen-|Git state|Read-only|No (?:tasks|agents|owned jobs)/u);
+ assert.ok(rows.every(row=>visibleWidth(row)<=50));
+ rail.dispose();
+});
+
+test("Lateral editorial: un fallo de lectura degrada una vez sin repetir cifras ni detalle",()=>{
+ const f=host(160),current:AsenPanelSnapshot={...snapshot,todosObserved:true,agentFlowUnavailable:true};
+ const rail=installAsenNativeRail(f.ui,fakeTheme,()=>current);
+ const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const text=content.render(50).join("\n");
+ assert.equal((text.match(/hijos \?/gu)??[]).length,1);
+ assert.match(text,/TODOS +0\/0 locales/u);
+ assert.match(text,/AGENTS +0 local · hijos \?/u);
+ assert.match(text,/REVIEW +Sin pendientes local/u);
  rail.dispose();
 });

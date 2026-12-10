@@ -5,7 +5,7 @@
  */
 import {ScrollView,getKeybindings,type KeybindingsManager,type Component,type TUI,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {Theme} from "@earendil-works/pi-coding-agent";
-import {ASEN_PANEL_SECTIONS,renderAsenPanelWithLayout,type AsenPanelSection,type AsenPanelSnapshot} from "./ide-panel.js";
+import {ASEN_PANEL_SECTIONS,projectAsenEditorialRail,type AsenPanelSection,type AsenPanelSnapshot,type EditorialRailRow} from "./ide-panel.js";
 import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
 import type {T11Surface} from "./t11-chrome-settings.js";
 import type {AsenAppearancePreset} from "./t11-appearance.js";
@@ -62,35 +62,45 @@ export function installAsenNativeRail(
   }catch{/* Un foco anterior caducado no puede bloquear la salida. */}
   focusWas=null;
  };
+ const unavailable:AsenPanelSnapshot={todos:[],agents:[],jobs:[],activityUnavailable:true};
+ let basis:AsenPanelSnapshot|undefined,editorial:ReturnType<typeof projectAsenEditorialRail>=[];
  const content:Component={
   render(width:number):string[]{
    const cols=Math.max(12,Math.min(1000,Math.floor(width)-2));
-   const snapshot=read()??{todos:[],agents:[],jobs:[],activityUnavailable:true};
-   const density=readDensity();
-   const detail=readPreset()==="power"&&density==="comfortable";
-   const layout=renderAsenPanelWithLayout(snapshot,cols,[...folded],detail);
+   const snapshot=read()??unavailable,density=readDensity(),surface=readSurface();
+   // Selección, scroll y resize reutilizan hechos ya proyectados. Una nueva
+   // observación reemplaza el snapshot; no se consulta nada durante el render.
+   if(snapshot!==basis){basis=snapshot;editorial=projectAsenEditorialRail(snapshot);}
    renderedHeadings=new Map<number,AsenPanelSection>();
-   const rows:Array<{value:string;section?:AsenPanelSection}>=[];
-   if(density==="comfortable")rows.push({value:""});
-   for(const group of layout.groups){
+   const rows:string[]=[];
+   const paintRow=(text:string)=>{
+    const line=" "+text;
+    if(surface!=="tinted"||typeof theme.bg!=="function")return line;
+    const widthCells=Math.max(1,Math.min(1000,Math.floor(width)));
+    return theme.bg("customMessageBg",line+" ".repeat(Math.max(0,widthCells-visibleWidth(line))));
+   };
+   const paintFact=(fact:EditorialRailRow)=>paintRow(theme.fg(fact.tone,truncateForTerminal("  "+fact.text,cols)));
+   if(density==="comfortable")rows.push(paintRow(""));
+   for(const group of editorial){
+    const collapsed=folded.has(group.section);
+    const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&group.section===sections[selected];
+    const title=(highlighted?"> ":"")+(collapsed?"▸ ":"▾ ")+group.section;
+    const titleWidth=visibleWidth(title);
+    // Fijar primero el título (también es el área interactiva) y alinear
+    // el contador como una segunda columna, sin truncar escapes de Theme.
+    const available=Math.max(0,cols-titleWidth-1);
+    const summary=available?truncateForTerminal(group.summary.text,available):"";
+    const gap=Math.max(0,cols-titleWidth-visibleWidth(summary));
+    if(group.section==="CHANGES"&&density==="comfortable")rows.push(paintRow(""));
     renderedHeadings.set(rows.length,group.section);
-    rows.push({value:layout.lines[group.start]??group.section,section:group.section});
-    const end=density==="minimal"?group.start+1:
-     density==="compact"?Math.min(group.end,group.start+3):group.end;
-    for(let i=group.start+1;i<end;i++)rows.push({value:layout.lines[i]??""});
+    rows.push(paintRow(theme.fg("accent",theme.bold(title))+(summary?" ".repeat(gap)+theme.fg(group.summary.tone,summary):"")));
+    if(collapsed||density==="minimal")continue;
+    const limit=density==="comfortable"?4:2;
+    const shown=group.rows.length>limit?limit-1:limit;
+    for(const fact of group.rows.slice(0,shown))rows.push(paintFact(fact));
+    if(group.rows.length>shown)rows.push(paintFact({text:"… "+(group.rows.length-shown)+" más",tone:"muted"}));
    }
-   return rows.map(({value,section})=>{
-    const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&section===sections[selected];
-    const fitted=truncateForTerminal(highlighted?"> "+value:value,cols);
-    const heading=section!==undefined,dim=/unknown|unverified|unavailable|No (?:agents|tasks|owned jobs)/iu.test(fitted);
-    const painted=heading?theme.fg("accent",theme.bold(fitted)):dim?theme.fg("muted",fitted):theme.fg("text",fitted);
-    const row=" "+painted;
-    if(readSurface()==="tinted"&&typeof theme.bg==="function"){
-     const widthCells=Math.max(1,Math.min(1000,Math.floor(width)));
-     return theme.bg("customMessageBg",row+" ".repeat(Math.max(0,widthCells-visibleWidth(row))));
-    }
-    return row;
-   });
+   return rows;
   },
   handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
    if(!eligible()||event.type!=="press"||event.button!=="left")return;
