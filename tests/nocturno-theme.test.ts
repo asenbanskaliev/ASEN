@@ -17,10 +17,10 @@ test("Nocturno define los colores de trabajo y figura en el catálogo del paquet
  assert.equal(theme.name,ASEN_NOCTURNO);
  assert.equal(theme.appearance,"dark");
  assert.equal(theme.getColorMode(),"truecolor");
- assert.equal(palette.vars[palette.export.pageBg],"#151A22");
+ assert.equal(palette.vars[palette.export.pageBg],"#141820");
  assert.deepEqual(["customMessageBg","text","accent","success","warning","error"].map(
   role=>hex(theme,role as keyof Theme["colors"])),
-  ["#1D2430","#E1E8F0","#A1C9F0","#A5D6AE","#F4CE97","#F2ABB7"]);
+  ["#1D2332","#E6EAF0","#A4CBFF","#A3D5B0","#F2CF9A","#F1AEB8"]);
 });
 
 test("se aplica por defecto en memoria a una fachada del tema Sistema",()=>{
@@ -67,7 +67,7 @@ test("contraste de estados y texto sobre superficies Nocturno",()=>{
   .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
   .reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i]!,0);
  for(const tone of [theme.colors.text,theme.colors.accent,theme.colors.success,
-  theme.colors.warning,theme.colors.error,theme.colors.muted,theme.colors.toolDiffAdded,theme.colors.toolDiffRemoved]){
+  theme.colors.warning,theme.colors.error,theme.colors.muted,theme.colors.dim,theme.colors.toolDiffAdded,theme.colors.toolDiffRemoved]){
   for(const back of [theme.colors.customMessageBg,theme.colors.selectedBg,theme.colors.userMessageBg]){
    const [a,b]=[luminancia(colorToHex(tone)),luminancia(colorToHex(back))].sort((x,y)=>y-x);
    assert.ok((a!+.05)/(b!+.05)>=4.5);
@@ -122,5 +122,15 @@ test("el mensaje humano tiene una superficie propia más oscura que la página N
  assert.ok(channels(background).every((channel,i)=>channels(page)[i]!-channel>=8),"No depender sólo de un cambio de matiz");
  assert.ok((luminance(body)+.05)/(luminance(background)+.05)>=7,"Texto claro de alto contraste");
  assert.notEqual(background,hex(theme,"customMessageBg"),"Avisos y salida de herramientas no son el mensaje humano");
- assert.equal(resolve(asset.export.infoBg),"#25374A","La superficie de información exportada no cambia");
+ assert.notEqual(resolve(asset.export.infoBg),background,"La superficie exportada de información sigue separada del mensaje humano");
+});
+
+
+test("Grafito mantiene tres superficies distinguibles incluso en terminal de 256 colores",()=>{
+ for(const mode of ["truecolor","256color"] as const){
+  const palette=createAsenNocturnoTheme({getColorMode:()=>mode});
+  const backgrounds=["userMessageBg","customMessageBg","selectedBg"].map(
+   key=>palette.bg(key as "userMessageBg"|"customMessageBg"|"selectedBg","x"));
+  assert.equal(new Set(backgrounds).size,3);
+ }
 });

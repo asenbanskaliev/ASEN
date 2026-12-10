@@ -34,12 +34,14 @@ try{
   PI_CODING_AGENT_DIR:join(home,"pi"),ASEN_NO_SKILL_REGISTRY:"1",GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:join(home,"gitconfig")};
  const git=(...args)=>execFileSync("git",["-C",project,...args],{env,encoding:"utf8",timeout:10_000});
  git("init","-q");const file=join(project,"seguimiento.txt");
- writeFileSync(file,"línea original\n");git("add","seguimiento.txt");
+ const original=Array.from({length:35},(_,i)=>i===0?"línea original":"contexto sin cambios "+(i+1));
+ writeFileSync(file,original.join("\n")+"\n");git("add","seguimiento.txt");
  git("-c","user.name=ASEN","-c","user.email=fixture@example.invalid","commit","-qm","Base de laboratorio");
- writeFileSync(file,"línea nueva de auditoría\n");
+ const changed=[...original];changed[0]="línea nueva de auditoría";changed[24]="línea del segundo bloque";
+ writeFileSync(file,changed.join("\n")+"\n");
  git("worktree","add","--detach","-q",linked,"HEAD");
  const linkedFile=join(linked,"seguimiento.txt");
- writeFileSync(linkedFile,"línea del worktree enlazado\n");
+ const linkedLines=[...original];linkedLines[0]="línea del worktree enlazado";writeFileSync(linkedFile,linkedLines.join("\n")+"\n");
  const gitState=()=>[git("rev-parse","HEAD"),git("status","--porcelain=v1"),git("diff","--binary"),readFileSync(file,"utf8"),
   git("-C",linked,"rev-parse","HEAD"),git("-C",linked,"status","--porcelain=v1"),git("-C",linked,"diff","--binary"),readFileSync(linkedFile,"utf8")];
  const before=gitState();
@@ -91,6 +93,14 @@ export default function(pi){
  click(point,"M");await delay(160);assert.ok(!frame.find("+línea nueva de auditoría"),"Pulsar no debe leer el diff");
  click(point,"m");await wait(()=>frame.find("+línea nueva de auditoría"),"El clic no abrió el diff");events.push("clic-ancho-una-vista");
  assert.ok(frame.find("seguimiento.txt")&&frame.find("+línea nueva de auditoría"));
+ await key("]","@@ -1,4 +1,4 @@");
+ await key("]","@@ -22,7 +22,7 @@");
+ await key("l","25 │ +línea del segundo bloque");
+ await key("l","+línea del segundo bloque");
+ assert.equal(frame.find("25 │ +línea del segundo bloque"),undefined);
+ await key("[","@@ -1,4 +1,4 @@");
+ events.push("bloques-y-numeros-alternables-sin-escrituras");
+
  frame.resize(75,28);child.resize(75,28);
  await wait(()=>frame.find("Esc volver al índice")&&frame.find("+línea nueva de auditoría"),"Resize no conservó la vista estrecha");
  await key("\x1b","Intro ver");await key("\r","+línea nueva de auditoría");await key("\x1b","Intro ver");

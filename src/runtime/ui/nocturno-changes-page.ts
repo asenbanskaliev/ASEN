@@ -1,6 +1,7 @@
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import {visibleWidth,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import {truncateForTerminal} from "../responsive-layout.js";
+import {parseNumberedDiff,printNumberedDiffRow} from "./nocturno-numbered-diff.js";
 import {renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type Options={
@@ -15,7 +16,9 @@ const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max));
  * índice ya observado; no interpreta rutas, lee en segundo plano ni muta Git. */
 export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
  let selected=0,first=0,scroll=0,body=0,split=0,width=0,closed=false,detail=false;
- let preview:readonly string[]|undefined;
+ let preview:readonly string[]|undefined,numbered:ReturnType<typeof parseNumberedDiff>|undefined;
+ let showNumbers=false,anchor:number|undefined;
+ const maxScroll=()=>Math.max(0,(preview?.length??0)-body,anchor??0);
  let hits:{x:number;end:number;y:number;run:()=>void}[]=[];
  const close=()=>{if(!closed){closed=true;hits=[];opt.close();}};
  const redraw=()=>{hits=[];opt.redraw();};
@@ -23,17 +26,22 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   if(closed)return;
   if(!opt.current()){close();return;}
   if(labels[index]===undefined)return;
-  selected=index;scroll=0;detail=true;
+  selected=index;scroll=0;anchor=undefined;detail=true;
   try{preview=opt.read(index);}
   catch{preview=["Vista previa no disponible o ámbito cambiado."];}
+  numbered=parseNumberedDiff(preview);
   redraw();
  };
  const back=()=>{if(!split&&detail){detail=false;redraw();}else close();};
  const move=(d:number,previewPane=detail)=>{
-  if(previewPane)scroll=clamp(scroll+d,Math.max(0,(preview?.length??0)-body));
+  if(previewPane){
+   const naturalLimit=Math.max(0,(preview?.length??0)-body);
+   scroll=clamp(scroll+d,Math.max(naturalLimit,scroll));
+   anchor=scroll>naturalLimit?scroll:undefined;
+  }
   else{
    const next=clamp(selected+d,labels.length-1);
-   if(next!==selected){selected=next;preview=undefined;scroll=0;detail=false;}
+   if(next!==selected){selected=next;preview=undefined;numbered=undefined;scroll=0;anchor=undefined;detail=false;}
   }
   redraw();
  };
@@ -56,7 +64,7 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   if(selected<first)first=selected;
   else if(selected>=first+body)first=selected-body+1;
   first=clamp(first,Math.max(0,labels.length-body));
-  scroll=clamp(scroll,Math.max(0,(preview?.length??0)-body));
+  scroll=clamp(scroll,maxScroll());
   const subtitle=opt.total>labels.length?` Archivos ${labels.length}/${opt.total} · índice parcial`:` Archivos ${labels.length}`;
   const name=labels[selected]??"";
   const content=[header,cell(wide?subtitle:detail?" "+name:subtitle,width,"muted")];
@@ -69,18 +77,20 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   };
   const drawDiff=(i:number,columns:number)=>{
    const line=preview?.[scroll+i]??(i===0&&!preview?(labels.length?" Elige un archivo con Intro o clic.":" Sin diff"): "");
-   const tone=line.startsWith("+")&&!line.startsWith("+++")?"toolDiffAdded":
-    line.startsWith("-")&&!line.startsWith("---")?"toolDiffRemoved":
+   const parsed=numbered?.rows[scroll+i],mark=parsed?.mark;
+   const tone=mark==="+"||line.startsWith("+")&&!line.startsWith("+++")?"toolDiffAdded":
+    mark==="-"||line.startsWith("-")&&!line.startsWith("---")?"toolDiffRemoved":
     line.startsWith("@@")?"accent":"text";
-   return cell(line,columns,tone);
+   return cell(showNumbers&&parsed&&numbered?printNumberedDiffRow(parsed,numbered.digits,columns):line,columns,tone);
   };
   for(let i=0;i<body;i++){
    if(wide)content.push(drawIndex(i,split)+cell("│",1,"muted")+drawDiff(i,width-split-1));
    else content.push(detail?drawDiff(i,width):drawIndex(i,width));
   }
   const position=preview&&preview.length>body?` · ${scroll+1}–${Math.min(preview.length,scroll+body)}/${preview.length}`:"";
-  content.push(cell(wide?" ↑↓ "+(detail?"Desplazar diff":"Elegir archivo")+" · Intro ver · Tab cambiar foco"+position:
-   detail?" ↑↓ Desplazar · Esc volver al índice"+position:" ↑↓ Elegir · Intro ver · Esc salir",width,"muted"));
+  const shortcuts=detail&&numbered?.hunks.length?" [] Bloques · l Líneas"+(showNumbers?" ✓":"")+" ·":"";
+  content.push(cell(wide?shortcuts+" ↑↓ "+(detail?"Desplazar diff":"Elegir archivo")+" · Intro ver · Tab cambiar foco"+position:
+   detail?shortcuts+" ↑↓ Desplazar · "+(width>=63?"Esc volver al índice":"Esc")+position:" ↑↓ Elegir · Intro ver · Esc salir",width,"muted"));
   return renderNocturnoFullPage(content,width,height,opt.theme);
  };
  const handleInput=(input:string)=>{
@@ -89,6 +99,20 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   const matches=(key:Parameters<KeybindingsManager["matches"]>[1])=>opt.keys.matches(input,key);
   if(input==="\x1b"||matches("tui.select.cancel")){back();return;}
   if(split&&(input==="\t"||input==="\x1b[Z")){detail=!!preview&&!detail;redraw();return;}
+  if(detail&&numbered?.hunks.length){
+   if(input==="l"){showNumbers=!showNumbers;redraw();return;}
+   if(input==="["||input==="]"){
+    const hunks=numbered.hunks;
+    let next:number|undefined;
+    if(input==="]")next=hunks.find(i=>i>scroll);
+    else for(let j=hunks.length-1;j>=0;j--){
+     const i=hunks[j]!;
+     if(i<scroll){next=i;break;}
+    }
+    if(next!==undefined){anchor=next;scroll=next;redraw();}
+    return;
+   }
+  }
   if(matches("tui.select.up")||input==="\x1b[A"){move(-1);return;}
   if(matches("tui.select.down")||input==="\x1b[B"){move(1);return;}
   if(input==="\x1b[5~"||input==="\x1b[6~"){move(input==="\x1b[5~"?-body:body);return;}
