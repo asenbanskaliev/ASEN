@@ -44,4 +44,19 @@ Fuente: src/runtime/ui/command-catalog.ts y tests/command-catalog.test.ts. Inven
 | Diagnóstico /asen-authority-status | K/F ausente por defecto, disponible sólo cargando extensión opcional en fixture; no emitir autoridad | pi-authority.test.ts, pi-authority-temp-load.test.ts |
 | Capacidades /asen-skill-registry | F regeneración sólo en raíz temporal; verificar destinos, no cargar skills/modelos | skill-registry-extension.test.ts, skill-registry-contract.test.ts |
 
+## Recorridos de pantalla comprobados
+
+En el candidato `7265aab`, la [matriz exacta de Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48546015321) comprobó los recorridos de terminal que ejecuta su script. Las entradas públicas reutilizan estas páginas:
+
+| Página en Pi 1.8 a pantalla completa | Entradas de consulta | Qué falta |
+|---|---|---|
+| Plan | `/asen-panel todos`, Panel → Tareas | Probar más planes vacíos, parciales y con dependencias en los tres sistemas. |
+| Actividad | `/asen-panel agents\|jobs`, Panel → Agentes o Trabajos | No equivale a ejecutar los demás comandos de inspección ni a observar un proveedor. |
+| Revisión | `/asen-panel review`, Panel → Revisión | Aceptar y corregir mantienen sus propios controles y evidencia. |
+| Cambios | `/asen-changes-view`, Panel → Cambios | No equivale a validar mutaciones ni a aprobar cambios. |
+| Integraciones | `/asen-integrations` y Panel → Integraciones | La vista de inventario no verifica conectividad. |
+| Perfiles | `/asen-profiles` y Panel → Editar perfiles | Faltan los diálogos especializados y su prueba en todos los tamaños. |
+
+El resto de entradas sigue en la tabla superior como contrato o caso programado, no como prueba de Pi interactivo completada. Una página puede servir a más de un comando; una confirmación mutante no se elimina por abrir una ficha de consulta.
+
 Orden óptimo: comprobar coincidencia catálogo ↔ registro público principal/opcional ↔ esta matriz, no contar tools/aliases/hints; comenzar por los cuatro handlers P0 y los atajos sin destino; parametrizar trazas sin efectos, luego hacer PTY Pi normal/fullscreen sólo para navegación segura y comprobar visualmente Nocturno. Separar contrato, ejecución real vía Pi y visual: ninguna demuestra automáticamente las otras. Correr los tests directos en entorno efímero, sin secretos ni modelos: node --import tsx --test tests/command-catalog.test.ts tests/extension-runtime-commands.test.ts.

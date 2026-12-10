@@ -13,6 +13,19 @@ test("la matriz Nocturno cubre el catálogo sin duplicados, incluida la autorida
  assert.deepEqual(names.sort(),implementedCommands().sort());
 });
 
+test("Cada comando señala una prueba de partida que existe en el repositorio",async()=>{
+ const markdown=await readFile(new URL("../docs/nocturno-cobertura-comandos.md",import.meta.url),"utf8");
+ const commandRows=markdown.split("\n").filter(line=>/^\| [^|]+\/(?:asen(?:-[a-z]+)+|asen) \|/u.test(line));
+ assert.equal(commandRows.length,implementedCommands().length);
+ const citedFiles=new Set<string>();
+ for(const row of commandRows){
+  const files=[...row.matchAll(/([\w.-]+\.test\.(?:ts|mjs))\b/gu)].map(match=>match[1]!);
+  assert.ok(files.length>0,"Sin prueba de partida: "+row.split("|")[1]?.trim());
+  for(const name of files)citedFiles.add(name);
+ }
+ for(const name of citedFiles)await readFile(new URL(name,import.meta.url),"utf8");
+});
+
 test("banner, telemetría y continuar informan sin empezar trabajo, guardar ni pedir permiso",async t=>{
  const home=await mkdtemp(join(tmpdir(),"asen-comandos-"));
  t.after(()=>rm(home,{recursive:true,force:true,maxRetries:5}));

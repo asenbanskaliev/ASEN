@@ -1,6 +1,6 @@
 # ASEN: registro de evidencias de los 30 objetivos
 
-Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus criterios ni declarar nuevos objetivos cerrados. Corte documental: 9 de diciembre de 2026. **globalFull:false**.
+Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus criterios ni declarar nuevos objetivos cerrados. Corte documental: 10 de diciembre de 2026. **globalFull:false**.
 
 ## Fuentes
 
@@ -23,12 +23,18 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - [Nocturno Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48506390644): ambos recorridos con teclado pasaron en Linux y macOS. En [Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48506390644/job/149013252754) pasaron los cuatro modos y Chat → Panel → Cambios, pero Perfiles rechazó el ámbito antes del primer selector (`ASEN access context changed`). El controlador agotó su plazo después de ese rechazo. No se probó ratón.
 - [CI Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48506389344/job/149013249471): ocho celdas anfitrión Pi 1.2/1.6 pasaron; la generación de evidencias del contrato falló después con estado de subproceso nulo. Esa ejecución no acredita la agregación completa. [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48506389468) y [R3 focal en los tres sistemas](https://github.com/asenbanskaliev/ASEN/actions/runs/48506389371) sí pasaron. El corte brusco es del anfitrión de laboratorio, no un Writer con modelo ni una entrega confirmada.
 
+### Verificación de `7265aab`
+
+- [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48546015230), [matriz Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48546015321), [R3 focal sin proveedores](https://github.com/asenbanskaliev/ASEN/actions/runs/48546015369) y [CI rápida](https://github.com/asenbanskaliev/ASEN/actions/runs/48546015414) pasaron para `7265aabfd9c31cbba5281d565a80cfbd2e04ba13`. La CI completa se consulta aparte. No se ejecutaron los carriles de proveedores de esta tanda.
+- La matriz exacta de Pi incluye los recorridos de Nocturno de Plan y Actividad. No equivale a probar todos los comandos visualmente, a aprobar R6 con modelos ni a completar E4/F.
+- Nuevas pruebas de la extensión con anfitrión de prueba: la aclaración conversacional no se despacha al reabrir, una respuesta fija restablece la consulta, un plan estructurado pendiente conserva eventos tras reabrir, y al cambiar de perfil la guía y la guarda adoptan el modo nuevo al turno siguiente. El [recorrido y sus límites](aceptacion-recorridos-agentes.md) distinguen ambos tipos de aclaración. No hay diálogo libre de un modelo ni fusión.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |
 |---|---|---|---|
-| 01 | Resolver o delegar | Real local parcial | L18 directo, ambiguo y delegado; falta reanudar plan sin despacho |
-| 02 | Dos modos | Real local parcial | L18 no prueba cambio de perfil en sesión |
+| 01 | Resolver o delegar | Real local parcial | L18 directo, ambiguo y delegado; reapertura de un plan de aclaración sin despacho probada en anfitrión de prueba, no con modelo |
+| 02 | Dos modos | Real local parcial | L18 y cambio de perfil de sesión probado al turno siguiente en anfitrión de prueba; falta recorrido con modelo |
 | 03 | Investigar cuando hace falta | Real histórico parcial | X4 Explorer; falta necesidad, utilidad y límites del padre |
 | 04 | Tareas y dependencias | Pendiente real | Falta recorrido natural con unidades independientes y sucesora |
 | 05 | Dos Writers simultáneos | Real local parcial | L23 solapamiento y escrituras aisladas; falta disparo natural con modelos distintos |
@@ -40,12 +46,12 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 | 11 | Verificación según riesgo | Real histórico/local parcial | L22, E3 enfocados; no acreditan todas las rutas de riesgo |
 | 12 | Revisión completa | Real local parcial | L22 autorización firmada, desacuerdo y no aceptación; falta recorrido positivo exacto |
 | 13 | Dos jueces y correcciones limitadas | Real histórico/local parcial | E3 Fix/test focalizado NVIDIA; L22 no lanzó corrector; falta ciclo integrado con nuevos consentimientos y segunda revisión |
-| 14 | Preguntar lo imprescindible | Real local parcial | L18 una pregunta ambigua; falta registrar respuesta y continuación |
+| 14 | Preguntar lo imprescindible | Real local parcial | L18 pregunta ambigua; respuesta fija y continuación de sólo lectura en anfitrión de prueba; falta diálogo real |
 | 15 | Seguridad y control de cambios | Real local parcial | L18 sin escrituras, L22 sin entrega, L23 acota rutas; no certificación integral |
 | 16 | Tiempos, tokens, calidad y costes | Real histórico parcial | P16 no sustituye E4 comparativa; coste no observado sigue desconocido |
 | 17 | Recorrido completo real | Pendiente integral | E3, X4 y L18/L22/L23 acreditan cortes separados, no un candidato exacto con E4/F |
-| 18 | Compatibilidad de Pi | Automatizado parcial | M18 confirma Pi 1.2.0 y 1.6.0 en tres sistemas sin modelos; falta la matriz NVIDIA |
-| A01 | Modos | Real local parcial | L18 no prueba cambio de perfil en sesión |
+| 18 | Compatibilidad de Pi | Automatizado parcial | M18 confirma Pi 1.2.0 y 1.6.0 sin modelos; 7265aab confirma Pi 1.8.0 en los tres sistemas; falta matriz con modelos |
+| A01 | Modos | Real local parcial | L18 y cambio de perfil de sesión probado al turno siguiente en anfitrión de prueba; falta recorrido con modelo |
 | A02 | Decisión automática | Real local parcial | L18 tres casos; falta degradación explícita ante fallo del clasificador |
 | A03 | Independencia | Real local parcial | L22 sesiones/modelos distintos no prueban proveedores independientes; L23 mismo modelo |
 | A04 | Explorer | Real histórico parcial | X4 acotado; falta utilidad del contexto en candidato |
