@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {mkdtemp,readFile,realpath,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createAsenExtension} from "../extensions/asen.js";
+import {SessionTodoStore} from "../src/runtime/lifecycle/todo-store.js";
 import {implementedCommands} from "../src/runtime/ui/command-catalog.js";
 
 test("la matriz Nocturno cubre el catálogo sin duplicados, incluida la autoridad opcional",async()=>{
@@ -35,5 +36,38 @@ test("banner, telemetría y continuar informan sin empezar trabajo, guardar ni p
  assert.deepEqual(await run("asen-presentation","complete"),{mode:"complete"});
  assert.deepEqual(JSON.parse(await readFile(file,"utf8")),{mode:"complete"});
  assert.equal((await run("asen-presentation","status") as {mode:string}).mode,"complete");
+ assert.equal(effects,0);
+});
+
+
+test("Continuar resume sólo trabajo pendiente de la sesión sin cambiar el diario",async t=>{
+ const home=await realpath(await mkdtemp(join(tmpdir(),"asen-continuar-")));
+ t.after(()=>rm(home,{recursive:true,force:true,maxRetries:5}));
+ const todoStoreFile=join(home,"todos.json"),store=await SessionTodoStore.open(todoStoreFile);
+ const scope={sessionId:"sesion-propia",projectId:home};
+ const cancelled=await store.add("No repetir la tarea cancelada",scope);
+ await store.update(cancelled.taskId,scope,1,"cancelled");
+ const complete=await store.add("No repetir la tarea terminada",scope);
+ await store.update(complete.taskId,scope,1,"running");
+ await store.update(complete.taskId,scope,2,"done");
+ await store.add("Otra sesión queda fuera",{...scope,sessionId:"sesion-ajena"});
+ const commands=new Map<string,(...args:any[])=>unknown>();
+ let effects=0;
+ createAsenExtension({homeDir:()=>home,todoStoreFile,enableTodoRuntime:true,enableAgentRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})({
+  registerCommand(name,command){commands.set(name,command.handler);},sendUserMessage(){effects++;}
+ });
+ const ctx={cwd:home,mode:"rpc",hasUI:false,sessionManager:{getSessionId:()=>scope.sessionId},
+  ui:{notify(){},confirm(){effects++;return false;}}};
+ const run=commands.get("asen-continue");assert.ok(run);
+ let before=await readFile(todoStoreFile);
+ assert.match(String(await run("",ctx)),/no active tasks/u);
+ assert.deepEqual(await readFile(todoStoreFile),before);
+ await store.add("Leer el horario pendiente",scope);
+ before=await readFile(todoStoreFile);
+ const pending=String(await run("",ctx));
+ assert.match(pending,/unfinished tasks: 1/u);
+ assert.match(pending,/Leer el horario pendiente/u);
+ assert.doesNotMatch(pending,/No repetir|Otra sesión/u);
+ assert.deepEqual(await readFile(todoStoreFile),before);
  assert.equal(effects,0);
 });
