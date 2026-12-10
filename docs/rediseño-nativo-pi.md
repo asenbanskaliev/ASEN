@@ -34,3 +34,17 @@ Implementar por recorridos: **Chat → Panel → Cambios** primero; luego **Perf
 En `/asen-profiles`, **Use this session** aplica el perfil de enrutamiento sólo a la sesión actual; no es **Make default** ni cambia el modelo principal de Pi. El mismo menú abre **Visual settings** para densidad, posición del panel, preset, posición de cabecera y superficie. Cada selector reutiliza la configuración que ya existe en `/asen-customize`: se guarda sólo al elegir un valor, y Esc cancela el selector sin guardar. Los ajustes visuales son del usuario, no del perfil, y no cambian permisos ni modelos.
 
 El ensayo PTY de Pi 1.8.0 usa un perfil y preferencias de prueba, recorre la selección con teclado y distingue cancelación y persistencia sin activar modelos. No acredita entrada con ratón, edición exhaustiva de perfiles ni todas las combinaciones de apariencia, y no cambia el lock de ejecución de ASEN.
+
+### Próximo ensayo: editar un rol sin activar su perfil
+
+La selección de perfil y de densidad no prueba la edición de un modelo en la misma vista. Comparar estas tres variantes usando el mismo perfil de prueba y una terminal del mismo tamaño:
+
+| Variante | Hipótesis a comprobar |
+| --- | --- |
+| Selectores encadenados actuales | Funcionan con teclado en espacio estrecho; comprobar cuántos pasos y cuánto contexto se pierde al editar otro rol. |
+| Tabla de roles con ficha en la misma vista | Permite ver el modelo guardado, el activo y el borrador sin cambiar de pantalla; candidata para terminal ancha. |
+| Lista compacta de roles con edición expandible | Conserva una sola columna en terminal estrecha; comprobar si se entiende qué rol y qué valor se están editando. |
+
+Para comparar: partir de un borrador de chat y un perfil guardado distinto del activo; abrir Perfiles desde un control visible sin enviar el borrador; modificar el modelo de un rol; guardar sin activar; volver al mismo punto. Validar bytes del perfil, modelo activo, posición del cursor y borrador. Repetir con Esc y con cambio de sesión: no guardar el borrador de perfil. Una acción visual no otorgará autoridad de escritura ni ejecutará un modelo. Medir pasos, errores y latencia antes de elegir. Luego iterar sobre tres puntos: indicar qué es guardado frente a activo, mostrar cambios sin guardar y mantener selección/foco al cambiar el ancho.
+
+Ratón sólo se acreditará cuando un clic en coordenadas del contenido renderizado obtenga el resultado esperado bajo Pi 1.8.0 en modo de pantalla completa; el modo normal conserva navegación de teclado. Una captura real debe mostrar versión, plataforma, estado guardado y activo sin datos privados. Las variantes y mejoras de este apartado son hipótesis, no pantallas ni métricas verificadas.

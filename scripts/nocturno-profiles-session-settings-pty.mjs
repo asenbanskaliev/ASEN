@@ -30,21 +30,28 @@ const state=join(home,".asen"),profiles=join(state,"profiles.json"),layout=join(
 const bytes=JSON.stringify({schema:"asen.runtime-profiles/v1",active:"Inicial",
  profiles:[{name:"Inicial",routes:{}},{name:"Temporal",routes:{}}]})+"\n";
 const events=[];
-let child,exit,screen="";
+let child,exit,screen="",exitCode=1,canonicalization=null;
 const strip=text=>text.replace(/\x1b\][^\x07]*\x07/gu,"").replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"");
 try{
  mkdirSync(project);mkdirSync(state,{recursive:true,mode:0o700});
  writeFileSync(profiles,bytes);
  const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,
   PI_CODING_AGENT_DIR:join(home,"pi"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
- writeFileSync(probe,`import {existsSync,writeFileSync} from "node:fs";
+ writeFileSync(probe,`import {existsSync,realpathSync,writeFileSync} from "node:fs";
+ import {realpath} from "node:fs/promises";
+ import path from "node:path";
  export default function(pi){
   let calls=0,timer;
   function deny(){calls++;throw Error("La prueba visual no admite modelos");}
   pi.on("before_agent_start",deny);pi.on("before_provider_request",deny);
-  pi.on("session_start",(_event,ctx)=>{
+  pi.on("session_start",async(_event,ctx)=>{
+   const cwd=path.resolve(ctx.cwd),native=path.normalize(realpathSync.native(cwd));
+   let asyncMatchesNativeSync=null,legacyMatchesNativeSync=null;
+   try{asyncMatchesNativeSync=path.normalize(await realpath(cwd))===native;}catch{}
+   try{legacyMatchesNativeSync=path.normalize(realpathSync(cwd))===native;}catch{}
+   const canonicalization={asyncMatchesNativeSync,legacyMatchesNativeSync};
    timer=setInterval(()=>{if(existsSync(${JSON.stringify(shutdown)})){clearInterval(timer);ctx.shutdown();}},60);
-   writeFileSync(${JSON.stringify(ready)},"ready");
+   writeFileSync(${JSON.stringify(ready)},JSON.stringify(canonicalization));
   });
   pi.on("session_shutdown",()=>{clearInterval(timer);writeFileSync(${JSON.stringify(receipt)},String(calls));});
  }`);
@@ -75,7 +82,10 @@ try{
   await key("\r","ASEN visual settings","presentation only","Panel density");
   await key("\r","ASEN density","comfortable","compact");
  };
- await wait(()=>existsSync(ready),"Pi no llegó a session_start",20_000);
+ await wait(()=>{
+  // La PTY y el fichero pueden ser observados antes de completar la escritura.
+  try{canonicalization=JSON.parse(readFileSync(ready,"utf8"));return true;}catch{return false;}
+ },"Pi no llegó a session_start",20_000);
  await delay(500);
  await key("/asen-profiles\r","ASEN profiles","Use this session");
  await key("\r","Select saved profile","Profile: Temporal");
@@ -99,14 +109,17 @@ try{
  events.push("inspeccion-confirma-el-perfil-de-sesion");
  await requestGracefulPtyExit({child,shutdownFile:shutdown});
  assert.equal(readFileSync(receipt,"utf8"),"0");
- console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:"keyboard",events,modelCalls:0}));
+ exitCode=0;
 }catch(error){
- console.error("Nocturno Perfiles → Sesión → Ajustes",events,strip(screen).slice(-2600));
- throw error;
+ console.error("Nocturno Perfiles → Sesión → Ajustes",events,canonicalization,strip(screen).slice(-2600));
+ console.error(error);
 }finally{
  if(child&&!exit)try{child.kill();}catch{/* Limpieza de un fallo, nunca PASS. */}
- rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});
+ try{rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});}
+ catch(error){exitCode=1;console.error("Falló la limpieza del recorrido de Perfiles",error);}
 }
-// El cierre natural del hijo ya se verificó; ConPTY puede retener manejadores.
+if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:"keyboard",events,canonicalization,modelCalls:0}));
+// ConPTY puede retener manejadores también después de un fallo. El estado
+// cero exige cierre natural del hijo, verificaciones y limpieza correctos.
 await Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve))));
-process.exit(0);
+process.exit(exitCode);

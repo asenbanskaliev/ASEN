@@ -2302,16 +2302,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return `Revisión ${result.role} aceptada para el Todo ${result.taskId}. ${advanced.started?"Se ha despachado el siguiente agente según las reglas vigentes.":advanced.reason??"No hay un siguiente trabajo preparado."} Sin merge ni permiso adicional de escritura.`;
   }});
   registerData("asen-task-agents",{description:"Show read-only task, dependency readiness and agent coordination for the current Pi session",handler:async(_args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise||!agentRuntimePromise)return ["ASEN task-agent coordination requires both local stores."];const identity=await sessionIdentity(ctx);const coordinator=new TaskAgentCoordinator(await todoStorePromise,await agentRuntimePromise,taskAgentLinks);const view=await coordinator.snapshot(identity);return view.tasks.map(task=>({taskId:task.id,title:task.title,state:task.state,revision:task.revision,dependsOn:task.dependsOn,blockedBy:task.blockedBy,ready:task.ready,agents:task.agents}));}});
-  // Native access uses invocation-local ownership, including synchronous publication/store guards.
-  const nativeAccessScope=async(ctx:CommandContext)=>{
-   const checkPanel=panelScope(ctx),manager=ctx.sessionManager,id=manager?.getSessionId?.(),cwd=ctx.cwd;
+  // Una misma resolución física para capturar, revalidar y publicar.
+  // La versión JS de realpathSync puede conservar alias 8.3 de Windows.
+  const nativeAccessProject=(cwd:string)=>{
+   try{return path.normalize(realpathSync.native(path.resolve(cwd)));}
+   catch{throw new Error("ASEN access project changed");}
+  };
+  const nativeAccessScope=(ctx:CommandContext)=>{
+   const checkPanel=panelScope(ctx),id=ctx.sessionManager?.getSessionId?.(),cwd=ctx.cwd;
    const check=()=>{checkPanel();if(ctx.signal?.aborted||!id||!cwd)throw new Error("ASEN access cancelled or context changed");};
-   check();const identity=await sessionIdentity(ctx);check();
-   const guard=()=>{
-    check();let project:string;try{project=path.normalize(realpathSync(path.resolve(ctx.cwd)));}catch{throw new Error("ASEN access project changed");}
-    if(identity.sessionId!==manager?.getSessionId?.()||project!==identity.projectId)throw new Error("ASEN access context changed");
+   check();const project=nativeAccessProject(cwd);check();
+   return ()=>{
+    check();
+    if(nativeAccessProject(ctx.cwd)!==project)throw new Error("ASEN access context changed");
+    check();
    };
-   guard();return guard;
   };
   const nativeChoice=async(ctx:CommandContext,title:string,choices:string[],guard:()=>void)=>{
    guard();const selected=await ctx.ui.select!(title,choices,ctx.signal?{signal:ctx.signal}:undefined);guard();
@@ -2414,7 +2419,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   const createSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
    if(typeof ctx.ui.input!=="function")return {available:false,reason:"Native input is unavailable"};
-   const projectId=path.normalize(realpathSync(path.resolve(ctx.cwd)));guard();
+   const projectId=nativeAccessProject(ctx.cwd);guard();
    const scope=await nativeChoice(ctx,"Save profile scope (does not activate)",["Global","Project","Back"],guard);
    if(scope===undefined||scope==="Back")return {cancelled:true};
    guard();const name=await ctx.ui.input("Profile name — Back cancels","Letters, digits, dot, underscore, hyphen",ctx.signal?{signal:ctx.signal}:undefined);guard();
@@ -2444,7 +2449,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const savedProfileSignature=(profile:RuntimeProfile)=>JSON.stringify([profile.name,profile.mode??"organic",
    Object.keys(profile.routes).sort().map(role=>[role,profile.routes[role]!.model??null,profile.routes[role]!.thinking??null])]);
   const editSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
-   const projectId=path.normalize(realpathSync(path.resolve(ctx.cwd)));guard();
+   const projectId=nativeAccessProject(ctx.cwd);guard();
    const scope=await nativeChoice(ctx,"Edit saved profile scope (does not activate)",["Global","Project","Back"],guard);
    if(scope===undefined||scope==="Back")return {cancelled:true};
    const file=scope==="Global"?profilesFile:path.join(projectId,".asen","profiles.json");
@@ -2483,7 +2488,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return {saved:true,scope,name,role,active:"unchanged",sessionProfile:"unchanged",parentModel:"unchanged"};
   };
   const editSavedFallbackChain=async(ctx:CommandContext,guard:()=>void)=>{
-   const projectId=path.normalize(realpathSync(path.resolve(ctx.cwd)));guard();
+   const projectId=nativeAccessProject(ctx.cwd);guard();
    const scope=await nativeChoice(ctx,"Edit fallback chain scope",["Global","Project","Back"],guard);
    if(scope===undefined||scope==="Back")return {cancelled:true};
    const fallbackFile=scope==="Global"?profileFallbacksFile:path.join(projectId,".asen","profile-fallbacks.json");
@@ -2582,7 +2587,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   } as const);
   registerData("asen-profiles",{description:"Open native profile access, or inspect/apply: show | session <profile> | session --inherit | global <profile>",handler:async(args:string|undefined,ctx:CommandContext|undefined,publication:(guard:()=>void)=>void)=>{
    if((args??"").trim()||ctx?.mode!=="tui"||ctx?.hasUI!==true||typeof ctx.ui.select!=="function")return profileAction(args,ctx);
-   const guard=await nativeAccessScope(ctx);publication(guard);
+   const guard=nativeAccessScope(ctx);publication(guard);
    for(;;){
     const action=await nativeChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
     if(action===undefined||action==="Back")return {cancelled:true};
@@ -2610,7 +2615,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    let input=(args??"").trim(),guard:()=>void=()=>{};
    if(input!==""&&input!=="show"&&!isPersonaStyle(input))return ASEN_PERSONA_USAGE;
    if(input===""&&ctx?.mode==="tui"&&ctx?.hasUI===true&&typeof ctx.ui.select==="function"){
-    guard=await nativeAccessScope(ctx);publication(guard);
+    guard=nativeAccessScope(ctx);publication(guard);
     const selected=await nativeChoice(ctx,"ASEN communication style",["professional","neutral","simple","Back"],guard);
     if(selected===undefined||selected==="Back")return {cancelled:true};
     input=selected;

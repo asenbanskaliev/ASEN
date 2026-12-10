@@ -18,6 +18,11 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - La [referencia Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48498643536) comprobó TUI/RPC/JSON/print y la bienvenida tras `/new` en los tres sistemas. En ese mismo run, Chat → Panel → Cambios usó el Pi 1.6.0 del lock de desarrollo. No equivale a certificar todos los comandos ni a sustituir los requisitos históricos de R6.
 - Controles nuevos para 01, 04, 07, 08 y 15: ruta directa sin despacho; dependencias y reapertura de diarios con anfitrión de pruebas; escritura en un único archivo por un proceso fijo, con negativa previa y sin reenvío del aviso incierto. Ver los [límites de cada recorrido](aceptacion-recorridos-agentes.md). Ningún control acredita por sí solo respuesta de modelo, aprobación humana, revisor independiente ni entrega final.
 
+### Revalidación de `ac46695e`
+
+- [Nocturno Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48506390644): ambos recorridos con teclado pasaron en Linux y macOS. En [Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48506390644/job/149013252754) pasaron los cuatro modos y Chat → Panel → Cambios, pero Perfiles rechazó el ámbito antes del primer selector (`ASEN access context changed`). El controlador agotó su plazo después de ese rechazo. No se probó ratón.
+- [CI Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48506389344/job/149013249471): ocho celdas anfitrión Pi 1.2/1.6 pasaron; la generación de evidencias del contrato falló después con estado de subproceso nulo. Esa ejecución no acredita la agregación completa. [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48506389468) y [R3 focal en los tres sistemas](https://github.com/asenbanskaliev/ASEN/actions/runs/48506389371) sí pasaron. El corte brusco es del anfitrión de laboratorio, no un Writer con modelo ni una entrega confirmada.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |

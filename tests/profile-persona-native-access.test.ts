@@ -532,3 +532,24 @@ test("Perfiles no guarda ajustes si cambia la sesión dentro del selector visual
  await assert.rejects(f.run("asen-profiles"),/changed/i);
  await assert.rejects(access(layout));
 });
+
+test("Perfiles rechaza un enlace de proyecto redirigido con el mismo cwd textual",async t=>{
+ const f=await fixture(t),link=path.join(f.home,"active-project"),other=path.join(f.home,"other-project");
+ await mkdir(path.join(other,".asen"),{recursive:true});
+ await symlink(f.project,link,"junction");
+ f.ctx.cwd=link;
+ const notices=f.notices.length,saved=await readFile(f.file,"utf8"),select=f.ctx.ui.select;
+ f.ctx.ui.select=async(title:string,choices:string[])=>{
+  const result=await select(title,choices);
+  if(result==="Save profile"){
+   await rm(link);await symlink(other,link,"junction");
+  }
+  return result;
+ };
+ f.queue.push(...createChoices("Project","Stale",false));
+ await assert.rejects(f.run("asen-profiles"),/changed/i);
+ await assert.rejects(access(path.join(f.project,".asen","profiles.json")));
+ await assert.rejects(access(path.join(other,".asen","profiles.json")));
+ assert.equal(await readFile(f.file,"utf8"),saved);
+ assert.equal(f.notices.length,notices);
+});
