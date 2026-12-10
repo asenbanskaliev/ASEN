@@ -29,6 +29,12 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - La matriz exacta de Pi incluye los recorridos de Nocturno de Plan y Actividad. No equivale a probar todos los comandos visualmente, a aprobar R6 con modelos ni a completar E4/F.
 - Nuevas pruebas de la extensión con anfitrión de prueba: la aclaración conversacional no se despacha al reabrir, una respuesta fija restablece la consulta, un plan estructurado pendiente conserva eventos tras reabrir, y al cambiar de perfil la guía y la guarda adoptan el modo nuevo al turno siguiente. El [recorrido y sus límites](aceptacion-recorridos-agentes.md) distinguen ambos tipos de aclaración. No hay diálogo libre de un modelo ni fusión.
 
+### Verificación de `50bc195`
+
+- [Pi 1.8 exacto](https://github.com/asenbanskaliev/ASEN/actions/runs/48551349476), [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48551349414), [R3 focal sin proveedores](https://github.com/asenbanskaliev/ASEN/actions/runs/48551349693) y [CI rápida](https://github.com/asenbanskaliev/ASEN/actions/runs/48551349362) pasaron para `50bc1958c1532e3fe6dda7b74b4f8178bc45475f`. La matriz de referencia usa Pi 1.8 para Ajustes y Datos; sus controles de privacidad y guardado no equivalen a revisar los 39 comandos ni a ensayar con modelos.
+- La [prueba T11 de CI en Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48551349388/job/149168917502) no observó el arranque del ensayo de Pi 1.6.0 con ASEN ni del reintento acotado. Dejó el recibo `NOT_VERIFIED` y observó error de limpieza de ConPTY. Quedó sin medir la geometría de ese ensayo; la matriz Pi 1.8 es un carril distinto y su resultado no lo sustituye.
+- El recorrido de dos lectores de laboratorio demuestra que el padre de prueba sólo sintetiza al obtener ambos resultados acotados. El [recorrido](aceptacion-recorridos-agentes.md) no acredita la generación de un grafo ni un despacho sucesor por un modelo.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |
