@@ -20,6 +20,7 @@ type Root=Component&Record<symbol,unknown>;
 type Host=TUI&{mode?:string;layoutRoot?:Root};
 export interface AsenRailHandle{
  readonly hostSupported:()=>boolean;
+ readonly pointerAvailable:()=>boolean;
  readonly active:()=>boolean;
  readonly sync:()=>void;
  readonly refresh:()=>void;
@@ -196,5 +197,5 @@ export function installAsenNativeRail(
  // propietarios y cerrar el temporizador al terminar la sesión.
  rebindTimer=setInterval(sync,100);
  rebindTimer.unref?.();
- return {hostSupported,active,sync,refresh,selectedSection:()=>sections[selected]!,collapsedSections:()=>[...folded],dispose};
+ return {hostSupported,pointerAvailable:()=>!closed&&host.mode==="fullscreen",active,sync,refresh,selectedSection:()=>sections[selected]!,collapsedSections:()=>[...folded],dispose};
 }

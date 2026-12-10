@@ -1,3 +1,4 @@
+import type {TuiMouseEvent} from "@earendil-works/pi-tui";
 /** M1: a native Pi editor widget summarizing six read-only panels, not a screen sidebar. */
 import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenWorkRow,type AsenPanelSnapshot} from "./ide-panel.js";
 import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
@@ -29,6 +30,33 @@ export function renderT11CompactFallback(snapshot:AsenPanelSnapshot,width:number
  const base=(summary??"▸ Panel ASEN").replace(/\s*·\s*\/asen-panel.*$/u,"");
  const head=truncateForTerminal(base,width-visibleWidth(command)-visibleWidth(separator)).trimEnd();
  return head+separator+command;
+}
+/** Control estrecho sin captura de foco ni activación al pulsar/arrastrar. */
+export function createPanelEntry(
+ snapshot:AsenPanelSnapshot,visible:()=>boolean,open:()=>void,
+ style:(text:string)=>string=text=>text
+){
+ const label="[Panel]",separator=" · ";
+ let shown=false;
+ return {
+  render(width:number){
+   shown=visible()&&width>=visibleWidth(label);
+   if(!shown)return [];
+   const summary=renderT11CompactFallback(snapshot,width)
+    .replace(/\s*·\s*\/asen-panel\s*$/u,"");
+   const room=width-visibleWidth(label)-visibleWidth(separator);
+   const detail=room>0&&summary!=="/asen-panel"?truncateForTerminal(summary,room).trimEnd():"";
+   return [style(label)+(detail?separator+detail:"")];
+  },
+  handleMouse(event:TuiMouseEvent){
+   if(!shown||!visible()||event.type!=="click"||event.button!=="left"||
+    event.y!==0||event.x<0||event.x>=visibleWidth(label))return;
+   open();
+   return {handled:true};
+  },
+  invalidate(){shown=false;},
+  dispose(){shown=false;}
+ };
 }
 export function createM1SurfaceCache(){
  let last="";

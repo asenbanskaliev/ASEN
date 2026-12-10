@@ -113,7 +113,7 @@ import {readAsenAppearance,saveAsenAppearance,isAsenAppearancePreset,type AsenAp
 import {readT11Layout,writeT11Layout,validT11Position,validT11Density,type T11Position,type T11Density} from "../src/runtime/ui/t11-layout-settings.js";
 import {combineT11LocalWithChild,createT11ChildExpiryController,createT11RailObserver,isCurrentT11TodoWidgetRead,observeT11ChildAvailability,shouldObserveT11Surface,unavailableT11RailSnapshot,type T11RailObserver} from "../src/runtime/ui/t11-rail-observer.js";
 import {createNativeM2Navigator,type M2AgentHierarchyBinding,type M2AgentStopTarget,type M2NavigatorSource} from "../src/runtime/ui/native-m2-navigator.js";
-import {renderT11CompactFallback} from "../src/runtime/ui/m1-readonly-rail.js";
+import {createPanelEntry,renderT11CompactFallback} from "../src/runtime/ui/m1-readonly-rail.js";
 import {projectHostStatus,type HostStatusInput} from "../src/runtime/ui/host-status-projection.js";
 import {createCompactionPressureObserver} from "../src/runtime/ui/compaction-pressure.js";
 import {ASEN_KEYMAP_ACTIONS,effectiveKey,readKeymaps,prepareKeymapChange,writeKeymaps,keymapSavedNotice,resetKeymap,KEYMAP_RELOAD_NOTICE} from "../src/runtime/ui/keymaps.js";
@@ -637,6 +637,24 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    ] as const)try{ctx.ui?.setWidget?.(widget,undefined,{placement});}catch{}
    await refreshHostStatus(ctx);
   };
+  let panelEntryOpening=false;
+  const showCompactWorkRow=(ctx:CommandContext,snapshot:AsenPanelSnapshot,width:number)=>{
+   const guard=panelScope(ctx);
+   const visible=()=>!hostStatusClosed&&t11Position!=="hidden"&&
+    !(t11Position==="auto"&&t11Preset==="light")&&t11Rail?.active()!==true;
+   if(t11Rail?.pointerAvailable()){
+    const setWidget=ctx.ui.setWidget!.bind(ctx.ui) as ExtensionContext["ui"]["setWidget"];
+    setWidget("asen-live-work",(_tui,theme)=>createPanelEntry(snapshot,visible,()=>{
+     const handler=keymapCommandHandlers.get("asen-panel");
+     if(!handler||panelEntryOpening||ctx.signal?.aborted||!visible())return;
+     try{guard();}catch{return;}
+     panelEntryOpening=true;
+     void Promise.resolve().then(()=>{guard();if(!ctx.signal?.aborted&&visible())return handler("",ctx);})
+      .catch(()=>{try{guard();if(!ctx.signal?.aborted)ctx.ui.notify("No se pudo abrir el panel de ASEN.","error");}catch{}})
+      .finally(()=>{panelEntryOpening=false;});
+    },label=>theme.fg("accent",label)),{placement:"aboveEditor"});
+   }else ctx.ui.setWidget!("asen-live-work",visible()?[renderT11CompactFallback(snapshot,width)]:undefined,{placement:"aboveEditor"});
+  };
   const publishInspectedWorkRow=(ctx:CommandContext,snapshot:AsenPanelSnapshot):void=>{
    if(!t11ManualActual(snapshot))return;
    const observed=restoreT11Git(ctx,observeT11ChildAvailability(snapshot));
@@ -670,12 +688,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(recovered)void refreshWorkRow(ctx);
    else if(changed)void refreshHostStatus(ctx);
    if(ctx.mode!=="tui"||ctx.hasUI!==true||!ctx.ui?.setWidget)return;
-   const width=terminalColumns();
-   if(t11Rail?.active()||t11Position==="hidden"||
-     (t11Position==="auto"&&t11Preset==="light")){
-    ctx.ui.setWidget("asen-live-work",undefined,{placement:"aboveEditor"});return;
-   } // Nunca fingir un lateral a la derecha en el modo no compatible.
-   ctx.ui.setWidget("asen-live-work",[renderT11CompactFallback(observed,width)],{placement:"aboveEditor"});
+   showCompactWorkRow(ctx,observed,terminalColumns());
   };
   const refreshWorkRow=async(ctx:CommandContext):Promise<void>=>{
    if(ctx?.mode!=="tui"||ctx.hasUI!==true||!ctx.ui?.setWidget)return;
@@ -706,11 +719,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     t11Rail?.sync();t11Rail?.refresh();
     // En terminal estrecha o host sin layoutRoot la única alternativa es
     // una fila compacta. Una lista aboveEditor no ocupa el lateral real.
-    const compactAllowed=t11Position!=="hidden"&&
-      !(t11Position==="auto"&&t11Preset==="light")&&t11Rail?.active()!==true;
     ctx.ui.setWidget("asen:m1-rail",undefined,{placement:"aboveEditor"});
-    ctx.ui.setWidget("asen-live-work",
-      compactAllowed?[renderT11CompactFallback(displayed,width)]:undefined,{placement:"aboveEditor"});
+    showCompactWorkRow(ctx,displayed,width);
     await refreshHostStatus(ctx);
    }catch{
     if(generation!==workRowGeneration||startedLocal!==t11LocalPublicationVersion||hostStatusClosed)return;
@@ -1918,15 +1928,22 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      if(!t11ManualActual(snapshot))
       return ["ASEN: otra observación del panel es más reciente."];
      publishInspectedWorkRow(ctx,snapshot);
+     let profileScope:(()=>void)|undefined;
+     try{profileScope=nativeAccessScope(ctx);}catch{/* El panel sigue disponible; no ofrece esta consulta sin ámbito. */}
      let nativePanel:ReturnType<typeof createNativeWorkPanel>|undefined;
      let modalGitGeneration=0,modalInvalid=0,modalLocal=0,modalChild=0;
      let action:unknown;
+     // Pi owns the global editor/layout. This temporary sheet reserves the
+     // bottom rows through its overlay margin, including after a resize.
+     const bottomRows=7;
      try{
-      action=await ctx.ui.custom((tui:{terminal?:{rows?:number};requestRender:()=>void},_theme:unknown,bindings:Pick<KeybindingsManager,"matches">|undefined,done:(value:unknown)=>void)=>{
+      action=await ctx.ui.custom((tui:{mode?:string;terminal?:{rows?:number};requestRender:()=>void},_theme:Pick<Theme,"fg"|"bg"|"bold">|undefined,bindings:Pick<KeybindingsManager,"matches">|undefined,done:(value:unknown)=>void)=>{
        const close=()=>done(undefined);
        nativePanel=createNativeWorkPanel(snapshot,{
         requestRender:()=>tui.requestRender(),close,
         openChanges:()=>done("ASEN_OPEN_CHANGES_VIEW"),
+        ...(profileScope?{openProfiles:()=>done("ASEN_INSPECT_PROFILES")}:{}),
+        pointer:tui.mode==="fullscreen",surface:t11Surface,
         // Los hijos Pi pueden vivir en otro proceso. Sus registros se vuelven
         // a leer del disco SOLO mientras la ventana está abierta.
         refresh:async()=>{
@@ -1958,12 +1975,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
         onUnavailable:unknown=>publishInspectedWorkRow(ctx,unknown),
         ...(typeof bindings?.matches==="function"?{keybindings:bindings}:{}),
         terminalRows:()=>Math.max(1,Number(tui.terminal?.rows??24)),
-        availableRows:()=>Math.max(1,Math.floor(Number(tui.terminal?.rows??24)*.9)),
-        ...(_theme instanceof Theme?{theme:_theme}:{}),
+        availableRows:()=>Math.max(1,Number(tui.terminal?.rows??24)-bottomRows),
+        ...(typeof _theme?.fg==="function"&&typeof _theme.bg==="function"&&typeof _theme.bold==="function"?{theme:_theme}:{}),
         stillCurrent:()=>{try{assertCurrent();return ctx.cwd===before&&ctx.sessionManager?.getSessionId?.()===identity.sessionId;}catch{return false;}},
        });
        return nativePanel;
-      },{overlay:true,overlayOptions:{width:"100%",maxHeight:"90%"}});
+      },{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:bottomRows}}});
      }finally{nativePanel?.dispose();}
      if(action==="ASEN_OPEN_CHANGES_VIEW"){
       // The modal only returns a selection. Recheck scope before invoking the
@@ -1979,6 +1996,23 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        // El mensaje neutro no revela datos del proyecto anterior.
        bindPublicationGuard(()=>{});
        return ["ASEN panel context changed or Git inspection failed. No further action performed."];
+      }
+     }
+     if(action==="ASEN_INSPECT_PROFILES"&&profileScope){
+      try{
+       profileScope();
+       const record=await profileAction("show",ctx);
+       profileScope();bindPublicationGuard(profileScope);
+       if(typeof record==="string"||!("available" in record)||!record.available)
+        return ["ASEN Perfiles · solo lectura","Configuración guardada no disponible."];
+       return ["ASEN Perfiles · solo lectura",
+        "Predeterminado guardado: "+(record.active??"no disponible"),
+        "Sesión actual: "+("sessionProfile" in record&&record.sessionProfile&&"active" in record.sessionProfile?record.sessionProfile.active:"sin captura"),
+        "Perfiles guardados: "+record.profiles.length,
+        "Para editar: /asen-profiles"];
+      }catch{
+       bindPublicationGuard(()=>{});
+       return ["ASEN: la consulta de perfiles no está disponible en este contexto. No se hicieron cambios."];
       }
      }
      return ["ASEN work panel closed (read-only)."];

@@ -80,7 +80,7 @@ test("a refused runtime theme preserves the theme and still installs the indepen
  await f.emit("session_start");
  assert.equal(f.themeWrites.length,1);assert.equal(f.theme(),original);assert.equal(f.headers.length,1);
 });
-test("public panel command receives the actual theme and live floored overlay height",async t=>{
+test("el panel conserva el tema y reserva las filas de chat con altura dinámica",async t=>{
  const f=await fixture(t),terminal={rows:17},options:unknown[]=[];
  let closes=0,painted=0;
  const theme=f.theme(),fg=theme.fg.bind(theme);
@@ -91,7 +91,7 @@ test("public panel command receives the actual theme and live floored overlay he
   for(const rows of [17,7,3,2,1,20]){
    terminal.rows=rows;
    const lines=panel.render(80);
-   assert.ok(lines.length<=Math.max(1,Math.floor(rows*.9)),"actual terminal height "+rows);
+   assert.ok(lines.length<=Math.max(1,rows-7),"actual terminal height "+rows);
    assert.ok(lines.every((s:string)=>visibleWidth(stripTerminalSequences(s))<=80));
   }
   assert.ok(painted>0,"public factory theme must reach the renderer");
@@ -100,7 +100,7 @@ test("public panel command receives the actual theme and live floored overlay he
  };
  const result=await f.commands.get("asen-panel").handler("",f.ctx);
  assert.match(String(result),/closed/u);assert.equal(closes,1);
- assert.deepEqual(options,[{overlay:true,overlayOptions:{width:"100%",maxHeight:"90%"}}]);
+ assert.deepEqual(options,[{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:7}}}]);
 });
 
 test("T11: Pi sin lateral nativo no dibuja falsa columna encima del editor",async t=>{

@@ -21,6 +21,10 @@ export interface NativePanelControls{
  readonly onUnavailable?:(snapshot:AsenPanelSnapshot)=>void;
  /** Only returns a selection to the host; never runs Git inside the modal. */
  readonly openChanges?:()=>void;
+ /** Devuelve al host una consulta, sin abrir ni modificar configuraciones. */
+ readonly openProfiles?:()=>void;
+ readonly pointer?:boolean;
+ readonly surface?:"transparent"|"tinted";
  readonly terminalRows:()=>number;
  /** Actual overlay cap; absent callers use 90% of terminalRows. */
  readonly availableRows?:()=>number;
@@ -84,6 +88,8 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
  const activeName=()=>sections[active]!;
  type Row={text:string;section?:AsenPanelSection;heading?:boolean};
  let displayedRows:Row[]=[];
+ type Hit={from:number;to:number};
+ let profileHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
  // Fit plain text first. Theme escapes must never pass back through sanitization.
  const fitLine=(left:string,right:string,width:number)=>{
   const tail=visibleWidth(right)+2<width?right:"";
@@ -131,8 +137,9 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   return rows;
  };
  const render=(width:number):string[]=>{
-  displayedRows=[];
+  displayedRows=[];profileHit=undefined;closeHit=undefined;
   const cols=Number.isFinite(width)?Math.max(1,Math.min(1000,Math.floor(width))):1;
+  renderedWidth=cols;
   const requested=controls.availableRows?controls.availableRows():controls.terminalRows()*.9;
   const height=Number.isFinite(requested)?Math.max(1,Math.min(1000,Math.floor(requested))):1;
   closeOnly=cols<12||height<3;
@@ -140,12 +147,29 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    const plain=fitLine(text,"",cols);
    const theme=controls.theme;
    if(!theme)return plain.trimEnd();
-   return theme.bg("customMessageBg",theme.fg(role,bold?theme.bold(plain):plain));
+   const color=theme.fg(role,bold?theme.bold(plain):plain);
+   return controls.surface==="transparent"?color:theme.bg("customMessageBg",color);
   };
-  if(controls.stillCurrent&&!controls.stillCurrent())return [paint("ASEN panel scope changed; q close","muted")];
-  if(cols<12)return [paint(cols<5?"q":"Close")];
-  if(height<3)return [paint("Panel · q close","accent",true)];
-  const title=fitLine(cols<30?"Panel":"Panel · "+activeName(),cols<20?"q":"q close",cols);
+  const closeLabel=cols<6?"q":cols<22?"Volver":"[Esc · Volver]";
+  const closeWidth=visibleWidth(closeLabel);
+  const titleLine=(name:string)=>{
+   const room=cols-closeWidth-1;
+   const head=room>0?truncateForTerminal(name,room):"";
+   closeHit={from:cols-closeWidth,to:cols};
+   return head+" ".repeat(cols-visibleWidth(head)-closeWidth)+closeLabel;
+  };
+  if(controls.stillCurrent&&!controls.stillCurrent())return [paint(titleLine("ASEN panel scope changed"),"muted")];
+  // La única acción visible sigue siendo el retorno en geometrías extremas.
+  if(cols<12){closeHit={from:0,to:closeWidth};return [paint(closeLabel,"accent",true)];}
+  if(height<3)return [paint(titleLine("Panel"),"accent",true)];
+  const profilesLabel="[p Perfiles]";
+  const titleName=cols<34?"Panel":"Panel · "+activeName();
+  let title:string;
+  if(controls.openProfiles&&visibleWidth(titleName)+visibleWidth(profilesLabel)+visibleWidth(closeLabel)+4<=cols){
+   const text=titleName+"  "+profilesLabel,from=visibleWidth(titleName)+2;
+   profileHit={from,to:from+visibleWidth(profilesLabel)};
+   title=titleLine(text);
+  }else title=titleLine(titleName);
   const content=rowsFor(Math.max(12,cols-2));
   const usable=height-2,max=Math.max(0,content.length-usable);
   if(revealActive){
@@ -162,9 +186,9 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   });
   const indicator=max>0?(scrollTop>0?"↑ ":"")+(scrollTop<max?"↓ "+(content.length-scrollTop-usable)+" more":"end")+" · ":"";
   const host=typeof controls.keybindings?.matches==="function";
-  const hints=host?"j/k scroll · r refresh · host keys: next/detail/back · q close":
-   selectedOnly?"Backspace all · r refresh · Tab section · q close":
-   cols<60?"j/k scroll · r refresh · Tab next":"j/k scroll · r refresh · Tab next · Enter detail · Backspace all";
+  const hints=host?"↑/↓ o j/k desplazar · r refrescar · Tab / Intro / Borrar":
+   selectedOnly?"Borrar: todos · r refrescar · Tab: sección":
+   cols<60?"↑/↓ o j/k desplazar · Tab: sección":"↑/↓ o j/k desplazar · Tab: sección · Intro: detalle · Borrar: todos";
   return [paint(title,"accent",true),...visible,paint(indicator+hints,"muted")];
  };
  const handleInput=(data:string)=>{
@@ -176,6 +200,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
     ?controls.keybindings.matches(data,action):fallback.includes(data);
   if(data==="q"||matches("tui.select.cancel","\u001b","\u0003")){close();return;}
   if(closeOnly)return;
+  if(data==="p"&&controls.openProfiles){activationRequested=true;dispose();controls.openProfiles();return;}
   if(data==="r"&&controls.refresh){void refreshNow();return;}
   if(data==="j"||matches("tui.select.down","\u001b[B")){scrollTop++;controls.requestRender();return;}
   if(data==="k"||matches("tui.select.up","\u001b[A")){scrollTop=Math.max(0,scrollTop-1);controls.requestRender();return;}
@@ -188,13 +213,31 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   if(matches("tui.editor.deleteCharBackward","\u007f","\b")){selectedOnly=false;scrollTop=0;controls.requestRender();}
  };
  const handleMouse=(event:TuiMouseEvent):TuiMouseEventResult|undefined=>{
-  if(event.type!=="press"||event.button!=="left"||closeOnly)return undefined;
+  if(!controls.pointer||activationRequested||disposed||
+     !Number.isSafeInteger(event.x)||event.x<0||event.x>=renderedWidth||!Number.isSafeInteger(event.y))return undefined;
+  const titleHit=(hit:Hit|undefined)=>event.y===0&&hit&&event.x>=hit.from&&event.x<hit.to;
+  if((event.type==="press"||event.type==="click")&&event.button==="left"&&titleHit(closeHit)){
+   if(event.type==="click")close();
+   return {handled:true,render:false};
+  }
+  if(closeOnly)return undefined;
   if(controls.stillCurrent&&!controls.stillCurrent()){close();return {handled:true};}
-  // Title is rendered on row 0. Only the headings ACTUALLY displayed in
-  // the current viewport can be clicked, independent of folding or scroll.
-  const index=Number.isSafeInteger(event.y)?event.y-1:-1;
-  const target=index>=0?displayedRows[index]:undefined;
+  if(event.type==="wheel"){
+   const delta=event.wheelDelta;
+   if(typeof delta!=="number"||!Number.isFinite(delta)||delta===0)return undefined;
+   scrollTop=Math.max(0,scrollTop+Math.max(-12,Math.min(12,Math.trunc(delta))));
+   controls.requestRender();return {handled:true};
+  }
+  if((event.type!=="press"&&event.type!=="click")||event.button!=="left")return undefined;
+  if(controls.openProfiles&&titleHit(profileHit)){
+   // Pi sólo sintetiza el clic si la pulsación y liberación no arrastran.
+   if(event.type==="click"){activationRequested=true;dispose();controls.openProfiles();}
+   return {handled:true,render:false};
+  }
+  // Sólo cabeceras realmente dibujadas, independientemente de scroll y plegado.
+  const target=event.y>0?displayedRows[event.y-1]:undefined;
   if(!target?.heading||!target.section)return undefined;
+  if(event.type==="press")return {handled:true,render:false};
   active=sections.indexOf(target.section);
   if(active<0)return undefined;
   scrollTop=0;revealActive=true;

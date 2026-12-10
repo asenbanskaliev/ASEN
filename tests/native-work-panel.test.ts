@@ -54,7 +54,7 @@ test("sheet fits live overlay height with pinned title and persistent scroll pos
   height=value;
   const lines=panel.render(80);
   assert.ok(lines.length<=Math.max(1,Number.isFinite(value)?value:1));
-  assert.match(lines.join("\n"),/q close/u);
+  assert.match(lines.join("\n"),/Volver/u);
  }
  assert.equal(calls,11,"height getter is read once per render, not polled");
  const fallback=createNativeWorkPanel(snapshot,{requestRender(){},close(){},terminalRows:()=>10});
@@ -217,7 +217,7 @@ test("native panel fits Close-only fallback at every width 1–11 and restores t
   requestRender:()=>redraws++,close(){},terminalRows:()=>200,
  });
  for(let width=1;width<12;width++){
-  assert.deepEqual(panel.render(width),[width<5?"q":"Close"],`Close affordance at ${width}`);
+  assert.deepEqual(panel.render(width),[width<6?"q":"Volver"],`Close affordance at ${width}`);
   assert.ok(panel.render(width).every(line=>visibleWidth(line)<=width));
   for(const hidden of ["j","k","\u001b[B","\u001b[A","\t"," ","\r","\n","\u007f","\b"])panel.handleInput(hidden);
  }
@@ -309,7 +309,7 @@ test("panel honors injected host navigation bindings and disabled defaults",()=>
 test("native panel mouse clicks target only actually rendered headings after scroll and folding",()=>{
  let renders=0;
  const panel=createNativeWorkPanel(snapshot,{
-  requestRender(){renders++;},close(){},terminalRows:()=>30
+  requestRender(){renders++;},close(){},terminalRows:()=>30,pointer:true
  });
  const overview=panel.render(110);
  const heading=overview.findIndex((line,index)=>index>0&&/▾ CHANGES/u.test(line));
@@ -317,11 +317,13 @@ test("native panel mouse clicks target only actually rendered headings after scr
  assert.equal(panel.handleMouse({type:"press",button:"left",x:1,y:0} as any),undefined,
   "title is not an interactive section heading");
  assert.equal(panel.handleMouse({type:"press",button:"left",x:1,y:heading} as any)?.handled,true);
+ assert.match(panel.render(110).join("\n"),/▾ CHANGES/u,"press alone does not fold");
+ assert.equal(panel.handleMouse({type:"click",button:"left",x:1,y:heading} as any)?.handled,true);
  assert.match(panel.render(110).join("\n"),/▸ CHANGES/u,"clicked CHANGES folds, not a different section");
  assert.equal(panel.handleMouse({type:"press",button:"right",x:1,y:heading} as any),undefined);
  assert.equal(panel.handleMouse({type:"press",button:"left",x:1,y:100} as any),undefined);
  assert.equal(renders,1);
- const tiny=createNativeWorkPanel(snapshot,{requestRender(){renders++;},close(){},terminalRows:()=>2});
+ const tiny=createNativeWorkPanel(snapshot,{requestRender(){renders++;},close(){},terminalRows:()=>2,pointer:true});
  assert.equal(tiny.render(110).length,1);
  assert.equal(tiny.handleMouse({type:"press",button:"left",x:0,y:1} as any),undefined,
   "close-only overlay has no clickable sections");
@@ -456,13 +458,14 @@ test("T07 descarta lecturas tardías y marca como no disponible un registro de h
 
 test("T11 ratón y teclado pliegan la misma sección sin lanzar agentes",()=>{
  const options={requestRender(){},close(){},terminalRows:()=>60};
- const keyboard=createNativeWorkPanel(snapshot,options),mouse=createNativeWorkPanel(snapshot,options);
+ const keyboard=createNativeWorkPanel(snapshot,options),mouse=createNativeWorkPanel(snapshot,{...options,pointer:true});
  for(let i=0;i<3;i++)keyboard.handleInput("\t");
  keyboard.handleInput(" ");
  const before=mouse.render(100);
  const y=before.findIndex(line=>/▾ CHANGES/u.test(line));
  assert.ok(y>0);
  assert.equal(mouse.handleMouse({type:"press",button:"left",x:1,y} as any)?.handled,true);
+ assert.equal(mouse.handleMouse({type:"click",button:"left",x:1,y} as any)?.handled,true);
  assert.deepEqual(mouse.render(100),keyboard.render(100));
  mouse.handleInput("q");keyboard.handleInput("q");
 });
@@ -672,4 +675,58 @@ test("T11: cerrar el modal fuera de sesión aunque se ignore un fallo antiguo",a
  assert.equal(ignored,0,"no saltar el control de sesión");
  assert.equal(unavailable,0);assert.equal(renders,0);
  await panel.refreshNow();assert.equal(closed,1,"no se cierra dos veces");
+});
+
+test("Perfiles en el panel apunta a la zona visible y sólo confirma el clic izquierdo",()=>{
+ let opened=0;
+ const panel=createNativeWorkPanel(snapshot,{requestRender(){},close(){},terminalRows:()=>30,
+  openProfiles(){opened++;},pointer:true});
+ const title=panel.render(110)[0]!;
+ const x=title.indexOf("[p Perfiles]");
+ assert.ok(x>0);
+ const point={type:"press",button:"left",x,y:0} as const;
+ assert.equal(panel.handleMouse({...point,x:x-1} as any),undefined);
+ assert.equal(panel.handleMouse({...point,button:"right"} as any),undefined);
+ assert.equal(panel.handleMouse(point as any)?.handled,true);
+ assert.equal(opened,0,"pulsar sin liberar no activa la consulta");
+ assert.equal(panel.handleMouse({...point,type:"click"} as any)?.handled,true);
+ assert.equal(opened,1);
+ panel.handleMouse({...point,type:"click"} as any);panel.handleInput("p");
+ assert.equal(opened,1);
+});
+
+test("Perfiles conserva teclado sin captura de ratón y desactiva el hitbox al estrechar",()=>{
+ let opened=0;
+ const controls={requestRender(){},close(){},terminalRows:()=>30,openProfiles(){opened++;}};
+ const keyboard=createNativeWorkPanel(snapshot,controls);
+ const x=keyboard.render(110)[0]!.indexOf("[p Perfiles]");
+ const point={type:"click",button:"left",x,y:0} as const;
+ assert.equal(keyboard.handleMouse(point as any),undefined);
+ keyboard.handleInput("p");assert.equal(opened,1);
+ const narrow=createNativeWorkPanel(snapshot,{...controls,pointer:true});
+ assert.match(narrow.render(110)[0]!,/\[p Perfiles\]/u);
+ assert.doesNotMatch(narrow.render(12)[0]!,/Perfiles/u);
+ assert.equal(narrow.handleMouse(point as any),undefined);
+ assert.equal(opened,1);
+});
+
+
+test("la hoja desplaza con rueda y vuelve con el control de la última columna",()=>{
+ let closes=0;
+ const panel=createNativeWorkPanel(snapshot,{
+  requestRender(){},close:()=>closes++,terminalRows:()=>15,availableRows:()=>8,pointer:true
+ });
+ const initial=panel.render(58);
+ assert.match(initial[0]!,/^Panel · TODOS.*\[Esc · Volver\]$/u);
+ assert.doesNotMatch(initial.join("\n"),/INTEGRATIONS/u);
+ assert.equal(panel.handleMouse({type:"wheel",button:"none",x:2,y:3,wheelDelta:4} as any)?.handled,true);
+ const moved=panel.render(58);
+ assert.match(moved.join("\n"),/INTEGRATIONS/u);
+ assert.match(moved.at(-1)!,/↑/u);
+ const x=moved[0]!.indexOf("[Esc · Volver]");
+ assert.equal(panel.handleMouse({type:"click",button:"left",x:x-1,y:0} as any),undefined);
+ assert.equal(panel.handleMouse({type:"press",button:"left",x,y:0} as any)?.handled,true);
+ assert.equal(closes,0);
+ assert.equal(panel.handleMouse({type:"click",button:"left",x,y:0} as any)?.handled,true);
+ assert.equal(closes,1);
 });

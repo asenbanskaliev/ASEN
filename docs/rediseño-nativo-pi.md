@@ -48,3 +48,17 @@ La selección de perfil y de densidad no prueba la edición de un modelo en la m
 Para comparar: partir de un borrador de chat y un perfil guardado distinto del activo; abrir Perfiles desde un control visible sin enviar el borrador; modificar el modelo de un rol; guardar sin activar; volver al mismo punto. Validar bytes del perfil, modelo activo, posición del cursor y borrador. Repetir con Esc y con cambio de sesión: no guardar el borrador de perfil. Una acción visual no otorgará autoridad de escritura ni ejecutará un modelo. Medir pasos, errores y latencia antes de elegir. Luego iterar sobre tres puntos: indicar qué es guardado frente a activo, mostrar cambios sin guardar y mantener selección/foco al cambiar el ancho.
 
 Ratón sólo se acreditará cuando un clic en coordenadas del contenido renderizado obtenga el resultado esperado bajo Pi 1.8.0 en modo de pantalla completa; el modo normal conserva navegación de teclado. Una captura real debe mostrar versión, plataforma, estado guardado y activo sin datos privados. Las variantes y mejoras de este apartado son hipótesis, no pantallas ni métricas verificadas.
+
+### Panel de trabajo: adaptación de Gentle Shell a Pi
+
+La [referencia nativa de Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell/blob/main/docs/gentle-shell.md) usa un panel continuo a la derecha cuando hay ancho y una hoja superior a demanda cuando no lo hay. Deja el editor y el estado fuera de la hoja; los contadores resumen y cada sección despliega sus detalles. Trasladamos ese patrón a ASEN, no su app de escritorio, catálogo de permisos ni dependencias. El lateral existente de ASEN se conserva en pantalla completa a partir de 140 columnas y si Pi permite componer el árbol. Si no, el editor de Pi mantiene todo su ancho. En un ensayo exploratorio en Pi 1.8 de Linux se observaron las secciones laterales a 160 columnas, no a 105, sin invocar modelos.
+
+| Alternativa para el panel bajo demanda | Qué gana y qué pierde |
+| --- | --- |
+| Cuadro centrado existente | Conserva contexto, pero parte visualmente la conversación y deja controles de retorno poco visibles. |
+| Hoja superior, bajo demanda | Una superficie para el trabajo, con chat y barra debajo. Trata ratón y teclado como entradas del mismo control. |
+| Lateral permanente en toda anchura | Más información simultánea, pero reduce el espacio del chat precisamente cuando más se necesita. Descartado en ancho estrecho. |
+
+Para el corte siguiente elegimos la hoja superior en ancho estrecho y conservamos el lateral de ancho amplio. No se presupone que una implementación distinta del host ofrezca ratón: la [API TUI de Pi 1.8.0](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/tui.md#handle-mouse-input) enruta eventos en pantalla completa y mantiene el terminal normal como alternativa de teclado. No sustituir el editor ni su pie. No añadir una segunda lectura de Git o de los diarios sólo para dibujar.
+
+Mejoras que deben probarse sobre la variante elegida: un retorno visible, navegación y desplazamiento del panel sin mover la conversación, y secciones con contadores plegables. Probar apertura desde el chat con borrador, clic sobre contenido renderizado, rueda, plegado, redimensionado, retorno y borrador/cursor intactos. Ver los cambios será una consulta; la hoja no autoriza ni ejecuta tareas. Perfiles de consulta y edición no se consideran equivalentes. Medir pasos y latencia antes de atribuir una mejora de rendimiento.

@@ -6,6 +6,8 @@ on:
       - "extensions/asen.ts"
       - "src/runtime/ui/nocturno-*.ts"
       - "src/runtime/ui/keymaps.ts"
+      - "src/runtime/ui/native-work-panel.ts"
+      - "src/runtime/ui/t11-native-rail.ts"
       - "scripts/nocturno-*-pty.mjs"
       - "registry/parity/pi-matrix/pi-1.8.0.package-lock.json"
       - "scripts/pi-support-matrix.mjs"
@@ -46,7 +48,7 @@ jobs:
       - name: Comprobar Chat → Panel → Cambios con el Pi del lock local
         timeout-minutes: 3
         run: node scripts/nocturno-chat-panel-changes-pty.mjs
-      - name: Comprobar los cuatro modos y ambos recorridos Nocturno con Pi 1.8.0
+      - name: Comprobar los cuatro modos y recorridos Nocturno con Pi 1.8.0
         shell: bash
         run: |
           set -euo pipefail

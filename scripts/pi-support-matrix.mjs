@@ -259,14 +259,16 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
    if(reference==="1.8.0"){
     // Validar el recorrido real contra el paquete y el Pi recién instalados
     // por el lock exacto, no contra las dependencias de desarrollo.
-    for(const [name,slug] of [
-     ["nocturno-chat-panel-cambios","nocturno-chat-panel-changes"],
-     ["nocturno-profiles-session-settings","nocturno-profiles-session-settings"]
+    for(const [name,slug,arg,input] of [
+     ["nocturno-chat-panel-cambios","nocturno-chat-panel-changes",version],
+     ["nocturno-profiles-session-settings","nocturno-profiles-session-settings",version],
+     ["nocturno-panel-raton","nocturno-panel-profiles","mouse","mouse"],
+     ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");
      try{
-      const raw=execFileSync(process.execPath,[script,host,version],{
+      const raw=execFileSync(process.execPath,[script,host,arg],{
        stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
        env:{...process.env,ASEN_EXPECTED_SHA:candidate}
       });
@@ -276,6 +278,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
       assert.equal(receipt.platform,process.platform);
       assert.equal(receipt.result,"PASS");
       assert.equal(receipt.modelCalls,0);
+      if(input)assert.equal(receipt.input,input);
       writeFileSync(receiptPath,JSON.stringify({...receipt,artifactSha256},null,2)+"\n");
      }catch(error){
       writeFileSync(receiptPath,JSON.stringify({
