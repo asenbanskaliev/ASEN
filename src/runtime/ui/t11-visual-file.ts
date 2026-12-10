@@ -35,5 +35,7 @@ export async function changeT11VisualFile<T extends object>(
    guard();renameSync(temporary,file);
    return next;
   }finally{if(fd!==undefined)closeSync(fd);rmSync(temporary,{force:true});}
- },5000,options.signal);
+ // Nunca quitar un nombre de candado obsoleto tras una comprobación separada:
+ // otro proceso podría haber publicado un dueño nuevo entre ambas operaciones.
+ },5000,options.signal,{recoverStale:false});
 }

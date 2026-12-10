@@ -1827,7 +1827,9 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const guard=panelScope(ctx);
     const validate=()=>{navigationGuard();guard();};
     const next=await updateT11Chrome(home(),change,{guard:validate,signal:ctx.signal});
-    validate();t11Header=next.header;t11Surface=next.surface;t11FooterPreference=next.footer;
+    // La preferencia ya es durable; una sesión nueva no recibe el resultado anterior.
+    try{validate();}catch{return noTranscript;}
+    t11Header=next.header;t11Surface=next.surface;t11FooterPreference=next.footer;
     publishT11Chrome(ctx);t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true&&hostStatusUI===ctx.ui&&hostStatusSnapshot)presentHostStatus(ctx,hostStatusSnapshot);
     return {...next,source:"saved",scope:"user",note:"Solo presentación; permisos, agentes y modelos sin cambios."};
@@ -1854,7 +1856,9 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const guard=panelScope(ctx);
     const validate=()=>{navigationGuard();guard();};
     const next=await updateT11Layout(home(),change,{guard:validate,signal:ctx.signal});
-    validate();t11Position=next.position;t11Density=next.density;t11Rail?.refresh();
+    // La preferencia ya es durable; una sesión nueva no recibe el resultado anterior.
+    try{validate();}catch{return noTranscript;}
+    t11Position=next.position;t11Density=next.density;t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true)await refreshWorkRow(ctx);
     return {...next,source:"saved",scope:"user",note:"Only visual preferences changed. No permission or model changes."};
    }
