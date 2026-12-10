@@ -41,6 +41,12 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - [Control 17](../tests/flow-closure-evidence.test.ts): el informe previo a auditoría bloquea revisores desconocidos, duplicados por equivalencias conocidas de Pi o que también figuran como autores. El informe no concede autoridad.
 - Límite: el segundo análisis es del **workspace**. La ruta `todo … judgment-day` de un Fix sigue bloqueada hasta poder verificar la cadena de la corrección y cada hallazgo original. No se usaron proveedores, no hay Writer Pi real ni aceptación humana, y no se cierra E4/F.
 
+## Expediente operativo por candidato
+
+Desde el checkout de ASEN, `npm run --silent traspaso:candidato -- --pr 201` reúne cinco controles de GitHub Actions y la revisión de CodeRabbit en una sola salida. `--json` devuelve el formato de datos; `--snapshot <archivo.json>` usa una instantánea sin red, etiquetada como no autenticada. El expediente sustituye el cruce manual de cabecera de PR, Actions y revisiones: no repite pruebas ni concede permisos.
+
+La consulta pública usa cuatro lecturas, sin credenciales, y revalida el candidato al final. No muestra como vigentes pruebas o revisiones de otro SHA. Diferencia reintentos, fallos, omisiones, datos parciales y consultas no disponibles. No abre diarios ni lee logs, memorias o cuerpos de revisiones. Su veredicto no acredita modelos reales, aceptación, fusión ni cierre global.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |
