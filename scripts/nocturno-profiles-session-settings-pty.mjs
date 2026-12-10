@@ -129,14 +129,18 @@ try{
   };
   const resized=async(cols,rows)=>{
    const previous=frame.mark();frame.resize(cols,rows);child.resize(cols,rows);
-   await wait(()=>frame.find("Perfiles / Editar",previous)&&has("[Guardar]","[Cancelar]"),"No se recompuso la ficha a "+cols+" columnas");
+   await wait(()=>frame.find("Perfiles / Editar",previous)&&has("[Guardar]","[Cancelar]")&&
+    (cols<96||has("PERFIL GUARDADO","SESIÓN ACTUAL")),"No se recompuso la ficha a "+cols+" columnas");
    await assertFullPage("la ficha a "+cols+" columnas");
    const back=frame.find("[Esc · Volver]"),save=frame.find("[Guardar]"),cancel=frame.find("[Cancelar]");
    assert.equal(back?.y,1,"Volver permanece en la barra superior");
    assert.equal(save?.y,rows-1,"Guardar permanece en el penúltimo renglón");
    assert.equal(cancel?.y,save?.y);
-   if(cols>=96)assert.equal(frame.find("PERFIL GUARDADO")?.y,frame.find("SESIÓN ACTUAL")?.y);
-   else assert.equal(frame.find("SESIÓN ACTUAL"),undefined,"A ancho estrecho la ficha se vuelve una columna");
+   if(cols>=96){
+    const saved=frame.find("PERFIL GUARDADO"),session=frame.find("SESIÓN ACTUAL");
+    assert.ok(saved&&session,"La ficha ancha debe mostrar ambos encabezados");
+    assert.equal(saved.y,session.y);
+   }else assert.equal(frame.find("SESIÓN ACTUAL"),undefined,"A ancho estrecho la ficha se vuelve una columna");
 
   };
   sgrNegotiationObserved=/\x1b\[\?(?:\d+;)*1006(?:;\d+)*h/u.test(screen);

@@ -89,9 +89,21 @@ export default function(pi){
  statusFooter("native");
  await wait(()=>hasNative()&&!frame.find("SESIÓN · demo"),"No se recuperó exactamente el pie nativo");
  events.push("preferencia-native-reversible");
+ const beforeAuto=frame.mark();
  statusFooter("auto");
- await wait(()=>!Object.hasOwn(JSON.parse(readFileSync(chrome,"utf8")),"footer")&&hasNative(),
-  "Auto no preservó el pie cuando hay una extensión externa explícita");
+ await wait(()=>!Object.hasOwn(JSON.parse(readFileSync(chrome,"utf8")),"footer")&&
+  frame.find('"source": "saved"',beforeAuto),
+  "No se observó la confirmación de guardado de Auto en la terminal");
+ // Forzar un frame distinto después de completar el comando; un footer
+ // conservado desde la preferencia anterior no satisface este oráculo.
+ const autoFrame=frame.mark();
+ frame.resize(158,32);child.resize(158,32);
+ await wait(()=>{
+  const native=frame.find("/128k (auto)",autoFrame);
+  const external=frame.find("AVISO externo del fixture",autoFrame);
+  return !!native&&native.y>=28&&!!external&&external.y>=28&&
+   hasNative()&&hasForeign()&&!frame.find("SESIÓN · demo");
+ },"Auto no preservó el pie y aviso externos en el nuevo frame");
  events.push("auto-con-tercero-no-sustituye");
  statusFooter("panel");
  await wait(()=>frame.find("SESIÓN · demo")?.x>105&&hasForeign()&&!hasNative(),"No se restauró la preferencia del panel");

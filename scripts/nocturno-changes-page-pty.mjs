@@ -41,7 +41,7 @@ try{
  const linkedFile=join(linked,"seguimiento.txt");
  writeFileSync(linkedFile,"línea del worktree enlazado\n");
  const gitState=()=>[git("rev-parse","HEAD"),git("status","--porcelain=v1"),git("diff","--binary"),readFileSync(file,"utf8"),
-  git("-C",linked,"status","--porcelain=v1"),git("-C",linked,"diff","--binary"),readFileSync(linkedFile,"utf8")];
+  git("-C",linked,"rev-parse","HEAD"),git("-C",linked,"status","--porcelain=v1"),git("-C",linked,"diff","--binary"),readFileSync(linkedFile,"utf8")];
  const before=gitState();
  writeFileSync(probe,`import {existsSync,writeFileSync} from "node:fs";
 export default function(pi){

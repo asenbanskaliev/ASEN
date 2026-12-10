@@ -20,11 +20,11 @@ const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
 if(version)assert.equal(pi.version,version);
 const binary=join(piRoot,typeof pi.bin==="string"?pi.bin:pi.bin.pi);
 const expected=process.env.ASEN_EXPECTED_SHA;
-let head=null;
+let checkoutHead=null;
 if(expected!==undefined){
  assert.match(expected,/^[a-f0-9]{40}$/u);
- head=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
- assert.equal(head,expected);
+ checkoutHead=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
+ assert.equal(checkoutHead,expected);
  execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout:10_000});
  if(!host){
   // Este carril importa el checkout directamente. Un archivo local que no
@@ -116,7 +116,10 @@ try{
  assert.equal(readFileSync(receipt,"utf8"),"0");
  assert.equal(readFileSync(file,"utf8"),source);
  assert.deepEqual({commit:git("rev-parse","HEAD"),status:git("status","--porcelain=v1"),patch:git("diff","--binary")},baseline);
- console.log(JSON.stringify({result:"PASS",head,pi:pi.version,platform:process.platform,events,modelCalls:0}));
+ // Un anfitrión externo puede contener otro paquete. Sólo el consumidor
+ // que verifica su artefacto exacto puede atribuirle el SHA del candidato.
+ console.log(JSON.stringify({result:"PASS",head:host?null:checkoutHead,checkoutHead,
+  pi:pi.version,platform:process.platform,events,modelCalls:0}));
 }catch(error){
  console.error("Nocturno Chat → Panel → Cambios",events,screen.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu," ").match(/.{0,30}(?:Git diff|read-only|CHANGES|could not).{0,70}/giu)?.slice(-22));
  throw error;

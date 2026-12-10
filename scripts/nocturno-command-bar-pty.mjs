@@ -89,9 +89,19 @@ export default function(pi){
 
  if(frame){
   const assertBar=async(cols,after=0)=>{
-   const model=await wait(()=>frame.find("Modelo ",after),
-    "No apareció el modelo elegido en la cabecera superior");
-   const line=frame.lines()[model.y-1];
+   const rows=()=>frame.lines();
+   const {model,line,footer}=await wait(()=>{
+    const model=frame.find("Modelo ",after);
+    if(!model||model.y>2)return false;
+    const visible=rows(),line=visible[model.y-1],footer=visible.slice(-3);
+    return /proyecto-demo/u.test(line)&&/rama demo/u.test(line)&&
+     /(?:Ctx|Contexto) 0%/u.test(line)&&/Modelo (?:openai|ope…)\/(?:gpt-4o|gp…4o)/u.test(line)&&
+     (cols!==160||/◈ Modelo .* │ /u.test(line))&&
+     (line.match(/\brama\b/gu)??[]).length===1&&(line.match(/\bModelo\b/gu)??[]).length===1&&
+     (line.match(/\b(?:Ctx|Contexto)\b/gu)??[]).length===1&&
+     footer.some(row=>row.includes("gpt-4o"))&&!/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso/iu.test(footer.join("\n"))&&
+     {model,line,footer};
+   },"No apareció una cabecera completa y coherente a "+cols+" columnas");
    assert.ok(model.y<=2,"La barra debe ir antes de la conversación");
    assert.match(line,/proyecto-demo/u);
    if(cols===160)assert.match(line,/◈ Modelo .* │ /u,"El grupo de modelo debe llevar un icono y estar separado");
@@ -101,7 +111,6 @@ export default function(pi){
    assert.equal((line.match(/\bModelo\b/gu)??[]).length,1);
    assert.match(line,/Modelo (?:openai|ope…)\/(?:gpt-4o|gp…4o)/u);
    assert.equal((line.match(/\b(?:Ctx|Contexto)\b/gu)??[]).length,1);
-   const footer=frame.lines().slice(-3);
    assert.ok(footer.some(row=>row.includes("gpt-4o")),"Pi conserva su pie y modelo nativos");
    assert.doesNotMatch(footer.join("\n"),/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso/iu);
    events.push("top-"+cols+"-sin-estado-ASEN-duplicado");

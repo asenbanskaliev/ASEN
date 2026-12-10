@@ -13,7 +13,7 @@ function baseTheme(){
  const bgNames:ThemeBg[]=["selectedBg","searchMatchBg","userMessageBg","customMessageBg","toolPendingBg","toolSuccessBg","toolErrorBg"];
  return new Theme(Object.fromEntries(fgNames.map(k=>[k,"#ABCDEF"])) as Record<Exclude<ThemeToken,ThemeBg>,string>,Object.fromEntries(bgNames.map(k=>[k,"#203040"])) as Record<ThemeBg,string>,"truecolor",{name:"system",appearance:"dark"});
 }
-async function fixture(t:TestContext){
+async function fixture(t:TestContext,{allowFullscreenFooter=false}={}){
  // Portable default; this session supplies its explicitly owned audit root.
  const scratch=path.resolve(process.env.ASEN_TEST_ROOT??".cache");
  await mkdir(scratch,{recursive:true});
@@ -23,18 +23,24 @@ async function fixture(t:TestContext){
  const prior=new Map(Object.keys(isolated).map(k=>[k,process.env[k]]));
  for(const [key,value] of Object.entries(isolated)){if(key!=="ASEN_NO_SKILL_REGISTRY")await mkdir(value,{recursive:true});process.env[key]=value;}
  const commands=new Map<string,any>(),events=new Map<string,Function[]>(),statuses=new Map<string,string|undefined>(),widgets=new Map<string,string[]|undefined>(),themeWrites:unknown[]=[],headers:any[]=[];
- let current=baseTheme(),effects=0,rejectTheme=false;
+ const footerCalls:("instalar"|"restaurar")[]=[];
+ let footer:{dispose?():void}|undefined,current=baseTheme(),effects=0,rejectTheme=false;
  let settings:unknown={};
  const pi={registerCommand(name:string,command:any){commands.set(name,command);},registerTool(){},on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},getFlag(){return false;},getSettings(){return settings;},getCommands(){return [];},getAllTools(){return [];},setModel(){effects++;return false;},sendMessage(){effects++;}};
  const ui:any={get theme(){return current;},notify(){},setStatus(k:string,v:string|undefined){statuses.set(k,v);},setWidget(k:string,v:string[]|undefined){widgets.set(k,v);},
   setTheme(value:unknown){themeWrites.push(value);assert.ok(value instanceof Theme,"only runtime instances, never persisted names");if(rejectTheme)return {success:false,error:"unavailable"};current=value;return {success:true};},
-  setHeader(factory:any){headers.push(factory);},setFooter(){effects++;},confirm(){effects++;return false;},
+  setHeader(factory:any){headers.push(factory);},
+  setFooter(factory:((...args:any[])=>{dispose?():void})|undefined){
+   footerCalls.push(factory?"instalar":"restaurar");footer?.dispose?.();
+   footer=factory?.({},current,{getGitBranch:()=>null,getExtensionStatuses:()=>new Map()});
+  },
+  confirm(){effects++;return false;},
  };
  const ctx:any={cwd:project,mode:"tui",hasUI:true,model:{provider:"p",id:"m"},thinkingLevel:"high",getContextUsage:()=>({tokens:20,contextWindow:100,percent:20}),sessionManager:{getSessionId:()=>"focus-session"},ui};
  createAsenExtension({homeDir:()=>home,packageRoot:root,registryLifecycle:{watch:()=>({close(){}})},autoAdvancePlans:false,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})(pi);
  const emit=async(name:string)=>{for(const fn of events.get(name)??[])await fn({},ctx);};
- t.after(async()=>{try{await emit("session_shutdown");assert.equal(effects,0,"no model, consent, message or footer/root replacement");}finally{for(const [key,value] of prior){if(value===undefined)delete process.env[key];else process.env[key]=value;}}});
- return {ctx,commands,emit,themeWrites,headers,statuses,widgets,theme:()=>current,rejectTheme(){rejectTheme=true;},setSettings(value:unknown){settings=value;}};
+ t.after(async()=>{try{await emit("session_shutdown");assert.equal(effects,0,"no model, consent or message effects");if(!allowFullscreenFooter)assert.deepEqual(footerCalls,[],"un host no fullscreen no sustituye el pie");}finally{for(const [key,value] of prior){if(value===undefined)delete process.env[key];else process.env[key]=value;}}});
+ return {ctx,commands,emit,themeWrites,headers,statuses,widgets,footerCalls,theme:()=>current,rejectTheme(){rejectTheme=true;},setSettings(value:unknown){settings=value;}};
 }
 test("public TUI startup applies an in-memory Nocturno theme and truthful compact header without changing host facts",async t=>{
  const f=await fixture(t),original=f.theme(),before=JSON.stringify(original.colors);
@@ -126,7 +132,7 @@ test("T11: Pi sin lateral nativo no dibuja falsa columna encima del editor",asyn
 });
 
 test("fullscreen top separa identidad, contexto y alertas del pie; recolocar es reversible",async t=>{
- const f=await fixture(t),host={mode:"fullscreen",requestRender(){redraws++;}};
+ const f=await fixture(t,{allowFullscreenFooter:VERSION==="1.8.0"}),host={mode:"fullscreen",requestRender(){redraws++;}};
  let redraws=0,header:any;
  f.ctx.ui.setHeader=(factory:any)=>{header=factory(host,f.theme());};
  await f.emit("session_start");
@@ -136,6 +142,7 @@ test("fullscreen top separa identidad, contexto y alertas del pie; recolocar es 
  assert.doesNotMatch(headerText(),/Coste|Listo para empezar/u);
  assert.match(status(),/hijos no disponibles.*\/asen-panel/u);
  assert.doesNotMatch(status(),/p\/m|ctx 20%|coste\/uso/u);
+ assert.deepEqual(f.footerCalls,VERSION==="1.8.0"?["instalar"]:[],"sólo Pi fullscreen compatible instala el pie");
  const before=redraws;
  await f.emit("model_select");
  assert.equal(redraws,before,"un evento sin cambios no solicita redibujar el encabezado");
@@ -158,4 +165,7 @@ test("fullscreen top separa identidad, contexto y alertas del pie; recolocar es 
  assert.match(headerText(),/Modelo p\/m-nuevo/u);
  assert.doesNotMatch(status(),/p\/m-nuevo/u);
  assert.equal(f.widgets.get("asen:t11-chrome"),undefined);
+ await Promise.resolve();
+ assert.deepEqual(f.footerCalls,VERSION==="1.8.0"?["instalar","restaurar","instalar"]:[],
+  "al cambiar disposición se restaura el pie y sólo top lo vuelve a instalar");
 });

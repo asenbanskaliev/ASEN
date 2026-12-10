@@ -144,9 +144,10 @@ export default function(pi){
   child.write("/nocturno-prueba-reabrir\r");
   await wait(()=>strip(screen).includes("Resumed session"),"Pi no completó la reapertura");
   await visible("resume");
-  const checkChat=async()=>{
-   await wait(()=>frame.find("Resultado de la revisión.")&&frame.find("Conversación de ejemplo."),
-    "No se dibujó la conversación del fixture");
+  const checkChat=async(after=0)=>{
+   await wait(()=>frame.find("Resultado de la revisión.",after)&&frame.find("Conversación de ejemplo.",after)&&
+    frame.find("Tú",after),
+    "No se dibujó la conversación y su etiqueta tras el repintado");
    const visibleRows=frame.lines();
    const user=visibleRows.findIndex(line=>line.includes("Conversación de ejemplo."));
    const reply=visibleRows.findIndex(line=>line.includes("Resultado de la revisión."));
@@ -156,9 +157,9 @@ export default function(pi){
    assert.ok(!visibleRows.some(line=>line.trim()==="ASEN"),"La respuesta no necesita etiqueta de autor");
   };
   await checkChat();
+  const beforeNarrowChat=frame.mark();
   frame.resize(58,26);child.resize(58,26);
-  await delay(350);
-  await checkChat();
+  await checkChat(beforeNarrowChat);
   child.write("\x1b[200~Borrador café 👩‍💻\nSegunda A B\x1b[201~");
   await wait(()=>strip(screen).includes("Segunda A B"),"No se dibujó el borrador multilínea");
   child.write("\x1b[D%");
@@ -224,7 +225,7 @@ export default function(pi){
    assert.ok(!frame.find("› Mensaje")&&!frame.find("Resultado de la revisión."));
    child.write("\x1b");
    await wait(()=>frame.find("› Mensaje"),"Actividad no devolvió el editor");
-   await checkChat();
+   await checkChat(compact);
 
   }
 
