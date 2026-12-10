@@ -7,6 +7,7 @@ import {appendFileSync,chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,r
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 const repo=dirname(dirname(fileURLToPath(import.meta.url)));
 const expected=process.env.ASEN_EXPECTED_SHA;
 assert.match(expected??"",/^[a-f0-9]{40}$/u);
@@ -63,7 +64,8 @@ async function run(label,withAsen,resize,interaction=false){
   'export default function(pi){',
   ' mark("probe-registered");',
   ' pi.on("project_trust",()=>({trusted:"yes",remember:false}));',
-  ' pi.on("before_agent_start",()=>{throw Error("El ensayo T11 prohíbe modelos");});',
+  ' const denyModel=()=>{throw Error("El ensayo T11 prohíbe modelos");};',
+  ' pi.on("before_agent_start",denyModel);pi.on("before_provider_request",denyModel);',
   ' pi.on("session_start",(_event,ctx)=>{',
   '  mark("session-start-hook");',
   '  ctx.ui.setWidget("t11:width",(tui)=>({',
@@ -96,20 +98,20 @@ async function run(label,withAsen,resize,interaction=false){
   '}'
  ];
  writeFileSync(probe,lines.join("\n")+"\n");
- const env={...process.env,HOME:home,USERPROFILE:home,PI_CODING_AGENT_DIR:join(path,"agent"),
-  ASEN_NO_SKILL_REGISTRY:"1",PI_TELEMETRY:"0",TERM:"xterm-256color",COLORTERM:"",NO_COLOR:"1",FORCE_COLOR:"0"};
- for(const key of Object.keys(env))if(key.startsWith("GIT_")||/(?:KEY|TOKEN|PASSWORD|SECRET|CREDENTIAL)/iu.test(key))delete env[key];
+ const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,PI_CODING_AGENT_DIR:join(path,"agent"),
+  ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color",COLORTERM:"",NO_COLOR:"1",FORCE_COLOR:"0"};
  const opts=["--no-extensions",...(withAsen?["--extension",join(repo,"extensions","asen.ts")]:[]),
   "--extension",probe,"--no-skills","--no-builtin-tools","--tui-mode","fullscreen","--provider","openai","--model","gpt-4o"];
- const terminal=spawn(process.execPath,[binary,...opts],{cwd:project,env,cols:180,rows:40,name:"xterm-256color"});
- let exit,exited=false,output="",outputBytes=0,stage="inicio",measured=false;
+ const startedAt=performance.now(),terminal=spawn(process.execPath,[binary,...opts],{cwd:project,env,cols:180,rows:40,name:"xterm-256color"});
+ let exit,readyAfterMs=null,exited=false,output="",outputBytes=0,stage="inicio",measured=false;
  terminal.onExit(observation=>{exit=observation;exited=true;});
  terminal.onData(data=>{outputBytes+=Buffer.byteLength(data);output=(output+data).slice(-18000);});
- const startup=()=>({session:label,ready:existsSync(ready),outputBytes,probeStages:read(lifecycle).filter(
+ const startup=()=>({session:label,ready:existsSync(ready),readyAfterMs,outputBytes,probeStages:read(lifecycle).filter(
   row=>["probe-module","probe-registered","session-start-hook","widget-installed"].includes(row))});
  try{
   await until(()=>existsSync(ready)||exited,label+": inicio no observado");
   assert.equal(exited,false,label+": Pi terminó al iniciar");
+  readyAfterMs=Math.round(performance.now()-startedAt);
   assert.deepEqual(startup().probeStages,["probe-module","probe-registered","session-start-hook","widget-installed"]);
   stage="primer-render-180";
   await until(()=>samples(read(records),180).length>=1||exited,label+": faltan dibujos a 180 columnas");

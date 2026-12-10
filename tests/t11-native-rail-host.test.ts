@@ -36,6 +36,7 @@ test("T11: Pi real verifica 140 y seis tamaños, sin invadir el editor",{
  for(const entry of report.startup){
   if(report.startupRecovery!==null&&entry.session==="asen")continue;
   assert.equal(entry.ready,true);
+  assert.ok(Number.isSafeInteger(entry.readyAfterMs)&&entry.readyAfterMs>0);
   assert.deepEqual(entry.probeStages,["probe-module","probe-registered","session-start-hook","widget-installed"]);
  }
  for(const entry of report.shutdown){
