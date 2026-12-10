@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {setTimeout as delay} from "node:timers/promises";
+import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
+import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
+import {requestGracefulPtyExit} from "./t10-pty-shutdown.mjs";
+
+const [host,version,...extra]=process.argv.slice(2);
+assert.ok(host&&version==="1.8.0"&&!extra.length,"Uso: node <guion> <anfitrión instalado> 1.8.0");
+const modules=join(resolve(host),"node_modules");
+const piRoot=join(modules,"@earendil-works","pi-coding-agent");
+const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
+assert.equal(pi.version,version);
+const binary=join(piRoot,typeof pi.bin==="string"?pi.bin:pi.bin.pi);
+const extension=join(modules,"asen","extensions","asen.ts");
+const repo=fileURLToPath(new URL("../",import.meta.url));
+const sha=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
+assert.match(process.env.ASEN_EXPECTED_SHA??"",/^[a-f0-9]{40}$/u);
+assert.equal(sha,process.env.ASEN_EXPECTED_SHA);
+execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout:10_000});
+
+const dir=mkdtempSync(join(tmpdir(),"asen-nocturno-perfiles-"));
+const project=join(dir,"project"),home=join(dir,"home"),probe=join(dir,"probe.ts");
+const ready=join(dir,"ready"),shutdown=join(dir,"quit"),receipt=join(dir,"receipt");
+const state=join(home,".asen"),profiles=join(state,"profiles.json"),layout=join(state,"t11-layout.json");
+const bytes=JSON.stringify({schema:"asen.runtime-profiles/v1",active:"Inicial",
+ profiles:[{name:"Inicial",routes:{}},{name:"Temporal",routes:{}}]})+"\n";
+const events=[];
+let child,exit,screen="";
+const strip=text=>text.replace(/\x1b\][^\x07]*\x07/gu,"").replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"");
+try{
+ mkdirSync(project);mkdirSync(state,{recursive:true,mode:0o700});
+ writeFileSync(profiles,bytes);
+ const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,
+  PI_CODING_AGENT_DIR:join(home,"pi"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
+ writeFileSync(probe,`import {existsSync,writeFileSync} from "node:fs";
+ export default function(pi){
+  let calls=0,timer;
+  function deny(){calls++;throw Error("La prueba visual no admite modelos");}
+  pi.on("before_agent_start",deny);pi.on("before_provider_request",deny);
+  pi.on("session_start",(_event,ctx)=>{
+   timer=setInterval(()=>{if(existsSync(${JSON.stringify(shutdown)})){clearInterval(timer);ctx.shutdown();}},60);
+   writeFileSync(${JSON.stringify(ready)},"ready");
+  });
+  pi.on("session_shutdown",()=>{clearInterval(timer);writeFileSync(${JSON.stringify(receipt)},String(calls));});
+ }`);
+ prepareDarwinPtyHelper();
+ const pty=await import("node-pty");
+ child=pty.spawn(process.execPath,[binary,"--no-extensions","--extension",extension,"--extension",probe,
+  "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o"],
+  {cwd:project,env,cols:120,rows:42,name:"xterm-256color"});
+ child.onData(chunk=>{screen+=chunk;});
+ child.onExit(value=>{exit=value;});
+
+ const wait=async(test,label,deadline=9_000)=>{
+  const until=Date.now()+deadline;
+  while(Date.now()<until){if(test())return;if(exit)break;await delay(60);}
+  assert.fail(label+(exit?" (Pi salió: "+JSON.stringify(exit)+")":""));
+ };
+ const key=async(input,...markers)=>{
+  const start=screen.length;
+  child.write(input);
+  await wait(()=>markers.every(marker=>strip(screen.slice(start)).includes(marker)),"No apareció: "+markers.join(" / "));
+ };
+ const down=async(count)=>{
+  for(let i=0;i<count;i++){child.write("\x1b[B");await delay(70);}
+ };
+ const openSettings=async()=>{
+  await key("/asen-profiles\r","ASEN profiles");
+  await down(8);
+  await key("\r","ASEN visual settings","presentation only","Panel density");
+  await key("\r","ASEN density","comfortable","compact");
+ };
+ await wait(()=>existsSync(ready),"Pi no llegó a session_start",20_000);
+ await delay(500);
+ await key("/asen-profiles\r","ASEN profiles","Use this session");
+ await key("\r","Select saved profile","Profile: Temporal");
+ await down(1);
+ await key("\r",'"active": "Temporal"','"source": "explicit-session"');
+ assert.equal(readFileSync(profiles,"utf8"),bytes);
+ events.push("perfil-aplicado-solo-a-la-sesion");
+
+ await openSettings();
+ await key("\x1b",'"cancelled": true');
+ assert.equal(existsSync(layout),false);
+ events.push("escape-no-persiste-ajustes");
+
+ await openSettings();
+ await down(1);
+ await key("\r",'"density": "compact"','"scope": "user"');
+ assert.deepEqual(JSON.parse(readFileSync(layout,"utf8")),{schema:1,position:"auto",density:"compact"});
+ assert.equal(readFileSync(profiles,"utf8"),bytes);
+ events.push("densidad-guardada-sin-cambiar-el-perfil-global");
+ await key("/asen-profiles show\r",'"active": "Temporal"','"source": "explicit-session"');
+ events.push("inspeccion-confirma-el-perfil-de-sesion");
+ await requestGracefulPtyExit({child,shutdownFile:shutdown});
+ assert.equal(readFileSync(receipt,"utf8"),"0");
+ console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:"keyboard",events,modelCalls:0}));
+}catch(error){
+ console.error("Nocturno Perfiles → Sesión → Ajustes",events,strip(screen).slice(-2600));
+ throw error;
+}finally{
+ if(child&&!exit)try{child.kill();}catch{/* Limpieza de un fallo, nunca PASS. */}
+ rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});
+}
+// El cierre natural del hijo ya se verificó; ConPTY puede retener manejadores.
+await Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve))));
+process.exit(0);

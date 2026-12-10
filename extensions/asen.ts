@@ -1630,7 +1630,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return usageError;
   }});
 
-  registerData("asen-customize",{description:"Show ASEN visual preferences and primary permission modes",handler:async(raw:string|undefined,ctx:CommandContext)=>{
+  const customize=async(raw:string|undefined,ctx:CommandContext,navigationGuard:()=>void=()=>{})=>{
+   navigationGuard();
    const visualParts=String(raw??"").trim().toLowerCase().split(/\s+/u).filter(Boolean);
    if(visualParts[0]==="header"||visualParts[0]==="surface"){
     const setting=visualParts[0],stored=readT11Chrome(home());
@@ -1651,7 +1652,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return {error:"Opción visual no válida; use "+choices.join("|")};
     const next={header:setting==="header"?selected as T11HeaderPlacement:stored.header,
      surface:setting==="surface"?selected as T11Surface:stored.surface};
-    writeT11Chrome(home(),next);t11Header=next.header;t11Surface=next.surface;
+    navigationGuard();writeT11Chrome(home(),next);t11Header=next.header;t11Surface=next.surface;
     publishT11Chrome(ctx);t11Rail?.refresh();
     return {...next,source:"saved",scope:"user",note:"Solo presentación; permisos, agentes y modelos sin cambios."};
    }
@@ -1675,7 +1676,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return {error:"Invalid ASEN "+setting+"; expected "+choices.join("|")};
     const next={position:setting==="position"?selected as T11Position:stored.position,
      density:setting==="density"?selected as T11Density:stored.density};
-    writeT11Layout(home(),next);
+    navigationGuard();writeT11Layout(home(),next);
     t11Position=next.position;t11Density=next.density;t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true)await refreshWorkRow(ctx);
     return {...next,source:"saved",scope:"user",note:"Only visual preferences changed. No permission or model changes."};
@@ -1696,7 +1697,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     }
     if(!choice||choice==="status")return {...saved,note:"Use /asen-customize appearance light|neutral|power (presentation only)."};
     if(!isAsenAppearancePreset(choice))return {error:"Use /asen-customize appearance [light|neutral|power|status]"};
-    saveAsenAppearance(home(),choice);
+    navigationGuard();saveAsenAppearance(home(),choice);
     t11Preset=choice;t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true)await refreshWorkRow(ctx);
     return {preset:choice,source:"saved",scope:"user",note:"Presentation only; model and permissions unchanged."};
@@ -1776,7 +1777,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     throw new Error("ASEN Auto default requires an independent classifier");
    savePermissionModeDefault(home(),mode);
    return permissionStatus(ctx);
-  }});
+  };
+  registerData("asen-customize",{description:"Show ASEN visual preferences and primary permission modes",handler:(raw:string|undefined,ctx:CommandContext)=>customize(raw,ctx)});
   registerData("asen-telemetry",{description:"Report ASEN telemetry status and where to act without changing consent",handler:()=>({telemetry:"managed through asen-usage (status, preview, enable, disable)",related_commands:["asen-usage","asen-stats","asen-commands"],implemented:true,note:"Telemetry state is not split into a second global screen in this shell; the same lifecycle entry points own the state."})});
   registerData("asen-status",{description:"Show bounded local ASEN status",handler:async(_args:string|undefined,ctx:CommandContext|undefined)=>{
    if(dependencies.status){const language=await readAsenLanguage(home());return statusLines({...dependencies.status(),language},terminalColumns());}
@@ -2575,12 +2577,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }catch{/* fallback file absent or invalid; profile deletion still succeeded */}
    return {deleted:true,name};
   };
+  const profileVisualSettings=Object.freeze({
+   "Panel density":"density","Panel position":"position","Visual preset":"appearance","Header position":"header","Surface":"surface",
+  } as const);
   registerData("asen-profiles",{description:"Open native profile access, or inspect/apply: show | session <profile> | session --inherit | global <profile>",handler:async(args:string|undefined,ctx:CommandContext|undefined,publication:(guard:()=>void)=>void)=>{
    if((args??"").trim()||ctx?.mode!=="tui"||ctx?.hasUI!==true||typeof ctx.ui.select!=="function")return profileAction(args,ctx);
    const guard=await nativeAccessScope(ctx);publication(guard);
    for(;;){
-    const action=await nativeChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Back"],guard);
+    const action=await nativeChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
     if(action===undefined||action==="Back")return {cancelled:true};
+    if(action==="Visual settings"){
+     const setting=await nativeChoice(ctx,"ASEN visual settings · presentation only",[...Object.keys(profileVisualSettings),"Back"],guard);
+     if(setting===undefined)return {cancelled:true};
+     if(setting==="Back")continue;
+     return customize(profileVisualSettings[setting as keyof typeof profileVisualSettings],ctx,guard);
+    }
     if(action==="Create saved profile")return createSavedProfile(ctx,guard);
     if(action==="Edit saved profile")return editSavedProfile(ctx,guard);
     if(action==="Rename saved profile")return renameSavedProfile(ctx,guard);

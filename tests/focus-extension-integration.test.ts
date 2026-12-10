@@ -24,7 +24,8 @@ async function fixture(t:TestContext){
  for(const [key,value] of Object.entries(isolated)){if(key!=="ASEN_NO_SKILL_REGISTRY")await mkdir(value,{recursive:true});process.env[key]=value;}
  const commands=new Map<string,any>(),events=new Map<string,Function[]>(),statuses=new Map<string,string|undefined>(),widgets=new Map<string,string[]|undefined>(),themeWrites:unknown[]=[],headers:any[]=[];
  let current=baseTheme(),effects=0,rejectTheme=false;
- const pi={registerCommand(name:string,command:any){commands.set(name,command);},registerTool(){},on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},getFlag(){return false;},getSettings(){return {};},getCommands(){return [];},getAllTools(){return [];},setModel(){effects++;return false;},sendMessage(){effects++;}};
+ let settings:unknown={};
+ const pi={registerCommand(name:string,command:any){commands.set(name,command);},registerTool(){},on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},getFlag(){return false;},getSettings(){return settings;},getCommands(){return [];},getAllTools(){return [];},setModel(){effects++;return false;},sendMessage(){effects++;}};
  const ui:any={get theme(){return current;},notify(){},setStatus(k:string,v:string|undefined){statuses.set(k,v);},setWidget(k:string,v:string[]|undefined){widgets.set(k,v);},
   setTheme(value:unknown){themeWrites.push(value);assert.ok(value instanceof Theme,"only runtime instances, never persisted names");if(rejectTheme)return {success:false,error:"unavailable"};current=value;return {success:true};},
   setHeader(factory:any){headers.push(factory);},setFooter(){effects++;},confirm(){effects++;return false;},
@@ -33,7 +34,7 @@ async function fixture(t:TestContext){
  createAsenExtension({homeDir:()=>home,packageRoot:root,registryLifecycle:{watch:()=>({close(){}})},autoAdvancePlans:false,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})(pi);
  const emit=async(name:string)=>{for(const fn of events.get(name)??[])await fn({},ctx);};
  t.after(async()=>{try{await emit("session_shutdown");assert.equal(effects,0,"no model, consent, message or footer/root replacement");}finally{for(const [key,value] of prior){if(value===undefined)delete process.env[key];else process.env[key]=value;}}});
- return {ctx,commands,emit,themeWrites,headers,statuses,widgets,theme:()=>current,rejectTheme(){rejectTheme=true;}};
+ return {ctx,commands,emit,themeWrites,headers,statuses,widgets,theme:()=>current,rejectTheme(){rejectTheme=true;},setSettings(value:unknown){settings=value;}};
 }
 test("public TUI startup applies an in-memory Nocturno theme and truthful compact header without changing host facts",async t=>{
  const f=await fixture(t),original=f.theme(),before=JSON.stringify(original.colors);
@@ -65,6 +66,14 @@ test("non-TUI and missing optional UI support retain previous startup/status beh
  assert.equal(f.statuses.get("asen:host"),undefined);
  f.ctx.mode="tui";f.ctx.hasUI=true;delete f.ctx.ui.setTheme;delete f.ctx.ui.setHeader;
  await f.emit("session_start");assert.deepEqual(f.themeWrites,[]);assert.deepEqual(f.headers,[]);
+});
+test("el inicio conserva la elección explícita de tema y mantiene la cabecera",async t=>{
+ const f=await fixture(t),original=f.theme();
+ f.setSettings({theme:"system"});
+ await f.emit("session_start");
+ assert.deepEqual(f.themeWrites,[]);
+ assert.equal(f.theme(),original);
+ assert.equal(f.headers.length,1);
 });
 test("a refused runtime theme preserves the theme and still installs the independent header",async t=>{
  const f=await fixture(t),original=f.theme();f.rejectTheme();

@@ -12,6 +12,12 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - **M197**: [CI 48252982429](https://github.com/asenbanskaliev/ASEN/actions/runs/48252982429), SHA **7f6e25af6ac97f0fa177476cddd475a3be4cf13c**. Matrices Pi sin proveedor en tres sistemas y agregado 16–18 verdes; los carriles NVIDIA no se ejecutaron.
 - **L18, L22, L23**: [R18/R22/R23 en RESULTADOS-PRUEBAS.md](https://github.com/asenbanskaliev/ASEN/blob/96a672b3814652855f1801de34a43afdca075b67/RESULTADOS-PRUEBAS.md). El SHA fija el documento, no la ejecución. Reportados localmente como reales con OpenAI histórico, sin run ni artefacto remoto asociado verificado. L18: decisión natural; L22: revisión dual sin TUI y desacuerdo sin aceptación; L23: dos Writers concurrentes de un mismo modelo, rutas/hashes acotados y origen intacto.
 
+## Corte verificado del 10 de diciembre · PR #201
+
+- En `c01b34e945ba92aa9d671fc3c3c68e462373ecb9` pasaron [CI](https://github.com/asenbanskaliev/ASEN/actions/runs/48498643447), [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48498643540) y [R3 focal sin proveedores](https://github.com/asenbanskaliev/ASEN/actions/runs/48498643543). Los carriles con modelos omitidos no cuentan como pruebas pasadas.
+- La [referencia Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48498643536) comprobó TUI/RPC/JSON/print y la bienvenida tras `/new` en los tres sistemas. En ese mismo run, Chat → Panel → Cambios usó el Pi 1.6.0 del lock de desarrollo. No equivale a certificar todos los comandos ni a sustituir los requisitos históricos de R6.
+- Controles nuevos para 01, 04, 07, 08 y 15: ruta directa sin despacho; dependencias y reapertura de diarios con anfitrión de pruebas; escritura en un único archivo por un proceso fijo, con negativa previa y sin reenvío del aviso incierto. Ver los [límites de cada recorrido](aceptacion-recorridos-agentes.md). Ningún control acredita por sí solo respuesta de modelo, aprobación humana, revisor independiente ni entrega final.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |

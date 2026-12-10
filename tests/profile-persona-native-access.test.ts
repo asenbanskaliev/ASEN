@@ -504,3 +504,31 @@ test("legacy persona persistence keeps absent override absent and rejects malfor
  await assert.rejects(selectPersonaStyle(path.join(linked,"persona.json"),path.join(f.home,"absent","persona.json"),"simple"),/real directory/);
  assert.equal(await readFile(global,"utf8"),before);
 });
+
+test("Perfiles enlaza ajustes visuales sin cambiar el perfil de sesión ni el guardado",async t=>{
+ const f=await fixture(t),layout=path.join(f.home,".asen","t11-layout.json");
+ const saved=await readFile(f.file,"utf8");
+ f.queue.push("Use this session","Profile: B");await f.run("asen-profiles");
+ const current=(await f.run("asen-profiles","show")).sessionProfile;
+ assert.equal(current.active,"B");
+
+ f.queue.push("Visual settings","Panel density",undefined);await f.run("asen-profiles");
+ await assert.rejects(access(layout));
+ f.queue.push("Visual settings","Panel density","compact");await f.run("asen-profiles");
+ assert.deepEqual(JSON.parse(await readFile(layout,"utf8")),{schema:1,position:"auto",density:"compact"});
+ assert.equal(await readFile(f.file,"utf8"),saved);
+ assert.deepEqual((await f.run("asen-profiles","show")).sessionProfile,current);
+});
+
+test("Perfiles no guarda ajustes si cambia la sesión dentro del selector visual",async t=>{
+ const f=await fixture(t),layout=path.join(f.home,".asen","t11-layout.json");
+ const select=f.ctx.ui.select;
+ f.ctx.ui.select=async(title:string,choices:string[])=>{
+  const result=await select(title,choices);
+  if(title==="ASEN density")f.setId("other-session");
+  return result;
+ };
+ f.queue.push("Visual settings","Panel density","compact");
+ await assert.rejects(f.run("asen-profiles"),/changed/i);
+ await assert.rejects(access(layout));
+});

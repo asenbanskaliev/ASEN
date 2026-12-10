@@ -1,152 +1,119 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import {execFileSync} from "node:child_process";
-import {mkdir,mkdtemp,readFile,realpath,rm,writeFile} from "node:fs/promises";
+import test, {type TestContext} from "node:test";
+import {spawn} from "node:child_process";
+import {mkdtemp,realpath,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {createPiExtension} from "../extensions/asen.js";
-import {AgentNotificationJournal} from "../src/runtime/agents/agent-notification-journal.js";
-import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
+import {crashBoundary,writerFixture,type WriterTransportReceipt} from "./fixtures/scoped-writer-notice.js";
 import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
-import {SessionTodoStore} from "../src/runtime/lifecycle/todo-store.js";
+
+async function setup(t:TestContext){
+ const scratch=process.platform==="win32"?(process.env.RUNNER_TEMP??tmpdir()):tmpdir();
+ const temp=await realpath(await mkdtemp(join(scratch,"asen-escritura-aviso-")));
+ const previous=process.env.ASEN_NO_SKILL_REGISTRY;
+ process.env.ASEN_NO_SKILL_REGISTRY="1";
+ let fixture:Awaited<ReturnType<typeof writerFixture>>|undefined;
+ t.after(async()=>{
+  try{await fixture?.close();}
+  finally{
+   if(previous===undefined)delete process.env.ASEN_NO_SKILL_REGISTRY;
+   else process.env.ASEN_NO_SKILL_REGISTRY=previous;
+   await rm(temp,{recursive:true,force:true,maxRetries:10,retryDelay:100});
+  }
+ });
+ fixture=await writerFixture(temp,true);
+ return {temp,fixture};
+}
+
+async function assertRecovery(
+ fixture:Awaited<ReturnType<typeof writerFixture>>,
+ {todoId,agentId,eventId}:{todoId:string;agentId:string;eventId?:string},
+){
+ const attempted=await fixture.rows();
+ assert.equal(attempted.length,1);
+ const row=attempted[0]!;
+ assert.equal(row.agentId,agentId);
+ if(eventId!==undefined)assert.equal(row.eventId,eventId);
+ assert.equal(row.delivery,"attempted");
+ assert.equal(row.state,"completed");
+ assert.equal(await fixture.todoState(todoId),"succeeded","Escritura completada no implica revisión aprobada");
+ const counts=fixture.counts();
+ const reopened=await fixture.open("resume");
+ assert.deepEqual(fixture.sent,[]);
+ assert.ok(reopened.uiNotices.some(line=>line.includes("entrega incierta")));
+ const inspected=(await reopened.use("asen_agent_status",{id:agentId})).details;
+ assert.equal(inspected.task.record.state,"completed");
+ await assert.rejects(()=>reopened.use("asen_agent_ack",{eventId:row.eventId}),
+  /Inspect this exact terminal agent|enqueued/u);
+ assert.deepEqual(await fixture.rows(),attempted);
+ assert.deepEqual((await fixture.links.list(fixture.identity)).map(link=>[link.taskId,link.agentId]),[[todoId,agentId]]);
+ assert.equal(await fixture.todoState(todoId),"succeeded");
+ assert.deepEqual(fixture.counts(),counts);
+ await fixture.assertSingleEdit();
+}
 
 test("Un Writer de laboratorio escribe una vez; al reabrir no se repite el aviso incierto",
  {timeout:45_000},async t=>{
- const scratch=process.platform==="win32"?(process.env.RUNNER_TEMP??tmpdir()):tmpdir();
- const temp=await realpath(await mkdtemp(join(scratch,"asen-escritura-aviso-incierto-")));
- const home=join(temp,"home"),repo=join(temp,"repo");
- const terminators:Array<()=>Promise<void>>=[];
- t.after(async()=>{
-  try{for(const shutdown of terminators.reverse())await shutdown();}
-  finally{await rm(temp,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
+  const {fixture}=await setup(t);
+  const started=await fixture.start();
+  const deadline=Date.now()+10_000;
+  while(Date.now()<deadline&&!started.first.uiNotices.some(line=>line.includes("no puede confirmar la entrega"))){
+   await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.ok(started.first.uiNotices.some(line=>line.includes("no puede confirmar la entrega")));
+  assert.deepEqual(fixture.counts(),{launches:1,writes:1,confirmations:2,attempts:1});
+  await started.first.shutdown();
+  await assertRecovery(fixture,started);
  });
- await mkdir(home);await mkdir(repo);
- const before="Registro de ejemplo\n",line="Ventana: 08:00–16:00\n";
- const target="horario.txt";
- await writeFile(join(repo,target),before);
- await writeFile(join(repo,"intacto.txt"),"No cambiar\n");
- const git=(...args:string[])=>execFileSync("git",["-C",repo,...args],{
-  env:isolatedGitEnvironment(),encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:10_000,
- }).trim();
- git("init","-q");git("add","--",target,"intacto.txt");
- git("-c","user.name=ASEN","-c","user.email=asen@example.invalid","commit","-qm","Base de laboratorio");
- const head=git("rev-parse","HEAD");
- const identity={sessionId:"writer-aviso-incierto",projectId:await realpath(repo)};
- const todoFile=join(home,"todos.json"),agentFile=join(home,"agents.json");
- const journalFile=join(home,".asen","agent-notices.json");
- const links=new TaskAgentLinkStore(join(home,".asen","task-agent-links.json"));
- const rows=()=>new AgentNotificationJournal(journalFile).list(identity);
- const todoState=async(id:string)=>(await (await SessionTodoStore.open(todoFile)).list(identity))
-  .find(item=>item.taskId===id)?.current.state;
- let launches=0,writes=0,confirmations=0,attempts=0;
- const sent:string[]=[];
- let writerError:unknown;
- const previousRegistry=process.env.ASEN_NO_SKILL_REGISTRY;
- process.env.ASEN_NO_SKILL_REGISTRY="1";
- t.after(()=>{if(previousRegistry===undefined)delete process.env.ASEN_NO_SKILL_REGISTRY;else process.env.ASEN_NO_SKILL_REGISTRY=previousRegistry;});
- async function open(reason:"new"|"resume"){
-  const hooks=new Map<string,Array<(event:unknown,ctx:unknown)=>unknown>>();
-  const commands=new Map<string,any>(),tools=new Map<string,any>(),uiNotices:string[]=[];
-  let allowWrite=false;
-  const context={mode:"tui",hasUI:true,cwd:identity.projectId,isIdle:()=>true,
-   sessionManager:{getSessionId:()=>identity.sessionId,getEntries:()=>[]},
-   ui:{notify(message:string){uiNotices.push(message);},setStatus(){},setWidget(){},
-    async confirm(title:string,message:string){
-     assert.equal(title,"Authorize scoped ASEN write?");
-     assert.ok(message.includes(head)&&message.includes(target));
-     confirmations++;
-     return reason==="new"&&allowWrite;
-    }}};
-  const pi={
-   on(name:string,handler:(event:unknown,ctx:unknown)=>unknown){hooks.set(name,[...(hooks.get(name)??[]),handler]);},
-   registerCommand(name:string,command:any){commands.set(name,command);},
-   registerTool(tool:any){tools.set(tool.name,tool);},getCommands(){return [];},getAllTools(){return [];},
-   sendMessage(message:any){
-    if(message.customType!=="asen.agent.result")return;
-    if(reason==="new"){attempts++;throw Error("Interrupción simulada en el transporte del aviso");}
-    sent.push(message.details.eventId);
-   },
-  };
-  createPiExtension({homeDir:()=>home,todoStoreFile:todoFile,agentStoreFile:agentFile,agentMaxConcurrency:1,
-   enableMemoryRuntime:false,enableWorkspaceRuntime:false,autoAdvancePlans:false,agentRunner:{
-    async run(request){
-     launches++;
-     try{
-     assert.equal(reason,"new","Una reanudación nunca repite el Writer");
-     assert.equal(allowWrite,true);
-     assert.equal(request.role,"worker");
-     assert.equal(request.repository,identity.projectId);
-     assert.equal(request.candidate?.revision,head);
-     assert.deepEqual(request.writeSurfaces,[target]);
-     assert.ok(request.phaseGrant&&request.runnerWriteReceiver);
-     // Node fijo, sin modelo. append hace visible una segunda escritura si ocurriera.
-     execFileSync(process.execPath,["--input-type=module","-e",
-      "import {appendFileSync} from 'node:fs'; appendFileSync('horario.txt',process.argv[1]);",line],
-      {cwd:repo,env:isolatedGitEnvironment(),timeout:10_000});
-     writes++;
-     return {id:request.id,ok:true,output:"Una escritura del fixture"};
-     }catch(error){writerError=error;throw error;}
-    },
-   }})(pi as never);
-  let live=true;
-  const shutdown=async()=>{if(!live)return;live=false;for(const hook of hooks.get("session_shutdown")??[])await hook({},context);};
-  terminators.push(shutdown);
-  for(const hook of hooks.get("session_start")??[])await hook({reason},context);
-  const use=(name:string,args:object={})=>{
-   const tool=tools.get(name);assert.ok(tool,name);
-   return tool.execute(name,args,new AbortController().signal,()=>{},context);
-  };
-  return {commands,context,use,uiNotices,shutdown,allow:()=>{allowWrite=true;}};
- }
- const first=await open("new");
- const facts={taskIdentity:"fixture-writer-aviso",instruction:"Añade la ventana horaria sólo a horario.txt.",
-  intent:"implementation",scope:{kind:"known",expectedPaths:[target]},
-  writes:[{path:target,changeKind:"behavior"}],riskOperations:[],session:{estimatedMinutes:10,continuation:false},
-  testing:{kind:"required"},review:{kind:"dual_explicit",estimatedMinutes:5},unresolvedDecisions:[]};
- const command=first.commands.get("asen-plan");
- assert.ok(command);
- await command.handler(JSON.stringify(facts),first.context);
- const plan=JSON.parse(first.uiNotices.at(-1)!);
- assert.equal(plan.route,"orchestrate");
- const worker=plan.persistedTasks.find((item:any)=>item.planTaskId.endsWith(":worker"));
- assert.ok(worker?.todoId);
- assert.equal((await first.use("asen_plan_dispatch_next")).details.status,"blocked");
- assert.equal(launches,0);
- assert.equal(await readFile(join(repo,target),"utf8"),before);
- first.allow();
- const run=(await first.use("asen_plan_dispatch_next")).details;
- assert.equal(run.status,"dispatched",run.reason);
- assert.equal(run.todoId,worker.todoId);
- assert.equal(run.role,"worker");
- const deadline=Date.now()+10_000;
- while(Date.now()<deadline&&!first.uiNotices.some(line=>line.includes("no puede confirmar la entrega"))){
-  await new Promise(resolve=>setTimeout(resolve,20));
- }
- assert.ok(first.uiNotices.some(line=>line.includes("no puede confirmar la entrega")));
- assert.ifError(writerError);
- assert.equal(launches,1);assert.equal(writes,1);assert.equal(attempts,1);
- assert.equal(await readFile(join(repo,target),"utf8"),before+line);
- assert.equal(await todoState(worker.todoId),"succeeded","Escritura completada no implica revisión aprobada");
- const attempted=await rows();
- assert.equal(attempted.length,1);
- assert.equal(attempted[0]?.agentId,run.agentId);
- assert.equal(attempted[0]?.delivery,"attempted");
- await first.shutdown();
 
- const reopened=await open("resume");
- assert.deepEqual(sent,[]);
- assert.ok(reopened.uiNotices.some(line=>line.includes("entrega incierta")));
- const inspected=(await reopened.use("asen_agent_status",{id:run.agentId})).details;
- assert.equal(inspected.task.record.state,"completed");
- await assert.rejects(()=>reopened.use("asen_agent_ack",{eventId:attempted[0]!.eventId}),
-  /Inspect this exact terminal agent|enqueued/u);
- assert.deepEqual(await rows(),attempted);
- assert.deepEqual((await links.list(identity)).map(row=>[row.taskId,row.agentId]),[[worker.todoId,run.agentId]]);
- assert.equal(await todoState(worker.todoId),"succeeded");
- assert.equal(launches,1);assert.equal(writes,1);assert.equal(attempts,1);assert.equal(confirmations,2);
- assert.equal(await readFile(join(repo,target),"utf8"),before+line);
- assert.equal(await readFile(join(repo,"intacto.txt"),"utf8"),"No cambiar\n");
- assert.equal(git("status","--porcelain=v1","--untracked-files=all"),"M "+target);
- assert.equal(git("rev-parse","HEAD"),head);
- await reopened.shutdown();
-});
+test("La caída real del anfitrión tras escribir y reclamar el aviso no repite escritura ni envío",
+ {timeout:45_000},async t=>{
+  const {temp,fixture}=await setup(t);
+  const home=join(temp,"home"),helper=new URL("./fixtures/scoped-writer-notice.ts",import.meta.url);
+  // El hijo empieza sin credenciales ni configuración personal. Windows
+  // guarda su configuración Git temporal dentro del árbol que limpia el supervisor.
+  const child=spawn(process.execPath,["--import","tsx","--input-type=module","-e",
+   `import {runAbruptWriterFixture} from ${JSON.stringify(helper.href)}; await runAbruptWriterFixture(process.argv[1]);`,
+   temp],{
+    env:{...isolatedGitEnvironment(),HOME:home,USERPROFILE:home,TEMP:home,TMP:home,TMPDIR:home,
+     PI_CODING_AGENT_DIR:join(home,".pi"),PI_OFFLINE:"1",PI_TELEMETRY:"0",ASEN_NO_SKILL_REGISTRY:"1"},
+    stdio:["ignore","pipe","pipe"],windowsHide:true,
+   });
+  t.after(()=>{if(child.exitCode===null&&child.signalCode===null)child.kill("SIGKILL");});
+  let receipt:WriterTransportReceipt|undefined;
+  let stdout="",stderr="",protocolError="";
+  let killRequested=false;
+  child.stderr.setEncoding("utf8").on("data",(chunk:string)=>{stderr=(stderr+chunk).slice(-4096);});
+  child.stdout.setEncoding("utf8").on("data",(chunk:string)=>{
+   stdout+=chunk;
+   if(stdout.length>16384){protocolError="Salida del hijo fuera de límite";stdout="";child.kill("SIGKILL");return;}
+   for(let end=stdout.indexOf("\n");end>=0;end=stdout.indexOf("\n")){
+    const line=stdout.slice(0,end);stdout=stdout.slice(end+1);
+    if(!line.startsWith(crashBoundary))continue;
+    if(receipt){protocolError="Marcador de corte duplicado";continue;}
+    try{
+     const candidate:WriterTransportReceipt=JSON.parse(line.slice(crashBoundary.length));
+     assert.ok(typeof candidate.agentId==="string"&&candidate.agentId.length>0);
+     assert.ok(typeof candidate.todoId==="string"&&candidate.todoId.length>0);
+     assert.match(candidate.eventId,/^asen:agent:[0-9a-f]{64}:terminal$/u);
+     receipt=candidate;
+     killRequested=child.kill("SIGKILL");
+    }catch(error){protocolError=String(error);child.kill("SIGKILL");}
+   }
+  });
+  const result=await new Promise<{code:number|null;signal:NodeJS.Signals|null}>((resolve,reject)=>{
+   const limit=setTimeout(()=>{
+    protocolError="No se cerró el anfitrión en el plazo del ensayo";
+    child.kill("SIGKILL");
+   },25_000);
+   child.once("error",error=>{clearTimeout(limit);reject(error);});
+   child.once("close",(code,signal)=>{clearTimeout(limit);resolve({code,signal});});
+  });
+  assert.equal(protocolError,"",stderr);
+  assert.ok(receipt&&child.pid&&killRequested,stderr||"El hijo no se detuvo en la frontera esperada");
+  if(process.platform==="win32")assert.notEqual(result.code,0,"El hijo no debe cerrar normalmente");
+  else assert.deepEqual(result,{code:null,signal:"SIGKILL"});
+  await fixture.assertSingleEdit();
+  assert.deepEqual(fixture.counts(),{launches:0,writes:0,confirmations:0,attempts:0});
+  await assertRecovery(fixture,receipt);
+ });

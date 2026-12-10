@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
@@ -10,8 +10,14 @@ import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 import {requestGracefulPtyExit} from "./t10-pty-shutdown.mjs";
 
 const repo=fileURLToPath(new URL("../",import.meta.url));
-const piRoot=join(repo,"node_modules","@earendil-works","pi-coding-agent");
+const [host,version,...extra]=process.argv.slice(2);
+assert.ok(!extra.length&&Boolean(host)===Boolean(version),"Se requieren juntos el anfitrión instalado y su versión exacta");
+if(version)assert.match(version,/^\d+\.\d+\.\d+$/u);
+const modules=join(host?resolve(host):repo,"node_modules");
+const extension=join(host?join(modules,"asen"):repo,"extensions","asen.ts");
+const piRoot=join(modules,"@earendil-works","pi-coding-agent");
 const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
+if(version)assert.equal(pi.version,version);
 const binary=join(piRoot,typeof pi.bin==="string"?pi.bin:pi.bin.pi);
 const sha=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
 const expected=process.env.ASEN_EXPECTED_SHA;
@@ -60,7 +66,7 @@ try{
  ].join("\n")+"\n");
  prepareDarwinPtyHelper();
  const pty=await import("node-pty");
- child=pty.spawn(process.execPath,[binary,"--no-extensions","--extension",join(repo,"extensions","asen.ts"),"--extension",probe,
+ child=pty.spawn(process.execPath,[binary,"--no-extensions","--extension",extension,"--extension",probe,
   "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o"],
   {cwd:project,env,cols:120,rows:36,name:"xterm-256color"});
  child.onData(chunk=>{screen+=chunk;});

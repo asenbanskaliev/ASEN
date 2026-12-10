@@ -256,6 +256,35 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
     writeFileSync(join(out,`${cell.id}.json`),JSON.stringify(record,null,2)+"\n");results.push(record);
     console.log(`${cell.id}: ${record.result}`);
    }
+   if(reference==="1.8.0"){
+    // Validar el recorrido real contra el paquete y el Pi recién instalados
+    // por el lock exacto, no contra las dependencias de desarrollo.
+    for(const [name,slug] of [
+     ["nocturno-chat-panel-cambios","nocturno-chat-panel-changes"],
+     ["nocturno-profiles-session-settings","nocturno-profiles-session-settings"]
+    ]){
+     const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
+     const receiptPath=join(out,name+".json");
+     try{
+      const raw=execFileSync(process.execPath,[script,host,version],{
+       stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
+       env:{...process.env,ASEN_EXPECTED_SHA:candidate}
+      });
+      const receipt=JSON.parse(raw);
+      assert.equal(receipt.head,candidate);
+      assert.equal(receipt.pi,version);
+      assert.equal(receipt.platform,process.platform);
+      assert.equal(receipt.result,"PASS");
+      assert.equal(receipt.modelCalls,0);
+      writeFileSync(receiptPath,JSON.stringify({...receipt,artifactSha256},null,2)+"\n");
+     }catch(error){
+      writeFileSync(receiptPath,JSON.stringify({
+       result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)
+      },null,2)+"\n");
+      throw error;
+     }
+    }
+   }
   }
  }finally{
   console.log("MATRIX_CLEANUP_STARTED");cleanupMatrixWorkspace(root);console.log("MATRIX_CLEANUP_COMPLETED");
