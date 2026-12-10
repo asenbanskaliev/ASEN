@@ -13,6 +13,9 @@ on:
       - "scripts/pi-support-matrix.mjs"
       - "scripts/pi-matrix-install-lock.mjs"
       - "tests/pi-support-matrix.test.ts"
+      - "src/skills/**"
+      - "tests/nocturno-skills-page.test.ts"
+      - "tests/skill-incremental-audit.test.ts"
 permissions:
   contents: read
 concurrency:
@@ -44,7 +47,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
-          node --import tsx --test tests/pi-support-matrix.test.ts
+          node --import tsx --test tests/pi-support-matrix.test.ts tests/nocturno-skills-page.test.ts tests/skill-incremental-audit.test.ts
       - name: Comprobar Chat → Panel → Cambios con el Pi del lock local
         timeout-minutes: 3
         run: node scripts/nocturno-chat-panel-changes-pty.mjs

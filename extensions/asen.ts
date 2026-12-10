@@ -129,6 +129,8 @@ import {createCompactionPressureObserver} from "../src/runtime/ui/compaction-pre
 import {ASEN_KEYMAP_ACTIONS,effectiveKey,readKeymaps,prepareKeymapChange,writeKeymaps,keymapSavedNotice,resetKeymap,KEYMAP_RELOAD_NOTICE} from "../src/runtime/ui/keymaps.js";
 import {inspectIntegrationProfiles,type LoadedProfileInspection,type PublicInventoryRow} from "../src/runtime/ui/integration-profile-inspection.js";
 import {integrationPage,integrationPanel} from "../src/runtime/ui/integrations-panel.js";
+import {auditProjectSkillDocuments,createIncrementalSkillAudit} from "../src/skills/incremental-audit.js";
+import {createNocturnoSkillsPage,projectSkillPage,skillDraftCommand} from "../src/runtime/ui/nocturno-skills-page.js";
 import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integration-page.js";
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
 import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
@@ -149,7 +151,7 @@ import {isAsenPermissionMode,readPermissionModeDefault,savePermissionModeDefault
 import type {PrimaryModeOptions} from "../src/security/primary-tool-policy.js";
 
 type CreateProfileCatalogModel=ParentCatalogModel&{reasoning?:boolean|undefined;thinkingLevelMap?:Partial<Record<Thinking,string|null|undefined>>|undefined};
-type CommandContext=HostStatusInput&{cwd:string;hasUI?:boolean;mode?:string;isIdle?:()=>boolean;signal?:AbortSignal|undefined;model?:ParentCatalogModel|undefined;modelRegistry?:{getAll?:()=>readonly CreateProfileCatalogModel[];find(provider:string,id:string):ParentCatalogModel|undefined}|undefined;sessionManager?:{getSessionId?:()=>string;getSessionDir?:()=>string;getSessionFile?:()=>string|undefined;getSessionName?:()=>string|undefined;getEntries?:()=>readonly unknown[]};ui:{theme?:{name?:string;fg:(color:"warning"|"error",text:string)=>string};setTheme?:ExtensionContext["ui"]["setTheme"];setHeader?:ExtensionContext["ui"]["setHeader"];setFooter?:ExtensionContext["ui"]["setFooter"];notify(message:string,level:"info"|"error"|"warning"):void;select?:(title:string,options:string[],opts?:{signal?:AbortSignal})=>Promise<string|undefined>;input?:(title:string,placeholder?:string,opts?:{signal?:AbortSignal})=>Promise<string|undefined>;confirm?:(title:string,message:string,opts?:{signal?:AbortSignal})=>Promise<boolean>;editor?:(title:string,prefill?:string)=>Promise<string|undefined>;setWidget?:(key:string,content:string[]|undefined,options?:{placement?:"aboveEditor"|"belowEditor"})=>void;setStatus?:(key:string,value:string|undefined)=>void;pasteToEditor?:(text:string)=>void;custom?:(...args:any[])=>Promise<any>}};
+type CommandContext=HostStatusInput&{cwd:string;hasUI?:boolean;mode?:string;isIdle?:()=>boolean;signal?:AbortSignal|undefined;model?:ParentCatalogModel|undefined;modelRegistry?:{getAll?:()=>readonly CreateProfileCatalogModel[];find(provider:string,id:string):ParentCatalogModel|undefined}|undefined;sessionManager?:{getSessionId?:()=>string;getSessionDir?:()=>string;getSessionFile?:()=>string|undefined;getSessionName?:()=>string|undefined;getEntries?:()=>readonly unknown[]};ui:{theme?:{name?:string;fg:(color:"warning"|"error",text:string)=>string};setTheme?:ExtensionContext["ui"]["setTheme"];setHeader?:ExtensionContext["ui"]["setHeader"];setFooter?:ExtensionContext["ui"]["setFooter"];notify(message:string,level:"info"|"error"|"warning"):void;select?:(title:string,options:string[],opts?:{signal?:AbortSignal})=>Promise<string|undefined>;input?:(title:string,placeholder?:string,opts?:{signal?:AbortSignal})=>Promise<string|undefined>;confirm?:(title:string,message:string,opts?:{signal?:AbortSignal})=>Promise<boolean>;editor?:(title:string,prefill?:string)=>Promise<string|undefined>;setWidget?:(key:string,content:string[]|undefined,options?:{placement?:"aboveEditor"|"belowEditor"})=>void;setStatus?:(key:string,value:string|undefined)=>void;pasteToEditor?:(text:string)=>void;getEditorText?:ExtensionContext["ui"]["getEditorText"];setEditorText?:ExtensionContext["ui"]["setEditorText"];custom?:(...args:any[])=>Promise<any>}};
 type PiLike={getSettings?:()=>unknown;getCommands?:()=>readonly PublicInventoryRow[];getAllTools?:()=>readonly PublicInventoryRow[];on?:(event:string,handler:(...args:any[])=>unknown)=>void;getFlag?:(name:string)=>unknown;registerCommand?:(name:string,command:{description:string;handler:(...args:any[])=>unknown})=>void;registerTool?:(tool:ToolDefinition<any>)=>void;registerShortcut?:(shortcut:string,options:{description?:string;handler:(context:any)=>Promise<void>|void})=>void;sendMessage?:(message:{customType:string;content:string;display:boolean;details?:unknown},options?:{triggerTurn?:boolean;deliverAs?:"steer"|"followUp"|"nextTurn"})=>void;setModel?:(model:ParentCatalogModel)=>boolean|Promise<boolean>;getThinkingLevel?:()=>Thinking;setThinkingLevel?:(level:Thinking)=>void;sendUserMessage?:(message:string,options?:{deliverAs?:"steer"|"followUp"})=>void};
 type Refresh=typeof refreshSkillRegistry;
 const activationRegistryKey=Symbol.for("asen.pi.activation.registry.v1");
@@ -276,7 +278,22 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return permissionStatus(ctx);
   };
   const registryObservations=new Map<string,number>(),registryRefreshGeneration=new Map<string,number>();
-  const observedRefresh:Refresh=async options=>{const project=path.resolve(options.projectId),generation=(registryRefreshGeneration.get(project)??0)+1;registryRefreshGeneration.set(project,generation);registryObservations.delete(project);try{const result=await refresh(options);if(registryRefreshGeneration.get(project)===generation)registryObservations.set(project,result.count);return result;}catch(error){if(registryRefreshGeneration.get(project)===generation)registryObservations.delete(project);throw error;}};
+  let skillCatalogObservation:{project:string;result:Parameters<typeof projectSkillPage>[1]}|undefined;
+  const observedRefresh:Refresh=async options=>{
+   const project=path.resolve(options.projectId),generation=(registryRefreshGeneration.get(project)??0)+1;
+   registryRefreshGeneration.set(project,generation);registryObservations.delete(project);
+   if(skillCatalogObservation?.project===project)skillCatalogObservation=undefined;
+   try{
+    const result=await refresh(options);
+    if(registryRefreshGeneration.get(project)===generation){
+     registryObservations.set(project,result.count);
+     // 513 conserva la señal de vista parcial sin retener el inventario completo.
+     skillCatalogObservation={project,result:{entries:result.entries.slice(0,513),
+      skipped:result.skipped.slice(0,513),...(result.manualOnlyPaths?{manualOnlyPaths:result.manualOnlyPaths.slice(0,513)}:{})}};
+    }
+    return result;
+   }catch(error){if(registryRefreshGeneration.get(project)===generation)registryObservations.delete(project);throw error;}
+  };
   const lifecycle=new RegistryLifecycle({refresh:observedRefresh,prepare:async cwd=>{
    const projectRoot=await realpath(path.resolve(cwd)),sources=await sourcesFor(projectRoot,home(),packageRoot);
    return {projectRoot,projectId:projectRoot,sources,...(dependencies.mirror?{mirror:dependencies.mirror}:{})};
@@ -2715,12 +2732,46 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return [`Archivo corregido con autorización de un uso: ${applied.path}. Cambios pendientes de revisión independiente; no se ha hecho commit.`,...warning];
   }
   const width=terminalColumns(),mode=layoutMode(width);if(workspaceStorePromise){const identity=await sessionIdentity(ctx),rows=await (await workspaceStorePromise).list(identity),changes=rows.map(row=>row.change),conflicts=findPotentialWorkspaceConflicts(changes),roots=[...new Set([identity.projectId,...rows.map(row=>row.change.worktree),...discoverWorkspaceWorktrees(identity.projectId)])],snapshots=snapshotWorkspaceRoots(roots),gitRows:string[]=["Current Git state (read-only; separate from session attribution):"];for(const snapshot of snapshots){if(snapshot.error){gitRows.push(truncateForTerminal(`unavailable: ${snapshot.root}`,width));continue;}gitRows.push(truncateForTerminal(`Git ${snapshot.branch} ${snapshot.head.slice(0,12)} — ${snapshot.files.length} changed — ${snapshot.root}`,width));if(mode!=="minimum")for(const file of snapshot.files.slice(0,50))gitRows.push(truncateForTerminal(`  ${file.status} ${sanitizeTerminalText(file.path)}${file.previousPath?` (from ${sanitizeTerminalText(file.previousPath)})`:""}`,width));if(snapshot.files.length>50)gitRows.push(truncateForTerminal(`  … ${snapshot.files.length-50} additional paths`,width));}return [...gitRows,"Session-attributed changes:",...(conflicts.length?["Potential conflicts require review; no content comparison, winner selection, or automatic resolution is performed.",...visibleWorkspaceConflictRows(conflicts,width)]:[]),...visibleWorkspaceRows(changes,width)];}return dependencies.changes?visibleWorkspaceRows(dependencies.changes(),width):[truncateForTerminal("ASEN workspace changes unavailable: no local change provider configured.",width)];}});
+  const openSkillsPage=async(ctx:CommandContext,query="")=>{
+   const guard=panelScope(ctx),identity=await sessionIdentity(ctx);
+   const current=()=>{try{guard();return ctx.signal?.aborted!==true;}catch{return false;}};
+   if(!current())return noTranscript;
+   const commands=pi.getCommands?.bind(pi);
+   const catalog=skillCatalogObservation?.project===identity.projectId?skillCatalogObservation.result:undefined;
+   const view=projectSkillPage(commands,catalog);
+   if(ctx.mode!=="tui"||ctx.hasUI!==true||typeof ctx.ui.custom!=="function"){
+    const term=query.trim().toLowerCase().slice(0,80);
+    // Fuera de la página no se publican rutas absolutas.
+    const matching=view.rows.filter(row=>row.name.includes(term));
+    return {pi:view.nativeObserved,catalogo:view.catalogObserved,limitado:view.limited||matching.length>64,
+     skills:matching.slice(0,64)
+      .map(row=>({nombre:row.name,pi:!!row.native,origen:row.native?.origin??row.catalog?.origin,
+       manual:row.manualOnly?true:null,duplicada:row.duplicate}))};
+   }
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   const selection=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoSkillsPage(view,{
+    theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),complete,query,
+   }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY}) as Parameters<typeof skillDraftCommand>[0]|undefined;
+   if(!selection||!current())return noTranscript;
+   const liveIdentity=await sessionIdentity(ctx);
+   if(!current()||liveIdentity.projectId!==identity.projectId||liveIdentity.sessionId!==identity.sessionId)return noTranscript;
+   if(typeof ctx.ui.getEditorText!=="function"||typeof ctx.ui.setEditorText!=="function"){
+    ctx.ui.notify("Este editor no permite preparar el comando sin ejecutarlo.","info");return noTranscript;
+   }
+   const draft=ctx.ui.getEditorText();
+   const command=skillDraftCommand(selection,projectSkillPage(commands,undefined),draft);
+   if(!current())return noTranscript;
+   if(command&&ctx.ui.getEditorText()==="")ctx.ui.setEditorText(command);
+   else ctx.ui.notify("No se insertó la skill: conserva tu borrador o vuelve a abrir la lista si la ruta cambió.","info");
+   return noTranscript;
+  };
   const handleIntegrations=async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void,fromFullscreenPanel=false)=>{
    const ui=ctx.mode==="tui"&&ctx.hasUI===true;
    const section=String(args??"").trim().toLowerCase();
+   if(section==="skills")return openSkillsPage(ctx);
    if(ui&&section&&section!=="comandos"&&section!=="herramientas"&&section!=="perfiles"){
     const width=terminalColumns();
-    return ["Uso: /asen-integrations <sección>","comandos · herramientas · perfiles"].map(line=>truncateForTerminal(line,width));
+    return ["Uso: /asen-integrations <sección>","comandos · herramientas · perfiles · skills"].map(line=>truncateForTerminal(line,width));
    }
    const guard=ui?panelScope(ctx):undefined;
    const current=()=>{guard?.();if(ui&&ctx.signal?.aborted)throw new Error("ASEN integrations cancelled");};
@@ -3368,8 +3419,35 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const activeModel=args?.trim()==="--by-model"?snapshotPiHistoryModel(ctx.model):null;
    return runPiHistoryStatsCommand(args??"",manager?.getSessionDir?.(),await canonical(ctx.cwd),activeModel);
   }});
-  pi.registerCommand?.("asen-skill-registry",{description:"Refresh the generated ASEN skill registry",handler:async(args:string|undefined,ctx:CommandContext)=>{
-   if(args?.trim()!=="refresh"){ctx.ui.notify(usage,"info");return usage;}
+  let projectSkillAuditCache:{project:string;session:string;run:ReturnType<typeof createIncrementalSkillAudit>}|undefined;
+  pi.registerCommand?.("asen-skill-registry",{description:"Consulta skills de Pi, audita documentos del proyecto o refresca catálogo (browse | audit | refresh)",handler:async(args:string|undefined,ctx:CommandContext)=>{
+   const value=(args??"").trim(),browse=/^browse(?:\s+(.*))?$/u.exec(value);
+   if(browse||(!value&&ctx.mode==="tui"&&ctx.hasUI===true)){
+    const result=await openSkillsPage(ctx,browse?.[1]??"");
+    if(result!==noTranscript)ctx.ui.notify(JSON.stringify(result,null,2),"info");
+    return result;
+   }
+   if(value==="audit"||value==="audit full"){
+    const current=panelScope(ctx),identity=await sessionIdentity(ctx);current();
+    if(ctx.signal?.aborted)return;
+    const now=projectSkillAuditCache;
+    const cache=now?.project===identity.projectId&&now.session===identity.sessionId?now:
+     {project:identity.projectId,session:identity.sessionId,run:createIncrementalSkillAudit()};
+    projectSkillAuditCache=cache;
+    const report=await auditProjectSkillDocuments(identity.projectId,cache.run,value==="audit full");
+    current();if(ctx.signal?.aborted||projectSkillAuditCache!==cache)return;
+    if(ctx.hasUI===true){
+     if(report.state==="unavailable")ctx.ui.notify(report.reason,"info");
+     else ctx.ui.notify([
+      `Auditoría Skills · ${report.state==="partial"?"parcial":"observada"} · analizadas=${report.analyzed} · reutilizadas=${report.reused}`,
+      `Avisos: ${report.issues} · referencias: ${report.references} · sin leer: ${report.withheld}`,
+      ...report.findings.slice(0,4).map(row=>`${row.skill}: ${row.code}`),
+      ...(report.issues+report.references>4?["Se muestran los cuatro primeros avisos."]:[]),
+     ].join("\n"),"info");
+    }else ctx.ui.notify(JSON.stringify(report,null,2),"info");
+    return report;
+   }
+   if(value!=="refresh"){ctx.ui.notify(usage,"info");return usage;}
    try{
     const result=await lifecycle.refresh(ctx.cwd),empty=result.count===0?" (empty when zero)":"",registryMirror=result.persistence.status,diagnosticSummary=summarizeSkillRegistryDiagnostics(result.skipped);
     const message=`ASEN skill registry refreshed: path=${result.path}; skills=${result.count}${empty}; cache=${result.cache}; diagnostics=${result.skipped.length}${diagnosticSummary? " (" + diagnosticSummary + ")" : ""}; registryMirror=${registryMirror}.`;

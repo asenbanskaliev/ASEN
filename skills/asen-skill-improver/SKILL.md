@@ -15,7 +15,7 @@ Use this skill when auditing, refactoring, normalizing, or improving existing `S
 
 - Read `docs/skill-style-guide.md` first and treat it as the normative style contract.
 - Treat `SKILL.md` as the source of truth; preserve author intent, critical rules, activation semantics, and output requirements.
-- In Pi use the effective session skill view for names, triggers, scopes, and exact paths. The shared `.asen/skill-registry.md` is a disk-only fallback and omits runtime-only skills.
+- In Pi use the native session inventory for paths and the separate disk catalog for discovery. The disk catalog is not proof of activation and omits runtime-only skills.
 - Default to audit-only. Modify files only when the user explicitly asks to apply improvements.
 - Never delete meaningful content silently; move long explanation, examples, templates, or schemas into local `references/` or `assets/`.
 - Do not invent triggers, policies, or domain rules. Mark ambiguous cases for human review.
@@ -36,10 +36,10 @@ Use this skill when auditing, refactoring, normalizing, or improving existing `S
 ## Execution Steps
 
 1. Read `docs/skill-style-guide.md`.
-2. Use the effective session view (`<available_skills>` plus any `Effective session skills` rows) to select skills. If neither is present, report that limitation and use `.asen/skill-registry.md` as a disk-only fallback; if absent, scan known skill directories for `*/SKILL.md`.
+2. Use Pi’s observed `<available_skills>` when present. For interactive inspection, `/asen-skill-registry browse` reports Pi and disk separately. If session evidence is missing, report that limitation; treat `.asen/skill-registry.md` only as a disk index.
 3. For each selected skill, audit metadata, triggers, six ordered sections, 180–450 body-word target (700 advisory, 1000 hard limit), actionability, gates, output contract, and existing local references.
 4. Return an audit report grouped by skill with severity and exact proposed changes.
-5. In apply mode, edit only safe issues, preserve content, create supporting files when needed, then test changes and refresh or request `/skill-registry:refresh`.
+5. In apply mode, edit only safe issues, preserve content, create supporting files when needed, then test changes and refresh or request `/asen-skill-registry refresh`.
 
 ## Output Contract
 

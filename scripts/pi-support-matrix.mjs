@@ -154,6 +154,11 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
   "datos-privados-no-salen-del-almacen",
   "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
  ]);
+ if(slug==="nocturno-skills"){
+  assert.deepEqual(receipt.scenarios,["manual-duplicada-y-catalogo","catalogo-no-insertable-y-escape",
+   "borrador-sin-enviar","raton-y-58x15","auditoria-incremental"]);
+  assert.equal(receipt.persistedChanges,0);
+ }
  if(slug==="nocturno-command-queries"){
   assert.deepEqual(receipt.commands,[
    "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
@@ -317,7 +322,8 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"],
      ["nocturno-pie-en-panel","nocturno-footer-panel"],
      ["nocturno-ajustes-pagina","nocturno-settings-page"],
-     ["nocturno-consultas-publicas","nocturno-command-queries"]
+     ["nocturno-consultas-publicas","nocturno-command-queries"],
+     ["nocturno-skills","nocturno-skills"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");
