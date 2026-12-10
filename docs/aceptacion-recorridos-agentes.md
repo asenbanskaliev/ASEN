@@ -44,6 +44,12 @@ La respuesta es una entrada fija del banco, no texto reconocido por un modelo re
 
 La entrada estructurada `/asen-plan`, a diferencia de la entrada conversacional, guarda un Todo de aclaración con la decisión aún pendiente. Con el avance automático activo, la extensión no despacha ningún agente al guardar ni al reabrir dos veces la misma sesión. El turno posterior de prueba «Continúa con la consulta» recupera el resumen de la aclaración pendiente, sin revelar el identificador del plan ni conceder autoridad. Se conserva el mismo Todo con sus eventos y revisión; no se piden permisos ni cambian los archivos o Git. El caso usa los comandos y eventos públicos de la extensión con una fachada del anfitrión, no Pi interactivo con un modelo.
 
+## Cambio de perfil durante la sesión (objetivo 02)
+
+El cuarto caso de `tests/asen-flow-acceptance-journeys.test.ts` activa un perfil de delegación completa con `/asen-profiles session coordinado`, y luego vuelve al original con `session --inherit`. Con el mismo anfitrión y repositorio de pruebas, la guía y la guarda conservan la decisión ya capturada durante cada turno, y ambas aplican la nueva a partir del turno siguiente. Incluso bajo delegación completa, una consulta sencilla de sólo lectura sigue la ruta directa. El perfil predeterminado queda idéntico, no se pide cambiar el modelo activo, ni se solicita permiso ni se lanza un agente.
+
+La prueba llama a la guarda con una propuesta de edición, nunca ejecuta esa herramienta. No acredita un Writer, llamadas a modelos ni pruebas visuales en Pi interactivo.
+
 ## Regresión de coordinación y reapertura
 
 `tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.

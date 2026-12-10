@@ -28,8 +28,8 @@ async function createJourney(t:TestContext,sessionId:string){
  const identity={sessionId,projectId:project},head=git("rev-parse","HEAD");
  const profileFile=join(home,"profiles.json"),todoStoreFile=join(home,"todos.json"),agentStoreFile=join(home,"agents.json");
  await writeProfilesFile(profileFile,{schema:ASEN_PROFILES_SCHEMA,active:"normal",
-  profiles:[{name:"normal",mode:"organic",routes:{}}]});
- let launches=0,confirmations=0;
+  profiles:[{name:"normal",mode:"organic",routes:{}},{name:"coordinado",mode:"full-delegation",routes:{}}]});
+ let launches=0,confirmations=0,modelChanges=0;
  const closed:Array<()=>Promise<void>>=[];
  t.after(async()=>{
   try{for(const shutdown of closed.reverse())await shutdown();}
@@ -41,6 +41,7 @@ async function createJourney(t:TestContext,sessionId:string){
   const tools=new Map<string,any>(),hooks=new Map<string,Array<(event:any,ctx:any)=>unknown>>();
   const pi={
    registerTool(tool:any){tools.set(tool.name,tool);},
+   async setModel(){modelChanges++;return false;},
    registerCommand(name:string,value:{handler:(args:string,ctx:unknown)=>unknown}){commands.set(name,value);},getCommands(){return [];},getAllTools(){return [];},
    on(name:string,handler:(event:any,ctx:any)=>unknown){hooks.set(name,[...(hooks.get(name)??[]),handler]);}
   };
@@ -65,17 +66,19 @@ async function createJourney(t:TestContext,sessionId:string){
    await handler(args,ctx);
    return notifications.slice(initialCount).at(-1);
   };
-  const continuationContext=async()=>{
+  const fire=async(name:string,event:object)=>Promise.all((hooks.get(name)??[]).map(h=>h(event,ctx)));
+  const turnSections=async()=>{
    const sections:Record<string,string>={};
    for(const hook of hooks.get("before_agent_start")??[])
     await hook({prompt:"Continúa con la consulta",systemPromptOptions:{sections,selectedTools:[...tools.keys()]}},ctx);
-   return sections.asen_active_plan;
+   return sections;
   };
-  return {execute,command,continuationContext,shutdown};
+  return {execute,command,turnSections,fire,shutdown};
  }
  const readTodos=async()=>(await SessionTodoStore.open(todoStoreFile)).list(identity);
  const assertNoWork=async(expectedTodos:Awaited<ReturnType<typeof readTodos>>=[])=>{
   assert.equal(launches,0);
+  assert.equal(modelChanges,0);
   assert.equal(confirmations,0);
   assert.deepEqual(await readTodos(),expectedTodos);
   assert.deepEqual(await (await PersistentAgentStore.open(agentStoreFile)).store.list(sessionId,project),[]);
@@ -83,7 +86,7 @@ async function createJourney(t:TestContext,sessionId:string){
   assert.equal(git("rev-parse","HEAD"),head);
   assert.equal(git("status","--porcelain","--untracked-files=all"),"");
  };
- return {file,open,assertNoWork,readTodos};
+ return {file,open,assertNoWork,readTodos,readProfiles:()=>readFile(profileFile,"utf8")};
 }
 
 function readingRequest(file:string,instruction:string,options:{continuation?:boolean;unresolvedDecisions?:string[]}={}){
@@ -178,7 +181,7 @@ test("Aceptación 01: se recupera una aclaración guardada sin iniciar agentes c
  for(let reopen=0;reopen<2;reopen++){
   const host=await open("resume",true);
   await assertNoWork(before);
-  const context=await host.continuationContext();
+  const context=(await host.turnSections()).asen_active_plan;
   assert.ok(context);
   assert.match(context,/aclaración: pendiente/u);
   assert.match(context,/No concede permisos ni autoriza reanudar/u);
@@ -186,4 +189,45 @@ test("Aceptación 01: se recupera una aclaración guardada sin iniciar agentes c
   await assertNoWork(before);
   await host.shutdown();
  }
+});
+
+
+test("Aceptación 02: el perfil de sesión cambia guía y control juntos en el turno siguiente",async t=>{
+ const {file,open,assertNoWork,readProfiles}=await createJourney(t,"perfil-sesion-modo");
+ const host=await open("new");
+ const originalProfileFile=await readProfiles();
+ const action=async()=>{
+  const results=await host.fire("tool_call",{type:"tool_call",toolName:"write",toolCallId:"propuesta-sin-ejecucion",
+   input:{path:file,content:"No se ejecuta esta propuesta."}});
+  return results.some(result=>typeof result==="object"&&result!==null&&"block" in result&&result.block===true);
+ };
+ const select=async(args:string,active:string,source:string)=>{
+  const response=await host.command("asen-profiles",args);
+  assert.ok(response);
+  const selected=JSON.parse(response);
+  assert.equal(selected.active,"normal","la selección de sesión no activa un perfil global");
+  assert.equal(selected.sessionProfile.active,active);
+  assert.equal(selected.sessionProfile.source,source);
+  assert.equal(await readProfiles(),originalProfileFile);
+ };
+ const nextTurn=()=>host.fire("input",{source:"interactive",text:"Consulta el horario de prueba"});
+ assert.equal((await host.turnSections()).asen_delegation_mode,undefined);
+ assert.equal(await action(),false,"la guarda en modo orgánico no bloquea esta propuesta inocua");
+ await select("session coordinado","coordinado","explicit-session");
+ // Cambiar el perfil no cambia el permiso capturado para un turno ya iniciado.
+ assert.equal(await action(),false);
+ await nextTurn();
+ assert.match((await host.turnSections()).asen_delegation_mode??"",/Modo delegación completa/u);
+ assert.equal(await action(),true,"el mismo modo anunciado restringe al padre a coordinación");
+ const read=await host.execute("asen_plan_request",readingRequest(file,"Lee sólo la hora de cierre en README.md."));
+ assert.equal(read.details.route,"direct","el perfil coordinado no fuerza la delegación de una lectura acotada");
+ assert.equal(read.details.execution.started,false);
+ assert.equal(read.details.execution.authorized,false);
+ await select("session --inherit","normal","inherited-global");
+ assert.equal(await action(),true,"el turno actual retiene su captura restrictiva");
+ await nextTurn();
+ assert.equal((await host.turnSections()).asen_delegation_mode,undefined);
+ assert.equal(await action(),false);
+ await assertNoWork();
+ await host.shutdown();
 });
