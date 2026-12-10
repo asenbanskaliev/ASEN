@@ -230,3 +230,17 @@ test("El recibo autónomo no da un SHA al paquete externo; lo liga la matriz",()
  assert.deepEqual(bindPackagedPtyReceipt({...external,head:candidate}, {...options,slug:"nocturno-changes-page"}),
   {...external,head:candidate,artifactSha256});
 });
+
+test("El recibo de consultas exige recorrido completo y ninguna mutación o activación",()=>{
+ const candidate="a".repeat(40),artifactSha256="b".repeat(64),version="1.8.0",platform="linux";
+ const options={candidate,version,platform,artifactSha256,slug:"nocturno-command-queries"};
+ const commands=[
+  "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
+  "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry","/asen-palette",
+ ];
+ const receipt={head:candidate,pi:version,platform,result:"PASS",commands,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true};
+ assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
+ for(const partial of [{commands:commands.slice(1)},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
+  assert.throws(()=>bindPackagedPtyReceipt({...receipt,...partial},options));
+ }
+});

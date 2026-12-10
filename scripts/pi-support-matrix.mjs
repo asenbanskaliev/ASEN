@@ -154,6 +154,15 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
   "datos-privados-no-salen-del-almacen",
   "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
  ]);
+ if(slug==="nocturno-command-queries"){
+  assert.deepEqual(receipt.commands,[
+   "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
+   "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry","/asen-palette",
+  ]);
+  assert.equal(receipt.paletteDispatches,0);
+  assert.equal(receipt.gitUnchanged,true);
+  assert.equal(receipt.persistenceUnchanged,true);
+ }
  return {...receipt,head:candidate,artifactSha256};
 }
 
@@ -307,7 +316,8 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"],
      ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"],
      ["nocturno-pie-en-panel","nocturno-footer-panel"],
-     ["nocturno-ajustes-pagina","nocturno-settings-page"]
+     ["nocturno-ajustes-pagina","nocturno-settings-page"],
+     ["nocturno-consultas-publicas","nocturno-command-queries"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");

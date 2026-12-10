@@ -57,6 +57,13 @@ En el candidato `7265aab`, la [matriz exacta de Pi 1.8.0](https://github.com/ase
 | Integraciones | `/asen-integrations` y Panel → Integraciones | La vista de inventario no verifica conectividad. |
 | Perfiles | `/asen-profiles` y Panel → Editar perfiles | Faltan los diálogos especializados y su prueba en todos los tamaños. |
 
-El resto de entradas sigue en la tabla superior como contrato o caso programado, no como prueba de Pi interactivo completada. Una página puede servir a más de un comando; una confirmación mutante no se elimina por abrir una ficha de consulta.
+La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitrión Pi 1.8 exacto y exige salida visible para diez comandos públicos:
+
+- Ayuda e inventario: `/asen-help asen-status`, `/asen-help zz-no-existe` y `/asen-commands asen-help`.
+- Diagnóstico y preferencias en consulta: `/asen-status`, `/asen-doctor`, `/asen-banner`, `/asen-presentation status` y `/asen-telemetry`.
+- Trabajo local: `/asen-todos`, `/asen-todos history` y `/asen-continue`. Separa activos, archivo y otra sesión; la reanudación no se inicia y las canceladas no son pendientes.
+- `/asen-palette` busca y presenta un comando centinela sin ejecutarlo; Escape devuelve el editor. Su diálogo centrado conserva la cabecera y no se confunde con una página opaca.
+
+El oráculo usa Git y diarios efímeros y verifica bytes persistidos y estado Git intactos, cero ejecuciones del centinela y cero solicitudes de modelo. No prueba otros argumentos mutantes, diálogos especializados, consentimientos reales, ni los comandos ajenos a esta lista y a las páginas de la tabla. El resto de entradas sigue en la tabla superior como contrato o caso programado, no como prueba de Pi interactivo completada. Una página puede servir a más de un comando; una confirmación mutante no se elimina por abrir una ficha de consulta.
 
 Orden óptimo: comprobar coincidencia catálogo ↔ registro público principal/opcional ↔ esta matriz, no contar tools/aliases/hints; comenzar por los cuatro handlers P0 y los atajos sin destino; parametrizar trazas sin efectos, luego hacer PTY Pi normal/fullscreen sólo para navegación segura y comprobar visualmente Nocturno. Separar contrato, ejecución real vía Pi y visual: ninguna demuestra automáticamente las otras. Correr los tests directos en entorno efímero, sin secretos ni modelos: node --import tsx --test tests/command-catalog.test.ts tests/extension-runtime-commands.test.ts.
