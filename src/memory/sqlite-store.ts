@@ -465,8 +465,9 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   const recent=this.#db.prepare("SELECT * FROM memory WHERE project_id=? AND deleted_at IS NULL AND pinned=0 ORDER BY created_at DESC,id DESC LIMIT ?").all(projectId,recentLimit) as Record<string,unknown>[];
   if(!summary&&pinned.length===0&&recent.length===0)return "";
   let out="## Memory from Previous Sessions\n\n";
-  if(summary)out+=`### Latest Session Summary\n${Array.from(summary.content).slice(0,2000).join("")}\n\n`;
-  if(pinned.length){out+="### Pinned\n"+pinned.map(r=>contextBullet(row(r),options.compact??false)).join("")+"\n";}
+  const summarySection=summary?`### Latest Session Summary\n${Array.from(summary.content).slice(0,2000).join("")}\n\n`:"";
+  const pinnedSection=pinned.length?"### Pinned\n"+pinned.map(r=>contextBullet(row(r),options.compact??false)).join("")+"\n":"";
+  out+=options.pinnedFirst?pinnedSection+summarySection:summarySection+pinnedSection;
   if(recent.length){out+="### Recent Observations\n"+recent.map(r=>contextBullet(row(r),options.compact??false)).join("")+"\n";}
   return limitContextBytes(out,options.maxBytes??0);
  }
@@ -476,7 +477,14 @@ function boundedContextLimit(value:number|undefined,fallback:number):number{if(v
 function contextBullet(item:MemoryItem,compact:boolean):string{const title=item.title?.trim()||item.topicKey||item.id;return compact?`- [${item.kind}] **${title}**\n`:`- [${item.kind}] **${title}**: ${Array.from(item.content).slice(0,300).join("")}\n`;}
 const contextTruncationMarker="\n[truncated]\n";
 function limitContextBytes(value:string,maxBytes:number):string{if(maxBytes<=0||Buffer.byteLength(value,"utf8")<=maxBytes)return value;const marker=Buffer.from(contextTruncationMarker);if(maxBytes<marker.length)return truncateUtf8Bytes(value,maxBytes);return truncateUtf8Bytes(value,maxBytes-marker.length)+contextTruncationMarker;}
-function truncateUtf8Bytes(value:string,maxBytes:number):string{if(maxBytes<=0)return "";const bytes=Buffer.from(value,"utf8");if(bytes.length<=maxBytes)return value;return bytes.subarray(0,maxBytes).toString("utf8").replace(/\\uFFFD$/u,"");}
+function truncateUtf8Bytes(value:string,maxBytes:number):string{
+ if(maxBytes<=0)return "";
+ const bytes=Buffer.from(value,"utf8");
+ if(bytes.length<=maxBytes)return value;
+ let end=Math.trunc(maxBytes);
+ while(end>0&&(bytes[end]!&0xc0)===0x80)end--;
+ return bytes.subarray(0,end).toString("utf8");
+}
 function memoryFtsQuery(query:string,mode:"all"|"any"):string{
  const terms=query.trim().split(/\s+/u).map(term=>term.replace(/"/g,'""')).filter(Boolean);
  if(terms.length===0)return "";

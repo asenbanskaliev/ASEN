@@ -88,7 +88,7 @@ test("CTX-3: elimina una repetición exacta de memoria breve y mide los bytes si
  store.setPinned(saved.id,true);
  finishPiMemorySession(old);
  const binding=createPiMemoryBinding(store,project,"actual");
- const base=store.formatContext(project,{pinned:3,observations:3,maxBytes:2048});
+ const base=store.formatContext(project,{pinned:3,pinnedFirst:true,observations:3,maxBytes:2048});
  const repeated="- [decision] **"+title+"**: "+content;
  assert.ok(base.split("\n").includes(repeated));
  assert.equal(store.searchWithOptions(project,"alondra",{matchMode:"any",limit:4}).length,1);
@@ -97,7 +97,7 @@ test("CTX-3: elimina una repetición exacta de memoria breve y mide los bytes si
  assert.equal(actual,base);
  assert.equal(Buffer.byteLength(baseline)-Buffer.byteLength(actual),Buffer.byteLength("\n\n### Relevant project memories\n"+repeated));
  assert.ok(Buffer.byteLength(actual)<=4096);
- assert.equal(projectMemoryContext(binding,"alondra",false),store.formatContext(project,{pinned:3,observations:-1,maxBytes:2048}));
+ assert.equal(projectMemoryContext(binding,"alondra",false),store.formatContext(project,{pinned:3,pinnedFirst:true,observations:-1,maxBytes:2048}));
  const foreign=createPiMemoryBinding(store,path.join(root,"otro"),"otra");
  assert.equal(projectMemoryContext(foreign,"alondra",true),"");
 });
@@ -122,5 +122,31 @@ test("CTX-3: conserva contenido adicional y recuerdos distintos con el mismo tí
  assert.equal(output.split("primera decisión independiente").length-1,1);
  assert.ok(Buffer.byteLength(output)<=4096);
  // Sin consulta, la base no debe cambiar.
- assert.equal(projectMemoryContext(binding,"",false),store.formatContext(project,{pinned:3,observations:-1,maxBytes:2048}));
+ assert.equal(projectMemoryContext(binding,"",false),store.formatContext(project,{pinned:3,pinnedFirst:true,observations:-1,maxBytes:2048}));
+});
+
+test("Pi conserva lo fijado cuando un resumen previo agota el presupuesto",()=>{
+ const store=new SqliteMemoryStore(":memory:");
+ try{
+  const prior=createPiMemoryBinding(store,"proyecto","anterior");
+  store.endSession(prior.projectId,prior.memorySessionId,"Resumen anterior. "+"día🛰️ ".repeat(270));
+  const now=createPiMemoryBinding(store,"proyecto","actual");
+  const rule=saveProjectMemory(now,{kind:"decision",title:"Regla de entrega",content:"No confirmar una entrega sin comprobar el registro [REGLA-FIJADA]."});
+  store.setPinned(rule.id,true);
+  saveProjectMemory(now,{kind:"observation",title:"Resultado de alondra",content:"Alondra abrió en horario de verano [COINCIDENCIA]."});
+  const other=createPiMemoryBinding(store,"proyecto-ajeno","ajena");
+  const foreign=saveProjectMemory(other,{kind:"decision",title:"Alondra ajena",content:"Nota alondra de otro proyecto [AJENO]."});
+  store.setPinned(foreign.id,true);
+  const legacy=store.formatContext(now.projectId,{pinned:3,observations:-1,maxBytes:2048});
+  assert.doesNotMatch(legacy,/REGLA-FIJADA/,"control: la presentación por defecto no altera su orden anterior");
+  for(const first of [true,false]){
+   const context=projectMemoryContext(now,"alondra",first);
+   assert.match(context,/REGLA-FIJADA/);
+   assert.match(context,/COINCIDENCIA/);
+   assert.doesNotMatch(context,/AJENO|\uFFFD/u);
+   assert.ok(context.indexOf("### Pinned")<context.indexOf("### Latest Session Summary"));
+   assert.ok(Buffer.byteLength(context)<=4096);
+  }
+  assert.match(projectMemoryContext(now,"",false,256),/REGLA-FIJADA/);
+ }finally{store.close();}
 });

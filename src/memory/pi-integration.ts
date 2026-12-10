@@ -82,7 +82,8 @@ export function saveProjectMemory(binding:PiMemoryBinding,input:MemorySaveInput)
 export function projectMemoryContext(binding:PiMemoryBinding,query:string,firstRequest:boolean,maxBytes=4096):string{
  if(binding.closed||maxBytes<128)return "";
  const parts:string[]=[];
- const base=binding.store.formatContext(binding.projectId,{pinned:3,observations:firstRequest?3:-1,maxBytes:Math.min(maxBytes,2048)});
+ // Lo fijado tiene prioridad sobre el resumen si no caben ambos.
+ const base=binding.store.formatContext(binding.projectId,{pinned:3,pinnedFirst:true,observations:firstRequest?3:-1,maxBytes:Math.min(maxBytes,2048)});
  if(base)parts.push(base);
  // Solo se omite una línea completa ya visible. El título por sí solo no
  // identifica un recuerdo y el resumen base puede estar truncado.
