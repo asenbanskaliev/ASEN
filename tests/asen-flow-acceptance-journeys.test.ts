@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test,{type TestContext} from "node:test";
 import {execFileSync} from "node:child_process";
 import {mkdir,mkdtemp,realpath,readFile,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createPiExtension} from "../extensions/asen.js";
+import {PersistentAgentStore} from "../src/runtime/agents/agent-store.js";
 import {isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
 import {writeProfilesFile} from "../src/runtime/lifecycle/profile-store.js";
 import {ASEN_PROFILES_SCHEMA} from "../src/runtime/lifecycle/profiles.js";
 import {SessionTodoStore} from "../src/runtime/lifecycle/todo-store.js";
 
-test("Aceptación E1: el control directo queda en el padre sin Todo ni agentes, incluso al reabrir",async t=>{
+async function createJourney(t:TestContext,sessionId:string){
  const scratch=process.platform==="win32"?(process.env.RUNNER_TEMP??tmpdir()):tmpdir();
  const root=await realpath(await mkdtemp(join(scratch,"asen-aceptacion-directa-")));
  const home=join(root,"home"),repo=join(root,"repo");
@@ -24,7 +25,7 @@ test("Aceptación E1: el control directo queda en el padre sin Todo ni agentes, 
  git("init","-q");git("add",file,".gitignore");
  git("-c","user.name=ASEN CI","-c","user.email=asen@example.invalid","commit","-qm","Base de prueba");
  const project=await realpath(git("rev-parse","--show-toplevel"));
- const identity={sessionId:"control-directo",projectId:project},head=git("rev-parse","HEAD");
+ const identity={sessionId,projectId:project},head=git("rev-parse","HEAD");
  const profileFile=join(home,"profiles.json"),todoStoreFile=join(home,"todos.json"),agentStoreFile=join(home,"agents.json");
  await writeProfilesFile(profileFile,{schema:ASEN_PROFILES_SCHEMA,active:"normal",
   profiles:[{name:"normal",mode:"organic",routes:{}}]});
@@ -58,30 +59,76 @@ test("Aceptación E1: el control directo queda en el padre sin Todo ni agentes, 
   };
   return {execute,shutdown};
  }
+ const assertNoWork=async()=>{
+  assert.equal(launches,0);
+  assert.equal(confirmations,0);
+  assert.deepEqual(await (await SessionTodoStore.open(todoStoreFile)).list(identity),[]);
+  assert.deepEqual(await (await PersistentAgentStore.open(agentStoreFile)).store.list(sessionId,project),[]);
+  assert.equal(await readFile(join(project,file),"utf8"),original);
+  assert.equal(git("rev-parse","HEAD"),head);
+  assert.equal(git("status","--porcelain","--untracked-files=all"),"");
+ };
+ return {file,open,assertNoWork};
+}
+
+function readingRequest(file:string,instruction:string,options:{continuation?:boolean;unresolvedDecisions?:string[]}={}){
+ return {instruction,intent:"analysis",scope:{kind:"known",expectedPaths:[file]},writes:[],riskOperations:[],
+  session:{estimatedMinutes:3,continuation:options.continuation??false},testing:{kind:"n_a",reason:"Solo lectura"},
+  review:{kind:"none",estimatedMinutes:0},unresolvedDecisions:options.unresolvedDecisions??[]};
+}
+
+test("Aceptación E1: el control directo queda en el padre sin Todo ni agentes, incluso al reabrir",async t=>{
+ const {file,open,assertNoWork}=await createJourney(t,"control-directo");
  const first=await open("new");
- const instruction="Lee README.md y devuelve el horario; no edites nada.";
- const plan=await first.execute("asen_plan_request",{instruction,intent:"analysis",
-  scope:{kind:"known",expectedPaths:[file]},writes:[],riskOperations:[],
-  session:{estimatedMinutes:3,continuation:false},testing:{kind:"n_a",reason:"Solo lectura"},
-  review:{kind:"none",estimatedMinutes:0},unresolvedDecisions:[]});
+ const plan=await first.execute("asen_plan_request",readingRequest(file,"Lee README.md y devuelve el horario; no edites nada."));
  assert.equal(plan.details.route,"direct");
  assert.equal(plan.details.inlineContinuation,true);
  assert.deepEqual(plan.details.requiredAgentRoles,[]);
  assert.equal(plan.details.execution.started,false);
  assert.equal(plan.details.execution.authorized,false);
- assert.equal(launches,0);
- assert.equal(confirmations,0);
- const store=await SessionTodoStore.open(todoStoreFile);
- assert.deepEqual(await store.list(identity),[]);
+ await assertNoWork();
  await first.shutdown();
  const reopened=await open("resume");
- const repeat=await reopened.execute("asen_plan_dispatch_next",{});
- assert.equal(repeat.details.status,"blocked");
- assert.deepEqual(await (await SessionTodoStore.open(todoStoreFile)).list(identity),[]);
- assert.equal(launches,0);
- assert.equal(confirmations,0);
- assert.equal(await readFile(join(project,file),"utf8"),original);
- assert.equal(git("rev-parse","HEAD"),head);
- assert.equal(git("status","--porcelain","--untracked-files=all"),"");
+ assert.equal((await reopened.execute("asen_plan_dispatch_next",{})).details.status,"blocked");
+ await assertNoWork();
  await reopened.shutdown();
+});
+
+test("Aceptación 14: la aclaración no se despacha al reabrir; la respuesta se evalúa como lectura acotada",async t=>{
+ const {file,open,assertNoWork}=await createJourney(t,"aclaracion-horario");
+ const first=await open("new");
+ const question=await first.execute("asen_plan_request",readingRequest(file,"¿Cuál es el horario?",{
+  unresolvedDecisions:["¿Quieres la hora de apertura o la de cierre?"],
+ }));
+ assert.equal(question.details.route,"plan");
+ assert.equal(question.details.inlineClarification,true);
+ assert.equal(question.details.persistence.status,"not-needed");
+ assert.equal(question.details.execution.started,false);
+ assert.equal(question.details.execution.authorized,false);
+ assert.match(question.content[0].text,/Haz un único mensaje breve en esta conversación/u);
+ await assertNoWork();
+ await first.shutdown();
+
+ const reopened=await open("resume");
+ assert.equal((await reopened.execute("asen_plan_dispatch_next",{})).details.status,"blocked");
+ await assertNoWork();
+ // La fachada representa la nueva llamada que haría el modelo tras «La de cierre».
+ // No fabrica un recibo de diálogo real ni autoriza acciones.
+ const answer=await reopened.execute("asen_plan_request",readingRequest(file,
+  "El usuario ha aclarado que quiere sólo la hora de cierre de README.md. Consulta sin editar.",{continuation:true}));
+ assert.equal(answer.details.route,"direct");
+ assert.equal(answer.details.inlineContinuation,true);
+ assert.deepEqual(answer.details.requiredAgentRoles,[]);
+ assert.equal(answer.details.persistence.status,"not-needed");
+ assert.equal(answer.details.execution.started,false);
+ assert.equal(answer.details.execution.authorized,false);
+ assert.match(answer.content[0].text,/continúa en esta misma conversación de Pi/u);
+ assert.equal((await reopened.execute("asen_plan_dispatch_next",{})).details.status,"blocked");
+ await assertNoWork();
+ await reopened.shutdown();
+
+ const again=await open("resume");
+ assert.equal((await again.execute("asen_plan_dispatch_next",{})).details.status,"blocked");
+ await assertNoWork();
+ await again.shutdown();
 });

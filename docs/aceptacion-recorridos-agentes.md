@@ -34,6 +34,12 @@ Nocturno mostrará el estado derivado de hechos observados: quién está trabaja
 
 Criterio de simplificación: conservar un paso, reintento o aviso sólo si reduce un riesgo concreto o ayuda a tomar una decisión. Medir antes de añadir infraestructura de rendimiento; retirar duplicados con una regresión que preserve el comportamiento. Nunca eliminar comprobaciones de permiso, alcance, aislamiento o entrega para ahorrar tiempo.
 
+## Aclaración esencial y continuación segura (objetivo 14)
+
+El segundo caso de `tests/asen-flow-acceptance-journeys.test.ts` usa el registro público de herramientas de ASEN y un Git efímero. Ante una decisión sin resolver, `asen_plan_request` devuelve la ruta de aclaración en el chat y no guarda un Todo. Se cierra y vuelve a abrir el anfitrión con la misma identidad: no hay nada que despachar. Una nueva llamada que incorpora la respuesta de prueba devuelve la ruta directa de sólo lectura. Ni antes ni después de otra reapertura se crean tareas o agentes, se solicita permiso ni se modifican archivos o Git.
+
+La respuesta es una entrada fija del banco, no texto reconocido por un modelo real. No prueba que Pi emita una sola pregunta, interprete la respuesta en lenguaje natural o entregue el resultado lector. Tampoco equivale a reanudar un plan guardado: la aclaración está diseñada para permanecer en la conversación, no en la cola de ejecución. El objetivo sigue parcial.
+
 ## Regresión de coordinación y reapertura
 
 `tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.
