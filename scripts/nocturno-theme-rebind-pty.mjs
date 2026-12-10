@@ -8,6 +8,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
+import {createPtyScreen} from "./pi-pty-screen-cells.mjs";
 import {requestGracefulPtyExit} from "./t10-pty-shutdown.mjs";
 
 const [piPath,asenPath,...extra]=process.argv.slice(2);
@@ -41,6 +42,7 @@ for(const scenario of [
  const project=join(root,"project"),agent=join(root,"pi"),settings=join(agent,"settings.json");
  const observed=join(root,"observed.jsonl"),probe=join(root,"probe.ts"),shutdown=join(root,"shutdown");
  let child,exit,screen="";
+ const frame=createPtyScreen(130,30);
  const stopOwnedChild=()=>{
   // El cierre síncrono de node-pty puede bloquear ConPTY. Sólo terminar el
   // proceso propio del fixture, exclusivamente tras fallo de la prueba.
@@ -53,9 +55,21 @@ for(const scenario of [
   const preference={quietStartup:true,...(scenario.setting===undefined?{}:{theme:scenario.setting})};
   writeFileSync(settings,JSON.stringify(preference)+"\n");
   const seed=SessionManager.create(project,join(root,"sessions"));
-  seed.appendMessage({role:"user",content:"Conversación sintética para reabrir sin modelos.",timestamp:Date.now()});
+  const userText="Conversación de ejemplo.\n\n- Primera línea: café.\n- Segunda línea: revisión.";
+  const resultText="Resultado de la revisión.\n\nNo se han modificado archivos.";
+  const now=Date.now();
+  const usage={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,
+   cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
+  seed.appendMessage({role:"user",content:userText,timestamp:now});
+  seed.appendMessage({role:"assistant",content:[{type:"text",text:resultText}],api:"openai-completions",
+   provider:"openai",model:"gpt-4o",stopReason:"stop",usage,timestamp:now+1});
   const sessionFile=seed.getSessionFile();
   assert.ok(sessionFile&&existsSync(sessionFile));
+  const readMessages=()=>readFileSync(sessionFile,"utf8").trim().split("\n").flatMap(line=>{
+   const row=JSON.parse(line);
+   return row.type==="message"?[row.message]:[];
+  });
+  const originalMessages=readMessages();
   writeFileSync(probe,`import {appendFileSync,existsSync} from "node:fs";
 export default function(pi){
  let timer,calls=0,reason;
@@ -86,7 +100,7 @@ export default function(pi){
   child=pty.spawn(process.execPath,[cli,"--no-extensions","--extension",join(asen,"extensions","asen.ts"),
    "--extension",probe,"--no-skills","--no-builtin-tools","--tui-mode","fullscreen","--provider","openai","--model","gpt-4o",
    ...(scenario.flag?["--use-theme",scenario.flag]:[])],{cwd:project,env,cols:130,rows:30,name:"xterm-256color"});
-  child.onData(chunk=>{screen=(screen+chunk).slice(-200_000);});
+  child.onData(chunk=>{screen=(screen+chunk).slice(-200_000);frame.feed(chunk);});
   child.onExit(result=>{exit=result;});
   const wait=async(check,label)=>{
    const deadline=Math.min(stopAt,Date.now()+15_000);
@@ -115,7 +129,21 @@ export default function(pi){
   child.write("/nocturno-prueba-reabrir\r");
   await wait(()=>strip(screen).includes("Resumed session"),"Pi no completó la reapertura");
   await visible("resume");
-  child.resize(58,26);
+  const checkChat=async()=>{
+   await wait(()=>frame.find("Resultado de la revisión.")&&frame.find("Conversación de ejemplo."),
+    "No se dibujó la conversación del fixture");
+   const visibleRows=frame.lines();
+   const user=visibleRows.findIndex(line=>line.includes("Conversación de ejemplo."));
+   const reply=visibleRows.findIndex(line=>line.includes("Resultado de la revisión."));
+   const labels=visibleRows.flatMap((line,index)=>line.trim()==="Tú"?[index]:[]);
+   assert.equal(labels.length,1,"Sólo una etiqueta por el mensaje de usuario");
+   assert.ok(labels[0]<user&&user<reply,"Tú debe quedar encima del mensaje de usuario, no de la respuesta");
+   assert.ok(!visibleRows.some(line=>line.trim()==="ASEN"),"La respuesta no necesita etiqueta de autor");
+  };
+  await checkChat();
+  frame.resize(58,26);child.resize(58,26);
+  await delay(350);
+  await checkChat();
   child.write("\x1b[200~Borrador café 👩‍💻\nSegunda A B\x1b[201~");
   await wait(()=>strip(screen).includes("Segunda A B"),"No se dibujó el borrador multilínea");
   child.write("\x1b[D%");
@@ -131,9 +159,10 @@ export default function(pi){
   const final=JSON.parse(readFileSync(settings,"utf8"));
   assert.equal(final.theme,scenario.setting,"El tema se aplica sólo en memoria, no a settings.json");
   assert.equal(final.quietStartup,preference.quietStartup);
+  assert.deepEqual(readMessages(),originalMessages,"El historial conserva contenido y rol originales");
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
    observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
-   draftWithUnicodeAndCursor:true,composerObserved:scenario.expected==="ASEN-Nocturno",modelCalls:0,result:"PASS"});
+   draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",modelCalls:0,result:"PASS"});
  }catch(error){
   exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
  }finally{

@@ -101,6 +101,7 @@ import {hostContentColumns,layoutMode,sanitizeTerminalText,truncateForTerminal} 
 import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenStatusLine,renderAsenWorkRow,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
 import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
+import {installNocturnoChatAuthor} from "../src/runtime/ui/nocturno-chat-author.js";
 import {installNocturnoComposer} from "../src/runtime/ui/nocturno-composer.js";
 import {applyAsenNocturnoDefault,prepareAsenNocturnoRebindRepair} from "../src/runtime/ui/nocturno-theme.js";
 import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
@@ -3235,6 +3236,7 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
  return (pi:ExtensionAPI):void=>{
  validatePiHost(pi,VERSION);
  if(activatedPiHosts.has(pi))return;
+ installNocturnoChatAuthor(pi);
  // CTX-6: fijar la variante al cargar este host, incluso si su primera sesión se retrasa.
  const contextGuidanceVariant=(dependencies.contextGuidanceVariant??process.env.ASEN_CONTEXT_GUIDANCE_VARIANT)==="nueva"?"nueva":"anterior";
  const backgroundExecutor:BackgroundJobExecutor=(command,cwd,options)=>{
