@@ -80,6 +80,7 @@ export default function(pi){
  const click=async point=>{choose(0,point.x+1,point.y,"M");await delay(80);choose(0,point.x+1,point.y,"m");};
  const hasNative=()=>/\/128k \(auto\)/u.test(frame.lines().slice(-5).join("\n"));
  await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&frame.find("Contexto")&&!hasNative(),"No inició ASEN con el pie trasladado",20_000);
+ const settingsBefore=readFileSync(settings,"utf8"); // Pi puede registrar su versión al arrancar.
  child.write("/asen-customize\r");
  await wait(()=>frame.find("Ajustes · Apariencia")?.y===1&&frame.find("Posición del panel")&&frame.find("Intro Abrir")?.y===32,
   "No se abrió Ajustes a pantalla completa desde el comando real");
@@ -110,7 +111,8 @@ export default function(pi){
   "Confirmar no guardó la densidad visual");
  assert.deepEqual(JSON.parse(readFileSync(layout,"utf8")),{schema:1,position:"auto",density:"compact"});
  assert.equal(readFileSync(chrome,"utf8"),chromeBytes);
- assert.equal(readFileSync(settings,"utf8"),settingsBytes);
+ assert.equal(readFileSync(settings,"utf8"),settingsBefore);
+ if(process.env.ASEN_VISUAL_CAPTURE_DIR)writeFileSync(join(process.env.ASEN_VISUAL_CAPTURE_DIR,"ajustes-58x26-guardado.ansi"),screen);
  events.push("teclado-clic-cancelar-y-guardar-58");
  child.write("\x1b");
  await wait(()=>frame.find("› Mensaje")&&!frame.find("Ajustes · Apariencia"),"Esc no devolvió el editor");
