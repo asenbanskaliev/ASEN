@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {copyFileSync,readFileSync,writeFileSync} from "node:fs";
+import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 
 const pi="@earendil-works/pi-coding-agent";
@@ -72,9 +72,10 @@ export function prepareLockedPiMatrixHost(host,artifact,manifest,version){
   assert.ok(!anchors.includes(version),"Falta un lock exacto para el ancla Pi "+version);
   return false;
  }
- const integrity="sha512-"+createHash("sha512").update(readFileSync(artifact)).digest("base64");
+ const bytes=readFileSync(artifact);
+ const integrity="sha512-"+createHash("sha512").update(bytes).digest("base64");
  const {pkg,lock}=projectPiMatrixHostLock(source,manifest,version,integrity);
- copyFileSync(artifact,join(host,"asen-candidate.tgz"));
+ writeFileSync(join(host,"asen-candidate.tgz"),bytes);
  writeFileSync(join(host,"package.json"),JSON.stringify(pkg));
  writeFileSync(join(host,"package-lock.json"),JSON.stringify(lock));
  return true;

@@ -33,3 +33,7 @@ Nocturno mostrará el estado derivado de hechos observados: quién está trabaja
 `tests/asen-flow-acceptance-journeys.test.ts` ejecuta la extensión real con una fachada del anfitrión y un repositorio efímero. Prueba que se elige la ruta directa, que no se concede autoridad ni se crea tarea, que no se invoca el ejecutor ni se pide permiso y que al reabrir no hay nada pendiente de despacho. No prueba la respuesta del modelo ni el recorrido B.
 
 Criterio de simplificación: conservar un paso, reintento o aviso sólo si reduce un riesgo concreto o ayuda a tomar una decisión. Medir antes de añadir infraestructura de rendimiento; retirar duplicados con una regresión que preserve el comportamiento. Nunca eliminar comprobaciones de permiso, alcance, aislamiento o entrega para ahorrar tiempo.
+
+## Regresión de coordinación y reapertura
+
+`tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.

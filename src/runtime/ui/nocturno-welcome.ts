@@ -20,7 +20,14 @@ export function canShowNocturnoWelcome(session:NocturnoWelcomeSession):boolean{
   (session.reason!=="new"&&(session.reason!=="startup"||session.freshStartup!==true)))return false;
  try{
   const entries=session.readEntries?.();
-  return Array.isArray(entries)&&entries.length===0;
+  if(!Array.isArray(entries))return false;
+  // Pi conserva la selección inicial antes de emitir session_start.
+  // Cualquier otro registro impide afirmar que la conversación está vacía.
+  for(const entry of entries){
+   if(!entry||typeof entry!=="object"||Array.isArray(entry)||
+    (entry.type!=="model_change"&&entry.type!=="thinking_level_change"))return false;
+  }
+  return true;
  }catch{return false;}
 }
 

@@ -134,6 +134,8 @@ async function runCell(cell,cli,packageRoot,root){
  const env={...createPiVerifierEnvironment(process.env),HOME:work,USERPROFILE:work,
   PI_CODING_AGENT_DIR:join(work,"agent"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
  let log="",timedOut=false,exitCode,signal=null,keyboardAcknowledged=false;
+ const checkWelcome=cell.mode==="tui"&&(cell.version==="1.6.0"||cell.version==="1.8.0");
+ let welcomeObserved=false,welcomeBeforeNew=false;
  let rpcReplies=[],rpcMalformed=false,rpcTrailingOutput="";
  if(cell.mode==="tui"){
   prepareDarwinPtyHelper();
@@ -142,15 +144,20 @@ async function runCell(cell,cli,packageRoot,root){
   await new Promise((done,reject)=>{
    const timer=setTimeout(()=>{timedOut=true;child.kill();},60_000);
    const finalTimer=setTimeout(()=>reject(Error("PTY cleanup unconfirmed")),65_000);
-   let sent=false;
+   let sent=false,newRequested=false;
    const sendKeyboard=setInterval(()=>{
     if(!sent&&existsSync(ready)){
      sent=true;
-     setTimeout(()=>{try{child.write("/asen-changes\r");}catch{/* Natural-exit and keyboard admission still fail. */}},1500);
+     setTimeout(()=>{try{newRequested=checkWelcome;child.write(checkWelcome?"/new\r":"/asen-changes\r");}catch{/* Natural-exit and keyboard admission still fail. */}},1500);
     }
    },100);
    child.onData(data=>{
     log=(log+data).slice(-1_000_000);
+    if(checkWelcome&&!newRequested&&log.includes("¿Qué quieres hacer?"))welcomeBeforeNew=true;
+    if(checkWelcome&&newRequested&&!welcomeBeforeNew&&!welcomeObserved&&log.includes("¿Qué quieres hacer?")){
+     welcomeObserved=true;
+     setTimeout(()=>{try{child.write("/asen-changes\r");}catch{/* La salida natural y el comando siguen siendo obligatorios. */}},100);
+    }
     if(!keyboardAcknowledged&&log.includes("Current Git state")&&log.includes("Session-attributed changes:")){
      keyboardAcknowledged=true;writeFileSync(ack,"ack");
     }
@@ -197,29 +204,31 @@ async function runCell(cell,cli,packageRoot,root){
  try{observed=JSON.parse(readFileSync(observation,"utf8"));}
  catch{observed={mode:null,hasUI:null,commands:[],tools:[],modelCalls:null};}
  assert.ok(!log.includes('"type":"agent_start"'),"host must not start an agent");
- return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
+ return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged,...(checkWelcome?{welcomeObserved,welcomeBeforeNew}:{})}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
 }
 
 export async function main({tarball=process.argv[2],output=process.argv[3],candidate=process.env.ASEN_EXPECTED_SHA}={}){
  assert.match(candidate??"",/^[a-f0-9]{40}$/);
- assert.equal(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),candidate);
- execFileSync("git",["diff","--exit-code","HEAD"],{stdio:"pipe"});
- assert.ok(tarball&&output,"Usage: pi-support-matrix.mjs <tarball> <output-directory>");
- const artifact=resolve(tarball),out=resolve(output);mkdirSync(out,{recursive:true});
- const artifactSha256=createHash("sha256").update(readFileSync(artifact)).digest("hex");
- const baseline=JSON.parse(readFileSync(new URL("../registry/parity/ecosystem-sources-v1.json",import.meta.url),"utf8"));
- const root=mkdtempSync(join(tmpdir(),"asen-pi-matrix-"));
- const results=[];
  // La versión adicional solo se prueba cuando una ejecución concreta la solicita.
  // No sustituye el Pi principal ni se usan proveedores o modelos.
  const reference=matrixReferenceVersion();
  const additionalVersions=reference?[reference]:supplementalPiVersions();
  const versions=reference?[reference]:piVersionAnchors(packageMetadata(),additionalVersions);
+ assert.equal(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),candidate);
+ execFileSync("git",["diff","--exit-code","HEAD"],{stdio:"pipe"});
+ assert.ok(tarball&&output,"Usage: pi-support-matrix.mjs <tarball> <output-directory>");
+ const out=resolve(output);
+ const artifactSha256=createHash("sha256").update(readFileSync(resolve(tarball))).digest("hex");
+ const baseline=JSON.parse(readFileSync(new URL("../registry/parity/ecosystem-sources-v1.json",import.meta.url),"utf8"));
+ const results=[];
  const npmCli=process.env.npm_execpath;
  assert.ok(npmCli,"Run through npm run verify:pi-matrix");
+ mkdirSync(out,{recursive:true});
+ const root=mkdtempSync(join(tmpdir(),"asen-pi-matrix-"));
  try{
   const packed=JSON.parse(execFileSync(process.execPath,[npmCli,"pack","--json","--pack-destination",root],{encoding:"utf8",timeout:90_000}));
-  const expected=createHash("sha256").update(readFileSync(join(root,packed[0].filename))).digest("hex");
+  const artifact=join(root,packed[0].filename);
+  const expected=createHash("sha256").update(readFileSync(artifact)).digest("hex");
   assert.equal(artifactSha256,expected,"Tarball must match the clean exact candidate checkout");
   for(const version of versions){
    const host=join(root,version);mkdirSync(host);
@@ -237,6 +246,10 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
     try{const observation=await runCell(cell,cli,join(host,"node_modules","asen"),root);
      writeFileSync(join(out,`${cell.id}.log`),observation.log);delete observation.log;
      record={...record,observation};validateCellObservation(cell,observation);
+     if(cell.mode==="tui"&&(version==="1.6.0"||version==="1.8.0")){
+      assert.equal(observation.welcomeBeforeNew,false,"El arranque ambiguo no debe mostrar una bienvenida de sesión nueva");
+      assert.equal(observation.welcomeObserved,true,"La bienvenida de una sesión nueva debe aparecer tras /new");
+     }
      if(reference&&cell.mode==="tui")assert.equal(observation.themeAtStart,"ASEN-Nocturno","Pi debe cargar el tema ASEN por defecto en el anfitrión limpio");
      record.result="PASS";
     }catch(error){record.error=String(error);}

@@ -145,3 +145,41 @@ test("la referencia Pi 1.8.0 es exacta y no cambia la matriz de cierre",()=>{
  assert.throws(()=>matrixReferenceVersion({ASEN_PI_MATRIX_REFERENCE_VERSION:"1.8.0",ASEN_PI_MATRIX_EXTRA_VERSION:"1.6.0"}),/combinar/u);
  assert.equal(planPiSupportMatrix().some((c:{version:string})=>c.version==="1.8.0"),false);
 });
+
+test("una configuración de matriz inválida termina sin crear salida ni área de trabajo",async t=>{
+ const {mkdtemp,readdir,rm}=await import("node:fs/promises");
+ const {spawnSync}=await import("node:child_process");
+ const {tmpdir}=await import("node:os");
+ const {join}=await import("node:path");
+ const {fileURLToPath}=await import("node:url");
+ const root=await mkdtemp(join(tmpdir(),"asen-invalid-matrix-"));
+ t.after(()=>rm(root,{recursive:true,force:true,maxRetries:5}));
+ const cli=fileURLToPath(new URL("../scripts/pi-support-matrix.mjs",import.meta.url));
+ const result=spawnSync(process.execPath,[cli,"no-se-lee.tgz",join(root,"salida")],{
+  cwd:root,env:{...process.env,TMPDIR:root,TEMP:root,TMP:root,ASEN_EXPECTED_SHA:"a".repeat(40),
+   ASEN_PI_MATRIX_REFERENCE_VERSION:"1.8"},encoding:"utf8",timeout:10000
+ });
+ assert.ifError(result.error);
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/1\.8\.0 exacto/u);
+ assert.deepEqual(await readdir(root),[]);
+});
+
+test("el hash del lock coincide exactamente con los bytes que instala el anfitrión",async t=>{
+ const {mkdtemp,readFile,rm,writeFile}=await import("node:fs/promises");
+ const {createHash}=await import("node:crypto");
+ const {tmpdir}=await import("node:os");
+ const {join}=await import("node:path");
+ // @ts-expect-error Preparador JavaScript de infraestructura CI.
+ const {prepareLockedPiMatrixHost}=await import("../scripts/pi-matrix-install-lock.mjs");
+ const root=await mkdtemp(join(tmpdir(),"asen-matrix-bytes-"));
+ t.after(()=>rm(root,{recursive:true,force:true,maxRetries:5}));
+ const source=join(root,"entrada.tgz"),bytes=Buffer.from([0,31,255,1,128,65]);
+ await writeFile(source,bytes);
+ const manifest=JSON.parse(await readFile(new URL("../package.json",import.meta.url),"utf8"));
+ assert.equal(prepareLockedPiMatrixHost(root,source,manifest,"1.8.0"),true);
+ const copied=await readFile(join(root,"asen-candidate.tgz"));
+ assert.deepEqual(copied,bytes);
+ const lock=JSON.parse(await readFile(join(root,"package-lock.json"),"utf8"));
+ assert.equal(lock.packages["node_modules/asen"].integrity,"sha512-"+createHash("sha512").update(copied).digest("base64"));
+});

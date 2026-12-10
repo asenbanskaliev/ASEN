@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {SessionManager} from "@earendil-works/pi-coding-agent";
 import {visibleWidth} from "../src/runtime/responsive-layout.js";
 import {
  canShowNocturnoWelcome,renderNocturnoWelcome,type NocturnoWelcomeSession
@@ -19,6 +20,27 @@ test("bienvenida Nocturno: sólo sesión TUI propia, nueva y probadamente vacía
  ] as const){
   assert.equal(canShowNocturnoWelcome({...own,...values}),false);
   assert.deepEqual(renderNocturnoWelcome({...own,...values},{columns:96,availableCommands:commands}),[]);
+ }
+});
+
+test("acepta los metadatos iniciales reales de Pi sin tratar una sesión reanudada como nueva",()=>{
+ const manager=SessionManager.inMemory(process.cwd());
+ const readEntries=()=>manager.getEntries();
+ const session={...own,sessionId:manager.getSessionId(),readEntries};
+ manager.appendModelChange("fixture","local");
+ manager.appendThinkingLevelChange("off");
+ assert.deepEqual(readEntries().map(entry=>entry.type),["model_change","thinking_level_change"]);
+ assert.equal(canShowNocturnoWelcome(session),true);
+ assert.equal(renderNocturnoWelcome(session,{columns:96})[0],"¿Qué quieres hacer?");
+ assert.equal(canShowNocturnoWelcome({...session,reason:"resume"}),false);
+ manager.appendMessage({role:"user",content:"Ejemplo de conversación",timestamp:0});
+ assert.equal(canShowNocturnoWelcome(session),false);
+ assert.deepEqual(renderNocturnoWelcome(session,{columns:96}),[]);
+});
+
+test("no presume que una entrada desconocida o malformada sea metadato de arranque",()=>{
+ for(const entry of [null,undefined,"model_change",{},[],{type:"custom_message"},{type:"unknown"}]){
+  assert.equal(canShowNocturnoWelcome({...own,readEntries:()=>[{type:"thinking_level_change"},entry]}),false);
  }
 });
 
