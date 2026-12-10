@@ -1,6 +1,5 @@
 import type {DatabaseSync} from "node:sqlite";
-import {redactSecrets,stripPrivateTags} from "../security/redact.js";
-import {likelyMemoryCredential} from "./privacy.js";
+import {hasPrivateMemoryText} from "./privacy.js";
 
 export interface MemoryIndexCursor{readonly createdAt:string;readonly id:string}
 interface HistoryRow{readonly id:string;readonly created_at:string;readonly title:string|null;readonly kind:string;readonly pinned:number}
@@ -12,7 +11,7 @@ const validId=(id:unknown):id is string=>typeof id==="string"&&/^[A-Za-z0-9._:-]
 const validDate=(date:unknown):date is string=>typeof date==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString()===date;
 const dateOrder="created_at DESC,id DESC";
 function safeTitle(value:unknown):string{
- if(typeof value!=="string"||!value||value.length>240||likelyMemoryCredential(value)||redactSecrets(stripPrivateTags(value))!==value)return "Recuerdo";
+ if(typeof value!=="string"||!value||value.length>240||hasPrivateMemoryText(value))return "Recuerdo";
  return Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim()).slice(0,100).join("")||"Recuerdo";
 }
 function requireProject(projectId:string):void{if(typeof projectId!=="string"||!projectId.trim())throw new Error("Proyecto de memoria no verificado");}

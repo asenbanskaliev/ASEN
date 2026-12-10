@@ -1,6 +1,5 @@
 import type {DatabaseSync} from "node:sqlite";
-import {redactSecrets,stripPrivateTags} from "../security/redact.js";
-import {likelyMemoryCredential} from "./privacy.js";
+import {hasPrivateMemoryText} from "./privacy.js";
 
 export type MemoryReviewCandidate=Readonly<{
  id:string;title:string;kind:"decision"|"observation";createdAt:string;reviewAfter:string;pinned:boolean;
@@ -10,7 +9,7 @@ const dayMs=86_400_000;
 const reviewDays=Object.freeze({decision:180,observation:90});
 const validId=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u;
 function safeTitle(value:string|null):string{
- if(!value||likelyMemoryCredential(value)||redactSecrets(stripPrivateTags(value))!==value||/<\/?private>/iu.test(value))return "Recuerdo";
+ if(!value||hasPrivateMemoryText(value))return "Recuerdo";
  return Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim()).slice(0,100).join("")||"Recuerdo";
 }
 type CandidateRow={id:string;title:string|null;kind:MemoryReviewCandidate["kind"];created_at:string;pinned:number;review_base:string};

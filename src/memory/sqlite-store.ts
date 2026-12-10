@@ -5,7 +5,7 @@ import {createHash,randomUUID} from "node:crypto";
 import { redactSecrets , stripPrivateTags } from "../security/redact.js";
 import {existsSync,rmSync} from "node:fs";
 import {withExclusiveFileLockSync} from "../io/exclusive-file-lock.js";
-import {likelyMemoryCredential} from "./privacy.js";
+import {hasPrivateMemoryText,likelyMemoryCredential} from "./privacy.js";
 import {readActiveMemoryRelations,readOlderMemoryPage,type MemoryIndexCursor} from "./read-index.js";
 import {CURATED_VERSION_LIMIT,type CuratedVersion,type CuratedVersionLabel} from "./curated-versions.js";
 import {readMemoryReviewCandidates} from "./review-queue.js";
@@ -658,7 +658,7 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    const fts=memoryFtsQuery(query,"any");
    if(!fts)return [];
    const limit=Math.min(Math.max(Math.trunc(options.limit??10),1),20);
-   return this.#queryMemory(projectId,fts,limit,true).map(raw=>memorySearchPreview(row(raw),raw.match_excerpt));
+   return this.#queryMemory(projectId,fts,limit,true).map(raw=>memorySearchPreview(row(raw),raw.match_excerpt,true));
   }
   return this.searchWithOptions(projectId,query,options).map(item=>memorySearchPreview(item));
  }
@@ -677,19 +677,21 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
  }
  close():void{this.#db.close();}
 }
-function memorySearchPreview(item:MemoryItem,excerpt?:unknown):MemorySearchPreview{
+function memorySearchPreview(item:MemoryItem,excerpt?:unknown,explicit=false):MemorySearchPreview{
+ const title=explicit&&item.title!==undefined&&hasPrivateMemoryText(item.title)?"Recuerdo":item.title;
+ const topicKey=explicit&&item.topicKey!==undefined&&hasPrivateMemoryText(item.topicKey)?undefined:item.topicKey;
+ const identity={id:item.id,kind:item.kind,...(title!==undefined?{title}:{}),...(topicKey!==undefined?{topicKey}:{})};
+ if(explicit&&hasPrivateMemoryText(item.content))return {...identity,preview:"[Vista previa reservada]",truncated:true};
  const chars=Array.from(item.content),prefix=chars.slice(0,300).join("");
- // Mantener la vista anterior si el fragmento ya es visible, excede el
- // límite o la nota completa necesita enmascarado (no sólo el fragmento).
+ // Mantener la vista anterior si el fragmento ya es visible o excede el límite.
  const fragment=typeof excerpt==="string"&&excerpt.startsWith("…")?excerpt.slice(1).replace(/…$/u,""):"";
  const centered=typeof excerpt==="string"&&fragment!==""&&excerpt.length<=600&&
   Array.from(excerpt).length<=300&&item.content.indexOf(fragment)>=prefix.length&&
-  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(excerpt)&&
-  !likelyMemoryCredential(item.content)&&redactSecrets(stripPrivateTags(item.content))===item.content;
+  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(excerpt);
  const preview=centered?excerpt:prefix;
- return {id:item.id,kind:item.kind,...(item.title!==undefined?{title:item.title}:{}),preview,truncated:chars.length>300,
-  ...(item.topicKey!==undefined?{topicKey:item.topicKey}:{}),...(centered?{matchCentered:true as const}:{})};
+ return {...identity,preview,truncated:chars.length>300,...(centered?{matchCentered:true as const}:{})};
 }
+
 function boundedContextLimit(value:number|undefined,fallback:number):number{if(value===undefined||value===0)return fallback;if(value<0)return 0;return Math.min(Math.trunc(value),1000);}
 function contextBullet(item:MemoryItem,compact:boolean):string{const title=item.title?.trim()||item.topicKey||item.id;return compact?`- [${item.kind}] **${title}**\n`:`- [${item.kind}] **${title}**: ${Array.from(item.content).slice(0,300).join("")}\n`;}
 const contextTruncationMarker="\n[truncated]\n";

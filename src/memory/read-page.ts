@@ -2,8 +2,7 @@ import {createHash} from "node:crypto";
 import type {MemoryActiveRelation} from "./read-index.js";
 import {curatedRevision,parseCuratedNote} from "./curated-note.js";
 import {MemoryLibrary} from "./library.js";
-import {likelyMemoryCredential} from "./privacy.js";
-import {redactSecrets,stripPrivateTags} from "../security/redact.js";
+import {hasPrivateMemoryText} from "./privacy.js";
 
 export const MEMORY_PAGE_BYTES=2048;
 export const MEMORY_ID_PATTERN=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u;
@@ -24,7 +23,7 @@ export function readLocalMemoryPage(library:MemoryLibrary,id:string,cursor?:stri
  const observed=historical??current!;
  const title=observed.title??current?.topicKey??"Recuerdo";
  const raw=title+"\n"+observed.content;
- if(likelyMemoryCredential(raw)||redactSecrets(stripPrivateTags(raw))!==raw||/<\/?private>/iu.test(raw))return undefined;
+ if(hasPrivateMemoryText(raw))return undefined;
  // Mantiene saltos de línea, sin permitir secuencias de terminal o bidi.
  const normalize=(text:string)=>text.replace(/\r\n/gu,"\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu," ");
  const cleanTitle=Array.from(normalize(title).replace(/\s+/gu," ").trim()).slice(0,160).join("")||"Recuerdo";
