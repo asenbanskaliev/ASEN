@@ -15,23 +15,29 @@ const names=[
  "asen-delivery-branch","asen-delivery-chain","asen-doc-design","asen-issue-workflow",
  "asen-skill-audit","asen-skill-authoring","asen-skill-improver","asen-skill-registry","asen-work-unit",
 ] as const;
+const lifecycleAndDesignNames=[
+ "asen-apply","asen-archive","asen-context-init","asen-defect-workflow","asen-design","asen-explore",
+ "asen-odd","asen-phase-protocol","asen-proposal","asen-review","asen-safe-change","asen-specification",
+ "asen-status","asen-tasks","asen-tdd","asen-ts-testing","asen-verify",
+] as const;
 const pathFor=(name:string)=>join(root,"skills",name,"SKILL.md");
 const hostPath=process.env.ASEN_EDITORIAL_PI_ROOT;
 
-test("las doce skills comunes conservan identidad, estructura y descubrimiento en Pi sin modelos",t=>{
+for(const [group,selectedNames] of [["comunes",names],["flujo y diseño",lifecycleAndDesignNames]] as const)
+ test("las skills de "+group+" conservan identidad, estructura y descubrimiento en Pi sin modelos",t=>{
  const home=mkdtempSync(join(realpathSync(tmpdir()),"asen-editorial-skills-"));
  t.after(()=>rmSync(home,{recursive:true,force:true,maxRetries:3,retryDelay:100}));
- const paths=names.map(pathFor);
+ const paths=selectedNames.map(pathFor);
  const expected=paths.map((path,index)=>{
   const raw=readFileSync(path,"utf8").replace(/\r\n/gu,"\n");
   const metadata=parseSkillIndexMetadata(raw);
   assert.ok(metadata, path);
-  assert.equal(metadata?.name,names[index],path);
+  assert.equal(metadata?.name,selectedNames[index],path);
   assert.ok(metadata?.description.startsWith("Trigger:")&&metadata.description.length<=250,path);
   assert.deepEqual([...raw.matchAll(/^## (.+)$/gmu)].map(match=>match[1]),[
    "Activation Contract","Hard Rules","Decision Gates","Execution Steps","Output Contract","References",
   ],path);
-  return {name:"skill:"+names[index],description:metadata.description,path:realpathSync(path)};
+  return {name:"skill:"+selectedNames[index],description:metadata.description,path:realpathSync(path)};
  }).sort((a,b)=>a.name.localeCompare(b.name));
  const cli=hostPath
   ? join(resolve(hostPath),"dist","bundle","cli.js")

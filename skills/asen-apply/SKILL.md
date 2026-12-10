@@ -21,7 +21,7 @@ Use only for implementation after scope and required pre-mutation gates are sati
 | --- | --- |
 | Authorization/context mismatch | Refuse mutation |
 | Design is incomplete or contradicted | Stop and report |
-| New independent behavior appears | Create a new work unit |
+| New independent behavior appears | Stop the unit; propose a separate unit for planning and fresh authorization |
 ## Execution Steps
 1. Validate exact task/repository/candidate authorization.
 2. Load required Pi-native skill paths.

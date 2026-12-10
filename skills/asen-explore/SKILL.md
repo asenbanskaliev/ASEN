@@ -17,13 +17,13 @@ Use when scope, mechanism, affected areas or viable approaches require investiga
 | Situation | Action |
 | --- | --- |
 | One bounded known edit | Exploration may be skipped |
-| Direct exploration has exceeded three focused queries or 40 KiB of observed output, and more evidence is necessary | Recommend one isolated Explorer; never relaunch equivalent queued/running work |
+| Direct exploration has observed a fourth focused read query or more than 40 KiB of observed UTF-8 output, and more evidence is necessary | Recommend one isolated Explorer; never relaunch equivalent queued/running work |
 | Evidence contradicts the request hypothesis | Report the contradiction and follow evidence |
 ## Execution Steps
 1. Resolve the exact question and repository scope.
 2. Map current behavior, affected code, tests, dependencies and constraints.
 3. Keep a bounded count of focused tool queries and bytes of observed output. Prefer CodeGraph where installed; treat unavailable indexing as a reason for bounded file fallback, not as source evidence.
-4. When further investigation is necessary after three focused queries or 40 KiB, return the accumulated evidence and request one isolated Explorer handoff instead of repeatedly querying the same sources. Do not create nested Explorer tasks or poll background agents for completion.
+4. If further investigation is needed after a fourth focused read query or more than 40 KiB of observed UTF-8 output, return the accumulated evidence and request one isolated Explorer handoff instead of repeatedly querying the same sources. Do not create nested Explorer tasks or poll background agents for completion.
 5. Compare viable approaches when more than one exists.
 6. Identify risks, unknowns and the smallest next decision.
 ## Output Contract
