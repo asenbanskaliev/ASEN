@@ -104,3 +104,12 @@ test("Buscar herramientas filtra sólo el inventario observado y no abre un coma
  page.handleInput("\x1b");
  assert.match(page.render(58).join("\n"),/• tool-0/u);
 });
+
+test("En 42 columnas se lee todo el aviso y el título de la sección",()=>{
+ const {page}=fixture();
+ assert.match(page.render(42)[1]!,/Conexión: sin verificar/u);
+ page.handleInput("\x1b[B");page.handleInput("\r");
+ const rows=page.render(42);
+ assert.match(rows[0]!,/Herramientas +\[Esc/u);
+ assert.match(rows[1]!,/Conexión: sin verificar/u);
+});

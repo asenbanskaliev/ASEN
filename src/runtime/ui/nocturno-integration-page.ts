@@ -67,7 +67,8 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    hits.push({x:width-len,end:width,y:0,click:back});
    return paintNocturnoPageChrome(title,backLabel,width,options.theme);
   };
-  const heading=bindingLine(section?` Integraciones / ${INTEGRATION_DESTINATIONS[section]}`:" Integraciones");
+  const heading=bindingLine(section?
+   (width>=46?" Integraciones / ":" ")+INTEGRATION_DESTINATIONS[section]:" Integraciones");
   if(height<4||width<14)return [heading];
   const showGuide=height>=7;
   const pinned=(body:string[],footer:string):string[]=>{
@@ -106,7 +107,7 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
   if(!section){
    bodyRows=Math.max(1,height-(height>=7?3:2));
    const start=Math.min(Math.max(0,selection-bodyRows+1),Math.max(0,SECTIONS.length-bodyRows));
-   const top=[heading,paint(" Inventario local · Conexión: sin verificar","muted")];
+   const top=[heading,paint(width>=46?" Inventario local · Conexión: sin verificar":" Conexión: sin verificar","muted")];
    for(const [index,destination] of SECTIONS.entries()){
     if(index<start||index>=start+bodyRows)continue;
     const active=index===selection,label=INTEGRATION_DESTINATIONS[destination];

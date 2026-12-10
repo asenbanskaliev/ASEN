@@ -146,9 +146,9 @@ export default function(pi){
  await step("07-cambios","Cambios","/asen-changes-view",["Cambios · solo lectura","README.md"]);
  await step("08-revision","Revisión","/asen-panel review",["Revisión · solo lectura"]);
  await step("09-integraciones","Integraciones","/asen-integrations",["Integraciones","Conexión: sin verificar"]);
- await step("10-integraciones-comandos","Inventario de comandos","/asen-integrations comandos",["Integraciones / Comandos"]);
- await step("11-integraciones-herramientas","Inventario de herramientas","/asen-integrations herramientas",[cols===42?"Integraciones / Herramient":"Integraciones / Herramientas"]);
- await step("12-integraciones-perfiles","Rutas de perfiles","/asen-integrations perfiles",["Integraciones / Perfiles"]);
+ await step("10-integraciones-comandos","Inventario de comandos","/asen-integrations comandos",[cols===42?"Comandos":"Integraciones / Comandos"]);
+ await step("11-integraciones-herramientas","Inventario de herramientas","/asen-integrations herramientas",[cols===42?"Herramientas":"Integraciones / Herramientas"]);
+ await step("12-integraciones-perfiles","Rutas de perfiles","/asen-integrations perfiles",[cols===42?"Perfiles":"Integraciones / Perfiles"]);
  await step("13-habilidades","Habilidades","/asen-integrations skills",["Skills · Pi","Buscar"]);
  await step("14-perfiles","Perfiles","/asen-profiles",["Perfiles · Grafito","Esta sesión:","Predeterminado:"]);
  await step("15-editor-perfiles","Editar perfil","/asen-profiles",["Perfiles / Editar"],true,[
