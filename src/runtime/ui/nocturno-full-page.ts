@@ -6,6 +6,15 @@ export const NOCTURNO_FULL_PAGE_OVERLAY={anchor:"top-left",width:"100%",maxHeigh
 type PageTheme=Pick<Theme,"bg"|"fg"|"bold">;
 const extent=(size:number)=>Number.isFinite(size)?Math.max(1,Math.floor(size)):1;
 
+/** Cabecera baja: una fila, título neutro y solo el control de retorno
+ * resaltado. Recibe límites ya usados por las zonas de clic de cada página. */
+export function paintNocturnoPageChrome(title:string,exit:string,width:number,theme:PageTheme):string{
+ const columns=extent(width),back=visibleWidth(exit)<=columns?exit:"";
+ const offset=columns-visibleWidth(back),lead=offset>1?truncateForTerminal(title,offset-1):"";
+ return theme.bg("customMessageBg",theme.fg("text",theme.bold(lead))+" ".repeat(offset-visibleWidth(lead)))+
+  (back?theme.bg("selectedBg",theme.fg("accent",back)):"");
+}
+
 /** Pi compone la capa sobre el viewport. Las filas vacías también deben ser
  * opacas: maxHeight es sólo un límite, no completa la página por sí mismo. */
 export function renderNocturnoFullPage(lines:readonly string[],columns:number,rows:number,theme:Pick<Theme,"bg">):string[]{
@@ -47,8 +56,7 @@ export function createNocturnoFullPageChoice(options:ChoicePageOptions){
    if(!options.current())return renderNocturnoFullPage([cell(truncateForTerminal(" Contexto cambiado",width),"muted")],width,height,options.theme);
    const exit=width>=22?"[Esc · Volver]":width>=7?"[Salir]":"";
    backOffset=width-visibleWidth(exit);
-   const title=truncateForTerminal(" "+options.title,Math.max(0,backOffset-1));
-   const header=cell(title+" ".repeat(Math.max(0,backOffset-visibleWidth(title)))+exit,"accent",true);
+   const header=paintNocturnoPageChrome(" "+options.title,exit,width,options.theme);
    const page=Math.max(0,height-2);
    if(selected<first)first=selected;
    else if(selected>=first+page)first=selected-page+1;

@@ -276,3 +276,13 @@ foco y atenúa el marco al entrar en otra vista. Conserva el color que Pi
 asigne al nivel de pensamiento, las señales nativas de actividad y consola,
 y la longitud del campo. No usa un fondo propio ni cambia el pegado,
 el cursor, los atajos ni el editor instalado por otra extensión.
+
+**Inspector Grafito** pone el trabajo primero, seguido de Evidencia y
+Entorno, en el lateral ancho. Integraciones empieza plegada y Sesión abre la
+ficha sin repetir modelo ni contexto. «Pendiente de ti» sólo aparece si
+hay una solicitud de cambio de modelo pendiente; el panel no autoriza
+acciones. En estrecho, Panel abre la hoja sin restar ancho al editor.
+
+Las páginas usan una cabecera de una sola línea: título discreto a la
+izquierda y control de retorno a la derecha. Integraciones y Habilidades
+evitan las reglas decorativas para dejar más filas al contenido.

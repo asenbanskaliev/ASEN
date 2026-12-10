@@ -10,11 +10,11 @@ export const NOCTURNO_PANEL_ICON_MIN_COLUMNS=42;
 
 export function layoutNocturnoPanelHeading(input:Readonly<{
  section:AsenPanelSection|"SESIÓN";summary:string;width:number;
- folded?:boolean;leading?:string;
+ folded?:boolean;leading?:string;label?:string;
 }>):Readonly<{title:string;icon:string;gap:string;summary:string}>{
  const width=Number.isSafeInteger(input.width)?Math.max(1,input.width):1;
  const prefix=input.section==="SESIÓN"?"":input.folded?"▸ ":"▾ ";
- const title=truncateForTerminal((input.leading??"")+prefix+input.section,width);
+ const title=truncateForTerminal((input.leading??"")+prefix+(input.label??input.section),width);
  const left=visibleWidth(title),marker=markers[input.section];
  // Dejar sitio útil para los hechos. Nunca truncar primero el título ni
  // emitir un glifo de ancho dudoso en un terminal muy estrecho.

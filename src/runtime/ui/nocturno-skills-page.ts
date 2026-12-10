@@ -3,7 +3,7 @@ import type {Theme} from "@earendil-works/pi-coding-agent";
 import type {KeybindingsManager,TuiMouseEvent,TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {RefreshSkillRegistryResult} from "../../skills/generated-registry.js";
 import {sanitizeTerminalText,truncateForTerminal} from "../responsive-layout.js";
-import {renderNocturnoFullPage} from "./nocturno-full-page.js";
+import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type RegistryView=Pick<RefreshSkillRegistryResult,"entries"|"skipped"|"manualOnlyPaths">;
 const limit=512;
@@ -94,12 +94,11 @@ export function createNocturnoSkillsPage(view:SkillPageView,o:Options){
     const text=o.theme.fg(tone,truncateForTerminal(line,width));
     lines.push(focus?o.theme.bg("selectedBg",text):text);
    };
-   const heading=" Skills · Pi",back=" [Esc Volver]";
-   add(width>=31?heading+" ".repeat(width-heading.length-back.length)+back:heading,"accent");
+   lines.push(paintNocturnoPageChrome(" Skills · Pi",width>=31?"[Esc Volver]":"",width,o.theme));
    if(!o.current()){add(" La sesión ha cambiado.","muted");return renderNocturnoFullPage(lines,width,height,o.theme);}
    add(" Buscar › "+query,"accent");
    if(height>=8)add(" Pi: "+(view.nativeObserved?"observado":"sin lectura")+" · Catálogo: "+(view.catalogObserved?"última lectura":"sin lectura")+(view.limited?" · parcial":""),"muted");
-   const reserved=height>=10?5:height>=6?2:1,body=Math.max(0,height-lines.length-reserved);
+   const reserved=height>=10?4:height>=6?2:1,body=Math.max(0,height-lines.length-reserved);
    start=Math.max(0,Math.min(start,selected),selected-body+1);
    const item=filtered[selected];
    for(const row of filtered.slice(start,start+body)){
@@ -109,7 +108,6 @@ export function createNocturnoSkillsPage(view:SkillPageView,o:Options){
    }
    if(!item)add(" No hay skills que coincidan.","muted");
    if(item&&height>=10){
-    add(" ─────────────────────────────────────","muted");
     add(" "+(item.native?"Ruta Pi: ":"Catálogo: ")+(item.native?.path??(!item.native?item.catalog?.path:undefined)??"desconocida"),"muted");
     add(" "+(item.duplicate&&item.catalog?.path&&item.native?.path!==item.catalog.path?"Ruta catálogo: "+item.catalog.path:item.description||"Sin descripción"),"muted");
     add(canDraft(item)?" Intro/clic deja /skill:… en el borrador.":view.nativeLimited?" Inventario Pi parcial: sólo consultar.":" Sin ruta Pi observada: sólo consultar.","accent");

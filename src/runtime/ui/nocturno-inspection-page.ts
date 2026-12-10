@@ -1,7 +1,7 @@
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import {visibleWidth,wrapTextWithAnsi,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import {truncateForTerminal} from "../responsive-layout.js";
-import {renderNocturnoFullPage} from "./nocturno-full-page.js";
+import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type Tone="text"|"accent"|"muted"|"warning";
 export type InspectionRow=Readonly<{label:string;lines:readonly string[];tone?:Tone;action?:string}>;
@@ -56,9 +56,9 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
   };
   if(closed||!opt.current())return renderNocturnoFullPage([paint(" Contexto cambiado",width,"muted")],width,height,opt.theme);
   const title=" "+page.title+" · solo lectura",exit=width>=22?"[Esc · Volver]":width>=6?"[Esc]":"";
-  const right=width-visibleWidth(exit),label=right>1?truncateForTerminal(title,right-1):"";
+  const right=width-visibleWidth(exit);
   if(exit)hits.push({x:right,end:width,y:0,click:back});
-  const header=paint(label+" ".repeat(right-visibleWidth(label))+exit,width,"accent",true);
+  const header=paintNocturnoPageChrome(title,exit,width,opt.theme);
   if(body<1||width<12)return renderNocturnoFullPage([header],width,height,opt.theme);
   const state=pane(),data=group(),item=data.rows[state.cursor];
   const extent=split?width-split-1:width,activeDetail=state.detail&&!!item;

@@ -70,8 +70,8 @@ test("la capa no desborda ningún tamaño y cancela ante un ámbito obsoleto",()
 test("en ancho amplio se navega junto al detalle y el pie queda fijo al estrechar",()=>{
  const f=fixture();f.setRows(20);
  const cover=f.page.render(105);
- assert.match(cover[2]!,/EXPLORAR +│ +Resumen del inventario/u);
- assert.match(cover[18]!,/^─+$/u);
+ assert.match(cover[1]!,/EXPLORAR +│ +Resumen del inventario/u);
+ assert.doesNotMatch(cover.join("\n"),/^─+$/mu,"El separador ya no ocupa una fila");
  assert.match(cover[19]!,/Intro Abrir/u);
  const toolsRow=cover.findIndex(row=>row.startsWith("   Herramientas"));
  assert.ok(toolsRow>0);

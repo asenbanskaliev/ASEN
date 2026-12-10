@@ -352,7 +352,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(before.sessionId!==owner.sessionId||before.projectId!==owner.projectId||!currentOwner()||ctx.signal?.aborted||signal?.aborted)return false;
     if(validateTarget&&(!await validateTarget()||!currentOwner()||ctx.signal?.aborted||signal?.aborted))return false;
     const approved=await confirmWithAbort(dialogAbort=>{
-     editorialApproval=pending;t11CommandHeader?.refresh();
+     editorialApproval=pending;t11CommandHeader?.refresh();t11Rail?.refresh();
      return ctx.ui.confirm!("Autorizar un cambio de modelo",`Modelo exacto: ${model}\nProyecto autorizado: ${scope.projectId}\n\nEl coste real y su inclusión en la suscripción no están verificados. ¿Autorizas este único intento de continuación con este modelo? No autoriza otros modelos ni intentos posteriores.`,dialogAbort?{signal:dialogAbort}:undefined);
     },dialogSignal);
     const after=await sessionIdentity(ctx);
@@ -360,7 +360,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     return (!validateTarget||await validateTarget())&&currentOwner()&&!ctx.signal?.aborted&&!signal?.aborted;
    }catch{return false;}finally{
     if(fallbackConsentPending===pending)fallbackConsentPending=undefined;
-    if(editorialApproval===pending){editorialApproval=undefined;t11CommandHeader?.refresh();}
+    if(editorialApproval===pending){editorialApproval=undefined;t11CommandHeader?.refresh();t11Rail?.refresh();}
    }
   };
   const agentProviderCredential=dependencies.agentProviderCredential??configuredPiProviderCredential(process.env);
@@ -989,6 +989,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    ctx.ui.setWidget("asen:t11-chrome",lines?.length?lines:undefined,{placement:"belowEditor"});
   };
   let welcomeGeneration=0;
+  let inspectorDefaultSurface=false;
   let composerDiscovery:Readonly<{generation:number;ui:CommandContext["ui"];reason:unknown}>|undefined;
   const clearNocturnoWelcome=(ctx:CommandContext|undefined)=>{
    ++welcomeGeneration;
@@ -1045,7 +1046,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(!startupCurrent())return;
    t11Preset=readAsenAppearance(home()).preset;
    const layout=readT11Layout(home());t11Position=layout.position;t11Density=layout.density;
-   const chrome=readT11Chrome(home());t11Header=chrome.header;t11Surface=chrome.surface;t11FooterPreference=chrome.footer;
+   const chrome=readT11Chrome(home());t11Header=chrome.header;t11Surface=chrome.surface;t11FooterPreference=chrome.footer;inspectorDefaultSurface=chrome.source==="default";
    const preference=permissionDefault();
    permissionSession.initialize(preference.malformed?"normal":preference.mode==="auto"&&
     typeof dependencies.autoPermissionReview!=="function"?"normal":preference.mode,ctx);
@@ -1082,13 +1083,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
         if(paint)lastEditorial=undefined;
         return renderNocturnoCommandBar(commandBarFacts(captureCwd),width,paint?{theme,surface:t11Surface}:{});
        };
-       const openEditorialAction=(action:NocturnoEditorialAction)=>{
+       const openEditorialAction=(action:NocturnoEditorialAction|"session")=>{
         const handler=keymapCommandHandlers.get(action==="profiles"?"asen-profiles":"asen-panel");
         if(!handler||openingNavigation||editorialApproval||action==="profiles"&&agentParentRunActive)return false;
         openingNavigation=true;
         void Promise.resolve().then(()=>{
-         if(fullscreen()&&t11Header==="top"&&editorialAvailable()&&!editorialApproval&&(action==="panel"||!agentParentRunActive))
-          return handler("",ctx);
+         if(fullscreen()&&t11Header==="top"&&editorialAvailable()&&!editorialApproval&&(action!=="profiles"||!agentParentRunActive))
+          return handler(action==="session"?"session":"",ctx);
         }).catch(()=>{
          if(headerCurrent())ctx.ui.notify("No se pudo abrir la vista de ASEN.","error");
         }).finally(()=>{openingNavigation=false;});
@@ -1167,12 +1168,15 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        }):undefined;
        t11ChromeInfo={asenVersion,piVersion:VERSION};t11ChromeTheme=theme;
        t11Rail?.dispose();
-       t11Rail=installAsenNativeRail(tui,theme,()=>t11Snapshot,()=>t11Preset,()=>t11Position,()=>t11Density,undefined,()=>t11Surface,()=>{
+       t11Rail=installAsenNativeRail(tui,theme,()=>t11Snapshot,()=>t11Preset,()=>t11Position,()=>t11Density,undefined,()=>editorialAvailable()&&inspectorDefaultSurface?"tinted":t11Surface,()=>{
         if(!footerOwned||!wantsPanelFooter())return undefined;
         let branch=hostStatusSnapshot?.changes?.branch;
         if(!branch)try{branch=readFooterBranch?.()??undefined;}catch{}
         return {project:captureCwd,...(branch?{branch}:{}),
          ...(hostStatusSnapshot?.hostStatus?{host:hostStatusSnapshot.hostStatus}:{})};
+       },{
+        active:editorialAvailable,needsAttention:()=>!!editorialApproval&&headerCurrent(),
+        openSession:()=>openEditorialAction("session"),
        });
        syncFooter();
        return {
@@ -1941,7 +1945,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const next=await updateT11Chrome(home(),change,{guard:validate,signal:ctx.signal});
     // La preferencia ya es durable; una sesión nueva no recibe el resultado anterior.
     try{validate();}catch{return noTranscript;}
-    t11Header=next.header;t11Surface=next.surface;t11FooterPreference=next.footer;
+    t11Header=next.header;t11Surface=next.surface;t11FooterPreference=next.footer;inspectorDefaultSurface=false;
     publishT11Chrome(ctx);t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true&&hostStatusUI===ctx.ui&&hostStatusSnapshot)presentHostStatus(ctx,hostStatusSnapshot);
     return {...next,source:"saved",scope:"user",note:"Solo presentación; permisos, agentes y modelos sin cambios."};
@@ -2350,6 +2354,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
      return noTranscript;
     };
+    const openSessionDetail=async(facts:NocturnoSessionFacts,guard:()=>void,fromFullscreenPanel=false)=>{
+     guard();
+     if(!canOpenWorkPage()&&!(fromFullscreenPanel&&ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.custom==="function"))
+      return [...renderNocturnoSessionDetail(facts,terminalColumns())];
+     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+     await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+      title:"Sesión ASEN",groups:[{name:"Sesión actual",summary:"Datos observados",empty:"Sin datos",
+       rows:[{label:"Datos observados",lines:renderNocturnoSessionDetail(facts,1000).slice(1)}]}],
+     },{
+      theme,keys,rows:()=>tui.terminal.rows,startInDetail:true,
+      current:()=>{try{guard();return !ctx.signal?.aborted;}catch{return false;}},
+      redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+     }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+     return noTranscript;
+    };
     const readForWorkPage=async()=>{
      try{return await readCurrentManualPanel(ctx);}
      catch{
@@ -2369,7 +2388,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      let profileScope:(()=>void)|undefined;
      try{profileScope=nativeAccessScope(ctx);}catch{/* El panel sigue disponible; no ofrece esta consulta sin ámbito. */}
      let nativePanel:ReturnType<typeof createNativeWorkPanel>|undefined;
-     let modalGitGeneration=0,modalInvalid=0,modalLocal=0,modalChild=0;
+     let modalGitGeneration=0,modalInvalid=0,modalLocal=0,modalChild=0,modalFullscreen=false;
      let action:unknown;
      // Pi owns the global editor/layout. This temporary sheet reserves the
      // bottom rows through its overlay margin, including after a resize.
@@ -2377,6 +2396,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      try{
       action=await ctx.ui.custom((tui:{mode?:string;terminal?:{rows?:number};requestRender:()=>void},_theme:Pick<Theme,"fg"|"bg"|"bold">|undefined,bindings:Pick<KeybindingsManager,"matches">|undefined,done:(value:unknown)=>void)=>{
        const close=()=>done(undefined);
+       modalFullscreen=VERSION==="1.8.0"&&tui.mode==="fullscreen";
        nativePanel=createNativeWorkPanel(snapshot,{
         requestRender:()=>tui.requestRender(),close,
         openChanges:()=>done(VERSION==="1.8.0"&&tui.mode==="fullscreen"?"ASEN_OPEN_CHANGES_PAGE":"ASEN_OPEN_CHANGES_VIEW"),
@@ -2467,7 +2487,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       try{
        profileScope();const facts=describeNocturnoSession(ctx,snapshot);profileScope();
        bindPublicationGuard(profileScope);
-       return [...renderNocturnoSessionDetail(facts,terminalColumns())];
+       return openSessionDetail(facts,profileScope,modalFullscreen);
       }catch{return ["ASEN: la sesión cambió; no se mostró su detalle."];}
      }
      if(action==="ASEN_INSPECT_PROFILES"&&profileScope){
@@ -2518,7 +2538,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(view==="STATUS")return [renderAsenStatusLine(snapshot,width)];
     if(view==="SESSION"){
      assertCurrent();bindPublicationGuard(assertCurrent);
-     return [...renderNocturnoSessionDetail(describeNocturnoSession(ctx,snapshot),width)];
+     return openSessionDetail(describeNocturnoSession(ctx,snapshot),assertCurrent);
     }
     return [...renderAsenPanel(snapshot,width)];
    }},true);

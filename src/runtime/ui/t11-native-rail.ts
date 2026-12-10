@@ -16,6 +16,10 @@ import type {T11Position,T11Density} from "./t11-layout-settings.js";
 export const ASEN_RAIL_BREAKPOINT=140;
 export const ASEN_RAIL_WIDTH=50;
 export const ASEN_RAIL_GAP=3;
+const INSPECTOR_SECTIONS=["TODOS","AGENTS","JOBS","CHANGES","REVIEW","INTEGRATIONS"] as const;
+const INSPECTOR_LABELS={TODOS:"Plan",AGENTS:"Agentes",JOBS:"Trabajos",CHANGES:"Cambios",REVIEW:"Revisión",INTEGRATIONS:"Integraciones"} as const;
+const INSPECTOR_GROUPS:Partial<Record<AsenPanelSection,string>>={TODOS:"TRABAJO",CHANGES:"EVIDENCIA",INTEGRATIONS:"ENTORNO"};
+interface InspectorRail{active:()=>boolean;needsAttention:()=>boolean;openSession:()=>void}
 const NODE=Symbol.for("@earendil-works/pi-tui/layout-node");
 type LayoutNode={type:string;gap?:number;align?:"stretch"|"start"|"center"|"end";entries?:unknown[]};
 type Root=Component&Record<symbol,unknown>;
@@ -42,7 +46,8 @@ export function installAsenNativeRail(
  readPosition:()=>T11Position=()=>"auto",readDensity:()=>T11Density=()=>"comfortable",
  keybindings:Pick<KeybindingsManager,"matches">=getKeybindings(),
  readSurface:()=>T11Surface=()=>"transparent",
- readSession:()=>NocturnoSessionFacts|undefined=()=>undefined
+ readSession:()=>NocturnoSessionFacts|undefined=()=>undefined,
+ inspector?:InspectorRail
 ):AsenRailHandle{
  const host=tui as Host;
  let closed=false,originalRoot:Root|undefined,originalNode:(()=>LayoutNode)|undefined;
@@ -51,8 +56,11 @@ export function installAsenNativeRail(
 
  // El lateral no crea un segundo gestor de datos. Conserva solo selección y plegado.
  const folded=new Set<AsenPanelSection>();
- const sections=[...ASEN_PANEL_SECTIONS];
- let selected=0,focusWas:Component|null=null,ownsFocus=false,renderedHeadings=new Map<number,AsenPanelSection>();
+ const sectionOrder=():readonly AsenPanelSection[]=>inspector?.active()?INSPECTOR_SECTIONS:ASEN_PANEL_SECTIONS;
+ let selected:AsenPanelSection="TODOS",sessionEntry=-1;
+ let inspectorExpandedIntegration=false;
+
+ let focusWas:Component|null=null,ownsFocus=false,renderedHeadings=new Map<number,AsenPanelSection>();
  const focusHost=tui as TUI&{getFocusedComponent?:()=>Component|null};
  const releaseFocus=()=>{
   if(!ownsFocus)return;
@@ -67,6 +75,12 @@ export function installAsenNativeRail(
  };
  const unavailable:AsenPanelSnapshot={todos:[],agents:[],jobs:[],activityUnavailable:true};
  let basis:AsenPanelSnapshot|undefined,editorial:ReturnType<typeof projectAsenEditorialRail>=[];
+ const toggle=(section:AsenPanelSection)=>{
+  if(section==="INTEGRATIONS"&&inspector?.active()){
+   inspectorExpandedIntegration=!inspectorExpandedIntegration;return;
+  }
+  if(folded.has(section))folded.delete(section);else folded.add(section);
+ };
  const content:Component={
   render(width:number):string[]{
    const cols=Math.max(12,Math.min(1000,Math.floor(width)-2));
@@ -86,15 +100,25 @@ export function installAsenNativeRail(
     return theme.bg("customMessageBg",line)+(padding?theme.bg("customMessageBg",padding):"");
    };
    const paintFact=(fact:EditorialRailRow)=>paintRow(theme.fg(fact.tone,truncateForTerminal("  "+fact.text,cols)));
+   const editorialMode=inspector?.active()===true;
+   sessionEntry=-1;
    if(density==="comfortable")rows.push(paintRow(""));
-   for(const group of editorial){
-    const collapsed=folded.has(group.section);
-    const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&group.section===sections[selected];
-    const heading=layoutNocturnoPanelHeading({section:group.section,summary:group.summary.text,width:cols,
-     folded:collapsed,...(highlighted?{leading:"> "}:{})});
-    if(group.section==="CHANGES"&&density==="comfortable")rows.push(paintRow(""));
+   if(editorialMode&&inspector?.needsAttention()){
+    rows.push(paintRow(theme.fg("warning",theme.bold("PENDIENTE DE TI"))));
+    rows.push(paintRow(theme.fg("warning","  Revisar cambio de modelo")));
+   }
+   for(const section of sectionOrder()){
+    const group=editorial.find(entry=>entry.section===section);
+    if(!group)continue;
+    const collapsed=folded.has(section)||(editorialMode&&section==="INTEGRATIONS"&&!inspectorExpandedIntegration);
+    const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&section===selected;
+    const heading=layoutNocturnoPanelHeading({section,summary:group.summary.text,width:cols,
+     folded:collapsed,...(editorialMode?{label:INSPECTOR_LABELS[section]}:{}),...(highlighted?{leading:"> "}:{})});
+    const groupLabel=editorialMode?INSPECTOR_GROUPS[section]:undefined;
+    if(groupLabel)rows.push(paintRow(theme.fg("muted",theme.bold(groupLabel))));
+    else if(!editorialMode&&group.section==="CHANGES"&&density==="comfortable")rows.push(paintRow(""));
     renderedHeadings.set(rows.length,group.section);
-    rows.push(paintRow(theme.fg("accent",theme.bold(heading.title))+
+    rows.push(paintRow(theme.fg(editorialMode&&!highlighted?"text":"accent",theme.bold(heading.title))+
      (heading.icon?theme.fg("muted",heading.icon):"")+heading.gap+
      (heading.summary?theme.fg(group.summary.tone,heading.summary):"")));
     if(collapsed||density==="minimal")continue;
@@ -104,7 +128,10 @@ export function installAsenNativeRail(
     if(group.rows.length>shown)rows.push(paintFact({text:"… "+(group.rows.length-shown)+" más",tone:"muted"}));
    }
    const session=readSession();
-   if(session){
+   if(editorialMode){
+    sessionEntry=rows.length;
+    rows.push(paintRow(theme.fg("accent","  Sesión ›")));
+   }else if(session){
     if(density==="comfortable")rows.push(paintRow(""));
     const heading=renderNocturnoSessionRail(session,cols,true)[0]!;
     const icon=nocturnoSessionMarker(cols,visibleWidth(heading));
@@ -114,13 +141,17 @@ export function installAsenNativeRail(
    return rows;
   },
   handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
-   if(!eligible()||event.type!=="press"||event.button!=="left")return;
+   if(!eligible()||event.button!=="left")return;
+   if(inspector?.active()&&sessionEntry>=0&&event.y===sessionEntry&&event.x>=2&&event.x<13){
+    if(event.type==="click")inspector.openSession();
+    return event.type==="press"||event.type==="click"?{handled:true}:undefined;
+   }
+   if(event.type!=="press")return;
    // En Pi 1.2 la coordenada es local al hijo dentro de ScrollView; ya
    // incluye el desplazamiento del contenido. No se usa screenY absoluto.
    const section=renderedHeadings.get(event.y);
    if(section===undefined)return;
-   selected=sections.indexOf(section);
-   if(folded.has(section))folded.delete(section);else folded.add(section);
+   selected=section;toggle(section);
    const focusAvailable=typeof focusHost.getFocusedComponent==="function";
    if(focusAvailable&&!ownsFocus){
     focusWas=focusHost.getFocusedComponent!();
@@ -140,17 +171,16 @@ export function installAsenNativeRail(
    if(data==="q"||matches("tui.select.cancel")){
     releaseFocus();try{tui.requestRender();}catch{}return;
    }
+   const sections=sectionOrder(),index=sections.indexOf(selected);
    if(matches("tui.input.tab")||matches("tui.select.down")||data==="j")
-    selected=(selected+1)%sections.length;
+    selected=sections[(index+1)%sections.length]!;
    else if(matches("tui.select.up")||data==="k")
-    selected=(selected+sections.length-1)%sections.length;
-   else if(data===" "||matches("tui.select.confirm")){
-    const section=sections[selected]!;
-    if(folded.has(section))folded.delete(section);else folded.add(section);
-   }else return; // No se interpreta una orden para ejecutar agentes.
+    selected=sections[(index+sections.length-1)%sections.length]!;
+   else if(data===" "||matches("tui.select.confirm"))toggle(selected);
+   else return; // No se interpreta una orden para ejecutar agentes.
    // Si la sección seleccionada queda fuera del panel visible, hacerla visible
    // usando el desplazamiento propio de ScrollView, nunca el de la conversación.
-   const row=[...renderedHeadings].find(([,section])=>section===sections[selected])?.[0];
+   const row=[...renderedHeadings].find(([,section])=>section===selected)?.[0];
    if(row!==undefined&&scroll.viewportHeight>0){
     const top=scroll.scrollTop,bottom=top+scroll.viewportHeight;
     if(row<top)scroll.scrollTo(row,{disableFollow:true});
@@ -218,5 +248,5 @@ export function installAsenNativeRail(
  // propietarios y cerrar el temporizador al terminar la sesión.
  rebindTimer=setInterval(sync,100);
  rebindTimer.unref?.();
- return {hostSupported,pointerAvailable:()=>!closed&&host.mode==="fullscreen",active,sync,refresh,selectedSection:()=>sections[selected]!,collapsedSections:()=>[...folded],dispose};
+ return {hostSupported,pointerAvailable:()=>!closed&&host.mode==="fullscreen",active,sync,refresh,selectedSection:()=>selected,collapsedSections:()=>[...folded,...(inspector?.active()&&!inspectorExpandedIntegration&&!folded.has("INTEGRATIONS")?["INTEGRATIONS" as const]:[])],dispose};
 }

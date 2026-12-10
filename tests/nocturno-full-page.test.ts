@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {visibleWidth} from "@earendil-works/pi-tui";
-import {createNocturnoFullPageChoice,renderNocturnoFullPage} from "../src/runtime/ui/nocturno-full-page.js";
+import {createNocturnoFullPageChoice,paintNocturnoPageChrome,renderNocturnoFullPage} from "../src/runtime/ui/nocturno-full-page.js";
 
 const theme={
  bg:(_:string,s:string)=>"\x1b[48;2;23;28;40m"+s+"\x1b[49m",
@@ -30,4 +30,14 @@ test("La selección sólo confirma filas dibujadas y el contexto vigente",()=>{
  assert.match(page.render(42)[1]!,/Perfil B/u);
  current=false;page.handleInput("intro");
  assert.deepEqual(values,[undefined]);
+});
+
+test("Cabecera baja: no añade filas y la zona de retorno coincide con el borde",()=>{
+ for(const width of [12,22,42,58,105,160]){
+  const exit=width<22?"[Esc]":"[Esc · Volver]";
+  const line=paintNocturnoPageChrome(" Memoria · revisión 長 👩‍💻",exit,width,theme);
+  assert.equal(visibleWidth(line),width);
+  assert.doesNotMatch(line,/\n/u);
+  assert.ok(line.endsWith(theme.bg("selectedBg",theme.fg("accent",exit))));
+ }
 });

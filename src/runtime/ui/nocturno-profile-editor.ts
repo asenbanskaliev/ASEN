@@ -1,3 +1,4 @@
+import {paintNocturnoPageChrome} from "./nocturno-full-page.js";
 import {visibleWidth} from "@earendil-works/pi-tui";
 import type {KeybindingsManager,TuiMouseEvent,TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {Theme} from "@earendil-works/pi-coding-agent";
@@ -92,8 +93,7 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   const back=width>=38?"[Esc · Volver]":width>=24?"[Volver]":"";
   const backOffset=width-visibleWidth(back);
   const titleText=" Perfiles / Editar"+(wide?"  /  "+location:"");
-  const title=paint(titleText,"accent",true,false,width-(back?visibleWidth(back)+1:0))+
-   (back?paint(" "+back,"accent",false,false,visibleWidth(back)+1):"");
+  const title=paintNocturnoPageChrome(titleText,back,width,theme);
   if(back)hits.push({y:0,from:backOffset,to:width,select:()=>{
    if(picker){closePicker();options.render();}else finish(false);
   }});

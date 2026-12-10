@@ -80,7 +80,7 @@ export default function(pi){
  const hasForeign=()=>footer().includes("AVISO externo del fixture");
  const statusFooter=value=>child.write("/asen-customize footer "+value+"\r");
  await wait(()=>existsSync(ready),"Pi no llegó a session_start",20_000);
- await wait(()=>frame.find("SESIÓN · demo")?.x>105&&hasForeign()&&!hasNative(),"No se trasladó el pie informativo al lateral");
+ await wait(()=>frame.find("Sesión ›")?.x>105&&hasForeign()&&!hasNative(),"No se trasladó el pie informativo al lateral");
  assert.doesNotMatch(footer(),/hijos no disponibles|\/asen-panel/u,"El pie no repite diagnóstico rutinario ni el acceso del panel");
  events.push("pi18-sesion-en-lateral-y-aviso-ajeno-visible");
  child.write("/asen-mode yolo\r");
@@ -106,12 +106,12 @@ export default function(pi){
  },"Auto no preservó el pie y aviso externos en el nuevo frame");
  events.push("auto-con-tercero-no-sustituye");
  statusFooter("panel");
- await wait(()=>frame.find("SESIÓN · demo")?.x>105&&hasForeign()&&!hasNative(),"No se restauró la preferencia del panel");
+ await wait(()=>frame.find("Sesión ›")?.x>105&&hasForeign()&&!hasNative(),"No se restauró la preferencia del panel");
 
  child.write("borrador-ASEN$");await draft("borrador-ASEN$");
  child.write("\x1b[D");await delay(140);
  frame.resize(58,32);child.resize(58,32);
- await wait(()=>!frame.find("SESIÓN · demo")&&hasForeign()&&!hasNative(),"La terminal angosta perdió el aviso o dibujó un lateral falso");
+ await wait(()=>!frame.find("Sesión ›")&&hasForeign()&&!hasNative(),"La terminal angosta perdió el aviso o dibujó un lateral falso");
  child.write("\x1bw");
  await wait(()=>frame.find("[s Sesión]"),"No aparece la acción Sesión en la hoja angosta");
  child.write("s");
@@ -120,6 +120,7 @@ export default function(pi){
  assert.ok(frame.lines().some(line=>/Contexto: (?:\?|\d+%)\/128K/u.test(line)),
   "La ventana de contexto del detalle debe mostrarse como 128K");
  assert.ok(!frame.find("Coste informado"),"La sesión sin modelo no tiene factura ni coste observado");
+ child.write("\x1b");await wait(()=>!frame.find("Sesión ASEN · solo lectura"),"Esc no devolvió el editor desde Sesión");
  child.write("Z");await draft("borrador-ASENZ$");
  events.push("sesion-angosta-teclado-restaura-borrador");
  assert.equal(git("rev-parse","HEAD"),head);assert.equal(git("status","--porcelain=v1"),"");

@@ -1,3 +1,4 @@
+import {paintNocturnoPageChrome} from "./nocturno-full-page.js";
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import {visibleWidth,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import {truncateForTerminal} from "../responsive-layout.js";
@@ -49,20 +50,19 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
   const bindingLine=(title:string)=>{
    const len=visibleWidth(backLabel);
    if(len>width)return paint(backLabel,"accent",true,true);
-   const lead=width>=len+16?truncateForTerminal(title,width-len-2):"";
    hits.push({x:width-len,end:width,y:0,click:back});
-   return paint(lead+" ".repeat(Math.max(0,width-visibleWidth(lead)-len))+backLabel,"accent",true,true);
+   return paintNocturnoPageChrome(title,backLabel,width,options.theme);
   };
   const heading=bindingLine(section?` Integraciones / ${INTEGRATION_DESTINATIONS[section]}`:" Integraciones");
   if(height<4||width<14)return [heading];
   const showGuide=height>=7;
   const pinned=(body:string[],footer:string):string[]=>{
    if(!showGuide)return body;
-   return [...body,...Array.from({length:Math.max(0,height-2-body.length)},()=>""),paint("─".repeat(width),"muted"),paint(footer,"muted")];
+   return [...body,...Array.from({length:Math.max(0,height-1-body.length)},()=>""),paint(footer,"muted")];
   };
   const help=section?" ↑↓ Desplazar · Tab Cambiar sección · Esc Atrás":" ↑↓ Elegir · Intro Abrir · Esc Volver";
   if(width>=SPLIT_MIN_WIDTH&&height>=12){
-   bodyRows=height-4;
+   bodyRows=height-2;
    const contentWidth=width-NAV_WIDTH-1;
    const main=(s:string,tone:"text"|"accent"|"muted"="text",strong=false)=>paint(" "+s,tone,strong,false,contentWidth);
    const pane:string[]=[];
@@ -82,18 +82,17 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    for(const [index,destination] of SECTIONS.entries()){
     const active=index===selection;
     nav.push(side((active?"› ":"  ")+INTEGRATION_DESTINATIONS[destination],active));
-    hits.push({x:0,end:NAV_WIDTH,y:index+4,click:()=>open(destination)});
+    hits.push({x:0,end:NAV_WIDTH,y:index+3,click:()=>open(destination)});
    }
    const separator=paint("│","muted",false,false,1);
    const body=Array.from({length:bodyRows},(_,index)=>
     (nav[index]??side(""))+separator+(pane[index]??main("")));
-   return pinned([heading,"",...body],section&&limit?`${help} · ${scroll+1} de ${limit+1}`:help);
+   return pinned([heading,...body],section&&limit?`${help} · ${scroll+1} de ${limit+1}`:help);
   }
   if(!section){
-   bodyRows=Math.max(1,height-(height>=7?5:3));
+   bodyRows=Math.max(1,height-(height>=7?3:2));
    const start=Math.min(Math.max(0,selection-bodyRows+1),Math.max(0,SECTIONS.length-bodyRows));
    const top=[heading,paint(" Inventario local · Conexión: sin verificar","muted")];
-   if(height>=7)top.push("");
    for(const [index,destination] of SECTIONS.entries()){
     if(index<start||index>=start+bodyRows)continue;
     const active=index===selection,label=INTEGRATION_DESTINATIONS[destination];
@@ -106,9 +105,9 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
   }
   const [disclaimer,...rest]=detailBySection[section];
   const detail=rest.filter(Boolean);
-  bodyRows=Math.max(1,height-(showGuide?5:3));
+  bodyRows=Math.max(1,height-(showGuide?3:2));
   limit=Math.max(0,detail.length-bodyRows);scroll=Math.min(limit,scroll);
-  return pinned([heading,paint(" "+disclaimer,"muted"),"",
+  return pinned([heading,paint(" "+disclaimer,"muted"),
    ...detail.slice(scroll,scroll+bodyRows).map(row=>paint("  "+row,row.startsWith("  ")?"muted":"text"))],
    limit?`${help} · ${scroll+1}–${Math.min(detail.length,scroll+bodyRows)} de ${detail.length}`:help);
  };

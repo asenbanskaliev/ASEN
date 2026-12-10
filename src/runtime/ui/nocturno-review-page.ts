@@ -5,7 +5,7 @@ import {sameWorkspaceIdentityPath} from "../workspace-store.js";
 import {sanitizeTerminalText,truncateForTerminal} from "../responsive-layout.js";
 import type {TaskAgentLink} from "../agents/task-agent-link-store.js";
 import {derivePanelReview,type AsenPanelSnapshot} from "./ide-panel.js";
-import {renderNocturnoFullPage} from "./nocturno-full-page.js";
+import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type Result=Readonly<{title:string;id:string;candidate?:string;role?:string;verdict?:"pass"|"fail";evidence?:readonly string[]}>;
 type Review=Readonly<{items:readonly Result[];partial:boolean;pending?:number;childPending?:number;childPartial:boolean}>;
@@ -77,9 +77,9 @@ export function createNocturnoReviewPage(review:Review,opt:Options){
   };
   if(closed||!opt.current())return renderNocturnoFullPage([cell(" Revisión · contexto cambiado",width,"muted")],width,height,opt.theme);
   const exit=width>=22?"[Esc · Volver]":width>=6?"[Esc]":"";
-  const right=width-visibleWidth(exit),title=truncateForTerminal(" Revisión · solo lectura",Math.max(0,right-1));
+  const right=width-visibleWidth(exit);
   if(exit)hits.push({x:right,end:width,y:0,click:back});
-  const header=cell(title+" ".repeat(right-visibleWidth(title))+exit,width,"accent",true);
+  const header=paintNocturnoPageChrome(" Revisión · solo lectura",exit,width,opt.theme);
   if(body<1||width<12)return renderNocturnoFullPage([header],width,height,opt.theme);
   if(cursor<first)first=cursor;
   else if(cursor>=first+body)first=cursor-body+1;

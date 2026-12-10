@@ -1,7 +1,7 @@
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import {visibleWidth,wrapTextWithAnsi,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import {truncateForTerminal} from "../responsive-layout.js";
-import {renderNocturnoFullPage} from "./nocturno-full-page.js";
+import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 const fields=[
  {id:"appearance",label:"Apariencia",help:"Elige cuánta información muestra el espacio de trabajo.",values:[["light","Ligera"],["neutral","Neutra"],["power","Completa"]]},
@@ -88,9 +88,9 @@ export function createNocturnoSettingsPage(options:Options){
   const isSmall=width<12||height<5;
   const split=width>=100&&height>=12?Math.min(49,Math.floor(width*.46)):0;
   const exit=stage==="saving"?"":width>=22?"[Esc · Volver]":width>=6?"[Esc]":"";
-  const right=width-visibleWidth(exit),title=right>1?truncateForTerminal(" Ajustes · Apariencia",right-1):"";
+  const right=width-visibleWidth(exit);
   if(exit)hits.push({x:right,end:width,y:0,click:back});
-  const header=paint(title+" ".repeat(right-visibleWidth(title))+exit,width,"accent",true);
+  const header=paintNocturnoPageChrome(" Ajustes · Apariencia",exit,width,options.theme);
   if(isSmall)return renderNocturnoFullPage([header],width,height,options.theme);
   const {label,values,help}=field(),setting=currentValue();
   const saved=fieldValue(field(),setting.value);

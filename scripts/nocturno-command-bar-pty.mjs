@@ -116,7 +116,7 @@ export default function(pi){
   await wait(()=>frame.find("¿Qué quieres hacer?"),"No se dibujó la bienvenida tras /new");
   await wait(()=>frame.find("› Mensaje"),"No se recuperó el compositor de Grafito tras /new");
   events.push("grafito-conserva-marco-en-new");
-  await wait(()=>frame.find("▾ TODOS")&&frame.find("▾ AGENTS"),"No apareció el lateral real a 160 columnas");
+  await wait(()=>frame.find("▾ Plan")&&frame.find("▾ Agentes")&&frame.find("EVIDENCIA")&&frame.find("▸ Integraciones"),"No apareció el lateral real a 160 columnas");
   child.write(draftText);
   await draft(draftText);
   await wait(()=>frame.find(draftText),"No se dibujó el borrador a 160 columnas");

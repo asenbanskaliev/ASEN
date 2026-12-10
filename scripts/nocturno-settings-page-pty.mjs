@@ -79,7 +79,7 @@ export default function(pi){
  const choose=(button,x,y,end)=>child.write("\x1b[<"+button+";"+x+";"+y+end);
  const click=async point=>{choose(0,point.x+1,point.y,"M");await delay(80);choose(0,point.x+1,point.y,"m");};
  const hasNative=()=>/\/128k \(auto\)/u.test(frame.lines().slice(-5).join("\n"));
- await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&(frame.find("Contexto")?.y===1||frame.find("Ctx ")?.y===1)&&!hasNative(),"No inició ASEN con el pie trasladado",20_000);
+ await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&frame.find("Conductor")?.y===1&&!hasNative(),"No inició ASEN con el pie trasladado",20_000);
  const settingsBefore=readFileSync(settings,"utf8"); // Pi puede registrar su versión al arrancar.
  child.write("/asen-customize\r");
  await wait(()=>frame.find("Ajustes · Apariencia")?.y===1&&frame.find("Posición del panel")&&frame.find("Intro Abrir")?.y===32,
@@ -147,7 +147,7 @@ export default function(pi){
  await wait(()=>hasNative(),"Retirar la cabecera ASEN no devolvió el pie nativo");
  events.push("retirar-cabecera-devuelve-pie-propio");
  child.write("/new\r");
- await wait(()=>frame.find("New session started")&&frame.find("Ctx ")&&!hasNative(),"La sesión nueva no volvió a vincular el pie");
+ await wait(()=>frame.find("New session started")&&frame.find("Conductor")&&!hasNative(),"La sesión nueva no volvió a vincular el pie");
  child.write("/nocturno-prueba-retirar-cabecera externa\r");
  await wait(()=>frame.find("Pie externo observado")&&!hasNative(),"Retirar cabecera sobreescribió el pie de terceros");
  events.push("retirar-cabecera-preserva-pie-ajeno");

@@ -2,7 +2,7 @@ import type {Theme} from "@earendil-works/pi-coding-agent";
 import {visibleWidth,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import {truncateForTerminal} from "../responsive-layout.js";
 import {parseNumberedDiff,printNumberedDiffRow} from "./nocturno-numbered-diff.js";
-import {renderNocturnoFullPage} from "./nocturno-full-page.js";
+import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type Options={
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
@@ -57,9 +57,9 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   if(closed||!opt.current())return renderNocturnoFullPage([cell(" Cambios · contexto cambiado",width,"muted")],width,height,opt.theme);
   const backLabel=width>=20?"[Esc · Volver]":width>=6?"[Esc]":"";
   const right=width-visibleWidth(backLabel);
-  const title=truncateForTerminal(" Cambios · solo lectura",Math.max(0,right-1));
+
   if(backLabel)hits.push({x:right,end:width,y:0,run:back});
-  const header=cell(title+" ".repeat(right-visibleWidth(title))+backLabel,width,"accent");
+  const header=paintNocturnoPageChrome(" Cambios · solo lectura",backLabel,width,opt.theme);
   if(height<4||width<12)return renderNocturnoFullPage([header],width,height,opt.theme);
   if(selected<first)first=selected;
   else if(selected>=first+body)first=selected-body+1;

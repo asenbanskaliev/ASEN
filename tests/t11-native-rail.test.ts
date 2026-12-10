@@ -373,3 +373,25 @@ test("El bloque Sesión tintado reserva todas las celdas también con fg y bold 
  assert.match(rows[1]!,/Ruta …\/agenda\/turno/u);
  rail.dispose();
 });
+
+test("Inspector Grafito ordena el trabajo, mantiene Entorno plegado y sólo anuncia decisiones reales",()=>{
+ const f=host();let needs=false,session=0;
+ const h=installAsenNativeRail(f.ui,fakeTheme,()=>snapshot,
+  undefined,undefined,undefined,undefined,undefined,undefined,{
+   active:()=>true,needsAttention:()=>needs,openSession:()=>{session++;},
+  });
+ const inner=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const shown=()=>inner.render(50).join("\n");
+ const idle=shown();
+ assert.match(idle,/TRABAJO[\s\S]*▾ Plan[\s\S]*▾ Agentes[\s\S]*▾ Trabajos[\s\S]*EVIDENCIA[\s\S]*▾ Cambios[\s\S]*ENTORNO[\s\S]*▸ Integraciones/u);
+ assert.doesNotMatch(idle,/PENDIENTE DE TI|Revisar cambio de modelo/u);
+ needs=true;
+ const yes=shown();
+ assert.match(yes,/PENDIENTE DE TI[\s\S]*Revisar cambio de modelo[\s\S]*TRABAJO/u);
+ const y=yes.split("\n").findIndex((line:string)=>line.includes("Sesión"));
+ inner.handleMouse({type:"press",button:"left",y,x:5});
+ assert.equal(session,0);
+ inner.handleMouse({type:"click",button:"left",y,x:5});
+ assert.equal(session,1);
+ h.dispose();
+});

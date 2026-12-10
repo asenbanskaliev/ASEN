@@ -88,18 +88,18 @@ try{
  const click=async(x,y)=>{send(0,x,y,"M");await delay(80);send(0,x,y,"m");};
  let entry;
  if(mode==="mouse"){
-  await wait(()=>frame.find("▾ TODOS")&&frame.find("▾ AGENTS"),
+  await wait(()=>frame.find("▾ Plan")&&frame.find("▾ Agentes"),
    "No aparecieron las secciones del lateral en el arranque fullscreen a 160 columnas");
-  await wait(()=>frame.find("▾ TODOS ≡")&&frame.find("▾ AGENTS ◇"),
+  await wait(()=>frame.find("▾ Plan ≡")&&frame.find("▾ Agentes ◇"),
    "Los iconos del lateral no conservaron los títulos visibles");
   events.push("lateral-visible-a-160");
   const shrunk=frame.mark();resize(105,42);
-  await wait(()=>frame.find("[Panel]",shrunk)?.y>20&&!frame.find("▾ TODOS")&&!frame.find("▾ AGENTS"),
+  await wait(()=>frame.find("[Panel]",shrunk)?.y>20&&!frame.find("▾ Plan")&&!frame.find("▾ Agentes"),
    "No se observó el botón junto al editor sin lateral al estrechar la terminal");
   entry=frame.find("[Panel]",shrunk);
   assert.ok(entry&&entry.y>20,"El acceso visible debe estar junto al editor");
-  assert.equal(frame.find("▾ TODOS"),undefined);
-  assert.equal(frame.find("▾ AGENTS"),undefined);
+  assert.equal(frame.find("▾ Plan"),undefined);
+  assert.equal(frame.find("▾ Agentes"),undefined);
   events.push("sin-lateral-a-105");
  }
  const openedFrom=screen.length,openedFrame=frame?.mark();
