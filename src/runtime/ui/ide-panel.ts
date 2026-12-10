@@ -246,13 +246,31 @@ export function renderAsenPanelSection(snapshot:AsenPanelSnapshot,section:AsenPa
  }
  return Object.freeze(out.map(value=>fit("  "+value,width)));
 }
+/** Resumen del lateral: inventario observado, no prueba de conexión. */
+function renderIntegrationPanelSummary(snapshot:AsenPanelSnapshot,width:number):readonly string[]{
+ const inspection=snapshot.integrationInspection;
+ const summarize=(inventory:NonNullable<AsenPanelSnapshot["integrationInspection"]>["commands"])=>{
+  if(inventory.state==="unavailable")return "?";
+  if(inventory.state==="empty")return "0";
+  if(inventory.limited&&!inventory.entries.length)return "parcial";
+  return (inventory.limited?"≥":"")+inventory.entries.length;
+ };
+ const summary=inspection
+  ?`Comandos: ${summarize(inspection.commands)} · Herram.: ${summarize(inspection.tools)}`
+  :snapshot.integrationStates?.length?"Integraciones reportadas":"Inventario sin observar";
+ const detail=width>=32?"Ver detalle · /asen-integrations":"/asen-integrations";
+ return Object.freeze([fit("  "+summary,width),fit(width>=20?"  "+detail:detail,width)]);
+}
+function renderPanelOverviewSection(snapshot:AsenPanelSnapshot,section:AsenPanelSection,width:number,detail:boolean){
+ return section==="INTEGRATIONS"?renderIntegrationPanelSummary(snapshot,width):renderAsenPanelSection(snapshot,section,width,detail);
+}
 export function renderAsenPanel(snapshot:AsenPanelSnapshot,width=72,collapsed:readonly AsenPanelSection[]=[],detail=false):readonly string[]{
  if(!Number.isSafeInteger(width)||width<12||width>1000)throw new Error("Invalid ASEN panel width");
  const lines:string[]=[];
  for(const section of ASEN_PANEL_SECTIONS){
   const open=!collapsed.includes(section);
   lines.push(fit((open?"▾ ":"▸ ")+section+" · "+count(snapshot,section),width));
-  if(open)lines.push(...renderAsenPanelSection(snapshot,section,width,detail));
+  if(open)lines.push(...renderPanelOverviewSection(snapshot,section,width,detail));
  }
  return Object.freeze(lines);
 }
@@ -273,7 +291,7 @@ export function renderAsenPanelWithLayout(snapshot:AsenPanelSnapshot,width=72,co
   const open=!collapsed.includes(section);
   const start=lines.length;
   lines.push(fit((open?"▾ ":"▸ ")+section+" · "+count(snapshot,section),width));
-  if(open)lines.push(...renderAsenPanelSection(snapshot,section,width,detail));
+  if(open)lines.push(...renderPanelOverviewSection(snapshot,section,width,detail));
   groups.push({section,start,end:lines.length});
  }
  return Object.freeze({lines:Object.freeze(lines),groups:Object.freeze(groups),loose:Object.freeze(loose)});

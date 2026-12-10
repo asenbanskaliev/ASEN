@@ -151,3 +151,8 @@ Gentle Shell construyó un **automóvil de lujo con pantallas gigantes, tapizado
 ASEN construyó un **monoplaza de Fórmula 1**: chasis ultraligero de fibra de carbono, motor de precisión milimétrica, telemetría matemática exacta y frenos de seguridad inviolables.
 
 Con la integración de los 9 puntos de optimización y la adopción de las 4 leyes sistémicas, ASEN se consolida como la herramienta de desarrollo asistido por IA más rápida, económica, rigurosa y placentera para cualquier desarrollador profesional.
+
+
+### Panel nativo
+
+El [panel nativo de Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell/blob/main/docs/gentle-shell.md) funciona como una columna lateral cuando Pi permite componer el árbol en pantalla completa y hay ancho, y como una hoja a demanda cuando no lo hay. Es una referencia de organización y controles para [Nocturno](rediseño-nativo-pi.md), no una dependencia de ejecución ni una afirmación de paridad con su app de escritorio.

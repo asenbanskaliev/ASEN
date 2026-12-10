@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
+import {rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -8,6 +9,7 @@ import {setTimeout as delay} from "node:timers/promises";
 import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 import {requestGracefulPtyExit} from "./t10-pty-shutdown.mjs";
+import {createPtyScreen} from "./pi-pty-screen-cells.mjs";
 
 const [host,mode,...extra]=process.argv.slice(2);
 assert.ok(host&&["mouse","keyboard"].includes(mode)&&!extra.length,
@@ -31,21 +33,16 @@ const bytes=JSON.stringify({schema:"asen.runtime-profiles/v1",active:"Inicial",
  profiles:[{name:"Inicial",routes:{}},{name:"Temporal",routes:{}}]})+"\n";
 const strip=text=>text.replace(/\x1b\][^\x07]*\x07/gu,"").replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"");
 const label="[p Perfiles]",returnLabel="[Esc · Volver]",consultation="ASEN Perfiles · solo lectura";
-// Pi fullscreen actualiza las filas con una posición absoluta CSI y;1H.
-function findRenderedRow(raw,search){
- const cells=raw.split(/\x1b\[(\d+);1H/gu);
- let match;
- for(let i=1;i<cells.length;i+=2){
-  const line=strip(cells[i+1]),index=line.indexOf(search);
-  if(index<0)continue;
-  const lead=line.slice(0,index);
-  // Estos tres controles tienen prefijo local en ASCII o separadores de una celda.
-  assert.match(lead,/^[\x20-\x7e·▾▸]*$/u,"El prefijo del control cambió la geometría del ensayo");
-  match={x:index+1,y:Number(cells[i]),line};
- }
- return match;
-}
+const frame=mode==="mouse"?createPtyScreen(160,42):null;
 let child,exit,exitCode=1,screen="",point;
+const stopOwnedChild=()=>{
+ // El cierre nativo síncrono de node-pty puede bloquear ConPTY cuando falla
+ // el ensayo. La señal del SO se dirige sólo al PID de nuestro propio Pi.
+ if(child&&!exit)try{process.kill(child.pid,"SIGKILL");}catch(error){
+  if(error?.code!=="ESRCH")console.error("No se pudo detener el Pi del fixture:",error?.code);
+ }
+};
+const resize=(width,height)=>{frame?.resize(width,height);child.resize(width,height);};
 try{
  mkdirSync(project);mkdirSync(state,{recursive:true,mode:0o700});
  writeFileSync(profiles,bytes);
@@ -72,7 +69,7 @@ try{
  child=pty.spawn(process.execPath,[binary,"--no-extensions","--extension",extension,"--extension",probe,
   "--no-skills","--no-builtin-tools","--tui-mode",mode==="mouse"?"fullscreen":"regular","--provider","openai","--model","gpt-4o"],
   {cwd:project,env,cols:mode==="mouse"?160:120,rows:42,name:"xterm-256color"});
- child.onData(chunk=>{screen+=chunk;});
+ child.onData(chunk=>{screen+=chunk;frame?.feed(chunk);});
  child.onExit(value=>{exit=value;});
 
  const wait=async(test,message,deadline=9000)=>{
@@ -91,36 +88,41 @@ try{
  const click=async(x,y)=>{send(0,x,y,"M");await delay(80);send(0,x,y,"m");};
  let entry;
  if(mode==="mouse"){
-  await wait(()=>strip(screen).includes("▾ TODOS")&&strip(screen).includes("▾ AGENTS"),
+  await wait(()=>frame.find("▾ TODOS")&&frame.find("▾ AGENTS"),
    "No aparecieron las secciones del lateral en el arranque fullscreen a 160 columnas");
   events.push("lateral-visible-a-160");
-  const shrunk=screen.length;child.resize(105,42);
-  await wait(()=>!!findRenderedRow(screen.slice(shrunk),"[Panel]"),
-   "No se observó el botón junto al editor al estrechar la terminal");
-  entry=findRenderedRow(screen.slice(shrunk),"[Panel]");
+  const shrunk=frame.mark();resize(105,42);
+  await wait(()=>frame.find("[Panel]",shrunk)?.y>20&&!frame.find("▾ TODOS")&&!frame.find("▾ AGENTS"),
+   "No se observó el botón junto al editor sin lateral al estrechar la terminal");
+  entry=frame.find("[Panel]",shrunk);
   assert.ok(entry&&entry.y>20,"El acceso visible debe estar junto al editor");
-  assert.doesNotMatch(strip(screen.slice(shrunk)),/▾ (TODOS|AGENTS)/u);
+  assert.equal(frame.find("▾ TODOS"),undefined);
+  assert.equal(frame.find("▾ AGENTS"),undefined);
   events.push("sin-lateral-a-105");
  }
- const openedFrom=screen.length;
+ const openedFrom=screen.length,openedFrame=frame?.mark();
  if(entry){
   send(0,entry.x+2,entry.y,"M");await delay(200);
-  assert.ok(!strip(screen.slice(openedFrom)).includes(label),"Pulsar sin completar el clic no debe abrir");
+  assert.equal(frame.find(label,openedFrame),undefined,"Pulsar sin completar el clic no debe abrir");
   send(0,entry.x+2,entry.y,"m");
  }else child.write("\x1bw");
- await wait(()=>strip(screen.slice(openedFrom)).includes(label),"El botón Perfiles no apareció en el panel");
+ await wait(()=>frame?frame.find(label,openedFrame):strip(screen.slice(openedFrom)).includes(label),
+  "El botón Perfiles no apareció en el panel");
  if(entry)events.push("clic-en-panel-junto-al-editor");
  const onset=screen.length;
  if(mode==="mouse"){
-  const frame=screen.slice(openedFrom);
-  const title=findRenderedRow(frame,"Panel · TODOS");
-  point=findRenderedRow(frame,label);
-  const back=findRenderedRow(frame,returnLabel);
+  // ConPTY puede enviar título y botones en fragmentos separados. No
+  // admitimos el frame apenas llega Perfiles: deben verse los tres controles.
+  await wait(()=>frame.find("Panel · TODOS",openedFrame)&&frame.find(label,openedFrame)&&frame.find(returnLabel,openedFrame),
+   "La cabecera y sus controles deben ocupar una fila observable");
+  const title=frame.find("Panel · TODOS",openedFrame);
+  point=frame.find(label,openedFrame);
+  const back=frame.find(returnLabel,openedFrame);
   assert.ok(title&&point&&back,"La cabecera y sus controles deben ocupar una fila observable");
-  assert.equal(title.y,1,"la hoja y su límite superior están acoplados");
+  assert.deepEqual(title,{x:1,y:1},"la hoja ocupa la esquina superior izquierda");
   assert.equal(point.y,title.y);assert.equal(back.y,title.y);
   assert.equal(back.x+returnLabel.length-1,105,"Volver acaba al borde derecho de la hoja de ancho completo");
-  assert.match(screen.slice(0,openedFrom),/\x1b\[\?1006h/u,"Pi no activó informes de ratón SGR");
+  assert.match(screen.slice(0,openedFrom),/\x1b\[\?(?:\d+;)*1006(?:;\d+)*h/u,"Pi no activó informes de ratón SGR");
   events.push("hoja-acoplada-a-la-primera-fila");
   const x=point.x+3,y=point.y;
   send(0,x,y,"M");await delay(250);
@@ -138,25 +140,24 @@ try{
  child.write("2");await draft("borrador-ASEN2$");
  events.push("foco-y-cursor-devueltos-al-editor");
  if(mode==="mouse"){
-  const reopened=screen.length;child.write("\x1bw");
-  await wait(()=>!!findRenderedRow(screen.slice(reopened),returnLabel),"No se reabrió la hoja");
-  const resized=screen.length;child.resize(58,15);
+  const reopened=frame.mark();child.write("\x1bw");
+  await wait(()=>frame.find(returnLabel,reopened),"No se reabrió la hoja");
+  const resized=frame.mark();resize(58,15);
   await wait(()=>{
-   const back=findRenderedRow(screen.slice(resized),returnLabel);
-   return back?.y===1&&back.x+returnLabel.length-1===58&&
-    strip(screen.slice(resized)).includes("borrador-ASEN2$");
+   const back=frame.find(returnLabel,resized),editor=frame.find("borrador-ASEN2$",resized);
+   return back?.y===1&&back.x+returnLabel.length-1===58&&editor?.y>8;
   },"El resize no conservó la cabecera completa y la región del editor");
   events.push("resize-58x15-con-editor-visible");
-  const scrolled=screen.length;
+  const scrolled=frame.mark();
   for(let i=0;i<5;i++){send(65,5,4,"M");await delay(80);}
-  await wait(()=>!!findRenderedRow(screen.slice(scrolled),"▾ INTEGRATIONS"),"La rueda no mostró la sección inferior");
+  await wait(()=>frame.find("▾ INTEGRATIONS",scrolled),"La rueda no mostró la sección inferior");
   events.push("rueda-desplaza-la-hoja");
-  const integrations=findRenderedRow(screen.slice(scrolled),"▾ INTEGRATIONS");
+  const integrations=frame.find("▾ INTEGRATIONS",scrolled);
   assert.ok(integrations&&integrations.y>1&&integrations.y<=8);
-  const folded=screen.length;await click(integrations.x+2,integrations.y);
-  await wait(()=>!!findRenderedRow(screen.slice(folded),"▸ INTEGRATIONS"),"El clic no plegó la sección visible");
+  const folded=frame.mark();await click(integrations.x+2,integrations.y);
+  await wait(()=>frame.find("▸ INTEGRATIONS",folded),"El clic no plegó la sección visible");
   events.push("clic-pliega-cabecera-visible");
-  const back=findRenderedRow(screen.slice(resized),returnLabel);
+  const back=frame.find(returnLabel,resized);
   assert.ok(back&&back.y===1&&back.x+returnLabel.length-1===58);
   const closed=screen.length;await click(back.x+6,back.y);
   await wait(()=>strip(screen.slice(closed)).includes("ASEN work panel closed (read-only)."),"Volver no cerró la hoja");
@@ -165,16 +166,25 @@ try{
  }
  assert.equal(readFileSync(profiles,"utf8"),bytes);
  events.push("perfil-global-intacto");
- await requestGracefulPtyExit({child,shutdownFile:shutdown});
+ await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill:stopOwnedChild},shutdownFile:shutdown});
  assert.equal(readFileSync(receipt,"utf8"),"0");exitCode=0;
 }catch(error){
  console.error("Nocturno Panel → Perfiles",mode,events,point,strip(screen).slice(-2000));
+ if(frame)console.error("Últimas celdas observadas (fila 1 y pie):",frame.lines().filter((_,i,rows)=>i===0||i>=rows.length-8));
  console.error(error);
 }finally{
- if(child&&!exit)try{child.kill();}catch{/* Limpieza de un fallo, nunca PASS. */}
- try{rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});}
- catch(error){exitCode=1;console.error("Falló la limpieza",error);}
+ if(child&&!exit)stopOwnedChild();
+ try{
+  const cleanup=await Promise.race([
+   rm(dir,{recursive:true,force:true,maxRetries:4,retryDelay:120}).then(()=>true),
+   delay(3500,false,{ref:false})
+  ]);
+  if(!cleanup)throw Error("La limpieza excedió 3500 ms");
+ }catch(error){exitCode=1;console.error("Falló la limpieza",error);}
 }
 if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:mode,events,modelCalls:0}));
-await Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve))));
+await Promise.race([
+ Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve)))),
+ delay(1000)
+]);
 process.exit(exitCode);

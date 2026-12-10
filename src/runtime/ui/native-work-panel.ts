@@ -114,18 +114,8 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    let source:readonly string[]=[];
    if(snapshot.activityUnavailable)source=layout.lines.slice(group.start+1,group.end);
    else if(selectedOnly)source=renderAsenPanelSection(snapshot,section,width,true);
-   else if(section==="INTEGRATIONS"){
-    const inspection=snapshot.integrationInspection;
-    const flowLine=trustedFlow?.overview.totalTasks?
-     ["  Cross-session ODD: linked worktree flow observed · actual model unknown"]:
-     snapshot.agentFlowUnavailable?["  Cross-session ODD: unavailable"]:[];
-    source=inspection?[
-     ...flowLine,
-     "  Commands: "+inspection.commands.state+(inspection.commands.limited?" · limited":""),
-     "  Tools: "+inspection.tools.state+(inspection.tools.limited?" · limited":"")+" · connection: unknown",
-     "  Enter details · /asen-integrations",
-    ]:layout.lines.slice(group.start+1,group.end).slice(0,3);
-   }else if(section==="TODOS"?snapshot.todos.length||!!trustedFlow?.overview.totalTasks||!!snapshot.agentFlowUnavailable:
+   else if(section==="INTEGRATIONS")source=layout.lines.slice(group.start+1,group.end);
+   else if(section==="TODOS"?snapshot.todos.length||!!trustedFlow?.overview.totalTasks||!!snapshot.agentFlowUnavailable:
     section==="JOBS"?snapshot.jobs.length:
     section==="AGENTS"?snapshot.agents.length||!!trustedFlow?.overview.totalTasks||!!snapshot.agentFlowUnavailable:
     section==="CHANGES"?(snapshot.changes&&snapshot.changes.files>0)||!!trustedFlow?.overview.totalTasks||!!snapshot.agentFlowUnavailable:

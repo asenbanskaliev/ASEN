@@ -287,6 +287,26 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
       throw error;
      }
     }
+    const themePath=join(out,"nocturno-tema-reapertura.json");
+    try{
+     const script=fileURLToPath(new URL("./nocturno-theme-rebind-pty.mjs",import.meta.url));
+     const raw=execFileSync(process.execPath,[script,peer,join(host,"node_modules","asen")],{
+      stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:110_000,
+      env:{...process.env,ASEN_EXPECTED_SHA:candidate}
+     });
+     const scenarios=raw.trim().split(/\r?\n/u).map(line=>JSON.parse(line));
+     assert.deepEqual(scenarios.map(row=>row.scen),["implícito","Sistema explícito","--use-theme"]);
+     for(const scenario of scenarios){
+      assert.equal(scenario.head,candidate);
+      assert.equal(scenario.pi,version);
+      assert.equal(scenario.modelCalls,0);
+      assert.equal(scenario.result,"PASS");
+     }
+     writeFileSync(themePath,JSON.stringify({result:"PASS",head:candidate,pi:version,platform:process.platform,artifactSha256,scenarios},null,2)+"\n");
+    }catch(error){
+     writeFileSync(themePath,JSON.stringify({result:"FAIL",head:candidate,pi:version,platform:process.platform,error:String(error)},null,2)+"\n");
+     throw error;
+    }
    }
   }
  }finally{

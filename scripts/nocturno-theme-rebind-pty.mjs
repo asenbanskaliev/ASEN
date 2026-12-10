@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
+import {rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {setTimeout as delay} from "node:timers/promises";
+import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
+import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
+import {requestGracefulPtyExit} from "./t10-pty-shutdown.mjs";
+
+const [piPath,asenPath,...extra]=process.argv.slice(2);
+assert.ok(piPath&&asenPath&&!extra.length,"Uso: nocturno-theme-rebind-pty.mjs <paquete-Pi-1.8.0> <paquete-ASEN>");
+const expected=process.env.ASEN_EXPECTED_SHA;
+let head=null;
+if(expected!==undefined){
+ assert.match(expected,/^[a-f0-9]{40}$/u);
+ const repo=fileURLToPath(new URL("../",import.meta.url));
+ head=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
+ assert.equal(head,expected);
+ execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout:10_000});
+}
+const pi=resolve(piPath),asen=resolve(asenPath);
+const metadata=JSON.parse(readFileSync(join(pi,"package.json"),"utf8"));
+assert.equal(metadata.version,"1.8.0");
+const cli=join(pi,metadata.bin.pi);
+const {SessionManager}=await import(pathToFileURL(join(pi,metadata.exports["."].import)).href);
+const strip=text=>text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"").replace(/\x1b\][^\x07]*\x07/gu,"");
+prepareDarwinPtyHelper();
+const pty=await import("node-pty");
+const stopAt=Date.now()+95_000,receipts=[]; // El proceso padre puede imponer un límite adicional.
+let exitCode=0;
+
+for(const scenario of [
+ {name:"implícito",expected:"ASEN-Nocturno"},
+ {name:"Sistema explícito",setting:"system",expected:"system"},
+ {name:"--use-theme",flag:"system",expected:"system"},
+]){
+ const root=mkdtempSync(join(tmpdir(),"asen-nocturno-rebind-"));
+ const project=join(root,"project"),agent=join(root,"pi"),settings=join(agent,"settings.json");
+ const observed=join(root,"observed.jsonl"),probe=join(root,"probe.ts"),shutdown=join(root,"shutdown");
+ let child,exit,screen="";
+ const stopOwnedChild=()=>{
+  // El cierre síncrono de node-pty puede bloquear ConPTY. Sólo terminar el
+  // proceso propio del fixture, exclusivamente tras fallo de la prueba.
+  if(child&&!exit)try{process.kill(child.pid,"SIGKILL");}catch(error){
+   if(error?.code!=="ESRCH")console.error("No se pudo detener el Pi del fixture:",error?.code);
+  }
+ };
+ try{
+  mkdirSync(project);mkdirSync(agent);
+  const preference={quietStartup:true,...(scenario.setting===undefined?{}:{theme:scenario.setting})};
+  writeFileSync(settings,JSON.stringify(preference)+"\n");
+  const seed=SessionManager.create(project,join(root,"sessions"));
+  seed.appendMessage({role:"user",content:"Conversación sintética para reabrir sin modelos.",timestamp:Date.now()});
+  const sessionFile=seed.getSessionFile();
+  assert.ok(sessionFile&&existsSync(sessionFile));
+  writeFileSync(probe,`import {appendFileSync,existsSync} from "node:fs";
+export default function(pi){
+ let timer,calls=0,reason;
+ function record(ctx,phase){
+  appendFileSync(${JSON.stringify(observed)},JSON.stringify({
+   phase,reason,theme:ctx.ui.theme.name,accent:ctx.ui.theme.fg("accent","sonda"),
+   preference:pi.getSettings().theme??null,calls
+  })+"\\n");
+ }
+ function deny(){calls++;throw Error("La prueba de Nocturno no admite modelos");}
+ pi.on("project_trust",()=>({trusted:"yes",remember:false}));
+ pi.on("before_agent_start",deny);
+ pi.on("before_provider_request",deny);
+ pi.on("session_start",(event,ctx)=>{
+  clearInterval(timer);reason=event.reason;record(ctx,"inicio");
+  timer=setInterval(()=>{if(existsSync(${JSON.stringify(shutdown)})){clearInterval(timer);ctx.shutdown();}},60);
+ });
+ pi.on("session_shutdown",(_event,ctx)=>{clearInterval(timer);record(ctx,"cierre");});
+ pi.registerCommand("nocturno-prueba-leer",{handler:async(_args,ctx)=>record(ctx,"visible")});
+ pi.registerCommand("nocturno-prueba-reabrir",{handler:async(_args,ctx)=>{await ctx.switchSession(${JSON.stringify(sessionFile)});}});
+}`);
+  const env={...createPiVerifierEnvironment(process.env),HOME:root,USERPROFILE:root,
+   PI_CODING_AGENT_DIR:agent,ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color",COLORTERM:"truecolor"};
+  child=pty.spawn(process.execPath,[cli,"--no-extensions","--extension",join(asen,"extensions","asen.ts"),
+   "--extension",probe,"--no-skills","--no-builtin-tools","--tui-mode","fullscreen","--provider","openai","--model","gpt-4o",
+   ...(scenario.flag?["--use-theme",scenario.flag]:[])],{cwd:project,env,cols:130,rows:30,name:"xterm-256color"});
+  child.onData(chunk=>{screen=(screen+chunk).slice(-200_000);});
+  child.onExit(result=>{exit=result;});
+  const wait=async(check,label)=>{
+   const deadline=Math.min(stopAt,Date.now()+15_000);
+   while(!exit&&Date.now()<deadline){const result=check();if(result)return result;await delay(60);}
+   assert.fail(`${scenario.name}: ${label}${exit?` (Pi salió: ${JSON.stringify(exit)})`:""}`);
+  };
+  const rows=()=>{
+   try{return readFileSync(observed,"utf8").trim().split("\n").filter(Boolean).map(line=>JSON.parse(line));}
+   catch{return [];}
+  };
+  const visible=async reason=>{
+   child.write("/nocturno-prueba-leer\r");
+   const row=await wait(()=>rows().find(item=>item.phase==="visible"&&item.reason===reason),`No se observó el tema visible (${reason})`);
+   assert.equal(row.theme,scenario.expected,`${scenario.name}: se perdió el tema visible tras ${reason}`);
+   assert.equal(row.preference,scenario.setting??null,"La sonda no debe observar una preferencia escrita");
+   assert.equal(row.calls,0);
+   if(scenario.expected==="ASEN-Nocturno")assert.ok(row.accent.includes("\u001b[38;2;169;184;255m"),row.accent);
+  };
+  await wait(()=>rows().some(row=>row.phase==="inicio"&&row.reason==="startup"),"No inició Pi");
+  await delay(350);
+  await visible("startup");
+  child.write("/new\r");
+  await wait(()=>strip(screen).includes("✓ New session started"),"Pi no completó /new");
+  await visible("new");
+  child.write("/nocturno-prueba-reabrir\r");
+  await wait(()=>strip(screen).includes("Resumed session"),"Pi no completó la reapertura");
+  await visible("resume");
+  assert.ok(Date.now()<stopAt,"La prueba PTY excedió su plazo total");
+  await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill:stopOwnedChild},
+   shutdownFile:shutdown,timeoutMs:Math.min(15_000,Math.max(1,stopAt-Date.now()))});
+  assert.ok(rows().some(row=>row.phase==="cierre"&&row.reason==="resume"&&row.calls===0));
+  const final=JSON.parse(readFileSync(settings,"utf8"));
+  assert.equal(final.theme,scenario.setting,"El tema se aplica sólo en memoria, no a settings.json");
+  assert.equal(final.quietStartup,preference.quietStartup);
+  receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
+   observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),modelCalls:0,result:"PASS"});
+ }catch(error){
+  exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
+ }finally{
+  if(child&&!exit)stopOwnedChild();
+  try{
+   const cleaned=await Promise.race([
+    rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:120}).then(()=>true),
+    delay(3500,false,{ref:false})
+   ]);
+   if(!cleaned)throw Error("La limpieza excedió 3500 ms");
+  }catch(error){exitCode=1;console.error("No se limpió el fixture Nocturno:",error?.code??error?.message);}
+ }
+ if(exitCode!==0)break;
+}
+
+if(exitCode===0)for(const receipt of receipts)console.log(JSON.stringify(receipt));
+await Promise.race([
+ Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve)))),
+ delay(1000)
+]);
+process.exit(exitCode);

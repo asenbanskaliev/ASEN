@@ -8,6 +8,9 @@ const backgrounds:ReadonlySet<string>=new Set([
 const isRecord=(value:unknown):value is Record<string,unknown>=>
  typeof value==="object"&&value!==null&&!Array.isArray(value);
 
+const isImplicitPreference=(settings:unknown,argv:readonly string[])=>isRecord(settings)&&!("theme" in settings)&&
+ !argv.some(arg=>arg==="--use-theme"||arg.startsWith("--use-theme="));
+
 /** Misma paleta empaquetada que ofrece el selector de Pi. Sólo se lee un
  * recurso estático de ASEN, no se leen ni se escriben ajustes del usuario. */
 export function createAsenNocturnoTheme(base:Pick<Theme,"getColorMode">,asset:unknown=
@@ -32,8 +35,7 @@ export function createAsenNocturnoTheme(base:Pick<Theme,"getColorMode">,asset:un
 export function applyAsenNocturnoDefault(settings:unknown,currentTheme:unknown,
  setTheme:(theme:Theme)=>{success:boolean},argv:readonly string[]=[]):boolean{
  try{
-  if(argv.some(arg=>arg==="--use-theme"||arg.startsWith("--use-theme=")))return false;
-  if(!isRecord(settings)||"theme" in settings||!isRecord(currentTheme)||
+  if(!isImplicitPreference(settings,argv)||!isRecord(currentTheme)||
    currentTheme.name!=="system"||typeof currentTheme.getColorMode!=="function")return false;
   const theme=createAsenNocturnoTheme(currentTheme as unknown as Pick<Theme,"getColorMode">);
   return setTheme(theme).success===true;
@@ -43,3 +45,37 @@ export function applyAsenNocturnoDefault(settings:unknown,currentTheme:unknown,
  }
 }
 
+
+/** Pi 1.8 aplica el tema de sus ajustes *después* de los hooks del rebind.
+ * Aprovechar la invalidación pública de la cabecera para reparar una sola
+ * vez la vuelta real de Nocturno al Sistema implícito, nunca un tema elegido. */
+export function prepareAsenNocturnoRebindRepair({
+ reason,version,argv,isCurrent,readTheme,readSettings,setTheme,
+}:{
+ reason:unknown;version:string;argv:readonly string[];isCurrent:()=>boolean;
+ readTheme:()=>unknown;readSettings:()=>unknown;setTheme:(theme:Theme)=>{success:boolean};
+}):()=>void{
+ const noop=()=>{};
+ if(!/^1\.8\.\d+$/u.test(version)||!(reason==="new"||reason==="resume"||reason==="fork"||reason==="reload"))return noop;
+ try{
+  const theme=readTheme();
+  if(!isImplicitPreference(readSettings(),argv)||!isRecord(theme)||theme.name!==ASEN_NOCTURNO)return noop;
+ }catch{return noop;}
+ let consumed=false;
+ return ()=>{
+  if(consumed)return;
+  try{
+   if(!isCurrent()){consumed=true;return;}
+   const theme=readTheme();
+   if(!isRecord(theme)||!isImplicitPreference(readSettings(),argv)){consumed=true;return;}
+   if(theme.name===ASEN_NOCTURNO)return;
+   consumed=true;
+   if(theme.name!=="system")return;
+   // No cambiar el tema dentro de la invalidación: setTheme invalida también.
+   queueMicrotask(()=>{
+    try{if(isCurrent())applyAsenNocturnoDefault(readSettings(),readTheme(),setTheme,argv);}
+    catch{/* El estado de la sesión puede desaparecer antes de la microtarea. */}
+   });
+  }catch{consumed=true;}
+ };
+}

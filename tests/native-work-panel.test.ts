@@ -19,9 +19,9 @@ test("sheet overview collapses empty bodies and bounds inventory without losing 
  const overview=panel.render(120).join("\n");
  assert.match(overview,/No work in this session/u);
  for(const repeated of [/No tasks/u,/No owned jobs/u,/No agents/u,/command-31/u])assert.doesNotMatch(overview,repeated);
- assert.match(overview,/Commands: reported.*limited|Commands: reported/u);
- assert.match(overview,/Tools: empty/u);
- assert.match(overview,/connection: unknown/u);
+ assert.match(overview,/Comandos: 32 · Herram\.: 0/u);
+ assert.match(overview,/Ver detalle · \/asen-integrations/u);
+ assert.doesNotMatch(overview,/Agent profile:|connection unknown/u);
  assert.match(overview,/no pending results/u);
  for(let i=0;i<5;i++)panel.handleInput("\t");
  panel.handleInput("\r");
@@ -352,7 +352,11 @@ test("T07 native overlay exposes linked Worker flow without a parent Agent or To
  assert.doesNotMatch(rows.join("\n"),/No work in this session/u);
  assert.match(rows.join("\n"),/Worktree Workers: 1 active observed/u);
  assert.match(rows.join("\n"),/Linked worktrees: 1\/2/u);
- assert.match(rows.join("\n"),/Cross-session ODD: linked/u);
+ assert.doesNotMatch(rows.join("\n"),/Cross-session ODD: linked/u);
+ for(let i=0;i<5;i++)panel.handleInput("\t");
+ panel.handleInput("\r");
+ assert.match(panel.render(130).join("\n"),/Cross-session ODD: linked/u);
+ panel.handleInput("\u007f");
  assert.doesNotMatch(rows.join("\n"),/actual model: (?!unknown)/u);
  for(const width of [12,35,80,130]){
   const output=panel.render(width);
@@ -450,7 +454,7 @@ test("T07 descarta lecturas tardías y marca como no disponible un registro de h
   terminalRows:()=>140,refresh:async()=>{throw Error("datos privados");}});
  await failing.refreshNow();
  const after=failing.render(140).join("\n");
- assert.match(after,/Cross-session ODD: unavailable/u);
+ assert.match(after,/hijos no disponibles|hijos no disponible|Actividad no disponible/u);
  assert.doesNotMatch(after,/Worktree Workers: 1 active observed/u);
  assert.doesNotMatch(after,/datos privados/u);
  failing.dispose();
@@ -488,7 +492,7 @@ test("T06/T07: lectura fallida retira tareas, revisiones y Git antiguos; la recu
  assert.match(missing,/TODOS\s+unavailable/u);
  assert.match(missing,/REVIEW\s+unverified/u);
  assert.match(missing,/Actividad no disponible/u);
- assert.match(missing,/Cross-session ODD: unavailable/u);
+ assert.match(missing,/Inventario sin observar/u);
  assert.doesNotMatch(missing,/No work in this session|rama-obsoleta|3 needs review|Tarea anterior|Consentimiento pendiente/iu);
  fail=false;await panel.refreshNow();
  const recovered=panel.render(120).join("\n");
@@ -530,7 +534,7 @@ test("T07: fallo aislado del origen hijo no declara que no exista trabajo",async
  });
  const visible=pane.render(140).join("\n");
  assert.match(visible,/estado de agentes hijos no disponible/u);
- assert.match(visible,/Cross-session ODD: unavailable/u);
+ assert.match(visible,/Inventario sin observar/u);
  assert.doesNotMatch(visible,/No work in this session|No tasks in this session|No agents ·/u);
  await pane.refreshNow();
  const fresh=pane.render(140).join("\n");

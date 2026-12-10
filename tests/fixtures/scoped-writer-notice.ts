@@ -11,12 +11,14 @@ import {SessionTodoStore} from "../../src/runtime/lifecycle/todo-store.js";
 
 const before="Registro de ejemplo\n",line="Ventana: 08:00–16:00\n";
 const target="horario.txt";
-export const crashBoundary="ASEN_WRITER_AT_TRANSPORT ";
-export type WriterTransportReceipt={agentId:string;todoId:string;eventId:string};
+export const crashBoundary="ASEN_WRITER_CRASH_BOUNDARY ";
+export type WriterCrashBoundary="before-result"|"at-transport";
+type WriterLaunch={agentId:string;todoId:string};
+export type WriterTransportReceipt=WriterLaunch&{eventId:string};
 
 export async function writerFixture(temp:string,initialize:boolean,transport:(receipt:WriterTransportReceipt)=>never=()=>{
  throw Error("Interrupción simulada en el transporte del aviso");
-}){
+},afterWrite?:(launch:WriterLaunch)=>never){
  const home=join(temp,"home"),repo=join(temp,"repo");
  const terminators:Array<()=>Promise<void>>=[];
  const git=(...args:string[])=>execFileSync("git",["-C",repo,...args],{
@@ -40,7 +42,9 @@ export async function writerFixture(temp:string,initialize:boolean,transport:(re
  let launches=0,writes=0,confirmations=0,attempts=0;
  const sent:string[]=[];
  let writerError:unknown;
- let dispatched:{agentId:string;todoId:string}|undefined;
+ let dispatched:WriterLaunch|undefined;
+ let resolveDispatch!:(launch:WriterLaunch)=>void;
+ const observedDispatch=new Promise<WriterLaunch>(resolve=>{resolveDispatch=resolve;});
  async function open(reason:"new"|"resume"){
   const hooks=new Map<string,Array<(event:unknown,ctx:unknown)=>unknown>>();
   const commands=new Map<string,any>(),tools=new Map<string,any>(),uiNotices:string[]=[];
@@ -87,6 +91,12 @@ export async function writerFixture(temp:string,initialize:boolean,transport:(re
        "import {appendFileSync} from 'node:fs'; appendFileSync('horario.txt',process.argv[1]);",line],
        {cwd:repo,env:isolatedGitEnvironment(),timeout:10_000});
       writes++;
+      if(afterWrite){
+       const accepted=await observedDispatch;
+       assert.equal(accepted.agentId,request.id);
+       assert.deepEqual({launches,writes,confirmations,attempts},{launches:1,writes:1,confirmations:2,attempts:0});
+       afterWrite(accepted);
+      }
       return {id:request.id,ok:true,output:"Una escritura del fixture"};
      }catch(error){writerError=error;throw error;}
     },
@@ -124,6 +134,7 @@ export async function writerFixture(temp:string,initialize:boolean,transport:(re
   assert.equal(run.role,"worker");
   assert.equal(typeof run.agentId,"string");
   dispatched={agentId:run.agentId,todoId:worker.todoId};
+  resolveDispatch(dispatched);
   return {first,...dispatched};
  }
  async function assertSingleEdit(){
@@ -137,15 +148,14 @@ export async function writerFixture(temp:string,initialize:boolean,transport:(re
   close:async()=>{for(const shutdown of terminators.reverse())await shutdown();}};
 }
 
-export async function runAbruptWriterFixture(temp:string){
- const fixture=await writerFixture(temp,false,receipt=>{
-  // Publica una línea pequeña antes de bloquear el hilo. El transporte nunca
-  // retorna, por lo que ASEN no puede marcarlo como encolado antes del corte.
-  writeSync(1,crashBoundary+JSON.stringify(receipt)+"\n");
+export async function runAbruptWriterFixture(temp:string,boundary:WriterCrashBoundary){
+ function halt(receipt:WriterLaunch|WriterTransportReceipt):never{
+  // Marca la frontera exacta y no retorna al runtime antes del corte.
+  writeSync(1,crashBoundary+JSON.stringify({boundary,...receipt})+"\n");
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25_000);
   throw Error("No se recibió el corte de proceso");
- });
+ }
+ const fixture=await writerFixture(temp,false,boundary==="at-transport"?halt:undefined,
+  boundary==="before-result"?halt:undefined);
  await fixture.start();
- // El supervisor requiere el marcador y una terminación forzada, nunca un
- // cierre normal (incluso si por error el Writer no llega al transporte).
 }

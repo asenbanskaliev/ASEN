@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import {Theme} from "@earendil-works/pi-coding-agent";
 import {colorToHex} from "@earendil-works/pi-tui";
-import {ASEN_NOCTURNO,applyAsenNocturnoDefault,createAsenNocturnoTheme} from "../src/runtime/ui/nocturno-theme.js";
+import {ASEN_NOCTURNO,applyAsenNocturnoDefault,createAsenNocturnoTheme,prepareAsenNocturnoRebindRepair} from "../src/runtime/ui/nocturno-theme.js";
 
 const fixture=Object.freeze({name:"system",getColorMode:()=>"truecolor" as const});
 const hex=(theme:Theme,role:keyof Theme["colors"])=>colorToHex(theme.colors[role]).toUpperCase();
@@ -75,3 +75,35 @@ test("contraste de estados y texto sobre superficies Nocturno",()=>{
  }
 });
 
+
+test("una invalidación de Pi 1.8 durante la reapertura restaura Nocturno una sola vez",async()=>{
+ let theme:unknown=createAsenNocturnoTheme(fixture),settings:unknown={},current=true,attempts=0;
+ const build=(reason:unknown="new",version="1.8.0",argv:string[]=[])=>prepareAsenNocturnoRebindRepair({
+  reason,version,argv,isCurrent:()=>current,readTheme:()=>theme,readSettings:()=>settings,
+  setTheme(next){attempts++;theme=next;return {success:true};},
+ });
+ const rebind=build();
+ rebind();await Promise.resolve();
+ assert.equal(attempts,0,"No repetir mientras siga aplicado");
+ theme=fixture;
+ rebind();rebind();await Promise.resolve();
+ assert.equal(attempts,1);
+ assert.equal((theme as Theme).name,ASEN_NOCTURNO);
+ theme=fixture;
+ rebind();await Promise.resolve();
+ assert.equal(attempts,1,"No interferir con futuras previsualizaciones");
+ for(const [reason,version,argv] of [["startup","1.8.0",[]],["new","1.6.0",[]],["resume","1.8.0",["--use-theme=system"]]] as const){
+  theme=createAsenNocturnoTheme(fixture);
+  const observe=build(reason,version,[...argv]);theme=fixture;observe();await Promise.resolve();
+ }
+ assert.equal(attempts,1);
+ for(const guard of ["preferencia","sesión","otro tema"]){
+  settings={};current=true;theme=createAsenNocturnoTheme(fixture);
+  const observe=build("resume");theme=fixture;observe();
+  if(guard==="preferencia")settings={theme:"system"};
+  if(guard==="sesión")current=false;
+  if(guard==="otro tema")theme={...fixture,name:"dark"};
+  await Promise.resolve();
+ }
+ assert.equal(attempts,1,"Revalidar tema, preferencias y sesión justo antes de aplicar");
+});

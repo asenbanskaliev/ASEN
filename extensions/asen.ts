@@ -101,7 +101,7 @@ import {hostContentColumns,layoutMode,sanitizeTerminalText,truncateForTerminal} 
 import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenWorkRow,renderAsenStatusLine,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
 import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
-import {applyAsenNocturnoDefault} from "../src/runtime/ui/nocturno-theme.js";
+import {applyAsenNocturnoDefault,prepareAsenNocturnoRebindRepair} from "../src/runtime/ui/nocturno-theme.js";
 import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
 import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
@@ -938,6 +938,14 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      try{const metadata=JSON.parse(await readFile(path.join(productionPackageRoot,"package.json"),"utf8"));if(typeof metadata.version==="string"&&metadata.version.trim())asenVersion=metadata.version;}catch{/* Metadatos no disponibles. */}
      if(startupCurrent()){
       ctx.ui.setHeader((tui,theme)=>{
+       let headerActive=true;
+       const setTheme=ctx.ui.setTheme?.bind(ctx.ui);
+       const repairTheme=setTheme?prepareAsenNocturnoRebindRepair({
+        reason:event?.reason,version:VERSION,argv:process.argv.slice(2),readSettings:hostSettings,
+        readTheme:()=>ctx.ui.theme,setTheme,
+        isCurrent:()=>headerActive&&startupCurrent()&&ctx.sessionManager===captureManager&&
+         captureManager?.getSessionId?.()===captureId&&ctx.cwd===captureCwd,
+       }):undefined;
        t11ChromeInfo={asenVersion,piVersion:VERSION};t11ChromeTheme=theme;
        t11Rail?.dispose();
        t11Rail=installAsenNativeRail(tui,theme,()=>t11Snapshot,()=>t11Preset,()=>t11Position,()=>t11Density,undefined,()=>t11Surface);
@@ -945,7 +953,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
         render(width:number){
          t11Rail?.sync();
          return renderAsenFocusHeader({asenVersion,piVersion:VERSION},width,theme,{part:t11ChromeParts(t11Header).top,surface:t11Surface});
-        },invalidate(){},
+        },invalidate(){repairTheme?.();},dispose(){headerActive=false;},
        };
       });
      }
