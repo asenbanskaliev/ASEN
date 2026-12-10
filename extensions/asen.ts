@@ -98,7 +98,7 @@ import {SharedSessionDirectory} from "../src/runtime/lifecycle/shared-session-di
 import {discoverWorkspaceWorktrees,snapshotWorkspaceRoots,captureWorkspaceRootIdentity,assertWorkspaceRootIdentity,type WorkspaceRootIdentity} from "../src/runtime/workspace-snapshot.js";
 import {prepareWorkspaceCorrection,applyWorkspaceCorrection} from "../src/runtime/workspace-resolution.js";
 import {hostContentColumns,layoutMode,sanitizeTerminalText,truncateForTerminal} from "../src/runtime/responsive-layout.js";
-import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenWorkRow,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
+import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenStatusLine,renderAsenWorkRow,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
 import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
 import {installNocturnoComposer} from "../src/runtime/ui/nocturno-composer.js";
@@ -2059,10 +2059,10 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   registerData("asen-plan",{description:"Materialize validated ODD facts with applicable tests and scoped admission; ordinary requests are planned from chat",handler:preparePlan});
   if(pi.registerTool)registerAsenPlanRequestTool({registerTool:pi.registerTool.bind(pi)},(args,ctx,signal)=>preparePlan(args,ctx,true,false,undefined,signal));
-  registerData("asen-panel",{description:"Show safe read-only work panel: Todos, Jobs, Agents, Changes, Review, Integrations",handler:async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
+  registerData("asen-panel",{description:"Show safe read-only work panel: Todos, Jobs, Agents, Changes, Review, Integrations, Session",handler:async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
     const view=String(args??"").trim().toUpperCase();
-    if(view&&!["ALL","STATUS",...ASEN_PANEL_SECTIONS].includes(view))
-     return ["Usage: /asen-panel [all|status|todos|jobs|agents|changes|review|integrations]"];
+    if(view&&!["ALL","STATUS","SESSION",...ASEN_PANEL_SECTIONS].includes(view))
+     return ["Usage: /asen-panel [all|status|session|todos|jobs|agents|changes|review|integrations]"];
     const assertCurrent=panelScope(ctx),identity=await sessionIdentity(ctx);assertCurrent();
     let section:AsenPanelSection|undefined=ASEN_PANEL_SECTIONS.find(item=>item===view);
     // A real Pi TUI overlay is preferred to message-only selection.
@@ -2188,7 +2188,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return ["ASEN: la consulta ya tiene una lectura más reciente."];
     publishInspectedWorkRow(ctx,snapshot);
     if(section)return [...renderAsenPanelSection(snapshot,section,width)];
-    if(view==="STATUS"){
+    if(view==="STATUS")return [renderAsenStatusLine(snapshot,width)];
+    if(view==="SESSION"){
      assertCurrent();bindPublicationGuard(assertCurrent);
      return [...renderNocturnoSessionDetail(describeNocturnoSession(ctx,snapshot),width)];
     }
