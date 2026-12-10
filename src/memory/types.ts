@@ -48,10 +48,10 @@ export interface MemorySearchPreviewOptions extends MemorySearchOptions { prefer
 export interface MemoryContextOptions { observations?:number; pinned?:number; maxBytes?:number; compact?:boolean; pinnedFirst?:boolean; }
 export type MemoryRelationType = "related"|"compatible"|"scoped"|"conflicts_with"|"supersedes"|"not_conflict";
 export interface MemoryRelation { id:string; sourceId:string; targetId:string; relation:MemoryRelationType; projectId:string; createdAt:string; reviewedAt?:string; }
-export interface MemorySessionSummary { projectId:string; sessionId:string; content:string; createdAt:string; }
+export interface MemorySessionSummary { projectId:string; sessionId:string; content:string; createdAt:string; sourceObservationIds?:string[]; }
 export interface MemorySessionState { projectId:string; sessionId:string; rootSessionId:string; parentSessionId?:string; status:"live"|"ended"; }
 export interface MemoryDeletionMarker { id:string; projectId:string; deletedAt:string; mode?:"soft"|"hard"; item?:MemoryItem; }
-export interface MemoryExport { version:1; projectId:string; observations:MemoryItem[]; relations:MemoryRelation[]; summaries:MemorySessionSummary[]; sessions?:MemorySessionState[]; deletions?:MemoryDeletionMarker[]; }
+export interface MemoryExport { version:1|2; projectId:string; observations:MemoryItem[]; relations:MemoryRelation[]; summaries:MemorySessionSummary[]; sessions?:MemorySessionState[]; deletions?:MemoryDeletionMarker[]; }
 export interface MemoryRelationInput { id:string; sourceId:string; targetId:string; relation:MemoryRelationType; expectedProject:string; }
 export interface MemorySearchPreview { id:string; kind:MemoryKind; title?:string; preview:string; truncated:boolean; topicKey?:string; matchCentered?:true; }
 export interface MemoryProjectCounts { readonly observations:number; readonly summaries:number; }

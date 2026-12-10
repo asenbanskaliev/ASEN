@@ -4,12 +4,13 @@ import {truncateForTerminal} from "../responsive-layout.js";
 import {renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type Tone="text"|"accent"|"muted"|"warning";
-export type InspectionRow=Readonly<{label:string;lines:readonly string[];tone?:Tone}>;
+export type InspectionRow=Readonly<{label:string;lines:readonly string[];tone?:Tone;action?:string}>;
 export type InspectionGroup=Readonly<{name:string;summary:string;empty:string;rows:readonly InspectionRow[]}>;
 export type InspectionPage=Readonly<{title:string;groups:readonly [InspectionGroup,...InspectionGroup[]];initial?:number}>;
 type Options={
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
+ startInDetail?:boolean;activate?:(action:string)=>void;
 };
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
 const size=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
@@ -19,13 +20,16 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
  const panes=page.groups.map(()=>({cursor:0,first:0,offset:0,detail:false}));
  let tab=clamp(page.initial??0,page.groups.length-1),closed=false,width=0,height=0,body=0,split=0,limit=0;
  let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
+ if(opt.startInDetail&&page.groups[tab]?.rows[0])panes[tab]!.detail=true;
  const pane=()=>panes[tab]!;
  const group=()=>page.groups[tab]!;
  const redraw=()=>{hits=[];opt.redraw();};
  const close=()=>{if(!closed){closed=true;hits=[];opt.close();}};
  const back=()=>{if(pane().detail){pane().detail=false;redraw();}else close();};
  const open=(index=pane().cursor)=>{
-  if(group().rows[index]===undefined)return;
+  const row=group().rows[index];
+  if(!row||!opt.current())return;
+  if(row.action&&opt.activate){closed=true;hits=[];opt.activate(row.action);return;}
   const state=pane();
   if(state.cursor!==index)state.offset=0;
   state.cursor=index;state.detail=true;redraw();

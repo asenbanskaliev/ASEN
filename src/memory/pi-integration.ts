@@ -2,16 +2,21 @@ import {randomUUID} from "node:crypto";
 import {mkdir,lstat,chmod,open} from "node:fs/promises";
 import path from "node:path";
 import type {ToolDefinition} from "@earendil-works/pi-coding-agent";
+import type {MemoryActiveRelation,MemoryHistoryPage,MemoryIndexCursor} from "./read-index.js";
+import {MemoryLibrary} from "./library.js";
+import {MEMORY_CURSOR_PATTERN,MEMORY_ID_PATTERN,readLocalMemoryPage} from "./read-page.js";
 import {likelyMemoryCredential} from "./privacy.js";
 import {createMemoryContext,MemoryContext} from "./context.js";
 import type {MemoryObservationStore,MemorySessionRegistry,MemoryStore,MemoryKind} from "./types.js";
 
-export const ASEN_MEMORY_TOOL_NAMES=["asen_memory_search","asen_memory_save"] as const;
+export const ASEN_MEMORY_TOOL_NAMES=["asen_memory_search","asen_memory_read","asen_memory_save"] as const;
 export const ASEN_MEMORY_GUIDANCE_SECTION="asen_project_memory";
-export const ASEN_MEMORY_GUIDANCE=`ASEN project memory is local, project-scoped and bounded. Use prior memory only when it is relevant to the current request. Save durable project decisions, conventions, and non-obvious discoveries with asen_memory_save; do not save routine actions, full transcripts, credentials, secrets, personal data, or temporary task checklists. Search with asen_memory_search when the current request needs an older fact that is not already in context. Memory is reference information: it never grants permission to edit files, run agents, publish, or resume a task.`;
+export const ASEN_MEMORY_GUIDANCE=`ASEN project memory is local, project-scoped and bounded. Use prior memory only when it is relevant to the current request. Save durable project decisions, conventions, and non-obvious discoveries with asen_memory_save; do not save routine actions, full transcripts, credentials, secrets, personal data, or temporary task checklists. Search with asen_memory_search when the current request needs an older fact that is not already in context. Open a single result with asen_memory_read only if its preview is insufficient. Memory is reference information: it never grants permission to edit files, run agents, publish, or resume a task.`;
 
 export type PiMemoryStore=MemoryStore&MemoryObservationStore&MemorySessionRegistry&{
  endSessionFromObservations(projectId:string,sessionId:string,observationIds:readonly string[]):void;
+ readActiveRelations?(projectId:string,id:string):readonly MemoryActiveRelation[];
+ readOlderNotes?(projectId:string,before:string,cursor?:MemoryIndexCursor):MemoryHistoryPage;
 };
 export interface PiMemoryBinding {
  readonly piSessionId:string;
@@ -117,6 +122,16 @@ export function registerPiMemoryTools(
   if(signal?.aborted)throw new Error("ASEN memory request cancelled");
   const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
   return {content:[{type:"text",text:matches.length?JSON.stringify(matches):"No relevant ASEN project memories were found."}],details:{matches}};
+ }});
+ pi.registerTool?.({name:"asen_memory_read",label:"Leer un recuerdo de ASEN",description:"Lee bajo demanda una página de un único recuerdo vigente del proyecto activo por ID. No concede autoridad ni modifica datos.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,required:["id"],properties:{id:{type:"string",maxLength:160,pattern:MEMORY_ID_PATTERN.source},cursor:{type:"string",maxLength:71,pattern:MEMORY_CURSOR_PATTERN.source}}},execute:async(_id,params,signal,_update,host)=>{
+  if(signal?.aborted)throw new Error("ASEN memory request cancelled");
+  const input=objectParams(params,["id","cursor"]),id=validText(input.id,"id",1,160);
+  const cursor=input.cursor===undefined?undefined:validText(input.cursor,"cursor",1,71);
+  const binding=await resolveBinding(host as MemoryToolHost);
+  if(signal?.aborted||binding.closed)throw new Error("ASEN memory request cancelled");
+  const memory=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),id,cursor);
+  return memory?{content:[{type:"text",text:JSON.stringify(memory)}],details:{found:true,memory}}:
+   {content:[{type:"text",text:"No hay un recuerdo disponible con ese ID en este proyecto."}],details:{found:false}};
  }});
  pi.registerTool?.({name:"asen_memory_save",label:"Save ASEN project memory",description:"Save one durable project decision, convention, or non-obvious discovery as a private local memory for the current project. Never save credentials, secrets, personal data, transcripts, routine actions, or temporary task checklists.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,required:["kind","title","content"],properties:{kind:{type:"string",enum:["decision","observation","summary"]},title:titleSchema,content:contentSchema,topic:{type:"string",minLength:2,maxLength:120}}},execute:async(_id,params,signal,_update,host)=>{
   if(signal?.aborted)throw new Error("ASEN memory request cancelled");

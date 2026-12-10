@@ -1,14 +1,16 @@
 import {Buffer} from "node:buffer";
+import {isDeepStrictEqual} from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import {createHash,randomUUID} from "node:crypto";
 import { redactSecrets , stripPrivateTags } from "../security/redact.js";
 import {existsSync,rmSync} from "node:fs";
 import {withExclusiveFileLockSync} from "../io/exclusive-file-lock.js";
 import {likelyMemoryCredential} from "./privacy.js";
+import {readActiveMemoryRelations,readOlderMemoryPage,type MemoryIndexCursor} from "./read-index.js";
 import {validateMemoryImport} from "./export-validation.js";
 import type { MemoryItem, MemoryObservationInput, MemoryObservationStore, MemoryObservationUpdate, MemoryContextOptions, MemoryExport, MemoryRelation, MemoryRelationInput, MemorySessionState, MemorySessionSummary, MemorySearchOptions, MemorySearchPreview, MemorySearchPreviewOptions, MemorySessionRegistry, MemoryStore } from "./types.js";
 
-const CURRENT_SCHEMA_VERSION=9;
+const CURRENT_SCHEMA_VERSION=10;
 const SQLITE_STARTUP_LOCK_TIMEOUT_MS=30_000;
 const MAX_OBSERVATION_LENGTH_BYTES=50_000;
 const DEFAULT_DEDUPE_WINDOW_MS=15*60_000;
@@ -66,7 +68,31 @@ const migrations:readonly Migration[]=[
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_ai AFTER INSERT ON memory BEGIN INSERT INTO memory_fts(rowid,id,project_id,content) VALUES(new.rowid,new.id,new.project_id,new.content); END;`);
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_ad AFTER DELETE ON memory BEGIN INSERT INTO memory_fts(memory_fts,rowid,id,project_id,content) VALUES('delete',old.rowid,old.id,old.project_id,old.content); END;`);
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_au AFTER UPDATE ON memory BEGIN INSERT INTO memory_fts(memory_fts,rowid,id,project_id,content) VALUES('delete',old.rowid,old.id,old.project_id,old.content); INSERT INTO memory_fts(rowid,id,project_id,content) VALUES(new.rowid,new.id,new.project_id,new.content); END;`);
- }}
+ }},
+ {version:10,apply(db){db.exec(`
+   CREATE TABLE memory_summary_sources(
+    project_id TEXT NOT NULL, session_id TEXT NOT NULL, position INTEGER NOT NULL,
+    observation_id TEXT NOT NULL,
+    PRIMARY KEY(project_id,session_id,position),
+    UNIQUE(project_id,session_id,observation_id),
+    FOREIGN KEY(project_id,session_id) REFERENCES memory_session_summaries(project_id,session_id) ON DELETE CASCADE
+   );
+   CREATE INDEX memory_summary_sources_observation ON memory_summary_sources(observation_id,project_id,session_id);
+   CREATE TRIGGER memory_summary_source_update AFTER UPDATE OF project_id,session_id,kind,title,content,scope,tool_name,topic,topic_key,deleted_at ON memory
+    WHEN old.project_id IS NOT new.project_id OR old.session_id IS NOT new.session_id
+      OR old.kind IS NOT new.kind OR old.title IS NOT new.title OR old.content IS NOT new.content
+      OR old.scope IS NOT new.scope OR old.tool_name IS NOT new.tool_name OR old.topic IS NOT new.topic
+      OR old.topic_key IS NOT new.topic_key OR old.deleted_at IS NOT new.deleted_at
+    BEGIN
+     DELETE FROM memory_session_summaries WHERE (project_id,session_id) IN
+      (SELECT project_id,session_id FROM memory_summary_sources WHERE observation_id=old.id AND project_id=old.project_id);
+    END;
+   CREATE TRIGGER memory_summary_source_delete AFTER DELETE ON memory BEGIN
+     DELETE FROM memory_session_summaries WHERE (project_id,session_id) IN
+      (SELECT project_id,session_id FROM memory_summary_sources WHERE observation_id=old.id AND project_id=old.project_id);
+    END;
+  `);}}
+
 ];
 function schemaVersion(db:DatabaseSync):number{
  const value=(db.prepare("PRAGMA user_version").get() as {user_version?:unknown}|undefined)?.user_version;
@@ -163,23 +189,38 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    const session=this.#db.prepare("SELECT project_id,status FROM memory_sessions WHERE session_id=?").get(sessionId);
    if(!session||session.project_id!==projectId)throw new Error("Memory session identity conflict");
    if(session.status==="ended")return;
+   const {content,sourceObservationIds}=this.#deriveSessionSummary(projectId,sessionId,observationIds);
+   this.#db.prepare("UPDATE memory_sessions SET status='ended' WHERE session_id=?").run(sessionId);
+   if(content.trim()){
+    this.#persistSessionSummary(projectId,sessionId,content);
+    this.#persistSummarySources(projectId,sessionId,sourceObservationIds);
+   }
+  });
+ }
+ #deriveSessionSummary(projectId:string,sessionId:string,observationIds:readonly string[]):{content:string;sourceObservationIds:string[]}{
    const lookup=this.#db.prepare(`SELECT title,content FROM memory WHERE id=? AND project_id=? AND session_id=?
     AND deleted_at IS NULL AND scope='project' AND tool_name='asen_memory_save'`);
-   const maxBytes=4000;
-   let summary="",left=maxBytes;
+   const sourceObservationIds:string[]=[];
+   let content="",left=4000;
    for(const id of new Set(observationIds)){
     const item=lookup.get(id,projectId,sessionId) as {title:string|null;content:string}|undefined;
-    if(!item)continue;
-    if(likelyMemoryCredential(`${item.title??""}\n${item.content}`))continue;
-    const line=stripPrivateTags(redactSecrets(`${summary?"\n":""}- ${item.title??"Recuerdo"}: ${item.content}`));
-    const length=Buffer.byteLength(line,"utf8");
-    summary+=length>left?truncateUtf8Bytes(line,left):line;
-    left-=length;
-    if(left<=0)break;
+    if(!item||likelyMemoryCredential(`${item.title??""}\n${item.content}`))continue;
+    const line=stripPrivateTags(redactSecrets(`${content?"\n":""}- ${item.title??"Recuerdo"}: ${item.content}`));
+    const rendered=truncateUtf8Bytes(line,left);
+    if(!rendered)break;
+    content+=rendered;sourceObservationIds.push(id);
+    left-=Buffer.byteLength(rendered,"utf8");
+    if(rendered!==line||left<=0)break;
    }
-   this.#db.prepare("UPDATE memory_sessions SET status='ended' WHERE session_id=?").run(sessionId);
-   if(summary.trim())this.#persistSessionSummary(projectId,sessionId,summary);
-  });
+   return {content,sourceObservationIds};
+ }
+ #persistSummarySources(projectId:string,sessionId:string,observationIds:readonly string[]):void{
+  const insert=this.#db.prepare("INSERT INTO memory_summary_sources(project_id,session_id,position,observation_id) VALUES(?,?,?,?)");
+  for(const [position,id] of observationIds.entries())insert.run(projectId,sessionId,position,id);
+ }
+ #summarySources(projectId:string,sessionId:string):string[]{
+  return this.#db.prepare("SELECT observation_id FROM memory_summary_sources WHERE project_id=? AND session_id=? ORDER BY position")
+   .all(projectId,sessionId).map(r=>String(r.observation_id));
  }
  #persistSessionSummary(projectId:string,sessionId:string,prepared:string):MemorySessionSummary{
   const existing=this.#db.prepare("SELECT * FROM memory_session_summaries WHERE project_id=? AND session_id=?").get(projectId,sessionId) as {project_id:string;session_id:string;content:string;created_at:string}|undefined;
@@ -320,8 +361,11 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    const existing=this.#db.prepare("SELECT project_id,session_id FROM memory WHERE id=?").get(id) as {project_id:string;session_id:string}|undefined;
    if(!existing)throw new Error("Memory observation not found");
    if(existing.project_id!==expectedProject)throw new Error("Memory ownership mismatch");
-   // A session summary may repeat this note. Remove that derived summary with the note.
-   this.#db.prepare("DELETE FROM memory_session_summaries WHERE project_id=? AND session_id=?").run(expectedProject,existing.session_id);
+   // Compatibilidad: se conserva la invalidación anterior para resúmenes sin procedencia.
+   // Los nuevos sólo se invalidan cuando los triggers prueban que se modificó uno de sus orígenes.
+   this.#db.prepare(`DELETE FROM memory_session_summaries WHERE project_id=? AND session_id=?
+    AND NOT EXISTS(SELECT 1 FROM memory_summary_sources d WHERE d.project_id=memory_session_summaries.project_id AND d.session_id=memory_session_summaries.session_id)`)
+    .run(expectedProject,existing.session_id);
    const deletedAt=new Date().toISOString();
    if(hardDelete){
     this.#db.prepare("INSERT INTO memory_tombstones(id,project_id,deleted_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,deleted_at=excluded.deleted_at").run(id,expectedProject,deletedAt);
@@ -344,6 +388,8 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    return {id:input.id,sourceId:input.sourceId,targetId:input.targetId,relation:input.relation,projectId:input.expectedProject,createdAt};
   });
  }
+ readActiveRelations(projectId:string,id:string){return readActiveMemoryRelations(this.#db,projectId,id);}
+ readOlderNotes(projectId:string,before:string,cursor?:MemoryIndexCursor){return readOlderMemoryPage(this.#db,projectId,before,cursor?{cursor}:{});}
  listRelations(projectId:string,observationId?:string):MemoryRelation[]{
   const sql=observationId?"SELECT * FROM memory_relations WHERE project_id=? AND (source_id=? OR target_id=?) ORDER BY created_at,id":"SELECT * FROM memory_relations WHERE project_id=? ORDER BY created_at,id";
   const rows=(observationId?this.#db.prepare(sql).all(projectId,observationId,observationId):this.#db.prepare(sql).all(projectId)) as Array<Record<string,unknown>>;
@@ -368,8 +414,14 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   });
  }
  getSessionSummary(projectId:string,sessionId:string):MemorySessionSummary|undefined{
-  const r=this.#db.prepare("SELECT * FROM memory_session_summaries WHERE project_id=? AND session_id=?").get(projectId,sessionId) as {project_id:string;session_id:string;content:string;created_at:string}|undefined;
-  return r?{projectId:r.project_id,sessionId:r.session_id,content:r.content,createdAt:r.created_at}:undefined;
+  // Una misma sentencia mantiene resumen y procedencia en la misma instantánea.
+  const r=this.#db.prepare(`SELECT s.*,(SELECT json_group_array(observation_id ORDER BY position)
+   FROM memory_summary_sources WHERE project_id=s.project_id AND session_id=s.session_id) AS source_ids
+   FROM memory_session_summaries s WHERE s.project_id=? AND s.session_id=?`).get(projectId,sessionId) as
+   {project_id:string;session_id:string;content:string;created_at:string;source_ids:string}|undefined;
+  if(!r)return;
+  const sourceObservationIds=JSON.parse(r.source_ids) as string[];
+  return {projectId:r.project_id,sessionId:r.session_id,content:r.content,createdAt:r.created_at,...(sourceObservationIds.length?{sourceObservationIds}:{})};
  }
  repairIndexesWithBackup(backupPath:string):{backupPath:string;integrity:{ok:boolean;detail:string}}{
   if(!backupPath.trim()||backupPath===":memory:"||existsSync(backupPath))throw new Error("Memory repair requires a new backup path");
@@ -398,16 +450,22 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   return this.#transaction(()=>{
    const observations=(this.#db.prepare("SELECT * FROM memory WHERE project_id=? AND deleted_at IS NULL ORDER BY created_at,id").all(projectId) as Record<string,unknown>[]).map(row);
    const relations=this.listRelations(projectId);
-   const summaries=(this.#db.prepare("SELECT * FROM memory_session_summaries WHERE project_id=? ORDER BY created_at,session_id").all(projectId) as Array<{project_id:string;session_id:string;content:string;created_at:string}>).map(r=>({projectId:r.project_id,sessionId:r.session_id,content:r.content,createdAt:r.created_at}));
+   const summaries=(this.#db.prepare(`SELECT s.*,(SELECT json_group_array(observation_id ORDER BY position)
+    FROM memory_summary_sources WHERE project_id=s.project_id AND session_id=s.session_id) AS source_ids
+    FROM memory_session_summaries s WHERE s.project_id=? ORDER BY s.created_at,s.session_id`)
+    .all(projectId) as Array<{project_id:string;session_id:string;content:string;created_at:string;source_ids:string}>).map(r=>{
+     const sourceObservationIds=JSON.parse(r.source_ids) as string[];
+     return {projectId:r.project_id,sessionId:r.session_id,content:r.content,createdAt:r.created_at,...(sourceObservationIds.length?{sourceObservationIds}:{})};
+    });
    const sessions=(this.#db.prepare("SELECT * FROM memory_sessions WHERE project_id=? ORDER BY session_id").all(projectId) as Array<{project_id:string;session_id:string;root_session_id:string;parent_session_id:string|null;status:"live"|"ended"}>).map(r=>({projectId:r.project_id,sessionId:r.session_id,rootSessionId:r.root_session_id,...(r.parent_session_id?{parentSessionId:r.parent_session_id}:{}),status:r.status} satisfies MemorySessionState));
    const soft=(this.#db.prepare("SELECT * FROM memory WHERE project_id=? AND deleted_at IS NOT NULL").all(projectId) as Record<string,unknown>[]).map(r=>({id:String(r.id),projectId:String(r.project_id),deletedAt:String(r.deleted_at),mode:"soft" as const,item:row(r)}));
    const hard=(this.#db.prepare("SELECT id,project_id,deleted_at FROM memory_tombstones WHERE project_id=?").all(projectId) as Array<{id:string;project_id:string;deleted_at:string}>).map(r=>({id:r.id,projectId:r.project_id,deletedAt:r.deleted_at,mode:"hard" as const}));
    const deletions=[...soft,...hard].sort((a,b)=>a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-   return {version:1,projectId,observations,relations,summaries,sessions,deletions};
+   return {version:summaries.some(s=>s.sourceObservationIds)?2:1,projectId,observations,relations,summaries,sessions,deletions};
   },"DEFERRED");
  }
  importProject(data:MemoryExport):void{
-  if(data.version!==1||!data.projectId.trim())throw new Error("Unsupported memory export");
+  if((data.version!==1&&data.version!==2)||!data.projectId.trim())throw new Error("Unsupported memory export");
   const sessions=data.sessions??inferExportSessions(data);
   validateMemoryImport(data,sessions);
   this.#transaction(()=>{
@@ -419,7 +477,7 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    }
    for(const item of data.observations){
     const existing=this.#db.prepare("SELECT * FROM memory WHERE id=?").get(item.id) as Record<string,unknown>|undefined;
-    if(existing){const current=row(existing);if(JSON.stringify(current)!==JSON.stringify(item))throw new Error("Memory import observation conflict");continue;}
+    if(existing){const current=row(existing);if(!isDeepStrictEqual(current,item))throw new Error("Memory import observation conflict");continue;}
     this.#db.prepare(`INSERT INTO memory(id,project_id,session_id,kind,topic,content,created_at,pinned,title,tool_name,scope,topic_key,normalized_hash,revision_count,duplicate_count,last_seen_at,updated_at)
      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(item.id,item.projectId,item.sessionId,item.kind,item.topic??null,item.content,item.createdAt,item.pinned?1:0,item.title??null,item.toolName??null,item.scope??"project",item.topicKey??null,hashNormalizedContent(item.content),item.revisionCount??1,item.duplicateCount??1,item.lastSeenAt??item.createdAt,item.updatedAt??item.createdAt);
    }
@@ -430,13 +488,24 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    }
    for(const summary of data.summaries){
     const existing=this.#db.prepare("SELECT content,created_at FROM memory_session_summaries WHERE project_id=? AND session_id=?").get(summary.projectId,summary.sessionId) as {content:string;created_at:string}|undefined;
-    if(existing){if(existing.content!==summary.content||existing.created_at!==summary.createdAt)throw new Error("Memory import summary conflict");continue;}
+    if(summary.sourceObservationIds){
+     const verified=this.#deriveSessionSummary(summary.projectId,summary.sessionId,summary.sourceObservationIds);
+     if(verified.content!==summary.content||JSON.stringify(verified.sourceObservationIds)!==JSON.stringify(summary.sourceObservationIds))
+      throw new Error("Memory import summary provenance conflict");
+    }
+    if(existing){
+     if(existing.content!==summary.content||existing.created_at!==summary.createdAt||
+       JSON.stringify(this.#summarySources(summary.projectId,summary.sessionId))!==JSON.stringify(summary.sourceObservationIds??[]))
+      throw new Error("Memory import summary conflict");
+     continue;
+    }
     this.#db.prepare("INSERT INTO memory_session_summaries(project_id,session_id,content,created_at) VALUES(?,?,?,?)").run(summary.projectId,summary.sessionId,summary.content,summary.createdAt);
+    if(summary.sourceObservationIds)this.#persistSummarySources(summary.projectId,summary.sessionId,summary.sourceObservationIds);
    }
    for(const deletion of data.deletions??[]){
     const live=this.#db.prepare("SELECT project_id FROM memory WHERE id=? AND deleted_at IS NULL").get(deletion.id) as {project_id:string}|undefined;
     if(live)throw new Error("Memory import deletion conflict");
-    if(deletion.mode==="soft"&&deletion.item){const item=deletion.item;const existing=this.#db.prepare("SELECT * FROM memory WHERE id=?").get(item.id) as Record<string,unknown>|undefined;if(existing){const current=row(existing);if(String(existing.deleted_at)!==deletion.deletedAt||JSON.stringify(current)!==JSON.stringify(item))throw new Error("Memory import deletion conflict");continue;}this.#db.prepare(`INSERT INTO memory(id,project_id,session_id,kind,topic,content,created_at,pinned,title,tool_name,scope,topic_key,normalized_hash,revision_count,duplicate_count,last_seen_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(item.id,item.projectId,item.sessionId,item.kind,item.topic??null,item.content,item.createdAt,item.pinned?1:0,item.title??null,item.toolName??null,item.scope??"project",item.topicKey??null,hashNormalizedContent(item.content),item.revisionCount??1,item.duplicateCount??1,item.lastSeenAt??item.createdAt,item.updatedAt??item.createdAt,deletion.deletedAt);continue;}
+    if(deletion.mode==="soft"&&deletion.item){const item=deletion.item;const existing=this.#db.prepare("SELECT * FROM memory WHERE id=?").get(item.id) as Record<string,unknown>|undefined;if(existing){const current=row(existing);if(String(existing.deleted_at)!==deletion.deletedAt||!isDeepStrictEqual(current,item))throw new Error("Memory import deletion conflict");continue;}this.#db.prepare(`INSERT INTO memory(id,project_id,session_id,kind,topic,content,created_at,pinned,title,tool_name,scope,topic_key,normalized_hash,revision_count,duplicate_count,last_seen_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(item.id,item.projectId,item.sessionId,item.kind,item.topic??null,item.content,item.createdAt,item.pinned?1:0,item.title??null,item.toolName??null,item.scope??"project",item.topicKey??null,hashNormalizedContent(item.content),item.revisionCount??1,item.duplicateCount??1,item.lastSeenAt??item.createdAt,item.updatedAt??item.createdAt,deletion.deletedAt);continue;}
     this.#db.prepare("INSERT INTO memory_tombstones(id,project_id,deleted_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,deleted_at=excluded.deleted_at").run(deletion.id,deletion.projectId,deletion.deletedAt);
    }
 

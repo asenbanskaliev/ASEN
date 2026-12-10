@@ -98,3 +98,21 @@ test("El visor sin gestor conserva las teclas estándar",()=>{
  view.handleInput("\x1b[Z");assert.match(render(),/\[Memoria\]/u);
  view.handleInput("\r");assert.match(render(),/No se muestran títulos ni contenido/u);
 });
+
+test("Datos ofrece la búsqueda sólo por acción explícita y no activa un proyecto que cambió",()=>{
+ const page=projectNocturnoData({memory:{observations:1,summaries:0}},"memory",true);
+ const actions:string[]=[];
+ let current=true,closes=0;
+ const opt={theme:{fg:(_tone:string,s:string)=>s,bg:(_tone:string,s:string)=>s,bold:(s:string)=>s},
+  keys:new KeybindingsManager(TUI_KEYBINDINGS),rows:()=>15,current:()=>current,redraw(){},close:()=>closes++,
+  activate:(action:string)=>actions.push(action)};
+ const first=createNocturnoInspectionPage(page,opt);
+ assert.match(first.render(105).join("\n"),/Buscar recuerdos/u);
+ assert.deepEqual(actions,[]);
+ first.handleInput("\x1b[B");first.handleInput("\r");first.handleInput("\r");
+ assert.deepEqual(actions,["search-memory"]);
+ const second=createNocturnoInspectionPage(page,opt);
+ second.render(105);second.handleInput("\x1b[B");current=false;second.handleInput("\r");
+ assert.deepEqual(actions,["search-memory"]);
+ assert.equal(closes,1);
+});

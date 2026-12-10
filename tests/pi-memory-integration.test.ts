@@ -76,6 +76,16 @@ test("Pi startup retrieves project memory and exposes bounded save/search tools"
  const searched=await invoke(state.tools.get("asen_memory_search"),{query:"granate"},context("session-b"));
  assert.equal(searched.details.matches[0]!.matchCentered,true);
  assert.match(searched.details.matches[0]!.preview,/DATO-TARDIO/u);
+ const id=searched.details.matches[0]!.id;
+ const details=await memoryCommand.handler(`read ${id}`,context("session-b")) as string[];
+ assert.match(details.join("\n"),/DATO-TARDIO/u);
+ const opened=await invoke(state.tools.get("asen_memory_read"),{id},context("session-b"));
+ assert.equal(opened.details.found,true);
+ const titles=await memoryCommand.handler("history 2090-01-01",context("session-b")) as string[];
+ assert.match(titles.join("\n"),/Horario de guardia/u);
+ assert.doesNotMatch(titles.join("\n"),/DATO-TARDIO/u);
+ assert.match(opened.details.memory.content,/DATO-TARDIO/u);
+ await assert.rejects(()=>invoke(state.tools.get("asen_memory_read"),{id},context("foreign-session")),/unavailable for this Pi session and project/u);
  assert.deepEqual(await memoryCommand.handler(`forget ${searched.details.matches[0]!.id}`,context("session-b")),["Recuerdo borrado de la memoria activa del proyecto."]);
  assert.deepEqual(await memoryCommand.handler("search granate",context("session-b")),["No hay recuerdos relacionados en este proyecto."]);
  const otherProject=await mkdtemp(path.join(root,"foreign-")),foreignContext=context("session-c",await realpath(otherProject));

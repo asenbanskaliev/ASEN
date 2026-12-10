@@ -16,6 +16,8 @@ import {createNativeRddControl,type NativeRddOptions} from "../src/review/native
 import {deriveOddExecutionContract,type OddExecutionContract} from "../src/flow/odd-execution-contract.js";
 import {trackOddTask,resumeOddTask,appendOddTaskEvent,type OddProgress} from "../src/flow/odd-task-tracking.js";
 import type {MemoryContext} from "../src/memory/context.js";import type {MemoryStore} from "../src/memory/types.js";
+import {MemoryLibrary} from "../src/memory/library.js";
+import {MEMORY_CURSOR_PATTERN,MEMORY_ID_PATTERN,readLocalMemoryPage,type LocalMemoryPage} from "../src/memory/read-page.js";
 import {SqliteMemoryStore} from "../src/memory/sqlite-store.js";
 import {ASEN_MEMORY_GUIDANCE,ASEN_MEMORY_GUIDANCE_SECTION,ASEN_MEMORY_TOOL_NAMES,createPiMemoryBinding,finishPiMemorySession,preparePrivateMemoryDirectory,projectMemoryContext,registerPiMemoryTools,type PiMemoryBinding,type PiMemoryStore} from "../src/memory/pi-integration.js";
 import type {TaskEvent} from "../src/runtime/task-replay.js";
@@ -304,8 +306,11 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const memoryStorePromise=dependencies.memoryStoreFactory?.()??(dependencies.enableMemoryRuntime?(async()=>{await preparePrivateMemoryDirectory(memoryFile);return new SqliteMemoryStore(memoryFile);})():undefined);
   let activeMemory:PiMemoryBinding|undefined,memoryFirstRequest=true;
   const currentMemoryBinding=async(host:unknown):Promise<PiMemoryBinding>=>{
-   const context=host as CommandContext|undefined,binding=activeMemory;
-   if(!binding||binding.closed||!context?.cwd||context.sessionManager?.getSessionId?.()!==binding.piSessionId||await canonical(context.cwd)!==binding.projectId)throw new Error("ASEN memory is unavailable for this Pi session and project");
+   const context=host as CommandContext|undefined,binding=activeMemory,cwd=context?.cwd,manager=context?.sessionManager;
+   const admissible=()=>binding!==undefined&&activeMemory===binding&&!binding.closed&&cwd&&context?.cwd===cwd&&
+    context?.sessionManager===manager&&manager?.getSessionId?.()===binding.piSessionId&&!context?.signal?.aborted;
+   if(!binding||!cwd||!admissible()||await canonical(cwd)!==binding.projectId||!admissible())
+    throw new Error("ASEN memory is unavailable for this Pi session and project");
    return binding;
   };
   const finishActiveMemory=()=>{if(!activeMemory||activeMemory.closed)return;finishPiMemorySession(activeMemory);activeMemory=undefined;};
@@ -2018,10 +2023,57 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const now=await sessionIdentity(ctx).catch(()=>undefined);
    if(!current()||!now||now.sessionId!==identity.sessionId||now.projectId!==identity.projectId)return noTranscript;
    const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
-   await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(projectNocturnoData(facts,tab),{
+   const canSearch=!!binding&&typeof ctx.ui.input==="function";
+   const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(projectNocturnoData(facts,tab,canSearch),{
     theme,keys,rows:()=>tui.terminal.rows,current,
-    redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+    redraw:()=>tui.requestRender(),close:()=>complete(undefined),activate:action=>complete(action),
    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   if(selected==="search-memory"&&binding&&current()&&typeof ctx.ui.input==="function"){
+    const raw=await ctx.ui.input("Buscar en la memoria del proyecto","Palabras clave");
+    if(raw?.trim()&&raw.trim().length<=2000&&current()&&await currentMemoryBinding(ctx)===binding&&current())
+     return openNocturnoMemorySearch(ctx,binding,raw.trim(),check);
+   }
+   return noTranscript;
+  };
+  const describeMemoryRelation=(relation:NonNullable<LocalMemoryPage["relations"]>[number])=>
+   (relation.relation==="conflicts_with"?"En conflicto con":relation.direction==="outgoing"?"Sustituye a":"Sustituido por")+
+   `: ${relation.title} (${relation.otherId}) · ${relation.reviewed?"revisada":"sin revisión registrada"}`;
+  const openNocturnoMemoryDetail=async(ctx:CommandContext,binding:PiMemoryBinding,initial:LocalMemoryPage,guard:()=>void)=>{
+   const current=()=>{try{guard();return activeMemory===binding&&!binding.closed&&!ctx.signal?.aborted;}catch{return false;}};
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   let page:LocalMemoryPage|undefined=initial;
+   while(page&&current()){
+    const reading:LocalMemoryPage=page;
+    const advance=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+     title:"Memoria",groups:[{name:"Recuerdo local",summary:reading.title,empty:"Recuerdo no disponible",rows:[
+      {label:reading.title,lines:[...(reading.relations?.map(describeMemoryRelation)??[]),...(reading.relations?.length?[""]:[]),...reading.content.split("\n")]},
+      ...(reading.nextCursor?[{label:"Página siguiente",lines:[],action:"next"}]:[]),
+     ]}],
+    },{theme,keys,rows:()=>tui.terminal.rows,current,startInDetail:true,redraw:()=>tui.requestRender(),
+     close:()=>complete(undefined),activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+    if(advance!=="next"||!reading.nextCursor||!current())break;
+    if(await currentMemoryBinding(ctx)!==binding||!current())break;
+    page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),reading.id,reading.nextCursor);
+   }
+   return noTranscript;
+  };
+  const openNocturnoMemorySearch=async(ctx:CommandContext,binding:PiMemoryBinding,query:string,guard:()=>void)=>{
+   const current=()=>{try{guard();return activeMemory===binding&&!binding.closed&&!ctx.signal?.aborted;}catch{return false;}};
+   if(!current())return noTranscript;
+   const safeLabel=(value:string)=>sanitizeTerminalText(value).replace(/[\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim();
+   const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
+   const targets=new Set(matches.map(item=>item.id).filter(id=>MEMORY_ID_PATTERN.test(id)));
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+    title:"Memoria · Buscar",groups:[{name:"Resultados",summary:`${matches.length} coincidencias · Intro o clic para abrir`,empty:"No hay recuerdos relacionados.",rows:matches.map(item=>({
+     label:safeLabel(item.title??item.topicKey??item.kind)||"Recuerdo",lines:[],...(targets.has(item.id)?{action:item.id}:{}),
+    }))}],
+   },{theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+    activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   if(typeof selected!=="string"||!targets.has(selected)||!current()||await currentMemoryBinding(ctx)!==binding||!current())return noTranscript;
+   const page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),selected);
+   if(page)return openNocturnoMemoryDetail(ctx,binding,page,guard);
+   ctx.ui.notify("No hay un recuerdo disponible con ese ID en este proyecto.","info");
    return noTranscript;
   };
   registerData("asen-customize",{description:"Open visual settings; explicit options retain ASEN appearance, shortcuts and permissions commands",
@@ -2683,29 +2735,56 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   registerData("asen-integrations",{description:"Inspect public integration inventory and effective profile routes without claiming connectivity",handler:handleIntegrations},true);
   registerData("asen-todos",{description:"Show active Todo tasks, or archived completed task history for the current Pi session and project",handler:async(args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise)return ["ASEN no tiene un almacén local de tareas configurado."];const store=await todoStorePromise,identity=await sessionIdentity(ctx),history=args?.trim()==="history",rows=history?await store.archived(identity):await store.list(identity);return rows.length?todoStatusRows(rows):[history?"No hay tareas archivadas para este proyecto y sesión.":"No hay tareas activas para este proyecto y sesión."];}});
-  registerData("asen-memory",{description:"Consultar o borrar recuerdos locales del proyecto actual",handler:async(args:string|undefined,ctx:CommandContext)=>{
+  registerData("asen-memory",{description:"Buscar, leer o borrar recuerdos locales del proyecto actual",handler:async(args:string|undefined,ctx:CommandContext,bindPublication:(guard:()=>void)=>void)=>{
    if(!(args??"").trim()&&canOpenNocturnoSettings(ctx))return openNocturnoData(ctx,"memory");
    if(!memoryStorePromise)return ["La memoria local de ASEN está desactivada."];
-   const binding=await currentMemoryBinding(ctx),parts=(args??"").trim().split(/\s+/u),operation=parts[0]??"status";
+   const guard=panelScope(ctx);bindPublication(guard);
+   const binding=await currentMemoryBinding(ctx);guard();
+   const parts=(args??"").trim().split(/\s+/u),operation=parts[0]??"status";
    if(operation==="status"){
     if(parts.length>1)return ["Uso: /asen-memory [status | search <texto> | forget <id>"];
     const data=binding.store.exportProject(binding.projectId);
     return [`Memoria local activa para este proyecto: ${data.observations.length} recuerdos; ${data.summaries.length} resúmenes de sesión.`,`Base privada: ${path.basename(memoryFile)}.`];
    }
    if(operation==="search"){
-    const query=(args??"").trim().slice("search".length).trim();if(!query)return ["Uso: /asen-memory search <texto>"];
+    const query=(args??"").trim().slice("search".length).trim();if(!query||query.length>2000)return ["Uso: /asen-memory search <texto>"];
+    if(canOpenNocturnoSettings(ctx))return openNocturnoMemorySearch(ctx,binding,query,guard);
     const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
     return matches.length?matches.map(item=>`${item.id} | ${item.title??item.topicKey??item.kind} | ${item.preview}${item.truncated&&!item.matchCentered?"…":""}`):["No hay recuerdos relacionados en este proyecto."];
+   }
+   if(operation==="history"){
+    const before=parts[1];
+    if(!before||!/^\d{4}-\d{2}-\d{2}$/u.test(before)||(parts.length!==2&&parts.length!==4))
+     return ["Uso: /asen-memory history <AAAA-MM-DD> [fecha-del-cursor ID]"];
+    try{
+     const cursor=parts.length===4?{createdAt:parts[2]!,id:parts[3]!}:undefined;
+     const page=new MemoryLibrary(binding.store,binding.projectId).older(before+"T00:00:00.000Z",cursor);
+     return page?.entries.length?[...page.entries.map(item=>`${item.createdAt.slice(0,10)} | ${item.id} | ${item.title}`),
+      ...(page.next?[`Siguiente: /asen-memory history ${before} ${page.next.createdAt} ${page.next.id}`]:[])]:["No hay títulos anteriores disponibles en este proyecto."];
+    }catch{return ["No se pudo consultar el historial. Comprueba la fecha y el cursor."];}
+   }
+   if(operation==="read"){
+    const id=parts[1],cursor=parts[2];
+    if(!id||!MEMORY_ID_PATTERN.test(id)||parts.length>3||(cursor!==undefined&&!MEMORY_CURSOR_PATTERN.test(cursor)))
+     return ["Uso: /asen-memory read <id> [cursor]"];
+    const page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),id,cursor);
+    guard();
+    if(!page)return ["No hay un recuerdo disponible con ese ID en este proyecto."];
+    if(canOpenNocturnoSettings(ctx))return openNocturnoMemoryDetail(ctx,binding,page,guard);
+    return [page.title,...(page.relations?.map(describeMemoryRelation)??[]),page.content,...(page.nextCursor?[`Siguiente: /asen-memory read ${id} ${page.nextCursor}`]:[])];
    }
    if(operation==="forget"){
     const id=parts[1];if(!id||parts.length!==2)return ["Uso: /asen-memory forget <id>"];
     if(ctx.hasUI!==true||typeof ctx.ui.confirm!=="function")throw new Error("Borrar un recuerdo requiere confirmación en la interfaz de Pi.");
     const item=binding.store.get(id);if(!item||item.projectId!==binding.projectId)return ["No se encontró ese recuerdo en este proyecto."];
     if(!await ctx.ui.confirm("Borrar recuerdo de ASEN",`${item.title??"Recuerdo"}\n\nSe ocultará de búsquedas futuras en este proyecto. ¿Continuar?`))return ["No se ha borrado ningún recuerdo."];
+    guard();
+    if(await currentMemoryBinding(ctx)!==binding)return ["No se ha borrado ningún recuerdo."];
+    guard();
     binding.store.deleteObservation(id,binding.projectId);for(let index=binding.saved.length-1;index>=0;index--)if(binding.saved[index]?.id===id)binding.saved.splice(index,1);return ["Recuerdo borrado de la memoria activa del proyecto."];
    }
    return ["Uso: /asen-memory [status | search <texto> | forget <id>"];
-  }});
+  }},true);
   registerData("asen-accept-review",{description:"Human-confirm a passing independent Reviewer/Verifier result for an immutable clean Git candidate; never automatic",handler:async(args:string|undefined,ctx:CommandContext)=>{
    const requested=(args??"").trim();
    if(!requested||requested.length>256||/\s/u.test(requested))return "Uso: /asen-accept-review <todo-id>. Selecciona un Todo de revisión o verificación bloqueado.";

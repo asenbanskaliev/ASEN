@@ -19,7 +19,7 @@ const count=(value:unknown):value is number=>typeof value==="number"&&Number.isS
 const unavailable="No observado";
 const observed=(label:string,value:unknown)=>label+": "+(count(value)?String(value):"no observado");
 const controls=(lines:readonly string[])=>({label:"Operaciones separadas",tone:"muted" as const,lines:[
- "Esta página no ejecuta comandos ni cambia datos.","",...lines,
+ "Esta página no cambia datos.","",...lines,
 ]});
 
 function history(facts:NocturnoDataFacts["history"]):InspectionGroup{
@@ -35,7 +35,7 @@ function history(facts:NocturnoDataFacts["history"]):InspectionGroup{
   controls(["Buscar: /asen-history search <texto>","Recuperar en el editor: /asen-history select","Borrar: /asen-history delete <id|all>"]),
  ]};
 }
-function memory(facts:NocturnoDataFacts["memory"]):InspectionGroup{
+function memory(facts:NocturnoDataFacts["memory"],canSearch:boolean):InspectionGroup{
  const known=facts&&count(facts.observations);
  return {name:"Memoria",summary:known?"Proyecto · "+facts.observations+(facts.observations===1?" recuerdo":" recuerdos"):"Proyecto · "+unavailable.toLowerCase(),empty:unavailable,rows:[
   {label:"Memoria del proyecto",lines:[
@@ -44,7 +44,8 @@ function memory(facts:NocturnoDataFacts["memory"]):InspectionGroup{
    observed("Resúmenes de sesión",facts?.summaries),
    "No se muestran títulos ni contenido.",
   ]},
-  controls(["Buscar: /asen-memory search <texto>","Borrar con confirmación: /asen-memory forget <id>"]),
+  ...(canSearch?[{label:"Buscar recuerdos",lines:[],tone:"accent" as const,action:"search-memory"}]:[]),
+  controls(["Buscar: /asen-memory search <texto>","Abrir por ID: /asen-memory read <id>","Historial: /asen-memory history <AAAA-MM-DD>","Borrar con confirmación: /asen-memory forget <id>"]),
  ]};
 }
 function usage(facts:NocturnoDataFacts):InspectionGroup{
@@ -76,6 +77,6 @@ function usage(facts:NocturnoDataFacts):InspectionGroup{
 }
 
 /** Proyección pura: no lee archivos, no contiene texto privado ni expone acciones mutantes. */
-export function projectNocturnoData(facts:NocturnoDataFacts,initial?:NocturnoDataTab):InspectionPage{
- return {title:"Datos",groups:[history(facts.history),memory(facts.memory),usage(facts)],initial:initial==="memory"?1:initial==="usage"?2:0};
+export function projectNocturnoData(facts:NocturnoDataFacts,initial?:NocturnoDataTab,canSearch=false):InspectionPage{
+ return {title:"Datos",groups:[history(facts.history),memory(facts.memory,canSearch),usage(facts)],initial:initial==="memory"?1:initial==="usage"?2:0};
 }
