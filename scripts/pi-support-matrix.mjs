@@ -304,6 +304,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      });
      const scenarios=raw.trim().split(/\r?\n/u).map(line=>JSON.parse(line));
      assert.deepEqual(scenarios.map(row=>row.scen),["implícito","Sistema explícito","--use-theme"]);
+     assert.equal(scenarios[0]?.reviewFullscreenAndFocusRestored,true);
      for(const scenario of scenarios){
       assert.equal(scenario.head,candidate);
       assert.equal(scenario.pi,version);

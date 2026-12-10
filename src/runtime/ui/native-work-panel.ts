@@ -23,6 +23,7 @@ export interface NativePanelControls{
  /** Only returns a selection to the host; never runs Git inside the modal. */
  readonly openChanges?:()=>void;
  readonly openIntegrations?:()=>void;
+ readonly openReview?:()=>void;
  /** Devuelve al host una consulta, sin abrir ni modificar configuraciones. */
  readonly openProfiles?:()=>void;
  /** Solicita el editor explícito; selección de perfil y guardado viven fuera del panel. */
@@ -91,7 +92,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
  const collapsed=new Set<AsenPanelSection>();
  const sections=[...ASEN_PANEL_SECTIONS];
  const activeName=()=>sections[active]!;
- type Row={text:string;section?:AsenPanelSection;heading?:ReturnType<typeof layoutNocturnoPanelHeading>;openIntegrations?:true};
+ type Row={text:string;section?:AsenPanelSection;heading?:ReturnType<typeof layoutNocturnoPanelHeading>;openPage?:"integrations"|"review"};
  let displayedRows:Row[]=[];
  type Hit={from:number;to:number};
  let profileHit:Hit|undefined,editProfileHit:Hit|undefined,sessionHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
@@ -129,8 +130,9 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
     source=layout.lines.slice(group.start+1,group.end);
    }
    rows.push(...source.map(text=>section==="INTEGRATIONS"&&controls.openIntegrations&&text.includes("/asen-integrations")
-    ?{text:text.startsWith("  ")?"  Abrir Integraciones ›":"Abrir Integraciones ›",section,openIntegrations:true as const}
+    ?{text:text.startsWith("  ")?"  Abrir Integraciones ›":"Abrir Integraciones ›",section,openPage:"integrations" as const}
     :{text,section}));
+   if(section==="REVIEW"&&controls.openReview)rows.push({text:"  Abrir Revisión ›",section,openPage:"review"});
   }
   return rows;
  };
@@ -223,6 +225,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   if(matches("tui.select.confirm","\r","\n")){
    if(activeName()==="CHANGES"&&controls.openChanges){activationRequested=true;dispose();controls.openChanges();return;}
    if(activeName()==="INTEGRATIONS"&&controls.openIntegrations){activationRequested=true;dispose();controls.openIntegrations();return;}
+   if(activeName()==="REVIEW"&&controls.openReview){activationRequested=true;dispose();controls.openReview();return;}
    selectedOnly=true;scrollTop=0;controls.requestRender();return;
   }
   if(matches("tui.editor.deleteCharBackward","\u007f","\b")){selectedOnly=false;scrollTop=0;controls.requestRender();}
@@ -252,8 +255,9 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   }
   // Sólo cabeceras realmente dibujadas, independientemente de scroll y plegado.
   const target=event.y>0?displayedRows[event.y-1]:undefined;
-  if(target?.openIntegrations&&controls.openIntegrations&&event.x>=1&&event.x<Math.min(renderedWidth,visibleWidth(target.text)+1)){
-   if(event.type==="click"){activationRequested=true;dispose();controls.openIntegrations();}
+  const openPage=target?.openPage==="review"?controls.openReview:target?.openPage==="integrations"?controls.openIntegrations:undefined;
+  if(target&&openPage&&event.x>=1&&event.x<Math.min(renderedWidth,visibleWidth(target.text)+1)){
+   if(event.type==="click"){activationRequested=true;dispose();openPage();}
    return {handled:true,render:false};
   }
   if(!target?.heading||!target.section)return undefined;

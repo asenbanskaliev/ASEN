@@ -181,6 +181,19 @@ export default function(pi){
    child.write("\x1b");
    await wait(()=>frame.find("› Mensaje"),"Esc no devolvió el editor de Pi");
    await checkChat();
+   const beforeReview=frame.mark();
+   child.write("/asen-panel review\r");
+   await wait(()=>frame.find("Revisión · solo lectura",beforeReview)?.y===1&&frame.find("Pendientes locales:")&&
+    frame.find("Esc Salir")?.y===32,"No se dibujó la página opaca de Revisión a 105 columnas");
+   assert.ok(!frame.find("› Mensaje")&&!frame.find("Resultado de la revisión.")&&!frame.find("Conversación de ejemplo."),
+    "Revisión no debe mostrar el editor ni la conversación de fondo");
+   child.write("\x1b");
+   await wait(()=>frame.find("› Mensaje"),"Esc no devolvió el editor de Pi desde Revisión");
+   await checkChat();
+   child.write("Vuelve el foco");
+   child.write("\x1b[20~");
+   const restored=await wait(()=>rows().filter(row=>row.phase==="borrador")[1],"Revisión no devolvió el foco al editor");
+   assert.deepEqual(restored,{phase:"borrador",text:"Vuelve el foco",calls:0});
   }
 
   assert.ok(Date.now()<stopAt,"La prueba PTY excedió su plazo total");
@@ -194,7 +207,7 @@ export default function(pi){
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
    observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
    draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",
-   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true}:{}),modelCalls:0,result:"PASS"});
+   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true}:{}),modelCalls:0,result:"PASS"});
  }catch(error){
   exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
  }finally{

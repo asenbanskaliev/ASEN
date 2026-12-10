@@ -127,6 +127,7 @@ import {inspectIntegrationProfiles,type LoadedProfileInspection,type PublicInven
 import {integrationPage,integrationPanel} from "../src/runtime/ui/integrations-panel.js";
 import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integration-page.js";
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
+import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
 import {renderAgentConversation} from "../src/runtime/agents/agent-conversation.js";
@@ -2072,6 +2073,22 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return ["Usage: /asen-panel [all|status|session|todos|jobs|agents|changes|review|integrations]"];
     const assertCurrent=panelScope(ctx),identity=await sessionIdentity(ctx);assertCurrent();
     let section:AsenPanelSection|undefined=ASEN_PANEL_SECTIONS.find(item=>item===view);
+    const openReview=async(snapshot:AsenPanelSnapshot)=>{
+     const check=()=>{assertCurrent();if(ctx.signal?.aborted)throw Error("ASEN review cancelled");};
+     check();
+     const links=snapshot.activityUnavailable?undefined:await taskAgentLinks?.list(identity).catch(()=>undefined);
+     const now=await sessionIdentity(ctx);check();
+     if(now.sessionId!==identity.sessionId||now.projectId!==identity.projectId)return noTranscript;
+     // Los datos se desligan del diario: navegar no ejecuta ni valida revisiones.
+     const review=projectNocturnoReview(snapshot,identity,links);
+     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+     await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoReviewPage(review,{
+      theme,keys,rows:()=>tui.terminal.rows,
+      current:()=>{try{check();return true;}catch{return false;}},
+      redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+     }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+     return noTranscript;
+    };
     // A real Pi TUI overlay is preferred to message-only selection.
     // The modal only returns an explicit selection; edits happen in their own guarded view.
     if(!view&&ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.custom==="function"){
@@ -2095,7 +2112,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        nativePanel=createNativeWorkPanel(snapshot,{
         requestRender:()=>tui.requestRender(),close,
         openChanges:()=>done(VERSION==="1.8.0"&&tui.mode==="fullscreen"?"ASEN_OPEN_CHANGES_PAGE":"ASEN_OPEN_CHANGES_VIEW"),
-        ...(VERSION==="1.8.0"&&tui.mode==="fullscreen"?{openIntegrations:()=>done("ASEN_OPEN_INTEGRATIONS")}:{}),
+        ...(VERSION==="1.8.0"&&tui.mode==="fullscreen"?{openIntegrations:()=>done("ASEN_OPEN_INTEGRATIONS"),
+         openReview:()=>done("ASEN_OPEN_REVIEW")}:{}),
         ...(profileScope?{openProfiles:()=>done("ASEN_INSPECT_PROFILES"),
          openSession:()=>done("ASEN_INSPECT_SESSION"),
          ...(canEditProfilesInNocturno(ctx)?{editProfiles:()=>done("ASEN_EDIT_PROFILES")}:{}),
@@ -2139,6 +2157,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        return nativePanel;
       },{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:bottomRows}}});
      }finally{nativePanel?.dispose();}
+     if(action==="ASEN_OPEN_REVIEW"){
+      assertCurrent();
+      const fresh=await readCurrentManualPanel(ctx);assertCurrent();
+      if(!fresh||!t11ManualActual(fresh))return noTranscript;
+      return openReview(fresh);
+     }
      if(action==="ASEN_OPEN_INTEGRATIONS"){
       assertCurrent();
       const current=await sessionIdentity(ctx);assertCurrent();
@@ -2207,6 +2231,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(!t11ManualActual(snapshot))
      return ["ASEN: la consulta ya tiene una lectura más reciente."];
     publishInspectedWorkRow(ctx,snapshot);
+    if(section==="REVIEW"&&ctx.mode==="tui"&&ctx.hasUI===true&&VERSION==="1.8.0"&&
+     t11CommandHeader?.matches(ctx)&&typeof ctx.ui.custom==="function")return openReview(snapshot);
     if(section)return [...renderAsenPanelSection(snapshot,section,width)];
     if(view==="STATUS")return [renderAsenStatusLine(snapshot,width)];
     if(view==="SESSION"){
