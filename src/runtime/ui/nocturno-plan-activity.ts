@@ -14,6 +14,7 @@ const taskPriority={blocked:0,running:1,planned:3,succeeded:2,done:4,cancelled:5
 const roleNames:Readonly<Record<string,string>>={primary:"Principal",explorer:"Explorador",worker:"Writer",reviewer:"Revisor",verifier:"Verificador",clarifier:"Aclaración"};
 const roleText=(role:string)=>Object.hasOwn(roleNames,role)?roleNames[role]!:text(role,60);
 const logLimit=10,limit=40;
+const countLabel=(n:number,singular:string,plural=singular+"s")=>n+" "+(n===1?singular:plural);
 const listed=(size:number,total:number)=>size<total?" · listado "+size+"/"+total:"";
 const timestamp=(value:string)=>/^\d{4}-\d\d-\d\dT/u.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():"no observado";
 const tone=(state:string):InspectionRow["tone"]=>["blocked","failed","interrupted","timed_out","flooded"].includes(state)?"warning":
@@ -53,7 +54,8 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
  });
  const blocked=items.filter(row=>row.current.state==="blocked").length,running=items.filter(row=>row.current.state==="running").length;
  const closed=items.filter(row=>row.current.state==="done"||row.current.state==="cancelled").length;
- const summary=known?blocked+" bloqueadas · "+running+" activas · "+(items.length-blocked-running-closed)+" pendientes · "+closed+" cerradas"+listed(rows.length,items.length):
+ const summary=known?[countLabel(blocked,"bloqueada"),countLabel(running,"activa"),
+  countLabel(items.length-blocked-running-closed,"pendiente"),countLabel(closed,"cerrada")].join(" · ")+listed(rows.length,items.length):
   "Tareas locales: observación no disponible";
  return {title:"Plan",groups:[{name:"Tareas locales",summary,rows,empty:known?"No se observaron tareas de esta sesión.":"No se pudo observar la fuente de tareas."}]};
 }
@@ -91,9 +93,9 @@ export function projectNocturnoActivity(snapshot:AsenPanelSnapshot,scope:Scope,i
    ...(logs.length?["Salida retenida · últimas "+logs.length+" de "+job.retainedLineCount+" líneas",...logs]:["No se observaron líneas retenidas."])],
    tone:tone(job.state)??"text"};
  });
- const agentSummary=agentsKnown?agents.length+" locales · "+agents.filter(row=>row.state==="running").length+" en ejecución"+listed(agentRows.length,agents.length):
+ const agentSummary=agentsKnown?countLabel(agents.length,"local","locales")+" · "+agents.filter(row=>row.state==="running").length+" en ejecución"+listed(agentRows.length,agents.length):
   "Agentes locales: observación no disponible";
- const jobsSummary=jobsKnown?jobs.length+" locales · "+jobs.filter(isObservedActiveJob).length+" activos o en espera"+listed(jobRows.length,jobs.length):
+ const jobsSummary=jobsKnown?countLabel(jobs.length,"local","locales")+" · "+countLabel(jobs.filter(isObservedActiveJob).length,"activo","activos")+" o en espera"+listed(jobRows.length,jobs.length):
   "Trabajos locales: observación no disponible";
  return {title:"Actividad",initial:initial==="jobs"?1:0,groups:[
   {name:"Agentes",summary:agentSummary+" · "+childInfo,rows:agentRows,empty:(agentsKnown?"No se observaron agentes locales. ":"No se pudo observar el registro de agentes. ")+childInfo+"."},
