@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 // @ts-expect-error CI-only matrix planner.
-import {planPiSupportMatrix,validateCellObservation,supplementalPiVersions,observeMatrixRpcReply,matrixReferenceVersion,buildMatrixProbe} from "../scripts/pi-support-matrix.mjs";
+import {planPiSupportMatrix,validateCellObservation,supplementalPiVersions,observeMatrixRpcReply,matrixReferenceVersion,buildMatrixProbe,bindPackagedPtyReceipt} from "../scripts/pi-support-matrix.mjs";
 
 test("La matriz normal conserva Pi 1.2.0 y prueba la versión de desarrollo 1.6.0",()=>{
  const cells=planPiSupportMatrix();
@@ -211,4 +211,16 @@ test("El recibo TUI conserva el primer tema incluso si /new lo corrige",async t=
  assert.equal(received.themeAtStart,null,"un tema desconocido al arrancar no se sustituye con /new");
  assert.equal(received.themeAfterNew,"ASEN-Nocturno");
  assert.equal(received.shutdownObserved,true);
+});
+
+test("El recibo autónomo no da un SHA al paquete externo; lo liga la matriz",()=>{
+ const candidate="a".repeat(40),artifactSha256="b".repeat(64),version="1.8.0",platform="linux";
+ const options={candidate,version,platform,artifactSha256,slug:"nocturno-chat-panel-changes"};
+ const external={head:null,checkoutHead:candidate,pi:version,platform,result:"PASS",modelCalls:0};
+ assert.deepEqual(bindPackagedPtyReceipt(external,options),{...external,head:candidate,artifactSha256});
+ assert.throws(()=>bindPackagedPtyReceipt({...external,head:candidate},options),/paquete externo/u);
+ assert.throws(()=>bindPackagedPtyReceipt({...external,checkoutHead:null},options),/verificar el checkout/u);
+ assert.throws(()=>bindPackagedPtyReceipt({...external,modelCalls:1},options));
+ assert.deepEqual(bindPackagedPtyReceipt({...external,head:candidate}, {...options,slug:"nocturno-changes-page"}),
+  {...external,head:candidate,artifactSha256});
 });

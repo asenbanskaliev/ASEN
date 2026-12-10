@@ -130,6 +130,20 @@ export function buildMatrixProbe({observation,ready,ack,primary}){
  }`;
 }
 
+/** La matriz vincula el paquete externo al SHA antes de invocar la PTY. */
+export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input,slug,artifactSha256}){
+ if(slug==="nocturno-chat-panel-changes"){
+  assert.equal(receipt.checkoutHead,candidate,"El recorrido debe verificar el checkout que lo ejecuta");
+  assert.equal(receipt.head,null,"El recorrido autónomo no atribuye un paquete externo al checkout");
+ }else assert.equal(receipt.head,candidate);
+ assert.equal(receipt.pi,version);
+ assert.equal(receipt.platform,platform);
+ assert.equal(receipt.result,"PASS");
+ assert.equal(receipt.modelCalls,0);
+ if(input)assert.equal(receipt.input,input);
+ return {...receipt,head:candidate,artifactSha256};
+}
+
 async function runCell(cell,cli,packageRoot,root){
  const work=join(root,cell.id);mkdirSync(work);
  const observation=join(work,"observation.json"),probe=join(work,"probe.ts"),ready=join(work,"tui-ready"),ack=join(work,"tui-ack");
@@ -289,13 +303,8 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
        env:{...process.env,ASEN_EXPECTED_SHA:candidate}
       });
       const receipt=JSON.parse(raw);
-      assert.equal(receipt.head,candidate);
-      assert.equal(receipt.pi,version);
-      assert.equal(receipt.platform,process.platform);
-      assert.equal(receipt.result,"PASS");
-      assert.equal(receipt.modelCalls,0);
-      if(input)assert.equal(receipt.input,input);
-      writeFileSync(receiptPath,JSON.stringify({...receipt,artifactSha256},null,2)+"\n");
+      const verified=bindPackagedPtyReceipt(receipt,{candidate,version,platform:process.platform,input,slug,artifactSha256});
+      writeFileSync(receiptPath,JSON.stringify(verified,null,2)+"\n");
      }catch(error){
       writeFileSync(receiptPath,JSON.stringify({
        result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)
