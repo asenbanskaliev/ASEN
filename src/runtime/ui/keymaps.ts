@@ -95,6 +95,22 @@ function envValue(action:KeymapAction|undefined,env:NodeJS.ProcessEnv):string|un
 	return action?env[action.env]?.trim():undefined;
 }
 
+function explicitActionKey(action:KeymapAction,env:NodeJS.ProcessEnv,bindings:KeymapBindings):string|undefined{
+ const fromEnv=envValue(action,env);
+ if(fromEnv!==undefined)return fromEnv===""||fromEnv.toLowerCase()==="off"?undefined:fromEnv;
+ return Object.hasOwn(bindings,action.id)?bindings[action.id]??undefined:undefined;
+}
+
+function availableDefault(action:KeymapAction,env:NodeJS.ProcessEnv,bindings:KeymapBindings):string|undefined{
+ const fallback=action.defaultKey;
+ if(!fallback)return undefined;
+ // Un valor por defecto no debe sobrescribir el atajo explícito de otro
+ // comando registrado por el mismo bucle de Pi. Historial tiene otra vía.
+ const claimed=ASEN_KEYMAP_ACTIONS.some(other=>other.id!==action.id&&other.id!=="history"&&other.command&&
+  sameKey(explicitActionKey(other,env,bindings),fallback));
+ return claimed?undefined:fallback;
+}
+
 /**
  * The key an action uses: its environment variable when set ("" or "off" disables it), else the
  * saved assignment (null disables it), else its default. A `command:<name>` id has no
@@ -105,13 +121,14 @@ export function effectiveKey(id:string,env:NodeJS.ProcessEnv=process.env,binding
 	const fromEnv=envValue(action,env);
 	if(fromEnv!==undefined)return fromEnv===""||fromEnv.toLowerCase()==="off"?undefined:fromEnv;
 	if(Object.hasOwn(bindings,id))return bindings[id]??undefined;
-	return action?.defaultKey;
+	return action?availableDefault(action,env,bindings):undefined;
 }
 
 export function keymapSource(id:string,env:NodeJS.ProcessEnv=process.env,bindings:KeymapBindings={}):KeymapSource{
-	if(envValue(keymapAction(id),env)!==undefined)return "env";
+	const action=keymapAction(id);
+	if(envValue(action,env)!==undefined)return "env";
 	if(Object.hasOwn(bindings,id))return "saved";
-	return keymapAction(id)?.defaultKey?"default":"none";
+	return action&&availableDefault(action,env,bindings)?"default":"none";
 }
 
 /** Every `command:<name>` id with a saved key, in file order. */

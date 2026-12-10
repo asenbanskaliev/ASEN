@@ -293,6 +293,27 @@ test("UFC-M1-04 env-locked, disabled and saved bindings drive registration witho
 	assert.ok(!keys.includes("alt+w"),"a user can independently disable the Panel key");
 });
 
+test("El Panel cede su atajo predeterminado a la paleta configurada al iniciar",t=>{
+ isolateKeymapEnv(t);
+ const {home,dispose}=fixtureHome();t.after(dispose);
+ const onlyPalette=(host:ReturnType<typeof keymapHostPi>)=>{
+  const assigned=host.shortcuts.filter(row=>row.key.toLowerCase()==="alt+w");
+  assert.deepEqual(assigned.map(row=>row.description),["ASEN Command palette"]);
+ };
+ process.env.ASEN_PALETTE_KEY="alt+w";
+ const fromEnv=keymapHostPi();wiringExtensions(home)(fromEnv.pi as never);
+ onlyPalette(fromEnv);
+ assert.equal(effectiveKey("panel",process.env),undefined);
+ assert.equal(keymapSource("panel",process.env),"none");
+ delete process.env.ASEN_PALETTE_KEY;
+ writeKeymaps(home,{commands:"alt+w"});
+ const fromSaved=keymapHostPi();wiringExtensions(home)(fromSaved.pi as never);
+ onlyPalette(fromSaved);
+ // Una desactivación explícita de la paleta quita su reclamación.
+ assert.equal(effectiveKey("panel",{ASEN_PALETTE_KEY:"off"},{commands:"alt+w"}),"alt+w");
+ assert.equal(effectiveKey("panel",{ASEN_PALETTE_KEY:"alt+w",ASEN_PANEL_KEY:"alt+p"}),"alt+p");
+});
+
 test("UFC-M1-04 a refused registration surfaces visibly and never silently drops",async t=>{
 	isolateKeymapEnv(t);
 	const {home,dispose}=fixtureHome();
