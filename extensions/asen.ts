@@ -129,6 +129,7 @@ import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integrat
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
 import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
 import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspection-page.js";
+import {createNocturnoSettingsPage,isNocturnoSettingChoice,type NocturnoSettingsFacts} from "../src/runtime/ui/nocturno-settings-page.js";
 import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/nocturno-plan-activity.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
@@ -1042,6 +1043,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        const wantsPanelFooter=()=>!!setFooter&&VERSION==="1.8.0"&&fullscreen()&&t11Header==="top"&&
         ctx.ui.theme?.name===ASEN_NOCTURNO&&!footerDisplaced&&
         (t11FooterPreference==="panel"||t11FooterPreference===undefined&&autoFooterAllowed);
+       const releaseFooter=()=>{
+        // Si un tercero reemplazó el pie, su disposición ya retiró footerOwned.
+        if(!setFooter||!footerOwned)return;
+        footerReleased=true;
+        try{setFooter(undefined);footerOwned=false;readFooterBranch=undefined;}
+        finally{footerReleased=false;}
+       };
        const syncFooter=()=>{
         if(!setFooter||!headerCurrent()||footerQueued||wantsPanelFooter()===footerOwned)return;
         // setFooter modifica el contenedor. No hacerlo en mitad de render().
@@ -1066,11 +1074,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
              },
             };
            });
-          }else{
-           footerReleased=true;setFooter(undefined);footerOwned=false;readFooterBranch=undefined;
-          }
-         }catch{footerOwned=false;readFooterBranch=undefined;}
-         finally{footerReleased=false;}
+          }else releaseFooter();
+         }catch{
+          // Si falló la instalación no hay pie que liberar; una liberación
+          // fallida no debe perder la propiedad antes de poder reintentar.
+          if(move){footerOwned=false;readFooterBranch=undefined;}
+         }
         });
        };
        const setTheme=ctx.ui.setTheme?.bind(ctx.ui);
@@ -1103,6 +1112,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
          return renderAsenFocusHeader({asenVersion,piVersion:VERSION},width,theme,{part:t11ChromeParts(t11Header).top,surface:t11Surface});
         },invalidate(){repairTheme?.();},dispose(){
          headerActive=false;if(t11CommandHeader===commandHeader)t11CommandHeader=undefined;
+         try{releaseFooter();}catch{/* Un fallo del componente opcional no impide retirarlo. */}
         },
        };
       });
@@ -1962,7 +1972,38 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    savePermissionModeDefault(home(),mode);
    return permissionStatus(ctx);
   };
-  registerData("asen-customize",{description:"Show ASEN visual preferences and primary permission modes",handler:(raw:string|undefined,ctx:CommandContext)=>customize(raw,ctx)});
+  const canOpenNocturnoSettings=(ctx:CommandContext|undefined)=>ctx?.mode==="tui"&&ctx.hasUI===true&&
+   VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO&&t11CommandHeader?.matches(ctx)&&typeof ctx.ui.custom==="function";
+  const openNocturnoSettings=async(ctx:CommandContext,guard=nativeAccessScope(ctx))=>{
+   const readFacts=():NocturnoSettingsFacts=>{
+    guard();
+    const uiHome=home(),appearance=readAsenAppearance(uiHome),layout=readT11Layout(uiHome),chrome=readT11Chrome(uiHome);
+    return {
+     appearance:{value:appearance.preset,source:appearance.source},
+     position:{value:layout.position,source:layout.source},density:{value:layout.density,source:layout.source},
+     header:{value:chrome.header,source:chrome.source},surface:{value:chrome.surface,source:chrome.source},
+     footer:{value:chrome.footer??"auto",source:chrome.footer===undefined&&chrome.source==="saved"?"default":chrome.source},
+    };
+   };
+   const facts=readFacts(),custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoSettingsPage({
+    facts,theme,keys,rows:()=>tui.terminal.rows,
+    current:()=>{try{guard();return true;}catch{return false;}},
+    redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+    save:async(setting,value)=>{
+     guard();
+     if(!isNocturnoSettingChoice(setting,value))throw Error("Preferencia visual no reconocida");
+     const result=await customize(setting+" "+value,ctx,guard);
+     guard();
+     if(typeof result!=="object"||result===null||!("source" in result)||result.source!=="saved")
+      throw Error("No se pudo confirmar la persistencia visual");
+     return readFacts();
+    },
+   }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   return noTranscript;
+  };
+  registerData("asen-customize",{description:"Open visual settings; explicit options retain ASEN appearance, shortcuts and permissions commands",
+   handler:(raw:string|undefined,ctx:CommandContext)=>!(raw??"").trim()&&canOpenNocturnoSettings(ctx)?openNocturnoSettings(ctx):customize(raw,ctx)});
   registerData("asen-telemetry",{description:"Report ASEN telemetry status and where to act without changing consent",handler:()=>({telemetry:"managed through asen-usage (status, preview, enable, disable)",related_commands:["asen-usage","asen-stats","asen-commands"],implemented:true,note:"Telemetry state is not split into a second global screen in this shell; the same lifecycle entry points own the state."})});
   registerData("asen-status",{description:"Show bounded local ASEN status",handler:async(_args:string|undefined,ctx:CommandContext|undefined)=>{
    if(dependencies.status){const language=await readAsenLanguage(home());return statusLines({...dependencies.status(),language},terminalColumns());}
@@ -3023,6 +3064,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const action=await profileChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
     if(action===undefined||action==="Back")return {cancelled:true};
     if(action==="Visual settings"){
+     if(canOpenNocturnoSettings(ctx))return openNocturnoSettings(ctx,guard);
      const setting=await nativeChoice(ctx,"ASEN visual settings · presentation only",[...Object.keys(profileVisualSettings),"Back"],guard);
      if(setting===undefined)return {cancelled:true};
      if(setting==="Back")continue;

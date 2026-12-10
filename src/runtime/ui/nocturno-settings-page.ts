@@ -1,0 +1,157 @@
+import type {Theme} from "@earendil-works/pi-coding-agent";
+import {visibleWidth,wrapTextWithAnsi,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
+import {truncateForTerminal} from "../responsive-layout.js";
+import {renderNocturnoFullPage} from "./nocturno-full-page.js";
+
+const fields=[
+ {id:"appearance",label:"Apariencia",help:"Elige cuánta información muestra el espacio de trabajo.",values:[["light","Ligera"],["neutral","Neutra"],["power","Completa"]]},
+ {id:"position",label:"Posición del panel",help:"Coloca el panel lateral según el ancho; los accesos siguen disponibles.",values:[["auto","Automática"],["right","Derecha"],["bottom","Inferior"],["hidden","Oculto"]]},
+ {id:"density",label:"Densidad del panel",help:"Ajusta el espacio entre los estados y las secciones del panel.",values:[["comfortable","Cómoda"],["compact","Compacta"],["minimal","Mínima"]]},
+ {id:"header",label:"Barra de contexto",help:"Sitúa la identidad, el modelo y el contexto sin duplicar la barra.",values:[["top","Superior"],["below-input","Bajo el editor"],["split","Dividida"]]},
+ {id:"surface",label:"Fondo del panel",help:"Separa el panel mediante un fondo suave o conserva la superficie del terminal.",values:[["transparent","Transparente"],["tinted","Con contraste"]]},
+ {id:"footer",label:"Pie informativo",help:"Conserva el pie de Pi o lleva sus datos habituales a Sesión. Los avisos se conservan.",values:[["auto","Automático"],["native","Nativo de Pi"],["panel","En Sesión"]]},
+] as const;
+export type NocturnoSetting=typeof fields[number]["id"];
+export type NocturnoSettingsFacts=Readonly<Record<NocturnoSetting,Readonly<{value:string;source:"saved"|"default"|"invalid"}>>>;
+export function isNocturnoSettingChoice(setting:NocturnoSetting,value:string):boolean{
+ return fields.some(field=>field.id===setting&&field.values.some(choice=>choice[0]===value));
+}
+type Options=Readonly<{
+ facts:NocturnoSettingsFacts;theme:Pick<Theme,"bg"|"fg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
+ rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
+ save:(setting:NocturnoSetting,value:string)=>Promise<NocturnoSettingsFacts>;
+}>;
+const extent=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
+const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
+type Stage="settings"|"values"|"confirm"|"saving";
+type Tone="accent"|"muted"|"text"|"warning";
+const fieldValue=(field:typeof fields[number],value:string)=>field.values.find(entry=>entry[0]===value)?.[1]??"Sin observar";
+
+/** Navegar o seleccionar no escribe. Guardar devuelve una sola preferencia
+ * visual al anfitrión, que conserva la autoridad sobre ámbito y archivo. */
+export function createNocturnoSettingsPage(options:Options){
+ let facts=options.facts,stage:Stage="settings",fieldIndex=0,choiceIndex=0,buttonIndex=0,first=0;
+ let width=0,height=0,closed=false,notice="",failed=false,visible=0;
+ let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
+ const field=()=>fields[fieldIndex]!;
+ const currentValue=()=>facts[field().id];
+ const reset=()=>{first=0;hits=[];options.redraw();};
+ const redraw=()=>{hits=[];options.redraw();};
+ const close=()=>{if(!closed){closed=true;hits=[];options.close();}};
+ const back=()=>{
+  if(stage==="saving")return;
+  if(stage==="confirm"){stage="values";reset();return;}
+  if(stage==="values"){stage="settings";reset();return;}
+  close();
+ };
+ const open=(index=fieldIndex)=>{
+  fieldIndex=index;
+  choiceIndex=Math.max(0,field().values.findIndex(entry=>entry[0]===currentValue().value));
+  stage="values";notice="";failed=false;reset();
+ };
+ const choose=(index=choiceIndex)=>{
+  if(!field().values[index])return;
+  choiceIndex=index;buttonIndex=0;stage="confirm";reset();
+ };
+ const save=()=>{
+  if(stage!=="confirm"||!options.current())return;
+  const {id,label}=field(),value=field().values[choiceIndex]?.[0];
+  if(value===undefined||value===currentValue().value&&currentValue().source==="saved"){back();return;}
+  stage="saving";redraw();
+  void (async()=>{
+   try{facts=await options.save(id,value);notice=label+": guardado.";failed=false;}
+   catch{notice="No se pudo confirmar el guardado. Cierra y vuelve a abrir para comprobar el valor.";failed=true;}
+   if(closed)return;
+   if(!options.current()){close();return;}
+   stage="settings";reset();
+  })();
+ };
+ const activate=(i:number)=>{
+  if(stage==="settings")open(i);
+  else if(stage==="values")choose(i);
+  else if(stage==="confirm"){if(i===0)save();else back();}
+ };
+ const active=()=>stage==="settings"?fieldIndex:stage==="values"?choiceIndex:buttonIndex;
+ const move=(d:number)=>{
+  if(stage==="settings")fieldIndex=clamp(fieldIndex+d,fields.length-1);
+  if(stage==="values")choiceIndex=clamp(choiceIndex+d,field().values.length-1);
+  if(stage==="confirm")buttonIndex=clamp(buttonIndex+d,1);
+  redraw();
+ };
+ const render=(columns:number)=>{
+  hits=[];visible=0;width=extent(columns);height=extent(options.rows());
+  const paint=(value:string,n:number,tone:Tone="text",on=false)=>{
+   const fit=truncateForTerminal(value,n);
+   return options.theme.bg(on?"selectedBg":"customMessageBg",options.theme.fg(tone,on?options.theme.bold(fit):fit)+" ".repeat(n-visibleWidth(fit)));
+  };
+  if(closed||!options.current())return renderNocturnoFullPage([paint(" Ajustes · contexto cambiado",width,"muted")],width,height,options.theme);
+  const isSmall=width<12||height<5;
+  const split=width>=100&&height>=12?Math.min(49,Math.floor(width*.46)):0;
+  const exit=stage==="saving"?"":width>=22?"[Esc · Volver]":width>=6?"[Esc]":"";
+  const right=width-visibleWidth(exit),title=right>1?truncateForTerminal(" Ajustes · Apariencia",right-1):"";
+  if(exit)hits.push({x:right,end:width,y:0,click:back});
+  const header=paint(title+" ".repeat(right-visibleWidth(title))+exit,width,"accent",true);
+  if(isSmall)return renderNocturnoFullPage([header],width,height,options.theme);
+  const {label,values,help}=field(),setting=currentValue();
+  const saved=fieldValue(field(),setting.value);
+  const selected=fieldValue(field(),values[choiceIndex]?.[0]??"");
+  const sub=stage==="settings"?" Preferencias visuales · ámbito de usuario":stage==="values"?" "+label+" · valor guardado: "+saved:
+   stage==="confirm"?" "+label+" · "+saved+" → "+selected:" Guardando…";
+  const source=setting.source==="invalid"?"Archivo no válido · se muestra el valor seguro":setting.source==="default"?"Predeterminado":"Guardado";
+  const lines=stage==="settings"?fields.map(item=>item.label+": "+fieldValue(item,facts[item.id].value)):
+   stage==="values"?values.map(row=>row[1]+(row[0]===setting.value?" · actual":"")):
+   stage==="confirm"?["Guardar cambio","Cancelar"]:["Espera a que termine el guardado."];
+  const body=height-4,idx=active();
+  if(idx<first)first=idx;
+  else if(idx>=first+body)first=idx-body+1;
+  first=clamp(first,lines.length-body);
+  visible=Math.min(body,lines.length-first);
+  const details=stage==="settings"||stage==="values"?[
+   label,source+": "+saved,"",help,"","No cambia permisos, agentes ni modelos.",
+  ]:stage==="confirm"?["Confirmar preferencia",saved+" → "+selected,"","Sólo cambia "+label.toLowerCase()+"."]:
+   ["Guardando la preferencia visual del usuario…"];
+  const extentDetail=split?width-split-1:width;
+  const wrapped=details.flatMap(row=>row?wrapTextWithAnsi(row,extentDetail-2).map(text=>" "+text):[""]);
+  const drawIndex=(i:number,n:number)=>{
+   const row=lines[first+i];
+   if(row===undefined)return paint("",n);
+   const index=first+i,focused=index===idx&&stage!=="saving";
+   if(stage!=="saving")hits.push({x:0,end:n,y:i+2,click:()=>activate(index)});
+   return paint((focused?" › ":"   ")+row,n,focused?"accent":"text",focused);
+  };
+  const page=[header,paint(sub,width,"muted")];
+  for(let i=0;i<body;i++){
+   if(split)page.push(drawIndex(i,split)+paint("│",1,"muted")+paint(wrapped[i]??"",extentDetail,i===0?"accent":"text"));
+   else page.push(drawIndex(i,width));
+  }
+  page.push(paint(notice?" "+notice:stage==="settings"?" Sólo presentación · Permisos y modelos no cambian":
+   stage==="values"?" La selección aún no guarda cambios":stage==="confirm"?" Guarda sólo si quieres aplicar este valor":" No cierres el programa mientras guarda",
+  width,failed?"warning":"muted"));
+  page.push(paint(stage==="settings"?" ↑↓ Elegir · Intro Abrir · Esc Salir":stage==="values"?" ↑↓ Elegir · Intro Revisar · Esc Atrás":
+   stage==="confirm"?" Intro Confirmar · Esc Cancelar":" Guardando…",width,"accent"));
+  return renderNocturnoFullPage(page,width,height,options.theme);
+ };
+ function handleInput(data:string){
+  if(closed)return;
+  if(!options.current()){close();return;}
+  if(stage==="saving")return;
+  const matches=(key:Parameters<KeybindingsManager["matches"]>[1])=>options.keys.matches(data,key);
+  if(data==="\u001b"||data==="q"||matches("tui.select.cancel")){back();return;}
+  if(data==="\u001b[A"||matches("tui.select.up")){move(-1);return;}
+  if(data==="\u001b[B"||matches("tui.select.down")){move(1);return;}
+  if(matches("tui.select.confirm")&&active()>=first&&active()<first+visible)activate(active());
+ }
+ function handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
+  if(closed)return;
+  if(!options.current()){close();return {handled:true};}
+  if(!Number.isSafeInteger(event.x)||!Number.isSafeInteger(event.y)||event.x<0||event.x>=width||event.y<0||event.y>=height)return;
+  if(stage==="saving")return {handled:true};
+  if(event.type==="wheel"&&Number.isFinite(event.wheelDelta)&&event.wheelDelta){move(Math.sign(event.wheelDelta));return {handled:true};}
+  if(event.button!=="left"||(event.type!=="click"&&event.type!=="press"))return;
+  const target=hits.find(row=>row.y===event.y&&event.x>=row.x&&event.x<row.end);
+  if(!target)return;
+  if(event.type==="click")target.click();
+  return {handled:true,render:false};
+ }
+ return {render,handleInput,handleMouse,invalidate(){hits=[];}};
+}
