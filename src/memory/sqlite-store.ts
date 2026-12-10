@@ -5,7 +5,7 @@ import {createHash,randomUUID} from "node:crypto";
 import { redactSecrets , stripPrivateTags } from "../security/redact.js";
 import {existsSync,rmSync} from "node:fs";
 import {withExclusiveFileLockSync} from "../io/exclusive-file-lock.js";
-import {hasPrivateMemoryText,likelyMemoryCredential} from "./privacy.js";
+import {hasPrivateMemoryText,isSafeProjectMemory,likelyMemoryCredential} from "./privacy.js";
 import {readActiveMemoryRelations,readOlderMemoryPage,type MemoryIndexCursor} from "./read-index.js";
 import {CURATED_VERSION_LIMIT,type CuratedVersion,type CuratedVersionLabel} from "./curated-versions.js";
 import {readMemoryReviewCandidates} from "./review-queue.js";
@@ -455,8 +455,20 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   });
  }
  deleteObservation(id:string,expectedProject:string,hardDelete=false):void{
+  this.#deleteObservation(id,expectedProject,hardDelete);
+ }
+ deleteObservedMemory(projectId:string,sessionId:string,id:string,expectedRevision:string):boolean{
+  this.#requireIdentity(projectId,sessionId);
+  return this.#deleteObservation(id,projectId,false,{sessionId,expectedRevision});
+ }
+ #deleteObservation(id:string,expectedProject:string,hardDelete:boolean,guard?:{sessionId:string;expectedRevision:string}):boolean{
   if(!expectedProject.trim())throw new Error("Expected memory project must be nonblank");
-  this.#transaction(()=>{
+  return this.#transaction(()=>{
+   if(guard){
+    const live=this.#db.prepare("SELECT 1 FROM memory_sessions WHERE project_id=? AND session_id=? AND status='live'").get(expectedProject,guard.sessionId);
+    const item=this.get(id);
+    if(!live||!item||item.projectId!==expectedProject||item.scope!=="project"||curatedRevision(item)!==guard.expectedRevision)return false;
+   }
    const existing=this.#db.prepare("SELECT project_id,session_id FROM memory WHERE id=?").get(id) as {project_id:string;session_id:string}|undefined;
    if(!existing)throw new Error("Memory observation not found");
    if(existing.project_id!==expectedProject)throw new Error("Memory ownership mismatch");
@@ -472,6 +484,7 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    }else{
     this.#db.prepare("UPDATE memory SET deleted_at=? WHERE id=? AND deleted_at IS NULL").run(deletedAt,id);
    }
+   return true;
   });
  }
  addRelation(input:MemoryRelationInput):MemoryRelation{
@@ -611,18 +624,18 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   });
  }
  get(id:string):MemoryItem|undefined{const r=this.#db.prepare("SELECT * FROM memory WHERE id=? AND deleted_at IS NULL").get(id) as Record<string,unknown>|undefined;return r?row(r):undefined;}
- #queryMemory(projectId:string,fts:string,limit:number,preferMatch=false):Record<string,unknown>[]{
+ #queryMemory(projectId:string,fts:string,limit:number,preferMatch=false,projectNotesOnly=false):Record<string,unknown>[]{
   const match=preferMatch?", CASE WHEN m.scope='project' AND length(m.content)>300 THEN snippet(memory_fts,2,'','','…',20) END AS match_excerpt":"";
-  return this.#db.prepare(`SELECT m.*, bm25(memory_fts,0,0,8,4,1) AS memory_rank${match} FROM memory_fts f JOIN memory m ON m.rowid=f.rowid WHERE f.project_id=? AND m.deleted_at IS NULL AND memory_fts MATCH ? ORDER BY rank LIMIT ?`).all(projectId,fts,limit) as Record<string,unknown>[];
+  return this.#db.prepare(`SELECT m.*, bm25(memory_fts,0,0,8,4,1) AS memory_rank${match} FROM memory_fts f JOIN memory m ON m.rowid=f.rowid WHERE f.project_id=? AND m.deleted_at IS NULL${projectNotesOnly?" AND m.scope='project' AND m.kind IN ('observation','decision','summary')":""} AND memory_fts MATCH ? ORDER BY rank LIMIT ?`).all(projectId,fts,limit) as Record<string,unknown>[];
  }
  search(projectId:string,query:string):MemoryItem[]{return this.searchWithOptions(projectId,query);}
  searchWithOptions(projectId:string,query:string,options:MemorySearchOptions={}):MemoryItem[]{
   const matchMode=options.matchMode??"all";if(matchMode!=="all"&&matchMode!=="any")throw new Error("Invalid memory search match mode");
   const limit=Math.min(Math.max(Math.trunc(options.limit??10),1),20);
-  if(process.env.ASEN_MEMORY_RANKING!=="v2"||matchMode==="any"){
+  if(options.projectNotesOnly||process.env.ASEN_MEMORY_RANKING!=="v2"||matchMode==="any"){
    const fts=memoryFtsQuery(query,matchMode);
    if(!fts)return [];
-   return this.#queryMemory(projectId,fts,limit).map(row);
+   return this.#queryMemory(projectId,fts,limit,false,options.projectNotesOnly).map(row);
   }
   const terms=query.trim().split(/\s+/u).map(term=>term.replace(/"/g,'""')).filter(Boolean);
   if(!terms.length)return [];
@@ -658,21 +671,31 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    const fts=memoryFtsQuery(query,"any");
    if(!fts)return [];
    const limit=Math.min(Math.max(Math.trunc(options.limit??10),1),20);
-   return this.#queryMemory(projectId,fts,limit,true).map(raw=>memorySearchPreview(row(raw),raw.match_excerpt,true));
+   return this.#queryMemory(projectId,fts,limit,true,options.projectNotesOnly).map(raw=>memorySearchPreview(row(raw),raw.match_excerpt,true));
   }
   return this.searchWithOptions(projectId,query,options).map(item=>memorySearchPreview(item));
  }
  formatContext(projectId:string,options:MemoryContextOptions={}):string{
-  const summary=this.#db.prepare("SELECT session_id,content,created_at FROM memory_session_summaries WHERE project_id=? ORDER BY created_at DESC,session_id DESC LIMIT 1").get(projectId) as {session_id:string;content:string;created_at:string}|undefined;
+  let summary=this.#db.prepare("SELECT session_id,content,created_at FROM memory_session_summaries WHERE project_id=? ORDER BY created_at DESC,session_id DESC LIMIT 1").get(projectId) as {session_id:string;content:string;created_at:string}|undefined;
+  const safe=options.safeProjectContext===true;
+  if(safe&&summary&&hasPrivateMemoryText(summary.content))summary=undefined;
   const pinnedLimit=boundedContextLimit(options.pinned,Number.MAX_SAFE_INTEGER),recentLimit=boundedContextLimit(options.observations,20);
-  const pinned=this.#db.prepare("SELECT * FROM memory WHERE project_id=? AND deleted_at IS NULL AND pinned=1 ORDER BY created_at DESC,id DESC LIMIT ?").all(projectId,pinnedLimit) as Record<string,unknown>[];
-  const recent=this.#db.prepare("SELECT * FROM memory WHERE project_id=? AND deleted_at IS NULL AND pinned=0 ORDER BY created_at DESC,id DESC LIMIT ?").all(projectId,recentLimit) as Record<string,unknown>[];
+  const query=(pin:0|1,limit:number):MemoryItem[]=>{
+   if(limit<=0)return [];
+   // Volver a llenar hasta el máximo con notas vecinas, sin inspeccionar el almacén entero.
+   const candidates=safe?Math.min(limit*3,60):limit;
+   const scope=safe?" AND scope='project' AND kind IN ('observation','decision','summary')":"";
+   const matches=(this.#db.prepare(`SELECT * FROM memory WHERE project_id=? AND deleted_at IS NULL AND pinned=?${scope} ORDER BY created_at DESC,id DESC LIMIT ?`)
+    .all(projectId,pin,candidates) as Record<string,unknown>[]).map(row);
+   return safe?matches.filter(isSafeProjectMemory).slice(0,limit):matches;
+  };
+  const pinned=query(1,pinnedLimit),recent=query(0,recentLimit);
   if(!summary&&pinned.length===0&&recent.length===0)return "";
   let out="## Memory from Previous Sessions\n\n";
   const summarySection=summary?`### Latest Session Summary\n${Array.from(summary.content).slice(0,2000).join("")}\n\n`:"";
-  const pinnedSection=pinned.length?"### Pinned\n"+pinned.map(r=>contextBullet(row(r),options.compact??false)).join("")+"\n":"";
+  const pinnedSection=pinned.length?"### Pinned\n"+pinned.map(r=>contextBullet(r,options.compact??false)).join("")+"\n":"";
   out+=options.pinnedFirst?pinnedSection+summarySection:summarySection+pinnedSection;
-  if(recent.length){out+="### Recent Observations\n"+recent.map(r=>contextBullet(row(r),options.compact??false)).join("")+"\n";}
+  if(recent.length){out+="### Recent Observations\n"+recent.map(r=>contextBullet(r,options.compact??false)).join("")+"\n";}
   return limitContextBytes(out,options.maxBytes??0);
  }
  close():void{this.#db.close();}

@@ -109,10 +109,16 @@ export function validateProjectMemoryBackupExport(value:unknown,expectedProjectI
  const sessionIds=new Set(sessions.map(session=>session.sessionId));
  if(sessionIds.size!==sessions.length)throw new ProjectMemoryExportValidationError("invalid-export");
  const bySession=new Map(sessions.map(session=>[session.sessionId,session]));
+ const liveContinuationParents=new Set<string>();
  for(const session of sessions){
   const root=bySession.get(session.rootSessionId);
   if(!root||root.rootSessionId!==root.sessionId||root.parentSessionId!==undefined||session.sessionId!==session.rootSessionId&&session.parentSessionId===undefined||session.parentSessionId!==undefined&&!sessionIds.has(session.parentSessionId)||hasCycle(session.sessionId,bySession))throw new ProjectMemoryExportValidationError("invalid-export");
   if(session.parentSessionId&&bySession.get(session.parentSessionId)?.rootSessionId!==session.rootSessionId)throw new ProjectMemoryExportValidationError("invalid-export");
+  // El almacén admite como máximo una continuación viva por sesión padre.
+  if(session.status==="live"&&session.parentSessionId!==undefined){
+   if(liveContinuationParents.has(session.parentSessionId))throw new ProjectMemoryExportValidationError("invalid-export");
+   liveContinuationParents.add(session.parentSessionId);
+  }
  }
  const observationIds=new Set(observations.map(item=>item.id));
  if(observationIds.size!==observations.length||observations.some(item=>!sessionIds.has(item.sessionId)))throw new ProjectMemoryExportValidationError("invalid-export");

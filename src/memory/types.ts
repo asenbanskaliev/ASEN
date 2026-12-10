@@ -43,9 +43,9 @@ export interface MemoryObservationUpdate {
   find?: string;
   replace?: string;
 }
-export interface MemorySearchOptions { matchMode?:"all"|"any"; limit?:number; }
+export interface MemorySearchOptions { matchMode?:"all"|"any"; limit?:number; projectNotesOnly?:boolean; }
 export interface MemorySearchPreviewOptions extends MemorySearchOptions { preferMatch?:boolean; }
-export interface MemoryContextOptions { observations?:number; pinned?:number; maxBytes?:number; compact?:boolean; pinnedFirst?:boolean; }
+export interface MemoryContextOptions { observations?:number; pinned?:number; maxBytes?:number; compact?:boolean; pinnedFirst?:boolean; safeProjectContext?:boolean; }
 export type MemoryRelationType = "related"|"compatible"|"scoped"|"conflicts_with"|"supersedes"|"not_conflict";
 export interface MemoryRelation { id:string; sourceId:string; targetId:string; relation:MemoryRelationType; projectId:string; createdAt:string; reviewedAt?:string; }
 export interface MemorySessionSummary { projectId:string; sessionId:string; content:string; createdAt:string; sourceObservationIds?:string[]; }

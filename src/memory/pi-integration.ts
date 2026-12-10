@@ -9,7 +9,7 @@ import {CURATED_NOTE_KEYS,CURATED_SECTION_LIMIT,curatedRevision,formatCuratedNot
 import {redactSecrets,stripPrivateTags} from "../security/redact.js";
 import {MemoryLibrary} from "./library.js";
 import {MEMORY_CURSOR_PATTERN,MEMORY_ID_PATTERN,readLocalMemoryPage} from "./read-page.js";
-import {likelyMemoryCredential} from "./privacy.js";
+import {isSafeProjectMemory,likelyMemoryCredential} from "./privacy.js";
 import {createMemoryContext,MemoryContext} from "./context.js";
 import type {MemoryObservationInput,MemoryObservationStore,MemorySessionRegistry,MemoryStore,MemoryKind} from "./types.js";
 
@@ -21,6 +21,7 @@ export type PiMemoryStore=MemoryStore&MemoryObservationStore&MemorySessionRegist
  endSessionFromObservations(projectId:string,sessionId:string,observationIds:readonly string[]):void;
  createCuratedObservation?(input:MemoryObservationInput):{id:string;created:boolean};
  reviseCuratedObservation?(projectId:string,sessionId:string,id:string,expected:string,content:string):boolean;
+ deleteObservedMemory?(projectId:string,sessionId:string,id:string,expectedRevision:string):boolean;
  markMemoryReviewed?(projectId:string,sessionId:string,id:string,expected:string):void;
  reviewCandidates?(projectId:string):readonly MemoryReviewCandidate[];
  readActiveRelations?(projectId:string,id:string):readonly MemoryActiveRelation[];
@@ -129,13 +130,13 @@ export function projectMemoryContext(binding:PiMemoryBinding,query:string,firstR
  if(binding.closed||maxBytes<128)return "";
  const parts:string[]=[];
  // Lo fijado tiene prioridad sobre el resumen si no caben ambos.
- const base=binding.store.formatContext(binding.projectId,{pinned:3,pinnedFirst:true,observations:firstRequest?3:-1,maxBytes:Math.min(maxBytes,2048)});
+ const base=binding.store.formatContext(binding.projectId,{pinned:3,pinnedFirst:true,safeProjectContext:true,observations:firstRequest?3:-1,maxBytes:Math.min(maxBytes,2048)});
  if(base)parts.push(base);
  // Solo se omite una línea completa ya visible. El título por sí solo no
  // identifica un recuerdo y el resumen base puede estar truncado.
  const visibleLines=new Set(base.split("\n"));
  if(query.trim()){
-  const matches=binding.store.searchWithOptions(binding.projectId,query,{matchMode:"any",limit:4});
+  const matches=binding.store.searchWithOptions(binding.projectId,query,{matchMode:"any",limit:12,projectNotesOnly:true}).filter(isSafeProjectMemory).slice(0,4);
   const relevant=matches.flatMap(item=>{
    const chars=Array.from(item.content);
    const line=`- [${item.kind}] **${item.title??item.topicKey??"Recuerdo"}**: ${chars.slice(0,500).join("")}`;
@@ -162,7 +163,7 @@ export function registerPiMemoryTools(
   if(signal?.aborted)throw new Error("ASEN memory request cancelled");
   const value=objectParams(params,["query"]),query=validText(value.query,"query",1,2000),binding=await resolveBinding(host as MemoryToolHost);
   if(signal?.aborted)throw new Error("ASEN memory request cancelled");
-  const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
+  const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true,projectNotesOnly:true});
   return {content:[{type:"text",text:matches.length?JSON.stringify(matches):"No relevant ASEN project memories were found."}],details:{matches}};
  }});
  pi.registerTool?.({name:"asen_memory_read",label:"Leer un recuerdo de ASEN",description:"Lee bajo demanda una página de un único recuerdo vigente del proyecto activo por ID. Usa versions para listar el historial o version para abrir una anterior. Las versiones antiguas no modifican datos ni autorizan revisiones.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,required:["id"],properties:{id:{type:"string",maxLength:160,pattern:MEMORY_ID_PATTERN.source},cursor:{type:"string",maxLength:80,pattern:MEMORY_CURSOR_PATTERN.source},versions:{type:"boolean",description:"Lista sólo las versiones anteriores de este recuerdo."},version:{type:"integer",minimum:1,description:"Lee esta versión antigua sin autorización de edición."}}},execute:async(_id,params,signal,_update,host)=>{

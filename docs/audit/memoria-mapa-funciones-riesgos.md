@@ -82,3 +82,20 @@ PI_OFFLINE=1 node scripts/bench-memory-pi-compaction-rpc.mjs /ruta/al/pi-coding-
   notas en el mismo banco sintético.
 - El inventario se refiere a superficies de memoria, no a todas las funciones
   de ASEN. No declara cobertura de cada rama ni una auditoría humana.
+
+## Brechas reproducidas y corregidas en la auditoría posterior
+
+| Área | Reproducción sintética y control añadido | Evidencia |
+|---|---|---|
+| Contexto automático y ámbito | Las vistas explícitas ya podían reservar el cuerpo, pero el contexto previo al turno seguía leyendo recuerdos personales/globales del mismo proyecto y una nota importada o resumen con indicios de credenciales. Pi ahora limita contexto y búsqueda al ámbito proyecto y a los tipos de nota previstos, comprueba el contenido **antes** de truncar y omite un resumen reservado, sin retroceder a otro resumen. El rellenado de notas se acota; puede mostrar menos si los candidatos se descartan. | `pi-memory-context-privacy.test.ts`; `bench-memory-context-privacy.mts`. |
+| Olvido durante confirmación | Revalidar sólo sesión/proyecto no impedía borrar una versión cambiada por otra conexión durante el diálogo. Se cotejan en la misma transacción la sesión activa y la versión exacta que el usuario vio. Rechazo explícito si cambió; no se toca nota, historial ni copias. | `pi-memory-integration.test.ts`: otra conexión edita antes de devolver confirmación; la versión nueva no se borra. |
+| Validez de copias | El envoltorio admitía dos continuaciones vivas del mismo padre que SQLite no podía restaurar. El lector y escritor estrictos rechazan esa copia antes de preparar el destino; una hermana cerrada sigue siendo válida. No se altera el importador legado. | `project-memory-backup-reader.test.ts`, regresión controlada y recorrido de archivo. |
+
+Banco del contexto (12 consultas por escala, SQLite real, ruido de 1.000 y
+10.000 notas): la base entregaba texto fuera de la política en 12/12 casos
+por escala. El candidato conserva 12/12 hechos válidos de prueba
+y entrega 0/12 textos fuera de la política. p95 local 1,67→1,79 ms y
+3,91→4,81 ms (base→candidato) con datos sintéticos. Las comprobaciones
+heurísticas no acreditan ausencia de todo secreto, borrado forense ni
+calidad del modelo. Los resúmenes históricos sin procedencia tampoco se
+reescriben.

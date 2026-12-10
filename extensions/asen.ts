@@ -16,6 +16,7 @@ import {createNativeRddControl,type NativeRddOptions} from "../src/review/native
 import {deriveOddExecutionContract,type OddExecutionContract} from "../src/flow/odd-execution-contract.js";
 import {trackOddTask,resumeOddTask,appendOddTaskEvent,type OddProgress} from "../src/flow/odd-task-tracking.js";
 import type {MemoryContext} from "../src/memory/context.js";import type {MemoryStore} from "../src/memory/types.js";
+import {hasPrivateMemoryText} from "../src/memory/privacy.js";
 import {curatedRevision} from "../src/memory/curated-note.js";
 import {MemoryLibrary} from "../src/memory/library.js";
 import {MEMORY_CURSOR_PATTERN,MEMORY_ID_PATTERN,readLocalMemoryPage,type LocalMemoryPage} from "../src/memory/read-page.js";
@@ -2080,7 +2081,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const safeLabel=(value:string)=>sanitizeTerminalText(value).replace(/[\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim();
    const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
    while(current()){
-    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
+    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true,projectNotesOnly:true});
     const targets=new Set(matches.map(item=>item.id).filter(id=>MEMORY_ID_PATTERN.test(id)));
     const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
      title:"Memoria · Buscar",groups:[{name:"Resultados",summary:`${matches.length} ${matches.length===1?"coincidencia":"coincidencias"} · Intro o clic para abrir`,empty:"No hay recuerdos relacionados.",rows:matches.map(item=>({
@@ -2770,7 +2771,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(operation==="search"){
     const query=(args??"").trim().slice("search".length).trim();if(!query||query.length>2000)return ["Uso: /asen-memory search <texto>"];
     if(canOpenNocturnoSettings(ctx))return openNocturnoMemorySearch(ctx,binding,query,guard);
-    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
+    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true,projectNotesOnly:true});
     return matches.length?matches.map(item=>`${item.id} | ${item.title??item.topicKey??item.kind} | ${item.preview}${item.truncated&&!item.matchCentered?"…":""}`):["No hay recuerdos relacionados en este proyecto."];
    }
    if(operation==="history"){
@@ -2837,12 +2838,18 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(operation==="forget"){
     const id=parts[1];if(!id||parts.length!==2)return ["Uso: /asen-memory forget <id>"];
     if(ctx.hasUI!==true||typeof ctx.ui.confirm!=="function")throw new Error("Borrar un recuerdo requiere confirmación en la interfaz de Pi.");
-    const item=binding.store.get(id);if(!item||item.projectId!==binding.projectId)return ["No se encontró ese recuerdo en este proyecto."];
-    if(!await ctx.ui.confirm("Borrar recuerdo de ASEN",`${item.title??"Recuerdo"}\n\nSe ocultará de búsquedas futuras en este proyecto. ¿Continuar?`))return ["No se ha borrado ningún recuerdo."];
+    const item=binding.store.get(id);
+    if(!item||item.projectId!==binding.projectId||item.scope!=="project"||!binding.store.deleteObservedMemory)
+     return ["No se encontró ese recuerdo en este proyecto."];
+    const expected=curatedRevision(item),rawTitle=item.title??"Recuerdo";
+    const title=hasPrivateMemoryText(rawTitle)?"Recuerdo":sanitizeTerminalText(rawTitle);
+    if(!await ctx.ui.confirm("Borrar recuerdo de ASEN",`${title}\n\nSe ocultará de búsquedas futuras en este proyecto. ¿Continuar?`))return ["No se ha borrado ningún recuerdo."];
     guard();
     if(await currentMemoryBinding(ctx)!==binding)return ["No se ha borrado ningún recuerdo."];
     guard();
-    binding.store.deleteObservation(id,binding.projectId);for(let index=binding.saved.length-1;index>=0;index--)if(binding.saved[index]?.id===id)binding.saved.splice(index,1);return ["Recuerdo borrado de la memoria activa del proyecto."];
+    if(!binding.store.deleteObservedMemory(binding.projectId,binding.memorySessionId,id,expected))
+     return ["El recuerdo cambió o ya no está disponible. No se ha borrado."];
+    for(let index=binding.saved.length-1;index>=0;index--)if(binding.saved[index]?.id===id)binding.saved.splice(index,1);return ["Recuerdo borrado de la memoria activa del proyecto."];
    }
    return ["Uso: /asen-memory [status | search <texto> | forget <id>"];
   }},true);
