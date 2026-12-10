@@ -31,6 +31,19 @@ test("T11: Pi real verifica 140 y seis tamaños, sin invadir el editor",{
  if(report.startupRecovery!==null)assert.deepEqual(report.startupRecovery,{
   kind:"native-windows-no-ready",attempts:2,failedSessionClosed:true,modelCalls:0
  });
+ assert.deepEqual(report.startup.map((entry:{session:string})=>entry.session),report.closedSessions);
+ assert.deepEqual(report.shutdown.map((entry:{session:string})=>entry.session),report.closedSessions);
+ for(const entry of report.startup){
+  if(report.startupRecovery!==null&&entry.session==="asen")continue;
+  assert.equal(entry.ready,true);
+  assert.deepEqual(entry.probeStages,["probe-module","probe-registered","session-start-hook","widget-installed"]);
+ }
+ for(const entry of report.shutdown){
+  if(report.startupRecovery!==null&&entry.session==="asen")continue;
+  assert.equal(entry.forced,false);
+  assert.equal(entry.exitCode,0);
+  assert.ok(entry.signal===null||entry.signal===0);
+ }
  assert.equal(report.interaction?.source,"native-pty-sgr");
  assert.equal(report.interaction?.folded,true);
  assert.equal(report.interaction?.focused,true);
