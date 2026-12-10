@@ -1,6 +1,6 @@
 ---
 name: asen-work-unit
-description: "Trigger: implementation, refactor, or bug-fix work; commit-split planning; review boundaries; task-to-commit traceability; or evidence and rollback alignment."
+description: "Trigger: implement, refactor, fix a bug, split commits, define a review boundary. Keep behavior, evidence and rollback together."
 license: Apache-2.0
 metadata:
   author: ASEN
@@ -10,6 +10,7 @@ metadata:
 Activate for implementation, refactor, or bug-fix work; commit splits or review boundaries; task-to-commit traceability; evidence/rollback alignment. Do not activate for prose-only collaboration or issue-only triage. Delivery Chain owns chain strategy decisions; Work Unit activates within each chain slice for cohesive commit/evidence/review boundaries.
 
 ## Hard Rules
+### One behavior per unit
 - Selecting this skill does not itself require a feature document, todo, branch operation, commit, PR, or delivery. Small work (understood, contained risk, resumable from request and diff) stays inline without artifacts unless requested.
 - Define one observable behavior and one independent rollback boundary per unit. Keep implementation, focused tests, runtime evidence, documentation, and task record together when applicable. Split mixed behaviors; never split by file type or code-golf.
 
@@ -31,12 +32,12 @@ Apply the requirements below only when tracking or delivery is applicable and au
 | Drift, failure, incomplete paths/applicability or missing authority | Stop; never reuse claims |
 
 ## Execution Steps
-1. Implement scoped behavior with applicable tests/docs. Record exact commands, outcomes and any authorized `n_a` reasons.
-2. Apply authorized tracking/delivery rules.
+1. Implement scoped behavior with applicable tests/docs. Record exact commands, outcomes and authorized `n_a` reasons.
+2. Apply authorized tracking/delivery.
 3. Stop on drift, failed verification, malformed evidence, reused provenance, or missing authority; never retry a burned claim.
 
 ## Output Contract
-Return purpose, scope, behavior, checks, rollback and unresolved facts. For applicable tracking/delivery include authored/generated accounting, task/commit/tree identities, candidate identity, delivery relationship, and unresolved facts. Return no authority, verdict, readiness, publication, or merge claim.
+Return purpose, scope, behavior, checks, rollback and unresolved facts. When applicable, include authored/generated accounting, task/commit/tree identities, candidate identity, delivery relationship, and unresolved facts. Return no authority, verdict, readiness, publication, or merge claim.
 
 ## References
 None.

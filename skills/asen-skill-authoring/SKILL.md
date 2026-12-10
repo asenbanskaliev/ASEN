@@ -1,13 +1,13 @@
 ---
 name: asen-skill-authoring
-description: "Trigger: create skill, update skill, reusable agent behavior. Author a strict Pi-native runtime Skill contract."
+description: "Trigger: create skill, crear skill, new reusable workflow. Define a Pi-native Skill contract."
 license: Apache-2.0
 metadata:
   author: ASEN
   version: "1.0.0"
 ---
 ## Activation Contract
-Activate when creating or updating reusable LLM runtime behavior, project conventions, or decision gates. Do not activate for one-off instructions, ordinary documentation, or policy better enforced only through executable code. Read `docs/skill-style-guide.md` as the normative contract before writing.
+Use for a new reusable workflow, convention, or decision gate. First look for an existing owner; if found, update that Skill in place rather than duplicate it. For an audit or an explicit editorial correction of an existing contract, follow the audit or improvement entry point. Do not use for one-off instructions, ordinary documentation, or rules that belong solely in executable code. Read the normative guide `docs/skill-style-guide.md` before writing.
 
 ## Hard Rules
 - Treat each Skill as an imperative runtime contract, not a tutorial.
@@ -22,16 +22,16 @@ Activate when creating or updating reusable LLM runtime behavior, project conven
 ## Decision Gates
 | Situation | Action |
 | --- | --- |
-| Existing Skill already owns the behavior | Update it and preserve its activation semantics |
+| Existing Skill already owns the requested reusable behavior | Update it in place; preserve its activation semantics |
 | Behavior is reusable and distinct | Create a new Skill |
-| Agent copies material into an output | Store that material in `assets/` |
-| Agent reads supporting explanation | Store that material in `references/` |
+| Agent inserts a template into an output | Put the template in `assets/` |
+| Agent looks up rationale or an edge case | Put the explanation in `references/` |
 | Rule can be enforced deterministically | Add code or tests alongside the prose contract |
 
 ## Execution Steps
 1. Confirm the requested pattern is reusable, non-duplicative, and appropriate for an LLM runtime contract.
 2. Consult the normative guide and inspect the owning project conventions.
-3. Define activation and non-activation cases before writing rules.
+3. Draft two short examples of intent: one request to accept and one near miss to reject. Convert those boundaries into activation and non-activation rules.
 4. Write exact frontmatter and the six ordered sections.
 5. Make unconditional rules explicit, place choices in Decision Gates, and keep actions ordered.
 6. Add only necessary local assets or references and validate every path.
