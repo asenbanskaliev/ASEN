@@ -17,7 +17,7 @@ export function isNocturnoSettingChoice(setting:NocturnoSetting,value:string):bo
  return fields.some(field=>field.id===setting&&field.values.some(choice=>choice[0]===value));
 }
 type Options=Readonly<{
- facts:NocturnoSettingsFacts;theme:Pick<Theme,"bg"|"fg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
+ facts:NocturnoSettingsFacts;theme:Pick<Theme,"bg"|"fg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
  save:(setting:NocturnoSetting,value:string)=>Promise<NocturnoSettingsFacts>;
 }>;
@@ -135,11 +135,13 @@ export function createNocturnoSettingsPage(options:Options){
   if(closed)return;
   if(!options.current()){close();return;}
   if(stage==="saving")return;
-  const matches=(key:Parameters<KeybindingsManager["matches"]>[1])=>options.keys.matches(data,key);
+  const keys=options.keys;
+  const matches=(key:Parameters<KeybindingsManager["matches"]>[1],...fallback:string[])=>
+   typeof keys?.matches==="function"?keys.matches(data,key):fallback.includes(data);
   if(data==="\u001b"||data==="q"||matches("tui.select.cancel")){back();return;}
-  if(data==="\u001b[A"||matches("tui.select.up")){move(-1);return;}
-  if(data==="\u001b[B"||matches("tui.select.down")){move(1);return;}
-  if(matches("tui.select.confirm")&&active()>=first&&active()<first+visible)activate(active());
+  if(matches("tui.select.up","\u001b[A")){move(-1);return;}
+  if(matches("tui.select.down","\u001b[B")){move(1);return;}
+  if(matches("tui.select.confirm","\r","\n")&&active()>=first&&active()<first+visible)activate(active());
  }
  function handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
   if(closed)return;

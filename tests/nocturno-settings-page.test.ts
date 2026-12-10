@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {setImmediate as tick} from "node:timers/promises";
-import {visibleWidth} from "@earendil-works/pi-tui";
+import {KeybindingsManager,TUI_KEYBINDINGS,visibleWidth} from "@earendil-works/pi-tui";
 import {createNocturnoSettingsPage,isNocturnoSettingChoice,type NocturnoSettingsFacts} from "../src/runtime/ui/nocturno-settings-page.js";
 
 const facts={
@@ -55,4 +55,17 @@ test("El catálogo no habilita permisos, modelos ni acciones ajenas",()=>{
   assert.equal(isNocturnoSettingChoice(setting,"system; asen-plan"),false);
  }
  assert.equal(isNocturnoSettingChoice("footer","auto"),true);
+});
+
+test("Ajustes respeta las flechas deshabilitadas y la confirmación reasignada",()=>{
+ const panel=createNocturnoSettingsPage({...visual,facts,rows:()=>15,current:()=>true,close(){},
+  keys:new KeybindingsManager(TUI_KEYBINDINGS,{"tui.select.up":[],"tui.select.down":"ctrl+n","tui.select.confirm":"down"}),
+  async save(){return assert.fail("abrir una opción no debe guardar");},
+ });
+ const render=()=>panel.render(105).join("\n");
+ assert.match(render(),/› Apariencia/u);
+ panel.handleInput("\x0e");assert.match(render(),/› Posición del panel/u);
+ panel.handleInput("\x1b[A");assert.match(render(),/› Posición del panel/u);
+ panel.handleInput("\r");assert.match(render(),/› Posición del panel/u);
+ panel.handleInput("\x1b[B");assert.match(render(),/Coloca el panel lateral/u);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {visibleWidth} from "@earendil-works/pi-tui";
+import {KeybindingsManager,TUI_KEYBINDINGS,visibleWidth} from "@earendil-works/pi-tui";
 import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/nocturno-plan-activity.js";
 import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspection-page.js";
 import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
@@ -26,7 +26,7 @@ const snapshot:AsenPanelSnapshot={todosObserved:true,todos:[
    updatedAt:at,exitCode:null,eventCount:0,tail:[]}],
 };
 const options={theme:{fg:(_tone:any,line:string)=>line,bg:(_tone:any,line:string)=>line,bold:(line:string)=>line},
- keys:{matches:(data:string,key:string)=>data==="\r"&&key==="tui.select.confirm"},current:()=>true,redraw(){},close(){}};
+ keys:new KeybindingsManager(TUI_KEYBINDINGS),current:()=>true,redraw(){},close(){}};
 
 test("Plan prioriza bloqueos y ejecución, y no inventa aprobación, dependencia ni alcance",()=>{
  const before=structuredClone(snapshot),plan=projectNocturnoPlan(snapshot,scope).groups[0]!;

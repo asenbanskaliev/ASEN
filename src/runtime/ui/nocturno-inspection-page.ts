@@ -8,7 +8,7 @@ export type InspectionRow=Readonly<{label:string;lines:readonly string[];tone?:T
 export type InspectionGroup=Readonly<{name:string;summary:string;empty:string;rows:readonly InspectionRow[]}>;
 export type InspectionPage=Readonly<{title:string;groups:readonly [InspectionGroup,...InspectionGroup[]];initial?:number}>;
 type Options={
- theme:Pick<Theme,"fg"|"bg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
+ theme:Pick<Theme,"fg"|"bg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
 };
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
@@ -92,15 +92,21 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
  function handleInput(data:string){
   if(closed)return;
   if(!opt.current()){close();return;}
-  const matches=(key:Parameters<KeybindingsManager["matches"]>[1])=>opt.keys.matches(data,key);
+  const keys=opt.keys;
+  const matches=(key:Parameters<KeybindingsManager["matches"]>[1],...fallback:string[])=>
+   typeof keys?.matches==="function"?keys.matches(data,key):fallback.includes(data);
   if(data==="\u001b"||data==="q"||matches("tui.select.cancel")){back();return;}
-  if(data==="\t"||data==="\u001b[Z"){
-   changeTab((tab+(data==="\t"?1:-1)+page.groups.length)%page.groups.length);return;
+  if(data==="\u001b[Z"){
+   changeTab((tab-1+page.groups.length)%page.groups.length);return;
   }
-  if(matches("tui.select.up")||data==="\u001b[A"){move(-1);return;}
-  if(matches("tui.select.down")||data==="\u001b[B"){move(1);return;}
-  if(data==="\u001b[5~"||data==="\u001b[6~"){move(data==="\u001b[5~"?-body:body);return;}
-  if(!pane().detail&&body>0&&width>=12&&matches("tui.select.confirm"))open();
+  if(matches("tui.input.tab","\t")){changeTab((tab+1)%page.groups.length);return;}
+  if(matches("tui.select.up","\u001b[A")){move(-1);return;}
+  if(matches("tui.select.down","\u001b[B")){move(1);return;}
+  if(matches("tui.select.confirm","\r","\n")){
+   if(!pane().detail&&body>0&&width>=12)open();
+   return;
+  }
+  if(data==="\u001b[5~"||data==="\u001b[6~")move(data==="\u001b[5~"?-body:body);
  }
  function handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
   if(closed)return;

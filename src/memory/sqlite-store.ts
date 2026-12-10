@@ -4,8 +4,9 @@ import {createHash,randomUUID} from "node:crypto";
 import { redactSecrets , stripPrivateTags } from "../security/redact.js";
 import {existsSync,rmSync} from "node:fs";
 import {withExclusiveFileLockSync} from "../io/exclusive-file-lock.js";
+import {likelyMemoryCredential} from "./privacy.js";
 import {validateMemoryImport} from "./export-validation.js";
-import type { MemoryItem, MemoryObservationInput, MemoryObservationStore, MemoryObservationUpdate, MemoryContextOptions, MemoryExport, MemoryRelation, MemoryRelationInput, MemorySessionState, MemorySessionSummary, MemorySearchOptions, MemorySearchPreview, MemorySessionRegistry, MemoryStore } from "./types.js";
+import type { MemoryItem, MemoryObservationInput, MemoryObservationStore, MemoryObservationUpdate, MemoryContextOptions, MemoryExport, MemoryRelation, MemoryRelationInput, MemorySessionState, MemorySessionSummary, MemorySearchOptions, MemorySearchPreview, MemorySearchPreviewOptions, MemorySessionRegistry, MemoryStore } from "./types.js";
 
 const CURRENT_SCHEMA_VERSION=9;
 const SQLITE_STARTUP_LOCK_TIMEOUT_MS=30_000;
@@ -153,6 +154,31 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    }
    this.#db.prepare("UPDATE memory_sessions SET status='ended' WHERE session_id=?").run(sessionId);
    if(prepared!==undefined)this.#persistSessionSummary(projectId,sessionId,prepared);
+  });
+ }
+ /** Cierra y resume solamente las notas vigentes de la sesión verificadas bajo el mismo bloqueo de escritura. */
+ endSessionFromObservations(projectId:string,sessionId:string,observationIds:readonly string[]):void{
+  this.#requireIdentity(projectId,sessionId);
+  this.#transaction(()=>{
+   const session=this.#db.prepare("SELECT project_id,status FROM memory_sessions WHERE session_id=?").get(sessionId);
+   if(!session||session.project_id!==projectId)throw new Error("Memory session identity conflict");
+   if(session.status==="ended")return;
+   const lookup=this.#db.prepare(`SELECT title,content FROM memory WHERE id=? AND project_id=? AND session_id=?
+    AND deleted_at IS NULL AND scope='project' AND tool_name='asen_memory_save'`);
+   const maxBytes=4000;
+   let summary="",left=maxBytes;
+   for(const id of new Set(observationIds)){
+    const item=lookup.get(id,projectId,sessionId) as {title:string|null;content:string}|undefined;
+    if(!item)continue;
+    if(likelyMemoryCredential(`${item.title??""}\n${item.content}`))continue;
+    const line=stripPrivateTags(redactSecrets(`${summary?"\n":""}- ${item.title??"Recuerdo"}: ${item.content}`));
+    const length=Buffer.byteLength(line,"utf8");
+    summary+=length>left?truncateUtf8Bytes(line,left):line;
+    left-=length;
+    if(left<=0)break;
+   }
+   this.#db.prepare("UPDATE memory_sessions SET status='ended' WHERE session_id=?").run(sessionId);
+   if(summary.trim())this.#persistSessionSummary(projectId,sessionId,summary);
   });
  }
  #persistSessionSummary(projectId:string,sessionId:string,prepared:string):MemorySessionSummary{
@@ -417,6 +443,10 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   });
  }
  get(id:string):MemoryItem|undefined{const r=this.#db.prepare("SELECT * FROM memory WHERE id=? AND deleted_at IS NULL").get(id) as Record<string,unknown>|undefined;return r?row(r):undefined;}
+ #queryMemory(projectId:string,fts:string,limit:number,preferMatch=false):Record<string,unknown>[]{
+  const match=preferMatch?", CASE WHEN m.scope='project' AND length(m.content)>300 THEN snippet(memory_fts,2,'','','…',20) END AS match_excerpt":"";
+  return this.#db.prepare(`SELECT m.*, bm25(memory_fts,0,0,8,4,1) AS memory_rank${match} FROM memory_fts f JOIN memory m ON m.rowid=f.rowid WHERE f.project_id=? AND m.deleted_at IS NULL AND memory_fts MATCH ? ORDER BY rank LIMIT ?`).all(projectId,fts,limit) as Record<string,unknown>[];
+ }
  search(projectId:string,query:string):MemoryItem[]{return this.searchWithOptions(projectId,query);}
  searchWithOptions(projectId:string,query:string,options:MemorySearchOptions={}):MemoryItem[]{
   const matchMode=options.matchMode??"all";if(matchMode!=="all"&&matchMode!=="any")throw new Error("Invalid memory search match mode");
@@ -424,8 +454,7 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   if(process.env.ASEN_MEMORY_RANKING!=="v2"||matchMode==="any"){
    const fts=memoryFtsQuery(query,matchMode);
    if(!fts)return [];
-   const rows=this.#db.prepare(`SELECT m.*, bm25(memory_fts,0,0,8,4,1) AS memory_rank FROM memory_fts f JOIN memory m ON m.rowid=f.rowid WHERE f.project_id=? AND m.deleted_at IS NULL AND memory_fts MATCH ? ORDER BY rank LIMIT ?`).all(projectId,fts,limit) as Record<string,unknown>[];
-   return rows.map(row);
+   return this.#queryMemory(projectId,fts,limit).map(row);
   }
   const terms=query.trim().split(/\s+/u).map(term=>term.replace(/"/g,'""')).filter(Boolean);
   if(!terms.length)return [];
@@ -455,8 +484,15 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    .slice(0,limit)
    .map(entry=>entry.row as unknown as MemoryItem);
  }
- searchPreviews(projectId:string,query:string,options:MemorySearchOptions={}):MemorySearchPreview[]{
-  return this.searchWithOptions(projectId,query,options).map(item=>{const chars=Array.from(item.content),preview=chars.slice(0,300).join("");return {id:item.id,kind:item.kind,...(item.title!==undefined?{title:item.title}:{}),preview,truncated:chars.length>300,...(item.topicKey!==undefined?{topicKey:item.topicKey}:{})};});
+ searchPreviews(projectId:string,query:string,options:MemorySearchPreviewOptions={}):MemorySearchPreview[]{
+  // El carril explícito de Pi usa el mismo FTS, orden y tope que la búsqueda normal.
+  if(options.preferMatch&&options.matchMode==="any"){
+   const fts=memoryFtsQuery(query,"any");
+   if(!fts)return [];
+   const limit=Math.min(Math.max(Math.trunc(options.limit??10),1),20);
+   return this.#queryMemory(projectId,fts,limit,true).map(raw=>memorySearchPreview(row(raw),raw.match_excerpt));
+  }
+  return this.searchWithOptions(projectId,query,options).map(item=>memorySearchPreview(item));
  }
  formatContext(projectId:string,options:MemoryContextOptions={}):string{
   const summary=this.#db.prepare("SELECT session_id,content,created_at FROM memory_session_summaries WHERE project_id=? ORDER BY created_at DESC,session_id DESC LIMIT 1").get(projectId) as {session_id:string;content:string;created_at:string}|undefined;
@@ -472,6 +508,19 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   return limitContextBytes(out,options.maxBytes??0);
  }
  close():void{this.#db.close();}
+}
+function memorySearchPreview(item:MemoryItem,excerpt?:unknown):MemorySearchPreview{
+ const chars=Array.from(item.content),prefix=chars.slice(0,300).join("");
+ // Mantener la vista anterior si el fragmento ya es visible, excede el
+ // límite o la nota completa necesita enmascarado (no sólo el fragmento).
+ const fragment=typeof excerpt==="string"&&excerpt.startsWith("…")?excerpt.slice(1).replace(/…$/u,""):"";
+ const centered=typeof excerpt==="string"&&fragment!==""&&excerpt.length<=600&&
+  Array.from(excerpt).length<=300&&item.content.indexOf(fragment)>=prefix.length&&
+  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(excerpt)&&
+  !likelyMemoryCredential(item.content)&&redactSecrets(stripPrivateTags(item.content))===item.content;
+ const preview=centered?excerpt:prefix;
+ return {id:item.id,kind:item.kind,...(item.title!==undefined?{title:item.title}:{}),preview,truncated:chars.length>300,
+  ...(item.topicKey!==undefined?{topicKey:item.topicKey}:{}),...(centered?{matchCentered:true as const}:{})};
 }
 function boundedContextLimit(value:number|undefined,fallback:number):number{if(value===undefined||value===0)return fallback;if(value<0)return 0;return Math.min(Math.trunc(value),1000);}
 function contextBullet(item:MemoryItem,compact:boolean):string{const title=item.title?.trim()||item.topicKey||item.id;return compact?`- [${item.kind}] **${title}**\n`:`- [${item.kind}] **${title}**: ${Array.from(item.content).slice(0,300).join("")}\n`;}

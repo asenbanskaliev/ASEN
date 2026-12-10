@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {visibleWidth} from "@earendil-works/pi-tui";
+import {KeybindingsManager,TUI_KEYBINDINGS,visibleWidth} from "@earendil-works/pi-tui";
 import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspection-page.js";
 import {projectNocturnoData,type NocturnoDataFacts} from "../src/runtime/ui/nocturno-data-page.js";
 
@@ -36,7 +36,7 @@ test("Datos no propaga contenido ajeno y separa consumo, coste y facturación",(
 test("Datos reutiliza el visor opaco al cambiar pestaña, seleccionar y estrechar",()=>{
  let height=25,current=true,closed=0;
  const view=createNocturnoInspectionPage(projectNocturnoData({}, "memory"),{
-  theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},keys:{matches:(data,key)=>data==="\r"&&key==="tui.select.confirm"},
+  theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},keys:new KeybindingsManager(TUI_KEYBINDINGS),
   rows:()=>height,current:()=>current,redraw(){},close:()=>closed++,
  });
  const render=(columns:number)=>{
@@ -58,4 +58,43 @@ test("Datos reutiliza el visor opaco al cambiar pestaña, seleccionar y estrecha
  assert.equal(closed,1);
  current=false;
  assert.doesNotMatch(render(42),/Recuerdos activos/u);
+});
+
+test("El visor aplica las teclas efectivas y no resucita asignaciones deshabilitadas",()=>{
+ const view=createNocturnoInspectionPage({
+  title:"Datos",groups:[
+   {name:"Primera",summary:"Resumen",empty:"Vacía",rows:[
+    {label:"Uno",lines:["Detalle primero"]},{label:"Dos",lines:["Detalle segundo"]},
+   ]},
+   {name:"Segunda",summary:"Resumen",empty:"Vacía",rows:[]},
+  ],
+ },{
+  theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},
+  keys:new KeybindingsManager(TUI_KEYBINDINGS,{
+   "tui.select.up":[],"tui.select.down":"ctrl+n",
+   "tui.select.confirm":"down","tui.input.tab":"ctrl+t",
+  }),
+  rows:()=>15,current:()=>true,redraw(){},close(){},
+ });
+ const render=()=>view.render(58).join("\n");
+ const initial=render();assert.match(initial,/› Uno/u);
+ for(const key of ["\x1b[A","\t","\r"])view.handleInput(key);
+ assert.equal(render(),initial);
+ view.handleInput("\x0e");assert.match(render(),/› Dos/u);
+ view.handleInput("\x1b[A");assert.match(render(),/› Dos/u);
+ view.handleInput("\x1b[B");assert.match(render(),/Detalle segundo/u);
+ view.handleInput("\x14");assert.match(render(),/\[Segunda\]/u);
+ view.handleInput("\x1b[Z");assert.match(render(),/Detalle segundo/u);
+});
+
+test("El visor sin gestor conserva las teclas estándar",()=>{
+ const view=createNocturnoInspectionPage(projectNocturnoData({},"memory"),{
+  theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},
+  rows:()=>15,current:()=>true,redraw(){},close(){},
+ });
+ const render=()=>view.render(58).join("\n");
+ assert.match(render(),/\[Memoria\]/u);
+ view.handleInput("\t");assert.match(render(),/\[Uso\]/u);
+ view.handleInput("\x1b[Z");assert.match(render(),/\[Memoria\]/u);
+ view.handleInput("\r");assert.match(render(),/No se muestran títulos ni contenido/u);
 });

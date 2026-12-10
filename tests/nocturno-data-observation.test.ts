@@ -60,14 +60,17 @@ test("Observación de Datos: sólo cuenta el proyecto y no modifica diarios ni S
 
 test("Observación de Datos: ausencia, archivos demasiado grandes o corruptos y ámbito ajeno",async t=>{
  const input=await fixture(t);
- const memory={...scope,sessionId:"ajena",store:{countProject(){return assert.fail("memoria ajena");}}};
+ let foreignReads=0;
+ const memory={...scope,sessionId:"ajena",store:{countProject(){foreignReads++;return {observations:1,summaries:1};}}};
  assert.deepEqual(await observeNocturnoData({...input,memory}),{});
+ assert.equal(foreignReads,0,"no se consulta el almacén de otra sesión");
  assert.deepEqual(await readdir(input.home),[]);
  await mkdir(input.dir,{mode:0o700});
  await writeFile(join(input.dir,"history.json"),"dañado",{mode:0o600});
  const usageFile=join(input.dir,"usage.json");
  await writeFile(usageFile," ",{mode:0o600});await truncate(usageFile,65537);
  assert.deepEqual(await observeNocturnoData({...input,memory}),{});
+ assert.equal(foreignReads,0,"no se consulta el almacén de otra sesión");
  await writeFile(join(input.dir,"history.json"),JSON.stringify(history()),{mode:0o600});
  assert.deepEqual((await observeNocturnoData(input)).history,{entries:0,enabled:true,retention:500});
  assert.deepEqual(await observeNocturnoData({...input,current:()=>false}),{});

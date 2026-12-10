@@ -69,6 +69,15 @@ test("Pi startup retrieves project memory and exposes bounded save/search tools"
  const resumedSearch=await state.commands.get("asen-memory")!.handler("search deployment candidate",context("session-b")) as string[],savedId=resumedSearch[0]!.split(" | ")[0]!;
  assert.deepEqual(await state.commands.get("asen-memory")!.handler(`forget ${savedId}`,context("session-b")),["Recuerdo borrado de la memoria activa del proyecto."]);
  const afterForget=await state.commands.get("asen-memory")!.handler("search deployment candidate",context("session-b")) as string[];assert.deepEqual(afterForget,["No hay recuerdos relacionados en este proyecto."]);
+ const late=await invoke(state.tools.get("asen_memory_save"),{kind:"decision",title:"Horario de guardia",content:"Parte anterior sin coincidencias. ".repeat(20)+"Granate: horario de guardia a las 08:15 [DATO-TARDIO]."},context("session-b"));
+ assert.equal(late.details.saved,true);
+ const cliRows=await memoryCommand.handler("search granate",context("session-b")) as string[];
+ assert.match(cliRows[0]!,/\| ….*Granate: horario de guardia a las 08:15 \[DATO-TARDIO\]/u);
+ const searched=await invoke(state.tools.get("asen_memory_search"),{query:"granate"},context("session-b"));
+ assert.equal(searched.details.matches[0]!.matchCentered,true);
+ assert.match(searched.details.matches[0]!.preview,/DATO-TARDIO/u);
+ assert.deepEqual(await memoryCommand.handler(`forget ${searched.details.matches[0]!.id}`,context("session-b")),["Recuerdo borrado de la memoria activa del proyecto."]);
+ assert.deepEqual(await memoryCommand.handler("search granate",context("session-b")),["No hay recuerdos relacionados en este proyecto."]);
  const otherProject=await mkdtemp(path.join(root,"foreign-")),foreignContext=context("session-c",await realpath(otherProject));
  await state.events.get("session_start")![0]!({},foreignContext);
  const foreign:{[key:string]:string}={};await state.events.get("before_agent_start")![0]!({prompt:"deployment verification candidate",systemPromptOptions:{sections:foreign}},foreignContext);
@@ -148,5 +157,59 @@ test("Pi conserva lo fijado cuando un resumen previo agota el presupuesto",()=>{
    assert.ok(Buffer.byteLength(context)<=4096);
   }
   assert.match(projectMemoryContext(now,"",false,256),/REGLA-FIJADA/);
+ }finally{store.close();}
+});
+
+test("Al finalizar, Pi no vuelve a resumir recuerdos borrados o transferidos por otra conexión",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-memory-finish-"));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const file=path.join(root,"memory.db"),project="propio";
+ const writer=new SqliteMemoryStore(file),other=new SqliteMemoryStore(file);
+ try{
+  const a=createPiMemoryBinding(writer,project,"a"),b=createPiMemoryBinding(other,project,"b");
+  const save=(topic:string,marker:string,binding=a)=>saveProjectMemory(binding,{kind:"decision",title:`Regla ${topic}`,topic,content:`Texto de laboratorio ${marker}`}).id;
+  const kept=save("roble","CONTENIDO-OBSOLETO");
+  const changed=save("haya","CONTENIDO-AUTORIZADO");
+  other.updateObservation({id:changed,expectedProject:project,content:"Texto ficticio api_key=synthetic-fixture-123456"});
+  const soft=save("pino","SOFT-BORRADO");
+  const hard=save("olmo","HARD-BORRADO");
+  const moved=save("sauce","VERSION-ANTIGUA");
+  const personal=save("aliso","CONVERTIDO-EN-PERSONAL");
+  other.updateObservation({id:personal,expectedProject:project,scope:"personal"});
+  // Ni la importación ni el tag del guardado sustituyen la procedencia de la apertura actual.
+  other.addObservation({projectId:project,sessionId:a.memorySessionId,kind:"decision",title:"Nota de otro origen",topic:"ajena",content:"FUERA-DEL-GUARDADO-PI",toolName:"asen_memory_save"});
+  other.updateObservation({id:kept,expectedProject:project,content:"Texto de laboratorio CONTENIDO-VIGENTE"});
+  other.deleteObservation(soft,project);
+  other.deleteObservation(hard,project,true);
+  assert.equal(save("sauce","VERSION-NUEVA",b),moved);
+  finishPiMemorySession(a);
+  const summary=other.getSessionSummary(project,a.memorySessionId);
+  assert.ok(summary);
+  assert.match(summary.content,/CONTENIDO-VIGENTE/u);
+  assert.doesNotMatch(summary.content,/CONTENIDO-OBSOLETO|SOFT-BORRADO|HARD-BORRADO|VERSION-ANTIGUA|VERSION-NUEVA|FUERA-DEL-GUARDADO-PI|synthetic-fixture-123456|CONVERTIDO-EN-PERSONAL/u);
+  assert.doesNotMatch(other.formatContext(project),/SOFT-BORRADO|HARD-BORRADO|VERSION-ANTIGUA/u);
+  finishPiMemorySession(a);
+  assert.deepEqual(other.getSessionSummary(project,a.memorySessionId),summary);
+  assert.equal(other.exportProject(project).sessions?.find(s=>s.sessionId===a.memorySessionId)?.status,"ended");
+  assert.equal(other.exportProject(project).sessions?.find(s=>s.sessionId===b.memorySessionId)?.status,"live");
+ }finally{writer.close();other.close();}
+});
+
+test("Al finalizar sin notas vigentes, Pi cierra la sesión sin publicar un resumen vacío",()=>{
+ const store=new SqliteMemoryStore(":memory:");
+ try{
+  const a=createPiMemoryBinding(store,"proyecto","a"),foreign=createPiMemoryBinding(store,"ajeno","extranjera");
+  const save=(binding:typeof a)=>saveProjectMemory(binding,{kind:"decision",title:"Regla de prueba",content:"Texto sintético que no debe imprimirse."}).id;
+  const removed=save(a),foreignId=save(foreign);
+  store.deleteObservation(removed,a.projectId,true);
+  // Incluso un ID vigente de otro proyecto no autoriza copiarlo al resumen.
+  a.saved.push({id:foreignId});
+  assert.throws(()=>store.endSessionFromObservations(foreign.projectId,a.memorySessionId,[foreignId]),/identity conflict/u);
+  finishPiMemorySession(a);
+  assert.equal(store.getSessionSummary(a.projectId,a.memorySessionId),undefined);
+  assert.equal(store.exportProject(a.projectId).sessions?.[0]?.status,"ended");
+  assert.doesNotThrow(()=>store.endSessionFromObservations(a.projectId,a.memorySessionId,[foreignId]));
+  assert.equal(store.getSessionSummary(a.projectId,a.memorySessionId),undefined);
+  assert.equal(store.exportProject(foreign.projectId).sessions?.[0]?.status,"live");
  }finally{store.close();}
 });

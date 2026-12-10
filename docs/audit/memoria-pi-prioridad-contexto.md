@@ -44,3 +44,45 @@ presión real en el ensamblado de Pi, aislamiento de proyecto, y conservación
 de la recuperación por consulta. Pendientes a evaluar por separado: lectura
 selectiva de hechos después de 500 caracteres y recuperación tras cierre
 abrupto sin duplicar la memoria persistida ni permitir reanudar acciones.
+
+## Búsqueda explícita de un dato tardío
+
+`node --import tsx scripts/bench-memory-search-excerpts.mts` compara la vista
+anterior y la centrada en el mismo índice. 15 escenarios por escala (1.000 y
+10.000 registros de ruido de otro proyecto, más 15 notas objetivo), con
+acentos, CJK, términos frecuentes y términos excepcionalmente largos.
+La consulta, orden, IDs y máximo de 300 caracteres por recuerdo no cambian.
+Se modifica sólo `/asen-memory search` y la búsqueda explícita del agente,
+no la inyección automática. Los fragmentos nuevos de notas con señales de
+credenciales o controles de terminal se descartan; el filtro es conservador
+y no equivale a certificar que una nota no contiene datos sensibles.
+
+| Escala | Datos visibles, base → candidata | Bytes de vistas | p95 local, base → candidata |
+|---|---:|---:|---:|
+| 1.000 | 5/15 → 13/15 | 4.623 → 3.361 | 0,71 → 0,75 ms |
+| 10.000 | 5/15 → 13/15 | 4.623 → 3.361 | 0,65 → 0,75 ms |
+
+El aumento de p95 se acepta sólo en la búsqueda explícita. Los dos
+fragmentos de prueba con un término excepcionalmente largo excedían la
+cota y mantienen la vista anterior. Se comprueba que las notas breves no
+cambian, los resultados siguen aislados y una nota borrada no vuelve.
+
+## Cierre de sesión y recuperación
+
+La prueba con dos conexiones SQLite reprodujo que un cierre normal escribía
+un resumen a partir de copias antiguas en RAM: reaparecían texto borrado
+(suave y duro) y la versión anterior de un tópico revisado por otra sesión.
+Ahora el cierre vuelve a leer sólo IDs elaborados en esa apertura, vigentes,
+del mismo proyecto y sesión, en ámbito de proyecto y del guardado de Pi.
+Lectura, cierre y escritura del resumen ocurren en una transacción. Se
+descartan las notas con señales de credenciales adquiridas tras el guardado.
+La repetición de cierre no vuelve a crear un resumen.
+
+En el banco con proceso terminado abruptamente y otra sesión todavía viva,
+ambas figuraban como vivas en SQLite. El estado no basta para decidir qué
+sesión se cayó. No se cierra ni reanuda automáticamente ninguna sesión ni se
+duplica la persistencia para guardar un checkpoint. El nuevo cierre no
+modifica resúmenes históricos: si se creó un resumen antes de que su tópico
+se transfiriera a otra sesión, un borrado posterior todavía puede dejar copia
+en ese resumen anterior. Es un caso distinto, reproducido, pendiente de
+trazabilidad de origen; no se propone borrar resúmenes en masa.

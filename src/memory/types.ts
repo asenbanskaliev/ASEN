@@ -44,6 +44,7 @@ export interface MemoryObservationUpdate {
   replace?: string;
 }
 export interface MemorySearchOptions { matchMode?:"all"|"any"; limit?:number; }
+export interface MemorySearchPreviewOptions extends MemorySearchOptions { preferMatch?:boolean; }
 export interface MemoryContextOptions { observations?:number; pinned?:number; maxBytes?:number; compact?:boolean; pinnedFirst?:boolean; }
 export type MemoryRelationType = "related"|"compatible"|"scoped"|"conflicts_with"|"supersedes"|"not_conflict";
 export interface MemoryRelation { id:string; sourceId:string; targetId:string; relation:MemoryRelationType; projectId:string; createdAt:string; reviewedAt?:string; }
@@ -52,7 +53,7 @@ export interface MemorySessionState { projectId:string; sessionId:string; rootSe
 export interface MemoryDeletionMarker { id:string; projectId:string; deletedAt:string; mode?:"soft"|"hard"; item?:MemoryItem; }
 export interface MemoryExport { version:1; projectId:string; observations:MemoryItem[]; relations:MemoryRelation[]; summaries:MemorySessionSummary[]; sessions?:MemorySessionState[]; deletions?:MemoryDeletionMarker[]; }
 export interface MemoryRelationInput { id:string; sourceId:string; targetId:string; relation:MemoryRelationType; expectedProject:string; }
-export interface MemorySearchPreview { id:string; kind:MemoryKind; title?:string; preview:string; truncated:boolean; topicKey?:string; }
+export interface MemorySearchPreview { id:string; kind:MemoryKind; title?:string; preview:string; truncated:boolean; topicKey?:string; matchCentered?:true; }
 export interface MemoryProjectCounts { readonly observations:number; readonly summaries:number; }
 export interface MemoryStore {
   save(item: MemoryItem): void;
@@ -62,7 +63,7 @@ export interface MemoryStore {
   get(id: string): MemoryItem | undefined;
   search(projectId: string, query: string): MemoryItem[];
   searchWithOptions(projectId:string,query:string,options?:MemorySearchOptions):MemoryItem[];
-  searchPreviews(projectId:string,query:string,options?:MemorySearchOptions):MemorySearchPreview[];
+  searchPreviews(projectId:string,query:string,options?:MemorySearchPreviewOptions):MemorySearchPreview[];
   formatContext(projectId:string,options?:MemoryContextOptions):string;
   setPinned(id: string, pinned: boolean): void;
   deleteObservation(id: string, expectedProject: string, hardDelete?: boolean): void;

@@ -2694,8 +2694,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }
    if(operation==="search"){
     const query=(args??"").trim().slice("search".length).trim();if(!query)return ["Uso: /asen-memory search <texto>"];
-    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5});
-    return matches.length?matches.map(item=>`${item.id} | ${item.title??item.topicKey??item.kind} | ${item.preview}${item.truncated?"…":""}`):["No hay recuerdos relacionados en este proyecto."];
+    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
+    return matches.length?matches.map(item=>`${item.id} | ${item.title??item.topicKey??item.kind} | ${item.preview}${item.truncated&&!item.matchCentered?"…":""}`):["No hay recuerdos relacionados en este proyecto."];
    }
    if(operation==="forget"){
     const id=parts[1];if(!id||parts.length!==2)return ["Uso: /asen-memory forget <id>"];
