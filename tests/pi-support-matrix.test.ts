@@ -194,19 +194,25 @@ test("El recibo TUI conserva el primer tema incluso si /new lo corrige",async t=
  const file=join(root,"probe.mjs"),observation=join(root,"observation.json"),ack=join(root,"ack");
  await writeFile(file,buildMatrixProbe({observation,ready:join(root,"ready"),ack,primary:"main.ts"}));
  await writeFile(ack,"ack");
- const {default:probe}=await import(pathToFileURL(file).href);
- const hooks=new Map<string,(event:unknown,ctx:unknown)=>void>();
- probe({on:(name:string,handler:(_event:unknown,_ctx:unknown)=>void)=>hooks.set(name,handler),
-  getCommands:()=>[],getAllTools:()=>[]});
- // Permite que la sonda real limpie ambos temporizadores sin un proceso Pi.
+ const url=pathToFileURL(file).href;
+ const install=async(instance:string)=>{
+  const {default:probe}=await import(url+"?instance="+instance);
+  const hooks=new Map<string,(event:unknown,ctx:unknown)=>void>();
+  probe({on:(name:string,handler:(_event:unknown,_ctx:unknown)=>void)=>hooks.set(name,handler),
+   getCommands:()=>[],getAllTools:()=>[]});
+  return hooks;
+ };
+ // Pi reconstruye el anfitrión al cambiar de sesión. Instalar la sonda de
+ // nuevo comprueba que la continuidad no depende de la clausura anterior.
+ const firstHooks=await install("startup"),secondHooks=await install("new");
  let release!:()=>void;
  const shutdown=new Promise<void>(resolve=>{let count=0;release=()=>{if(++count===2)resolve();};});
  const first={mode:"tui",hasUI:true,ui:{theme:{}},shutdown:release};
  const next={...first,ui:{theme:{name:"ASEN-Nocturno"}}};
- hooks.get("session_start")!({reason:"startup"},first);
- hooks.get("session_start")!({reason:"new"},next);
+ firstHooks.get("session_start")!({reason:"startup"},first);
+ secondHooks.get("session_start")!({reason:"new"},next);
  await shutdown;
- hooks.get("session_shutdown")!({},next);
+ secondHooks.get("session_shutdown")!({},next);
  const received=JSON.parse(await readFile(observation,"utf8"));
  assert.equal(received.themeAtStart,null,"un tema desconocido al arrancar no se sustituye con /new");
  assert.equal(received.themeAfterNew,"ASEN-Nocturno");

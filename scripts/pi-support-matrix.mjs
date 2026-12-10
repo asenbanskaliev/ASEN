@@ -104,19 +104,27 @@ export function buildMatrixProbe({observation,ready,ack,primary}){
  return `import {writeFileSync,readFileSync} from 'node:fs';
  export default function(pi){
   let modelCalls=0;
-  let startupObserved=false,themeAtStart=null,themeAfterNew=null;
+  const themeFile=${JSON.stringify(observation+".theme")};
+  const emptyTheme={themeAtStart:null,themeAfterNew:null};
+  const readTheme=()=>{
+   try{return JSON.parse(readFileSync(themeFile,"utf8"));}
+   catch(error){if(error?.code==="ENOENT")return undefined;throw error;}
+  };
   pi.on('before_agent_start',()=>{modelCalls++;throw Error('Matrix forbids model calls');});
   const observe=(ctx,shutdownObserved)=>{
    writeFileSync(${JSON.stringify(observation)},JSON.stringify({mode:ctx.mode,hasUI:ctx.hasUI,
     commands:pi.getCommands().filter(c=>c.source==='extension'&&c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),
-    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved,themeAtStart,themeAfterNew}));
+    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved,...(readTheme()??emptyTheme)}));
   };
   pi.on('session_shutdown',(_event,ctx)=>observe(ctx,true));
   pi.on('session_start',(event,ctx)=>{
    if(ctx.mode==='tui'){
     const theme=ctx.ui.theme?.name??null;
-    if(!startupObserved){startupObserved=true;themeAtStart=theme;}
-    else if(event?.reason==='new')themeAfterNew=theme;
+    // Pi vuelve a cargar la extensión en /new; el testigo de arranque
+    // pertenece al proceso observado, no a una instancia de la sonda.
+    const seen=readTheme();
+    if(event?.reason==='new')writeFileSync(themeFile,JSON.stringify({...(seen??emptyTheme),themeAfterNew:theme}));
+    else if(!seen)writeFileSync(themeFile,JSON.stringify({...emptyTheme,themeAtStart:theme}));
    }
    observe(ctx,false);
    if(ctx.mode==='tui'){
