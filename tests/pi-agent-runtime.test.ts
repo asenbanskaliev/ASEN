@@ -175,11 +175,14 @@ test("Pi links a long validation indicator and terminal notice only to one runni
  const task=await todos.add("Run focused checks",identity);
  const state=host();createPiExtension({homeDir:()=>home,enableAgentRuntime:false,todoStoreFactory:async()=>todos})(state.pi as any);await state.events.get("session_start")![0]!({},state.context(identity.sessionId));
  await todos.update(task.taskId,identity,1,"running");
- const started=state.events.get("tool_execution_start")![0]!;
- // Dispatch an event through every registered Pi listener, not just the first.
- const ended=async(event:any,context:any)=>{
-  for(const listener of state.events.get("tool_execution_end")??[])await listener(event,context);
+ // Pi llama a todos los suscriptores; la posición no forma parte del contrato.
+ const dispatch=async(name:string,event:any,context:any)=>{
+  const listeners=state.events.get(name);
+  assert.ok(listeners?.length,"Pi debe tener suscriptores para "+name);
+  for(const listener of listeners)await listener(event,context);
  };
+ const started=(event:any,context:any)=>dispatch("tool_execution_start",event,context);
+ const ended=(event:any,context:any)=>dispatch("tool_execution_end",event,context);
  await started({toolCallId:"short-check",toolName:"bash",args:{command:"npm test"}},state.context(identity.sessionId));
  await ended({toolCallId:"short-check",toolName:"bash",durationMs:1_000,isError:false,result:{}},state.context(identity.sessionId));
  assert.equal(state.messages.some(message=>message.includes("comprobación")),false,"short validations should not create completion noise");

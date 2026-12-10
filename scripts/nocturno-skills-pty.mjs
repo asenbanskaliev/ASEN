@@ -19,8 +19,9 @@ if(process.env.ASEN_EXPECTED_SHA)assert.equal(head,process.env.ASEN_EXPECTED_SHA
 
 const targetPaths=["extensions/asen.ts","src/runtime/ui/nocturno-skills-page.ts","src/skills/discovery.ts","src/skills/generated-registry.ts","src/skills/incremental-audit.ts"];
 for(const relative of targetPaths)assert.deepEqual(readFileSync(join(asen,relative)),readFileSync(relative),"El paquete no contiene el corte: "+relative);
-// macOS expone /var como alias de /private/var; ambos registros deben recibir la raíz física del fixture.
-const root=realpathSync(mkdtempSync(join(tmpdir(),"asen-pty-skills-"))),project=join(root,"repo"),home=join(root,"home"),piHome=join(home,"pi");
+// La API nativa resuelve el alias /var de macOS y nombres DOS 8.3 como RUNNER~1 en Windows.
+// Pi recibe la misma raíz física que observa el escáner asíncrono de ASEN.
+const root=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-pty-skills-"))),project=join(root,"repo"),home=join(root,"home"),piHome=join(home,"pi");
 const ready=join(root,"ready"),receipt=join(root,"receipt"),shutdown=join(root,"shutdown"),probe=join(root,"probe.ts");
 let child,exit,cols=120,rows=28,frame=createPtyScreen(cols,rows),verified=false;
 const scenarios=[];
@@ -34,7 +35,7 @@ try{
  };
  const projectSkills=join(project,"skills");
  const shadow=makeSkill(projectSkills,"auditar-horarios","Variante del proyecto en catálogo");
- const user=makeSkill(join(home,".agents","skills"),"auditar-horarios","Variante del usuario activada en Pi",true);
+ const user=realpathSync.native(makeSkill(join(home,".agents","skills"),"auditar-horarios","Variante del usuario activada en Pi",true));
  const catalog=makeSkill(projectSkills,"solo-catalogo","No cargada por Pi");
  const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,PI_CODING_AGENT_DIR:piHome,
   ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color",COLORTERM:"truecolor",GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:join(home,"gitconfig")};
