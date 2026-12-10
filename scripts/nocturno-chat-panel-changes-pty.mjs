@@ -19,11 +19,21 @@ const piRoot=join(modules,"@earendil-works","pi-coding-agent");
 const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
 if(version)assert.equal(pi.version,version);
 const binary=join(piRoot,typeof pi.bin==="string"?pi.bin:pi.bin.pi);
-const sha=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
 const expected=process.env.ASEN_EXPECTED_SHA;
+let head=null;
 if(expected!==undefined){
- assert.match(expected,/^[a-f0-9]{40}$/u);assert.equal(sha,expected);
+ assert.match(expected,/^[a-f0-9]{40}$/u);
+ head=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
+ assert.equal(head,expected);
  execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout:10_000});
+ if(!host){
+  // Este carril importa el checkout directamente. Un archivo local que no
+  // pertenece al SHA no puede entrar en el árbol de código ni de recursos.
+  const untracked=execFileSync("git",["-C",repo,"ls-files","--others","-z","--",
+   "extensions","src","scripts","skills","themes","registry","odd","docs"],
+   {encoding:"utf8",timeout:10_000,maxBuffer:1024*1024});
+  assert.equal(untracked.length,0,"El checkout local contiene fuentes o recursos no ligados al SHA");
+ }
 }
 const dir=mkdtempSync(join(tmpdir(),"asen-nocturno-chat-"));
 const project=join(dir,"project"),home=join(dir,"home"),probe=join(dir,"probe.ts");
@@ -67,7 +77,8 @@ try{
  prepareDarwinPtyHelper();
  const pty=await import("node-pty");
  child=pty.spawn(process.execPath,[binary,"--no-extensions","--extension",extension,"--extension",probe,
-  "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o"],
+  "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o",
+  ...(pi.version==="1.8.0"?["--tui-mode","regular"]:[])],
   {cwd:project,env,cols:120,rows:36,name:"xterm-256color"});
  child.onData(chunk=>{screen+=chunk;});
  child.onExit(value=>{exit=value;});
@@ -105,7 +116,7 @@ try{
  assert.equal(readFileSync(receipt,"utf8"),"0");
  assert.equal(readFileSync(file,"utf8"),source);
  assert.deepEqual({commit:git("rev-parse","HEAD"),status:git("status","--porcelain=v1"),patch:git("diff","--binary")},baseline);
- console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,events,modelCalls:0}));
+ console.log(JSON.stringify({result:"PASS",head,pi:pi.version,platform:process.platform,events,modelCalls:0}));
 }catch(error){
  console.error("Nocturno Chat → Panel → Cambios",events,screen.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu," ").match(/.{0,30}(?:Git diff|read-only|CHANGES|could not).{0,70}/giu)?.slice(-22));
  throw error;

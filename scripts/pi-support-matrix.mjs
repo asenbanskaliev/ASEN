@@ -263,9 +263,11 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
    if(reference==="1.8.0"){
     // Validar el recorrido real contra el paquete y el Pi recién instalados
     // por el lock exacto, no contra las dependencias de desarrollo.
-    for(const [name,slug,arg,input] of [
+    for(const [name,slug,arg,input,mode] of [
      ["nocturno-chat-panel-cambios","nocturno-chat-panel-changes",version],
+     ["nocturno-cambios-pagina","nocturno-changes-page"],
      ["nocturno-profiles-session-settings","nocturno-profiles-session-settings",version],
+     ["nocturno-perfiles-editor","nocturno-profiles-session-settings",version,"keyboard-and-sgr-mouse","editor"],
      ["nocturno-panel-raton","nocturno-panel-profiles","mouse","mouse"],
      ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"],
      ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"],
@@ -274,7 +276,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");
      try{
-      const raw=execFileSync(process.execPath,[script,host,...(arg===undefined?[]:[arg])],{
+      const raw=execFileSync(process.execPath,[script,host,...(arg===undefined?[]:[arg]),...(mode===undefined?[]:[mode])],{
        stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
        env:{...process.env,ASEN_EXPECTED_SHA:candidate}
       });

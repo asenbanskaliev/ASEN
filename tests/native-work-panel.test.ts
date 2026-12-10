@@ -276,6 +276,8 @@ test("panel honors injected host navigation bindings and disabled defaults",()=>
   terminalRows:()=>8,stillCurrent:()=>current,
  });
  const initial=panel.render(80);
+ assert.match(initial[0]!,/\[q · Volver\]$/u,"la salida anunciada sigue activa tras reasignar Esc");
+ assert.doesNotMatch(initial.at(-1)!,/↑\/↓|Tab: sección|Intro: detalle/u,"no se anuncian atajos sustituidos");
  panel.handleInput("\u000e");
  assert.notDeepEqual(panel.render(80),initial,"configured down must scroll");
  panel.handleInput("\u0010");

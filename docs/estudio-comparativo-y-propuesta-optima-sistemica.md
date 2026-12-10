@@ -156,3 +156,9 @@ Con la integración de los 9 puntos de optimización y la adopción de las 4 ley
 ### Panel nativo
 
 El [panel nativo de Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell/blob/main/docs/gentle-shell.md) funciona como una columna lateral cuando Pi permite componer el árbol en pantalla completa y hay ancho, y como una hoja a demanda cuando no lo hay. Es una referencia de organización y controles para [Nocturno](rediseño-nativo-pi.md), no una dependencia de ejecución ni una afirmación de paridad con su app de escritorio.
+
+### Páginas de escritorio como referencia visual
+
+La [aplicación de escritorio de Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell-gpui#files-git-and-terminals--the-repository-beside-the-agent) separa navegación y contenido para consultar archivos y cambios; la revisión puede ocupar toda la ventana. Su [control de agentes y perfiles](https://github.com/Gentleman-Programming/gentle-shell-gpui#agents-profiles-and-permissions--you-stay-in-charge) muestra modelo y esfuerzo por rol, y el [menú de perfiles de la integración con Herdr](https://github.com/Gentleman-Programming/gentle-shell/blob/main/docs/gentle-shell-desktop.md#chat-header) distingue el perfil de la sesión del predeterminado.
+
+ASEN adopta la jerarquía, no la aplicación: navegación lateral y detalle en terminal amplia, lectura en una columna en estrecho, cabecera de contexto y acciones de retorno visibles. No incorpora GPUI, pantallas externas, Fast, Git de escritura ni cambios de permiso. En Integraciones, aparecer en el inventario no equivale a estar conectado.

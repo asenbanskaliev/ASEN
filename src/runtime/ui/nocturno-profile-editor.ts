@@ -7,7 +7,7 @@ import {truncateForTerminal} from "../responsive-layout.js";
 export interface ProfileCatalogEntry {value:string;efforts:readonly Thinking[]}
 export interface ProfileEditorOptions {
  scope:string;profile:RuntimeProfile;roles:readonly string[];catalog:readonly ProfileCatalogEntry[];
- effective:ReadonlyMap<string,string>;availableRows:()=>number;pointer:boolean;
+ effective:ReadonlyMap<string,string>;sessionProfile?:string;defaultProfile?:string;availableRows:()=>number;pointer:boolean;
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
  current:()=>boolean;render:()=>void;complete:(value:RuntimeProfile|undefined)=>void;
 }
@@ -80,14 +80,23 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
  };
  const render=(columns:number)=>{
   hits=[];shownActions=new Set();
-  const width=Math.max(1,Math.min(160,Math.floor(columns)));
+  const width=Math.max(1,Math.floor(columns));
   const height=Math.max(1,Math.floor(options.availableRows()));
-  const paint=(text:string,tone:"accent"|"text"|"muted"|"warning"="text",strong=false,selected=false)=>{
-   const fit=truncateForTerminal(text,width),padding=" ".repeat(Math.max(0,width-visibleWidth(fit)));
+  const paint=(text:string,tone:"accent"|"text"|"muted"|"warning"|"borderMuted"="text",strong=false,selected=false,span=width)=>{
+   const fit=truncateForTerminal(text,span),padding=" ".repeat(Math.max(0,span-visibleWidth(fit)));
    return theme.bg(selected?"selectedBg":"customMessageBg",theme.fg(tone,strong?theme.bold(fit):fit)+padding);
   };
   if(!options.current())return [paint("Perfiles · contexto cambiado","warning")];
-  const title=paint(" Perfiles / Editar","accent",true);
+  const wide=width>=96&&height>=13,roomy=height>=12;
+  const scope=options.scope==="Global"?"Global":"Proyecto",location=scope+" · "+draft.name;
+  const back=width>=38?"[Esc · Volver]":width>=24?"[Volver]":"";
+  const backOffset=width-visibleWidth(back);
+  const titleText=" Perfiles / Editar"+(wide?"  /  "+location:"");
+  const title=paint(titleText,"accent",true,false,width-(back?visibleWidth(back)+1:0))+
+   (back?paint(" "+back,"accent",false,false,visibleWidth(back)+1):"");
+  if(back)hits.push({y:0,from:backOffset,to:width,select:()=>{
+   if(picker){closePicker();options.render();}else finish(false);
+  }});
   if(height<6||width<24)return [title,...(height>1?[paint(" Esc: cancelar · amplía terminal","muted")]:[])];
   if(picker){
    const choices=rows(),page=Math.max(1,height-4);
@@ -99,10 +108,11 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
     hits.push({y:index+3,from:0,to:width,select:()=>pick(choice)});
     return paint((t?"  › ":"    ")+choice.text,t?"accent":"text",false,t);
    });
-   return [title,paint(" "+pickerTitle,"accent",true),
+   const result=[title,paint(" "+pickerTitle,"accent",true),
     paint(picker==="modelo"?" Buscar: "+(query||"escribe para filtrar"):" ↑↓ Seleccionar · Intro confirmar","muted"),
-    ...(body.length?body:[paint(" Sin coincidencias","muted")]),
-    paint(" Esc: volver a la ficha"+(choices.length?" · "+(cursor+1)+"/"+choices.length:""),"muted")];
+    ...(body.length?body:[paint(" Sin coincidencias","muted")])];
+   while(result.length<height-1)result.push(paint(""));
+   return [...result,paint(" Esc: volver a la ficha"+(choices.length?" · "+(cursor+1)+"/"+choices.length:""),"muted")];
   }
   const route=ownRoute();
   const fields:Record<Exclude<Action,"guardar"|"cancelar">,string>={
@@ -110,23 +120,46 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
    esfuerzo:"Esfuerzo     "+(route?.thinking??"Predeterminado"),
    modo:"Delegación   "+(draft.mode==="full-delegation"?"Completa":"Orgánica"),
   };
-  const maxFields=Math.min(4,height-5),start=Math.min(Math.max(0,focus-maxFields+1),4-maxFields);
-  const scope=options.scope==="Global"?"Global":"Proyecto";
-  const result=[title,paint(" "+scope+" · "+draft.name,"accent",true),
-   paint(" Ruta en sesión: "+(options.effective.get(role())??"No observada"),"muted")];
+  const effective=options.effective.get(role())??"No observada";
+  const separator=paint(" "+"─".repeat(width-2),"borderMuted");
+  const result=[title];
+  if(roomy)result.push(separator);
+  const left=wide?Math.floor(width*.49):width;
+  const right=width-left-3;
+  const caption=(leftText:string,rightText:string,strong=false)=>
+   paint(leftText,strong?"accent":"muted",strong,false,left)+paint(" │ ","borderMuted",false,false,3)+paint(rightText,strong?"accent":"muted",strong,false,right);
+  if(wide)result.push(caption("  PERFIL GUARDADO  ·  "+location," SESIÓN ACTUAL  ·  SOLO LECTURA",true));
+  else{
+   result.push(paint(" "+location,"accent",true));
+   if(roomy)result.push(paint(" Perfil guardado","muted"));
+   result.push(paint(" Ruta en sesión: "+effective,"muted"));
+  }
+  const footerRows=roomy?3:2;
+  const maxFields=Math.min(4,Math.max(0,height-result.length-footerRows)),start=Math.min(Math.max(0,focus-maxFields+1),4-maxFields);
+  const inspector=[" Perfil activo: "+(options.sessionProfile??"No observado"),
+   " Ruta en sesión: "+effective,
+   scope==="Global"?" Predeterminado: "+(options.defaultProfile??"Sin selección"):" Ámbito de edición: proyecto",
+   ""];
   for(let i=start;i<start+maxFields;i++){
    const action=actions[i] as keyof typeof fields;
    shownActions.add(action);
-   hits.push({y:result.length,from:0,to:width,select:()=>{focus=i;activate(action);}});
-   result.push(paint((focus===i?"  › ":"    ")+fields[action],focus===i?"accent":"text",false,focus===i));
+   hits.push({y:result.length,from:0,to:left,select:()=>{focus=i;activate(action);}});
+   const highlighted=focus===i;
+   const field=paint((highlighted?"  › ":"    ")+fields[action],highlighted?"accent":"text",false,highlighted,left);
+   result.push(wide?field+paint(" │ ","borderMuted",false,false,3)+paint(inspector[i]!,"muted",false,false,right):field);
   }
+  while(result.length<height-footerRows)result.push(paint(""));
+  if(roomy)result.push(separator);
   const save="[Guardar]",cancel="[Cancelar]",saveText=(focus===4?"› ":"  ")+save,cancelText=(focus===5?"› ":"  ")+cancel;
+  const offset=wide?width-visibleWidth(saveText+cancelText)-2:0;
   shownActions.add("guardar");shownActions.add("cancelar");
   const buttonY=result.length;
-  if(dirty())hits.push({y:buttonY,from:2,to:2+save.length,select:()=>activate("guardar")});
-  hits.push({y:buttonY,from:saveText.length+2,to:saveText.length+2+cancel.length,select:()=>activate("cancelar")});
-  result.push(paint(saveText+cancelText,dirty()?"accent":"muted",focus>=4));
-  result.push(paint(dirty()?" Cambios sin guardar · no activa el perfil":" Configuración guardada · no cambia la sesión","muted"));
+  if(dirty())hits.push({y:buttonY,from:offset+2,to:offset+2+save.length,select:()=>activate("guardar")});
+  hits.push({y:buttonY,from:offset+saveText.length+2,to:offset+saveText.length+2+cancel.length,select:()=>activate("cancelar")});
+  const help=offset?paint("  ↑↓ / Tab · navegar    Intro · editar", "muted",false,false,offset):"";
+  result.push(help+paint(saveText,dirty()?"accent":"muted",dirty(),focus===4,visibleWidth(saveText))+
+   paint(cancelText,"accent",false,focus===5,width-offset-visibleWidth(saveText)));
+  result.push(paint(dirty()?" Cambios sin guardar · no activa el perfil":width<52?" Guardar no activa el perfil":" Configuración guardada · no cambia la sesión","muted"));
   return result;
  };
  const move=(delta:number)=>{

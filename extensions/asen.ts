@@ -126,6 +126,7 @@ import {ASEN_KEYMAP_ACTIONS,effectiveKey,readKeymaps,prepareKeymapChange,writeKe
 import {inspectIntegrationProfiles,type LoadedProfileInspection,type PublicInventoryRow} from "../src/runtime/ui/integration-profile-inspection.js";
 import {integrationPage,integrationPanel} from "../src/runtime/ui/integrations-panel.js";
 import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integration-page.js";
+import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
 import {renderAgentConversation} from "../src/runtime/agents/agent-conversation.js";
@@ -2093,7 +2094,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        const close=()=>done(undefined);
        nativePanel=createNativeWorkPanel(snapshot,{
         requestRender:()=>tui.requestRender(),close,
-        openChanges:()=>done("ASEN_OPEN_CHANGES_VIEW"),
+        openChanges:()=>done(VERSION==="1.8.0"&&tui.mode==="fullscreen"?"ASEN_OPEN_CHANGES_PAGE":"ASEN_OPEN_CHANGES_VIEW"),
         ...(VERSION==="1.8.0"&&tui.mode==="fullscreen"?{openIntegrations:()=>done("ASEN_OPEN_INTEGRATIONS")}:{}),
         ...(profileScope?{openProfiles:()=>done("ASEN_INSPECT_PROFILES"),
          openSession:()=>done("ASEN_INSPECT_SESSION"),
@@ -2144,7 +2145,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       if(ctx.signal?.aborted||current.sessionId!==identity.sessionId||current.projectId!==identity.projectId)return noTranscript;
       return handleIntegrations("",ctx,bindPublicationGuard,true);
      }
-     if(action==="ASEN_OPEN_CHANGES_VIEW"){
+     if(action==="ASEN_OPEN_CHANGES_VIEW"||action==="ASEN_OPEN_CHANGES_PAGE"){
       // The modal only returns a selection. Recheck scope before invoking the
       // existing guarded, read-only viewer, including its own root identity guard.
       try{
@@ -2153,7 +2154,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        if(now.sessionId!==identity.sessionId||now.projectId!==identity.projectId||ctx.cwd!==before)
         return ["ASEN panel scope changed. No Changes preview opened."];
        // Publicar el diff una sola vez: Pi sustituye avisos consecutivos en el chat.
-       return await inspectReadOnlyChanges("",ctx,bindPublicationGuard);
+       return await inspectReadOnlyChanges("",ctx,bindPublicationGuard,action==="ASEN_OPEN_CHANGES_PAGE");
       }catch{
        // El mensaje neutro no revela datos del proyecto anterior.
        bindPublicationGuard(()=>{});
@@ -2365,7 +2366,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       return [...renderAgentFollowTail(journalRows,{agentId:id,sessionId:identity.sessionId,projectId:identity.projectId},Math.max(12,terminalColumns()))];
      }catch(error){if(error instanceof Error&&error.message==="Agent scope changed")return ["ASEN agent scope changed. No follow performed."];throw error;}
     }});
-   const inspectReadOnlyChanges=async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
+   const inspectReadOnlyChanges=async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void,fromFullscreenPanel=false)=>{
     let assertScope:(()=>void)|undefined,rootIdentity:WorkspaceRootIdentity|undefined;
     const assertCurrent=()=>{
      try{
@@ -2386,9 +2387,46 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      const extraRoots=discoverWorkspaceWorktrees(identity.projectId)
       .filter((candidate)=>!sameWorkspaceIdentityPath(candidate,identity.projectId))
       .slice(0,7);
+     const rootTag=(root:string)=>sanitizeTerminalText(root.split(/[\\/]/u).at(-1)??root);
+     if(!String(args??"").trim()&&VERSION==="1.8.0"&&ctx.mode==="tui"&&ctx.hasUI===true&&
+      (fromFullscreenPanel||t11CommandHeader?.matches(ctx))&&typeof ctx.ui.custom==="function"){
+      // Sólo raíces del índice original. El visor no acepta rutas del texto
+      // mostrado, y verifica de nuevo identidad y vínculo antes de leer.
+      const pinned=[{snapshot:primary,physical:rootIdentity}];
+      for(const root of extraRoots){
+       try{
+        const physical=captureWorkspaceRootIdentity(root);
+        const snapshot=snapshotWorkspaceRoots([root])[0];
+        assertWorkspaceRootIdentity(root,physical);assertCurrent();
+        if(snapshot&&!snapshot.error)pinned.push({snapshot,physical});
+       }catch{assertCurrent();}
+      }
+      const total=pinned.reduce((sum,row)=>sum+row.snapshot.files.length,0);
+      const choices=pinned.flatMap(({snapshot,physical})=>snapshot.files.slice(0,100).map(file=>({
+       root:snapshot.root,physical,path:file.path,
+       label:file.status.trim()+" "+sanitizeTerminalText(file.path)+(pinned.length>1?` [${rootTag(snapshot.root)}]`:""),
+      }))).slice(0,100);
+      const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+      await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoChangesPage(choices.map(c=>c.label),{
+       theme,keys,total,rows:()=>tui.terminal.rows,
+       current:()=>{try{assertCurrent();return true;}catch{return false;}},
+       redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+       read:index=>{
+        assertCurrent();const choice=choices[index];
+        if(!choice)throw Error("La selección no pertenece al índice.");
+        assertWorkspaceRootIdentity(choice.root,choice.physical);
+        if(!sameWorkspaceIdentityPath(choice.root,identity.projectId)&&
+         !discoverWorkspaceWorktrees(identity.projectId).some(root=>sameWorkspaceIdentityPath(root,choice.root)))
+         throw Error("El worktree ya no está vinculado.");
+        const preview=previewWorkspaceFileDiff(choice.root,choice.path);
+        assertWorkspaceRootIdentity(choice.root,choice.physical);assertCurrent();
+        return renderGitDiffPreview(preview,1000);
+       },
+      }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+      return noTranscript;
+     }
      const roots=[primary,...snapshotWorkspaceRoots(extraRoots)];assertCurrent();
      const totalFiles=roots.reduce((count,snapshot)=>count+snapshot.files.length,0);
-     const rootTag=(root:string)=>sanitizeTerminalText(root.split(/[\\/]/u).at(-1)??root);
      let filename=String(args??"").trim(),previewRoot=identity.projectId;
      if(!filename&&ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.select==="function"&&totalFiles){
       const width=Math.min(100,Math.max(12,terminalColumns())),multi=roots.length>1;
@@ -2747,6 +2785,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
     const draft:RuntimeProfile|undefined=await custom.call(ctx.ui,(tui,theme,keys,complete)=>{const editor=createNocturnoProfileEditor({
      scope,profile:original,roles,catalog,effective,pointer:true,theme,keys,
+     ...(snapshot?{sessionProfile:snapshot.active}:{}),
+     ...(scope==="Global"&&inventory.active?{defaultProfile:inventory.active}:{}),
      availableRows:()=>tui.terminal.rows,
      current:()=>{try{guard();return true;}catch{return false;}},
      render:()=>tui.requestRender(),complete,

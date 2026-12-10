@@ -148,7 +148,8 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    const color=theme.fg(role,bold?theme.bold(plain):plain);
    return controls.surface==="transparent"?color:theme.bg("customMessageBg",color);
   };
-  const closeLabel=cols<6?"q":cols<22?"Volver":"[Esc · Volver]";
+  const defaultCancel=controls.keybindings?.matches("\u001b","tui.select.cancel")??true;
+  const closeLabel=cols<6?"q":cols<22?"Volver":defaultCancel?"[Esc · Volver]":"[q · Volver]";
   const closeWidth=visibleWidth(closeLabel);
   const titleLine=(name:string)=>{
    const room=cols-closeWidth-1;
@@ -192,10 +193,14 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    return paint(" "+row.text,muted?"muted":focused?"accent":"text",!!row.heading);
   });
   const indicator=max>0?(scrollTop>0?"↑ ":"")+(scrollTop<max?"↓ "+(content.length-scrollTop-usable)+" more":"end")+" · ":"";
-  const host=typeof controls.keybindings?.matches==="function";
-  const hints=host?"↑/↓ o j/k desplazar · r refrescar · Tab / Intro / Borrar":
-   selectedOnly?"Borrar: todos · r refrescar · Tab: sección":
-   cols<60?"↑/↓ o j/k desplazar · Tab: sección":"↑/↓ o j/k desplazar · Tab: sección · Intro: detalle · Borrar: todos";
+  const bound=(key:Parameters<KeybindingsManager["matches"]>[1],value:string)=>controls.keybindings?.matches(value,key)??true;
+  const scrollKeys=bound("tui.select.up","\u001b[A")&&bound("tui.select.down","\u001b[B")?"↑/↓ o j/k":"j/k";
+  const hints=[scrollKeys+" desplazar",
+   ...(controls.refresh?["r refrescar"]:[]),
+   ...(bound("tui.input.tab","\t")?["Tab: sección"]:[]),
+   ...(cols>=60&&bound("tui.select.confirm","\r")?["Intro: detalle"]:[]),
+   ...(cols>=60&&selectedOnly&&bound("tui.editor.deleteCharBackward","\u007f")?["Borrar: todos"]:[]),
+  ].join(" · ");
   return [paint(title,"accent",true),...visible,paint(indicator+hints,"muted")];
  };
  const handleInput=(data:string)=>{

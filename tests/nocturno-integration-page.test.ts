@@ -66,3 +66,26 @@ test("la capa no desborda ningún tamaño y cancela ante un ámbito obsoleto",()
  f.page.handleInput("\r");
  assert.equal(f.closed(),1);
 });
+
+test("en ancho amplio se navega junto al detalle y el pie queda fijo al estrechar",()=>{
+ const f=fixture();f.setRows(20);
+ const cover=f.page.render(105);
+ assert.match(cover[2]!,/EXPLORAR +│ +Resumen del inventario/u);
+ assert.match(cover[18]!,/^─+$/u);
+ assert.match(cover[19]!,/Intro Abrir/u);
+ const toolsRow=cover.findIndex(row=>row.startsWith("   Herramientas"));
+ assert.ok(toolsRow>0);
+ f.click(48,toolsRow);
+ assert.match(f.page.render(105)[0]!,/Integraciones +\[Esc/u,"La descripción no es un botón");
+ f.click(7,toolsRow);
+ const wide=f.page.render(105);
+ assert.match(wide[0]!,/Integraciones \/ Herramientas/u);
+ assert.match(wide.join("\n"),/EXPLORAR[\s\S]*tool-0/u);
+ f.page.handleInput("\t");
+ assert.match(f.page.render(105)[0]!,/Integraciones \/ Perfiles/u);
+ f.setRows(12);
+ const narrow=f.page.render(58);
+ assert.match(narrow[0]!,/Integraciones \/ Perfiles/u);
+ assert.doesNotMatch(narrow.join("\n"),/EXPLORAR|│/u);
+ assert.match(narrow[11]!,/Cambiar sección/u);
+});

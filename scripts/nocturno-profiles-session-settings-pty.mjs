@@ -130,6 +130,13 @@ try{
    const previous=frame.mark();frame.resize(cols,rows);child.resize(cols,rows);
    await wait(()=>frame.find("Perfiles / Editar",previous)&&has("[Guardar]","[Cancelar]"),"No se recompuso la ficha a "+cols+" columnas");
    await assertFullPage("la ficha a "+cols+" columnas");
+   const back=frame.find("[Esc · Volver]"),save=frame.find("[Guardar]"),cancel=frame.find("[Cancelar]");
+   assert.equal(back?.y,1,"Volver permanece en la barra superior");
+   assert.equal(save?.y,rows-1,"Guardar permanece en el penúltimo renglón");
+   assert.equal(cancel?.y,save?.y);
+   if(cols>=96)assert.equal(frame.find("PERFIL GUARDADO")?.y,frame.find("SESIÓN ACTUAL")?.y);
+   else assert.equal(frame.find("SESIÓN ACTUAL"),undefined,"A ancho estrecho la ficha se vuelve una columna");
+
   };
   assert.ok(screen.includes("\x1b[?1006h"),"Pi no negoció el ratón SGR");
   await openEditor();

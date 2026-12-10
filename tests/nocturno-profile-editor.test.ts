@@ -55,3 +55,27 @@ test("Resguarda identificadores no acreditados incluso ante enlaces de catálogo
   assert.equal(profileEditorModelLabel(raw,catalog),"Identificador no mostrado");
  assert.equal(profileEditorModelLabel("openai/gpt-4o",catalog),"openai/gpt-4o");
 });
+test("Inspector ancho no recibe clics de edición; la ficha fija las acciones y se apila cuando se estrecha",()=>{
+ const f=fixture();
+ for(const [w,h] of [[160,42],[105,32],[58,18],[42,14]] as const){
+  const grid=f.resize(w,h);
+  assert.match(grid[0]!,/Perfiles \/ Editar.*\[Esc · Volver\]/u);
+  assert.match(grid[h-2]!,/\[Guardar\] +\[Cancelar\]/u);
+  if(w>=96){
+   assert.match(grid[2]!,/PERFIL GUARDADO.*SESIÓN ACTUAL/u);
+   const id=grid.findIndex(line=>line.includes("Modelo "));
+   assert.ok(id>=0);
+   assert.equal(f.ui.handleMouse({type:"click",button:"left",x:w-10,y:id} as Parameters<typeof f.ui.handleMouse>[0]),undefined);
+   assert.ok(!f.ui.render(w).some(line=>line.includes("Modelo del catálogo")));
+  }else{
+   assert.ok(!grid.some(line=>line.includes(" │ ")));
+   assert.ok(grid.some(line=>line.includes("Ruta en sesión:")));
+  }
+ }
+ const top=f.ui.render(42)[0]!;
+ const back=top.indexOf("[Esc");
+ assert.ok(back>0);
+ const click=(type:"press"|"click")=>f.ui.handleMouse({type,button:"left",x:back+1,y:0} as Parameters<typeof f.ui.handleMouse>[0]);
+ click("press");assert.deepEqual(f.output,[]);
+ click("click");assert.deepEqual(f.output,[undefined]);
+});
