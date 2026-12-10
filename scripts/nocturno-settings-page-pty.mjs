@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,writeFileSync} from "node:fs";
 import {rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -22,7 +22,7 @@ const modules=join(resolve(host),"node_modules"),piRoot=join(modules,"@earendil-
 const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
 assert.equal(pi.version,"1.8.0");
 
-const dir=mkdtempSync(join(tmpdir(),"asen-pty-ajustes-"));
+const dir=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-pty-ajustes-")));
 const project=join(dir,"proyecto-ajustes"),home=join(dir,"home"),piHome=join(home,"pi"),probe=join(dir,"probe.ts");
 const state=join(home,".asen"),settings=join(piHome,"settings.json"),layout=join(state,"t11-layout.json"),chrome=join(state,"t11-chrome.json");
 const ready=join(dir,"ready"),draftPath=join(dir,"draft"),shutdown=join(dir,"quit"),receipt=join(dir,"receipt"),frame=createPtyScreen(105,32);
@@ -118,6 +118,31 @@ export default function(pi){
  await wait(()=>frame.find("› Mensaje")&&!frame.find("Ajustes · Apariencia"),"Esc no devolvió el editor");
  child.write("Vuelve el foco");await draft("Vuelve el foco");
  child.write("\x01");child.write("\x0b");await draft("");
+ const history=join(state,"history.json");
+ const entry={id:"propio",sessionId:"prueba",projectId:realpathSync.native(project),text:"PRIVADO-FIXTURE-NO-MOSTRAR",
+  createdAt:"2026-12-10T12:00:00.000Z",redacted:true};
+ const historyBytes=JSON.stringify({schema:"asen.history/v1",revision:1,policy:{enabled:false,maxEntries:20},
+  entries:[entry,{...entry,id:"ajeno",projectId:"proyecto-ajeno"}],tombstones:[]});
+ writeFileSync(history,historyBytes,{mode:0o600});
+ child.write("/asen-history\r");
+ await wait(()=>frame.find("Datos · solo lectura")&&frame.find("[Historial]")&&frame.find("1 entrada"),
+  "Datos no mostró sólo el contador del proyecto propio");
+ assert.ok(!frame.find("› Mensaje")&&!frame.find("PRIVADO-FIXTURE"));
+ child.write("\r");
+ await wait(()=>frame.find("Entradas guardadas: 1")&&frame.find("Límite de retención: 20"),"Historial no mostró metadatos");
+ child.write("\t");
+ await wait(()=>frame.find("[Memoria]"),"Datos no cambió a Memoria");
+ child.write("\t");
+ await wait(()=>frame.find("[Uso]"),"Datos no cambió a Uso");
+ assert.ok(!frame.find("PRIVADO-FIXTURE"));
+ child.write("\x1b");await wait(()=>frame.find("› Mensaje"),"Datos no devolvió el editor");
+ for(const [command,label] of [["asen-memory","[Memoria]"],["asen-usage","[Uso]"]]){
+  child.write("/"+command+"\r");
+  await wait(()=>frame.find("Datos · solo lectura")&&frame.find(label),"No abre la pestaña desde /"+command);
+  child.write("\x1b");await wait(()=>frame.find("› Mensaje"),"Datos perdió el foco desde /"+command);
+ }
+ assert.equal(readFileSync(history,"utf8"),historyBytes);
+ events.push("datos-privados-no-salen-del-almacen");
  child.write("/nocturno-prueba-retirar-cabecera\r");
  await wait(()=>hasNative(),"Retirar la cabecera ASEN no devolvió el pie nativo");
  events.push("retirar-cabecera-devuelve-pie-propio");
