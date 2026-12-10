@@ -17,10 +17,10 @@ test("Nocturno define los colores de trabajo y figura en el catálogo del paquet
  assert.equal(theme.name,ASEN_NOCTURNO);
  assert.equal(theme.appearance,"dark");
  assert.equal(theme.getColorMode(),"truecolor");
- assert.equal(palette.vars[palette.export.pageBg],"#10131A");
+ assert.equal(palette.vars[palette.export.pageBg],"#151A22");
  assert.deepEqual(["customMessageBg","text","accent","success","warning","error"].map(
   role=>hex(theme,role as keyof Theme["colors"])),
-  ["#171C28","#D6DEED","#A9B8FF","#99D9B8","#F5CA88","#F0A3AE"]);
+  ["#1D2430","#E1E8F0","#A1C9F0","#A5D6AE","#F4CE97","#F2ABB7"]);
 });
 
 test("se aplica por defecto en memoria a una fachada del tema Sistema",()=>{
@@ -67,8 +67,8 @@ test("contraste de estados y texto sobre superficies Nocturno",()=>{
   .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
   .reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i]!,0);
  for(const tone of [theme.colors.text,theme.colors.accent,theme.colors.success,
-  theme.colors.warning,theme.colors.error,theme.colors.muted]){
-  for(const back of [theme.colors.customMessageBg,theme.colors.selectedBg]){
+  theme.colors.warning,theme.colors.error,theme.colors.muted,theme.colors.toolDiffAdded,theme.colors.toolDiffRemoved]){
+  for(const back of [theme.colors.customMessageBg,theme.colors.selectedBg,theme.colors.userMessageBg]){
    const [a,b]=[luminancia(colorToHex(tone)),luminancia(colorToHex(back))].sort((x,y)=>y-x);
    assert.ok((a!+.05)/(b!+.05)>=4.5);
   }

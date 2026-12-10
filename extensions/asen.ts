@@ -1025,7 +1025,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        let readFooterBranch:(()=>string|null)|undefined;
        const autoFooterAllowed=VERSION==="1.8.0"&&!foreignFooterSignals();
        const wantsPanelFooter=()=>!!setFooter&&VERSION==="1.8.0"&&fullscreen()&&t11Header==="top"&&
-        ctx.ui.theme?.name==="ASEN-Nocturno"&&!footerDisplaced&&
+        ctx.ui.theme?.name===ASEN_NOCTURNO&&!footerDisplaced&&
         (t11FooterPreference==="panel"||t11FooterPreference===undefined&&autoFooterAllowed);
        const syncFooter=()=>{
         if(!setFooter||!headerCurrent()||footerQueued||wantsPanelFooter()===footerOwned)return;
@@ -2392,7 +2392,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       (fromFullscreenPanel||t11CommandHeader?.matches(ctx))&&typeof ctx.ui.custom==="function"){
       // Sólo raíces del índice original. El visor no acepta rutas del texto
       // mostrado, y verifica de nuevo identidad y vínculo antes de leer.
-      const pinned=[{snapshot:primary,physical:rootIdentity}];
+      // Fijar y comprobar cada identidad con su propia forma de ruta. En
+      // Windows el cwd puede contener alias 8.3 y el índice la ruta larga.
+      const primaryPhysical=captureWorkspaceRootIdentity(primary.root);
+      assertCurrent();
+      if(primaryPhysical.dev!==rootIdentity.dev||primaryPhysical.ino!==rootIdentity.ino||
+       primaryPhysical.birthtimeNs!==rootIdentity.birthtimeNs)throw Error("La raíz principal cambió.");
+      const pinned=[{snapshot:primary,physical:primaryPhysical}];
       for(const root of extraRoots){
        try{
         const physical=captureWorkspaceRootIdentity(root);

@@ -23,6 +23,10 @@ if(expected!==undefined){
  execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout:10_000});
 }
 const pi=resolve(piPath),asen=resolve(asenPath);
+const palette=JSON.parse(readFileSync(join(asen,"themes","ASEN-Nocturno.json"),"utf8"));
+const accentHex=palette.vars[palette.colors.accent];
+assert.match(accentHex,/^#[a-fA-F0-9]{6}$/u);
+const accentAnsi="\u001b[38;2;"+accentHex.slice(1).match(/../gu).map(byte=>parseInt(byte,16)).join(";")+"m";
 const metadata=JSON.parse(readFileSync(join(pi,"package.json"),"utf8"));
 assert.equal(metadata.version,"1.8.0");
 const cli=join(pi,metadata.bin.pi);
@@ -118,7 +122,7 @@ export default function(pi){
    assert.equal(row.preference,scenario.setting??null,"La sonda no debe observar una preferencia escrita");
    assert.equal(row.calls,0);
    assert.equal(row.composer,scenario.expected==="ASEN-Nocturno",`Editor inesperado tras ${reason}`);
-   if(scenario.expected==="ASEN-Nocturno")assert.ok(row.accent.includes("\u001b[38;2;169;184;255m"),row.accent);
+   if(scenario.expected==="ASEN-Nocturno")assert.ok(row.accent.includes(accentAnsi),row.accent);
   };
   await wait(()=>rows().some(row=>row.phase==="inicio"&&row.reason==="startup"),"No inició Pi");
   await delay(350);

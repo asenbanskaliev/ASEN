@@ -4,6 +4,8 @@ Cada pantalla tiene una pregunta principal. La barra, el chat y el lateral compa
 
 El panel lateral es un acceso rápido, no una página. Al abrir una página dedicada en Pi 1.8 de pantalla completa, una capa opaca ocupa todas las filas y columnas, también las vacías: no se ve el logotipo, la conversación, el editor, la barra ni el lateral detrás. La página identifica la sección y ofrece una salida visible; cambiar el tamaño no debe destapar el chat. Al salir, Pi restaura el foco y el borrador sin reescribirlos. Este patrón ya se aplica a Integraciones y a la ficha de Perfiles con sus pasos de selección principales. Los diálogos especializados de Perfiles y las demás pantallas tienen que migrarse y probarse por separado. El terminal en modo normal y los usos sin interfaz conservan las entradas compatibles.
 
+La [separación visual de superficies de VS Code](https://code.visualstudio.com/api/references/theme-color) sirve de referencia para afinar el propio Nocturno, no para añadir otro tema. Se usan grafito suave en las páginas, azul claro en el foco y una selección azul apagada. Los diffs conservan verde y rosa suaves junto a `+` y `-`, y el violeta queda como acento secundario del código. No se copian iconos ni se añade ninguna franja al editor; Nocturno sigue siendo el predeterminado sin preferencia explícita.
+
 | Vista | Qué debe entenderse de un vistazo | Decisión de diseño | Tres refinamientos que se comprueban en Pi |
 |---|---|---|---|
 | Bienvenida y ayuda | ¿Dónde empiezo? | Marca original sólo en chat nuevo; accesos reales antes que ejemplos. | Logo compacto; acciones intactas al estrechar; ninguna bienvenida al reanudar. |
