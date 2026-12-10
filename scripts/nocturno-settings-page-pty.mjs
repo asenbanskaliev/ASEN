@@ -122,7 +122,7 @@ export default function(pi){
  await wait(()=>hasNative(),"Retirar la cabecera ASEN no devolvió el pie nativo");
  events.push("retirar-cabecera-devuelve-pie-propio");
  child.write("/new\r");
- await wait(()=>frame.find("Contexto")&&!hasNative(),"La sesión nueva no volvió a vincular el pie");
+ await wait(()=>frame.find("New session started")&&frame.find("Ctx ")&&!hasNative(),"La sesión nueva no volvió a vincular el pie");
  child.write("/nocturno-prueba-retirar-cabecera externa\r");
  await wait(()=>frame.find("Pie externo observado")&&!hasNative(),"Retirar cabecera sobreescribió el pie de terceros");
  events.push("retirar-cabecera-preserva-pie-ajeno");
