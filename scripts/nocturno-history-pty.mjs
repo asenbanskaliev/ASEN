@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,writeFileSync} from "node:fs";
 import {rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -27,7 +27,9 @@ assert.ok(packagedSource.includes("extensions/asen.ts")&&packagedSource.includes
 for(const name of packagedSource)assert.ok(readFileSync(join(asen,name)).equals(readFileSync(join(repo,name))),`El paquete instalado difiere del candidato en ${name}`);
 
 
-const dir=mkdtempSync(join(tmpdir(),"asen-pty-historial-")),cols=110,rows=32;
+// macOS entrega TMPDIR bajo /var, alias de /private/var; el lector privado
+// rechaza ancestros enlazados. El fixture debe arrancar con su ruta física.
+const dir=mkdtempSync(join(realpathSync(tmpdir()),"asen-pty-historial-")),cols=110,rows=32;
 const project=join(dir,"consultas"),home=join(dir,"home"),piHome=join(home,"pi"),state=join(home,".asen");
 const draftRequest=join(dir,"draft-request"),probe=join(dir,"probe.ts"),ready=join(dir,"ready"),seeded=join(dir,"seeded"),shutdown=join(dir,"quit"),receipt=join(dir,"receipt");
 const frame=createPtyScreen(cols,rows),commands=[];
