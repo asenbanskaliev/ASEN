@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {visibleWidth} from "@earendil-works/pi-tui";
+import {createNocturnoProfileEditor,profileEditorModelLabel} from "../src/runtime/ui/nocturno-profile-editor.js";
+import type {RuntimeProfile} from "../src/runtime/lifecycle/profiles.js";
+
+function fixture(){
+ const profile:RuntimeProfile={name:"Proyecto",routes:{explorer:{model:"openai/gpt-4o",thinking:"low"},worker:{model:"local/private"}}};
+ const output:(RuntimeProfile|undefined)[]=[];
+ let width=105,rows=22,current=true;
+ const ui=createNocturnoProfileEditor({
+  scope:"Global",profile,roles:["explorer","worker"],effective:new Map([["explorer","openai/gpt-4o · sesión"]]),
+  catalog:[{value:"openai/gpt-4o",efforts:["low"]},{value:"openai/gpt-4.1",efforts:["high"]},{value:"file://entrada/privada",efforts:[]}],
+  availableRows:()=>rows,pointer:true,theme:{fg:(_,text)=>text,bg:(_,text)=>text,bold:text=>text},
+  keys:{matches:(data,action)=>data==={"tui.select.confirm":"\r","tui.select.down":"\x1b[B","tui.select.up":"\x1b[A","tui.editor.deleteCharBackward":"\x7f"}[action as string]},
+  current:()=>current,complete:value=>output.push(value),render:()=>{ui.render(width);},
+ });
+ const key=(...keys:string[])=>keys.forEach(key=>ui.handleInput(key));
+ return {ui,key,output,profile,resize:(w:number,h:number)=>{width=w;rows=h;return ui.render(w);},stale:()=>{current=false;}};
+}
+test("Nocturno separa ruta de sesión y borrador y no altera datos hasta Guardar",()=>{
+ const f=fixture();
+ assert.match(f.resize(105,22).join("\n"),/Ruta en sesión: openai\/gpt-4o · sesión/u);
+ f.key("\t","\r","gpt-4.1","\r");
+ assert.match(f.ui.render(105).join("\n"),/Modelo +openai\/gpt-4.1/u);
+ assert.match(f.ui.render(105).join("\n"),/Ruta en sesión: openai\/gpt-4o/u);
+ f.key("\t","\r","\x1b[B","\r","\t","\t","\r");
+ assert.deepEqual(f.output,[{name:"Proyecto",routes:{explorer:{model:"openai/gpt-4.1",thinking:"high"},worker:{model:"local/private"}}}]);
+ assert.equal(f.profile.routes.explorer?.model,"openai/gpt-4o");
+});
+test("Ficha adapta anchura/altura, nunca trunca botones hasta el modo sólo Escape",()=>{
+ const f=fixture();
+ for(const [w,h] of [[160,42],[105,42],[58,15],[42,8]] as const){
+  const lines=f.resize(w,h);
+  assert.ok(lines.length<=h);
+  assert.ok(lines.every(line=>visibleWidth(line)===w));
+  assert.match(lines.join("\n"),/\[Guardar\] +\[Cancelar\]/u);
+ }
+ assert.equal(f.resize(18,3).length,2);
+});
+test("Cancelar o invalidar el contexto descarta cambios y un clic no equivale a pulsar",()=>{
+ const f=fixture();f.resize(58,15);
+ f.key("\t","\r","gpt-4.1","\r");
+ const button=f.ui.render(58).findIndex(line=>line.includes("[Cancelar]"));
+ f.ui.handleMouse({type:"press",button:"left",x:15,y:button} as Parameters<typeof f.ui.handleMouse>[0]);
+ assert.deepEqual(f.output,[]);
+ f.ui.handleMouse({type:"click",button:"left",x:15,y:button} as Parameters<typeof f.ui.handleMouse>[0]);
+ assert.deepEqual(f.output,[undefined]);
+ const g=fixture();g.resize(58,15);g.key("\t","\r","gpt-4.1","\r","\t","\t","\t");g.stale();g.key("\r");
+ assert.deepEqual(g.output,[undefined]);
+});
+test("Resguarda identificadores no acreditados incluso ante enlaces de catálogo",()=>{
+ const catalog=new Set(["file://secret","../secreto","openai/gpt-4o","local/../../dato"]);
+ for(const raw of ["file://secret","../secreto","local/../../dato","local/no-catalogado"])
+  assert.equal(profileEditorModelLabel(raw,catalog),"Identificador no mostrado");
+ assert.equal(profileEditorModelLabel("openai/gpt-4o",catalog),"openai/gpt-4o");
+});

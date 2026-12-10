@@ -15,6 +15,8 @@ Este registro separa intención, implementación, validación y aceptación. No 
 
 Para cada pantalla, comparar tres variantes con el mismo escenario y la misma versión de Pi. Criterios: número de pasos, foco, comprensión del siguiente paso, errores y latencia. Elegir con evidencia, no por cantidad de controles. Después de aceptar la variante, aplicar al menos tres mejoras concretas y volver a probar.
 
+La [guía de diseño y aceptación por pantalla](nocturno-diseno-paginas.md) fija la jerarquía, los estados que nunca deben confundirse y las comprobaciones particulares para cada vista.
+
 La batería combina contrato y permisos, navegación real en pseudoterminal, capturas, Unicode/fuzzing determinista, recuperación, pruebas de duración, latencia y memoria. Las cifras de rendimiento se comparan contra la línea base del mismo entorno; el tiempo del proveedor se mide aparte. Mostrar como pendiente cualquier plataforma, flujo o medida que no se haya probado.
 
 No se incorpora Desktop ni un segundo motor de terminal. El flujo de agentes avanza en paralelo, con autorizaciones separadas y sin confundir pruebas de laboratorio con evidencias de un Writer real.
@@ -35,7 +37,7 @@ En `/asen-profiles`, **Use this session** aplica el perfil de enrutamiento sólo
 
 El ensayo PTY de Pi 1.8.0 usa un perfil y preferencias de prueba, recorre la selección con teclado y distingue cancelación y persistencia sin activar modelos. No acredita entrada con ratón, edición exhaustiva de perfiles ni todas las combinaciones de apariencia, y no cambia el lock de ejecución de ASEN.
 
-### Próximo ensayo: editar un rol sin activar su perfil
+### Editar un rol sin activar su perfil
 
 La selección de perfil y de densidad no prueba la edición de un modelo en la misma vista. Comparar estas tres variantes usando el mismo perfil de prueba y una terminal del mismo tamaño:
 
@@ -47,7 +49,9 @@ La selección de perfil y de densidad no prueba la edición de un modelo en la m
 
 Para comparar: partir de un borrador de chat y un perfil guardado distinto del activo; abrir Perfiles desde un control visible sin enviar el borrador; modificar el modelo de un rol; guardar sin activar; volver al mismo punto. Validar bytes del perfil, modelo activo, posición del cursor y borrador. Repetir con Esc y con cambio de sesión: no guardar el borrador de perfil. Una acción visual no otorgará autoridad de escritura ni ejecutará un modelo. Medir pasos, errores y latencia antes de elegir. Luego iterar sobre tres puntos: indicar qué es guardado frente a activo, mostrar cambios sin guardar y mantener selección/foco al cambiar el ancho.
 
-Ratón sólo se acreditará cuando un clic en coordenadas del contenido renderizado obtenga el resultado esperado bajo Pi 1.8.0 en modo de pantalla completa; el modo normal conserva navegación de teclado. Una captura real debe mostrar versión, plataforma, estado guardado y activo sin datos privados. Las variantes y mejoras de este apartado son hipótesis, no pantallas ni métricas verificadas.
+Para el primer corte se elige la ficha vertical: los mismos campos caben en ancho amplio y estrecho, y la ruta de sesión permanece separada. El selector de modelo filtra el catálogo local y no comprueba disponibilidad remota. La marca de cambios pendientes, la ruta de sesión y el retorno conservan significado aunque el color del terminal no distinga matices. Guardar persiste configuración del perfil; no activa el perfil, no cambia el modelo principal y no altera el predeterminado. Si cambia el perfil guardado mientras la ficha está abierta, pide reabrir en lugar de sobrescribirlo.
+
+El recorrido PTY de Pi 1.8.0 en Linux comprueba la ficha a 160, 105, 58 y 42 columnas, cancelación por clic visible, guardado por teclado y rechazo de edición concurrente sin sobrescritura, sin llamar a modelos. En modo normal se mantiene el recorrido nativo anterior. No acredita todavía equivalencia visual en Windows o macOS, velocidad comparativa ni una prueba humana.
 
 ### Panel de trabajo: lateral y hoja superior en Pi
 

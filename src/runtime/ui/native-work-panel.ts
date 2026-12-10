@@ -24,6 +24,8 @@ export interface NativePanelControls{
  readonly openChanges?:()=>void;
  /** Devuelve al host una consulta, sin abrir ni modificar configuraciones. */
  readonly openProfiles?:()=>void;
+ /** Solicita el editor explícito; selección de perfil y guardado viven fuera del panel. */
+ readonly editProfiles?:()=>void;
  readonly openSession?:()=>void;
  readonly pointer?:boolean;
  readonly surface?:"transparent"|"tinted";
@@ -91,7 +93,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
  type Row={text:string;section?:AsenPanelSection;heading?:ReturnType<typeof layoutNocturnoPanelHeading>};
  let displayedRows:Row[]=[];
  type Hit={from:number;to:number};
- let profileHit:Hit|undefined,sessionHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
+ let profileHit:Hit|undefined,editProfileHit:Hit|undefined,sessionHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
  // Fit plain text first. Theme escapes must never pass back through sanitization.
  const fitLine=(left:string,right:string,width:number)=>{
   const tail=visibleWidth(right)+2<width?right:"";
@@ -130,7 +132,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   return rows;
  };
  const render=(width:number):string[]=>{
-  displayedRows=[];profileHit=undefined;sessionHit=undefined;closeHit=undefined;
+  displayedRows=[];profileHit=undefined;editProfileHit=undefined;sessionHit=undefined;closeHit=undefined;
   const cols=Number.isFinite(width)?Math.max(1,Math.min(1000,Math.floor(width))):1;
   renderedWidth=cols;
   const requested=controls.availableRows?controls.availableRows():controls.terminalRows()*.9;
@@ -164,6 +166,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   };
   if(controls.openProfiles)profileHit=addButton("[p Perfiles]");
   if(controls.openSession)sessionHit=addButton("[s Sesión]");
+  if(controls.editProfiles)editProfileHit=addButton("[e Editar perfiles]");
   const title=titleLine(titleText);
   const content=rowsFor(Math.max(12,cols-2));
   const usable=height-2,max=Math.max(0,content.length-usable);
@@ -201,6 +204,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
     ?controls.keybindings.matches(data,action):fallback.includes(data);
   if(data==="q"||matches("tui.select.cancel","\u001b","\u0003")){close();return;}
   if(closeOnly)return;
+  if(data==="e"&&editProfileHit&&controls.editProfiles){activationRequested=true;dispose();controls.editProfiles();return;}
   if(data==="p"&&controls.openProfiles){activationRequested=true;dispose();controls.openProfiles();return;}
   if(data==="s"&&controls.openSession){activationRequested=true;dispose();controls.openSession();return;}
   if(data==="r"&&controls.refresh){void refreshNow();return;}
@@ -231,7 +235,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    controls.requestRender();return {handled:true};
   }
   if((event.type!=="press"&&event.type!=="click")||event.button!=="left")return undefined;
-  const action=titleHit(profileHit)?controls.openProfiles:titleHit(sessionHit)?controls.openSession:undefined;
+  const action=titleHit(profileHit)?controls.openProfiles:titleHit(sessionHit)?controls.openSession:titleHit(editProfileHit)?controls.editProfiles:undefined;
   if(action){
    // Pi sólo sintetiza el clic si la pulsación y liberación no arrastran.
    if(event.type==="click"){activationRequested=true;dispose();action();}

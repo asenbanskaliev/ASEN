@@ -5,12 +5,13 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
+import {createPtyScreen} from "./pi-pty-screen-cells.mjs";
 import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 import {requestGracefulPtyExit} from "./t10-pty-shutdown.mjs";
 
-const [host,version,...extra]=process.argv.slice(2);
-assert.ok(host&&version==="1.8.0"&&!extra.length,"Uso: node <guion> <anfitrión instalado> 1.8.0");
+const [host,version,mode="legacy",...extra]=process.argv.slice(2);
+assert.ok(host&&version==="1.8.0"&&["legacy","editor"].includes(mode)&&!extra.length,"Uso: node <guion> <anfitrión instalado> 1.8.0 [legacy|editor]");
 const modules=join(resolve(host),"node_modules");
 const piRoot=join(modules,"@earendil-works","pi-coding-agent");
 const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
@@ -25,11 +26,12 @@ execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout
 
 const dir=mkdtempSync(join(tmpdir(),"asen-nocturno-perfiles-"));
 const project=join(dir,"project"),home=join(dir,"home"),probe=join(dir,"probe.ts");
-const ready=join(dir,"ready"),shutdown=join(dir,"quit"),receipt=join(dir,"receipt");
+const ready=join(dir,"ready"),draftPath=join(dir,"draft"),shutdown=join(dir,"quit"),receipt=join(dir,"receipt");
 const state=join(home,".asen"),profiles=join(state,"profiles.json"),layout=join(state,"t11-layout.json");
 const bytes=JSON.stringify({schema:"asen.runtime-profiles/v1",active:"Inicial",
- profiles:[{name:"Inicial",routes:{}},{name:"Temporal",routes:{}}]})+"\n";
+ profiles:[{name:"Inicial",routes:{}},{name:"Temporal",routes:mode==="editor"?{explorer:{model:"openai/gpt-4o"}}:{}}]})+"\n";
 const events=[];
+const frame=mode==="editor"?createPtyScreen(160,42):null;
 let child,exit,screen="",exitCode=1,canonicalization=null;
 const strip=text=>text.replace(/\x1b\][^\x07]*\x07/gu,"").replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"");
 try{
@@ -50,7 +52,12 @@ try{
    try{asyncMatchesNativeSync=path.normalize(await realpath(cwd))===native;}catch{}
    try{legacyMatchesNativeSync=path.normalize(realpathSync(cwd))===native;}catch{}
    const canonicalization={asyncMatchesNativeSync,legacyMatchesNativeSync};
-   timer=setInterval(()=>{if(existsSync(${JSON.stringify(shutdown)})){clearInterval(timer);ctx.shutdown();}},60);
+   let previous;
+   timer=setInterval(()=>{
+    if(existsSync(${JSON.stringify(shutdown)})){clearInterval(timer);ctx.shutdown();return;}
+    const current=ctx.ui.getEditorText();
+    if(current!==previous){previous=current;writeFileSync(${JSON.stringify(draftPath)},JSON.stringify(current));}
+   },60);
    writeFileSync(${JSON.stringify(ready)},JSON.stringify(canonicalization));
   });
   pi.on("session_shutdown",()=>{clearInterval(timer);writeFileSync(${JSON.stringify(receipt)},String(calls));});
@@ -58,9 +65,9 @@ try{
  prepareDarwinPtyHelper();
  const pty=await import("node-pty");
  child=pty.spawn(process.execPath,[binary,"--no-extensions","--extension",extension,"--extension",probe,
-  "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o"],
-  {cwd:project,env,cols:120,rows:42,name:"xterm-256color"});
- child.onData(chunk=>{screen+=chunk;});
+  "--no-skills","--no-builtin-tools","--tui-mode",mode==="editor"?"fullscreen":"regular","--provider","openai","--model","gpt-4o"],
+  {cwd:project,env,cols:frame?160:120,rows:42,name:"xterm-256color"});
+ child.onData(chunk=>{screen+=chunk;frame?.feed(chunk);});
  child.onExit(value=>{exit=value;});
 
  const wait=async(test,label,deadline=9_000)=>{
@@ -94,19 +101,101 @@ try{
  assert.equal(readFileSync(profiles,"utf8"),bytes);
  events.push("perfil-aplicado-solo-a-la-sesion");
 
- await openSettings();
- await key("\x1b",'"cancelled": true');
- assert.equal(existsSync(layout),false);
- events.push("escape-no-persiste-ajustes");
+ if(frame){
+  const has=(...text)=>text.every(marker=>frame.find(marker));
+  const openEditor=async()=>{
+   await key("/asen-profiles\r","ASEN profiles");
+   await down(4);await key("\r","Edit saved profile scope");
+   await key("\r","Edit existing saved profile","Profile: Temporal");
+   await down(1);child.write("\r");
+   await wait(()=>has("Perfiles / Editar","Global · Temporal","[Guardar]","[Cancelar]"),"No abrió la ficha Perfiles");
+  };
+  const openModel=async()=>{
+   child.write("\t");await delay(120);child.write("\r");
+   await wait(()=>has("Modelo del catálogo","Buscar:"),"No abrió el catálogo en la ficha");
+  };
+  const changeModel=async()=>{
+   await openModel();child.write("openai/gpt-4.1-mini");
+   await wait(()=>has("openai/gpt-4.1-mini"),"No se encontró el modelo en el catálogo local");
+   child.write("\r");
+   await wait(()=>has("Cambios sin guardar"),"No se vio la diferencia local antes de guardar");
+  };
+  const resized=async(cols,rows)=>{
+   const previous=frame.mark();frame.resize(cols,rows);child.resize(cols,rows);
+   await wait(()=>frame.find("Perfiles / Editar",previous)&&has("[Guardar]","[Cancelar]"),"No se recompuso la ficha a "+cols+" columnas");
+  };
+  assert.ok(screen.includes("\x1b[?1006h"),"Pi no negoció el ratón SGR");
+  await openEditor();
+  assert.ok(has("Ruta en sesión: openai/gpt-4o"),"La ruta efectiva de sesión no se mostró");
+  for(const [cols,rows] of [[105,32],[58,18],[42,14],[160,42]])await resized(cols,rows);
+  events.push("ficha-responsive-160-105-58-42-con-contexto-y-botones");
+  await changeModel();
+  const cancel=frame.find("[Cancelar]");
+  assert.ok(cancel);
+  const sgr=(code,x,y,end)=>"\x1b[<"+code+";"+x+";"+y+end;
+  child.write(sgr(0,cancel.x+1,cancel.y,"M"));await delay(80);
+  assert.ok(has("Cambios sin guardar"),"Presionar el ratón no debe cancelar");
+  child.write(sgr(0,cancel.x+1,cancel.y,"m"));
+  await wait(()=>!frame.find("Perfiles / Editar"),"El clic en Cancelar no cerró la ficha");
+  assert.equal(readFileSync(profiles,"utf8"),bytes);
+  events.push("clic-cancelar-descarta-borrador");
+  await openEditor();await changeModel();
+  await down(3);await key("\r",'"saved": true');
+  const persisted=JSON.parse(readFileSync(profiles,"utf8"));
+  assert.equal(persisted.active,"Inicial");
+  assert.equal(persisted.profiles.find(row=>row.name==="Temporal").routes.explorer.model,"openai/gpt-4.1-mini");
+  await key("/asen-profiles show\r",'"active": "Temporal"','"source": "explicit-session"');
+  events.push("guardar-por-teclado-preserva-global-y-sesion-capturada");
+  await openEditor();
+  assert.ok(has("Ruta en sesión: openai/gpt-4o","openai/gpt-4.1-mini"),"El guardado alteró la ruta de sesión o la ficha no separó ambas");
+  await openModel();child.write("openai/gpt-4o-mini");
+  await wait(()=>has("openai/gpt-4o-mini"),"No se encontró el segundo modelo");
+  child.write("\r");await wait(()=>has("Cambios sin guardar"),"Sin borrador para probar CAS");
+  const competing=JSON.stringify({...persisted,profiles:persisted.profiles.map(row=>row.name==="Temporal"?{...row,mode:"full-delegation"}:row)});
+  writeFileSync(profiles,competing);
+  await down(3);await key("\r","el borrador");
+  assert.equal(readFileSync(profiles,"utf8"),competing);
+  events.push("cas-rechaza-cambio-concurrente-sin-sobrescribir");
+  const draft=async expected=>wait(()=>{
+   try{return JSON.parse(readFileSync(draftPath,"utf8"))===expected;}catch{return false;}
+  },"No se restauró el borrador esperado");
+  child.write("borrador-perfiles$");await draft("borrador-perfiles$");
+  child.write("\x1b[D");await delay(100);
+  frame.resize(105,42);child.resize(105,42);
+  await wait(()=>has("[Panel]"),"No se mostró el control Panel junto al texto del chat");
+  const opener=frame.find("[Panel]");
+  child.write(sgr(0,opener.x+2,opener.y,"M"));await delay(80);
+  child.write(sgr(0,opener.x+2,opener.y,"m"));
+  await wait(()=>has("[p Perfiles]","[e Editar perfiles]"),"No se mostró la entrada independiente en el panel");
+  const entry=frame.find("[e Editar perfiles]");
+  child.write(sgr(0,entry.x+1,entry.y,"M"));await delay(80);
+  assert.ok(has("[p Perfiles]","[e Editar perfiles]"));
+  child.write(sgr(0,entry.x+1,entry.y,"m"));
+  await wait(()=>has("Edit saved profile scope"),"El clic en Editar no abrió la selección de ámbito");
+  await key("\r","Edit existing saved profile","Profile: Temporal");
+  await down(1);child.write("\r");
+  await wait(()=>has("Perfiles / Editar","Global · Temporal"),"El panel no alcanzó la ficha");
+  child.write("\x1b");await wait(()=>!frame.find("Perfiles / Editar"),"Escape no cerró la ficha");
+  await draft("borrador-perfiles$");
+  child.write("!");await draft("borrador-perfiles!$");
+  assert.equal(readFileSync(profiles,"utf8"),competing);
+  events.push("clic-editar-desde-panel-devuelve-borrador-y-cursor-sin-escribir");
 
- await openSettings();
- await down(1);
- await key("\r",'"density": "compact"','"scope": "user"');
- assert.deepEqual(JSON.parse(readFileSync(layout,"utf8")),{schema:1,position:"auto",density:"compact"});
- assert.equal(readFileSync(profiles,"utf8"),bytes);
- events.push("densidad-guardada-sin-cambiar-el-perfil-global");
- await key("/asen-profiles show\r",'"active": "Temporal"','"source": "explicit-session"');
- events.push("inspeccion-confirma-el-perfil-de-sesion");
+ }else{
+  await openSettings();
+  await key("\x1b",'"cancelled": true');
+  assert.equal(existsSync(layout),false);
+  events.push("escape-no-persiste-ajustes");
+
+  await openSettings();
+  await down(1);
+  await key("\r",'"density": "compact"','"scope": "user"');
+  assert.deepEqual(JSON.parse(readFileSync(layout,"utf8")),{schema:1,position:"auto",density:"compact"});
+  assert.equal(readFileSync(profiles,"utf8"),bytes);
+  events.push("densidad-guardada-sin-cambiar-el-perfil-global");
+  await key("/asen-profiles show\r",'"active": "Temporal"','"source": "explicit-session"');
+  events.push("inspeccion-confirma-el-perfil-de-sesion");
+ }
  await requestGracefulPtyExit({child,shutdownFile:shutdown});
  assert.equal(readFileSync(receipt,"utf8"),"0");
  exitCode=0;
@@ -114,11 +203,11 @@ try{
  console.error("Nocturno Perfiles → Sesión → Ajustes",events,canonicalization,strip(screen).slice(-2600));
  console.error(error);
 }finally{
- if(child&&!exit)try{child.kill();}catch{/* Limpieza de un fallo, nunca PASS. */}
+ if(child&&!exit)try{process.kill(child.pid,"SIGKILL");}catch{/* Limpieza de un fallo, nunca PASS. */}
  try{rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});}
  catch(error){exitCode=1;console.error("Falló la limpieza del recorrido de Perfiles",error);}
 }
-if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:"keyboard",events,canonicalization,modelCalls:0}));
+if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:frame?"keyboard-and-sgr-mouse":"keyboard",events,canonicalization,modelCalls:0}));
 // ConPTY puede retener manejadores también después de un fallo. El estado
 // cero exige cierre natural del hijo, verificaciones y limpieza correctos.
 await Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve))));

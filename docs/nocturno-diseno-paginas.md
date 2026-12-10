@@ -1,0 +1,24 @@
+# Nocturno: diseño y aceptación por pantalla
+
+Cada pantalla tiene una pregunta principal. La barra, el chat y el lateral comparten paleta y espaciado, pero no repiten información. En ancho suficiente, la conversación conserva el centro y el lateral queda a la derecha; en estrecho, el detalle se abre bajo demanda. El color y los iconos ayudan a mirar, pero los nombres, estados y acciones se entienden sin ellos.
+
+| Vista | Qué debe entenderse de un vistazo | Decisión de diseño | Tres refinamientos que se comprueban en Pi |
+|---|---|---|---|
+| Bienvenida y ayuda | ¿Dónde empiezo? | Marca original sólo en chat nuevo; accesos reales antes que ejemplos. | Logo compacto; acciones intactas al estrechar; ninguna bienvenida al reanudar. |
+| Conversación | ¿Qué escribí y qué contestó el asistente? | «Tú» en el bloque del usuario; la respuesta empieza directamente, sin etiqueta ni recuadro. | Formato de Markdown intacto; un rótulo por mensaje; mismo historial tras reabrir. |
+| Editor, barra y Sesión | ¿Qué puedo hacer ahora y en qué estado estoy? | Entrada limpia, estado observado arriba y datos secundarios en Sesión. | Aviso por delante del adorno; modelo y contexto sin repetir; borrador y cursor intactos. |
+| Plan y tareas | ¿Qué se hará, en qué orden y qué falta? | Siguiente paso y bloqueos primero; dependencias y alcance en el detalle. | Separar listo de autorizado; agrupar terminadas; consulta sin despacho. |
+| Actividad | ¿Quién trabaja y en qué? | Estados junto al nombre del agente; diario y salida bajo demanda. | Distinguir espera de bloqueo; indicar fuente ausente; conservar posición al investigar. |
+| Cambios | ¿Qué archivos cambiaron? | Selector de archivos y diff legible; separar Git observado y atribución a la sesión. | Rutas estrechas legibles; cambios no atribuidos señalados; salir sin tocar Git. |
+| Revisión | ¿Qué falta verificar? | Veredicto y evidencia separados de aceptar o corregir. | Mostrar desacuerdo; identificar candidato; bloquear una aceptación desactualizada. |
+| Perfiles y apariencia | ¿Qué está guardado y qué usa esta sesión? | Ficha del rol; el guardado del perfil no equivale a usarlo ni definirlo por defecto. | Marca de cambio pendiente; conservar rol al redimensionar; cancelar sin persistir ni activar. |
+| Historial, memoria y uso | ¿Qué datos existen y de qué ámbito son? | Contexto de sesión/proyecto arriba; filtros antes de resultados; borrado separado. | Estado vacío distinto de desconocido; vista previa antes de alterar datos; no confundir tokens con coste. |
+| Integraciones y diagnóstico | ¿Qué pudo observar ASEN? | Portada de inventario, sin inferir conexión; detalles por Comandos, Herramientas y Perfiles. | Una frase común de conectividad; procedencia sólo en el detalle; inventario parcial distinto de cero. |
+
+Para cerrar una vista, comparar tres composiciones con el mismo escenario: la actual, una que reduzca los pasos y otra que reduzca la densidad. Evaluar foco, errores, comprensión de la siguiente acción y latencia. Aplicar tres mejoras a la elegida y comprobar una sesión nueva y otra reanudada, teclado y clic sobre controles realmente visibles (si Pi lo permite), y anchos de 160, 105, 58 y 42 columnas. Una captura real no sustituye las pruebas de estado, persistencia, alcance o regresión. El [inventario de comandos](nocturno-cobertura-comandos.md) vincula las entradas existentes con las pruebas, sin asumir que una pantalla ya esté terminada.
+
+## Comparación concreta: Integraciones
+
+Se descartó el volcado completo como portada: obliga a buscar entre decenas de filas y repite que la conexión se desconoce. También se descartó una tabla con columnas fijas de estado y procedencia: al reducir el ancho, se perderían los nombres o el contexto. La portada con tres secciones conserva el resumen y abre sólo el grupo pedido. Desde el panel, `/asen-integrations` abre la portada; admite `comandos`, `herramientas` y `perfiles`. Aún no incorpora un destino de ratón en esta página.
+
+La pantalla nunca comprueba conectividad. «Sin lectura» no significa vacío, «0 reportados» no significa desconectado y «parcial» no significa total. La salida de los modos no interactivos se mantiene.

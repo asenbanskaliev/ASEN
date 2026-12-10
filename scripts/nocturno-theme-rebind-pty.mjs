@@ -151,6 +151,18 @@ export default function(pi){
   const draft=await wait(()=>rows().find(row=>row.phase==="borrador"),"Pi no entregó el borrador con su atajo");
   assert.deepEqual(draft,{phase:"borrador",text:"Borrador café 👩‍💻\nSegunda A %B",calls:0});
   assert.equal(strip(screen).includes("› Mensaje"),scenario.expected==="ASEN-Nocturno");
+  if(scenario.name==="implícito"){
+   child.write("/asen-integrations\r");
+   await wait(()=>frame.find("Conexión: sin verificar")&&frame.find("Detalle: /asen-integrations <sección>"),
+    "No se dibujó la portada de Integraciones a 58 columnas");
+   assert.ok(!frame.find("• asen-panel"),"La portada no expone las filas del inventario");
+   frame.resize(105,32);child.resize(105,32);
+   await delay(350);
+   child.write("/asen-integrations perfiles\r");
+   await wait(()=>frame.find("Integraciones / Perfiles")&&frame.find("Ejecución real: sin verificar"),
+    "No se dibujó el detalle de Perfiles a 105 columnas");
+   assert.ok(frame.find("Volver: /asen-integrations"));
+  }
 
   assert.ok(Date.now()<stopAt,"La prueba PTY excedió su plazo total");
   await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill:stopOwnedChild},
@@ -162,7 +174,8 @@ export default function(pi){
   assert.deepEqual(readMessages(),originalMessages,"El historial conserva contenido y rol originales");
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
    observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
-   draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",modelCalls:0,result:"PASS"});
+   draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",
+   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true}:{}),modelCalls:0,result:"PASS"});
  }catch(error){
   exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
  }finally{
