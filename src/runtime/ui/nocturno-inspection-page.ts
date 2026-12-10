@@ -10,12 +10,12 @@ export type InspectionPage=Readonly<{title:string;groups:readonly [InspectionGro
 type Options={
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
- startInDetail?:boolean;activate?:(action:string)=>void;
+ startInDetail?:boolean;nextAction?:string;activate?:(action:string)=>void;
 };
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
 const size=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
 
-/** Visor de observaciones desligadas del host: ni acciones ni lecturas al navegar. */
+/** Visor sin lecturas durante el renderizado. Sólo gestos explícitos eligen una acción. */
 export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
  const panes=page.groups.map(()=>({cursor:0,first:0,offset:0,detail:false}));
  let tab=clamp(page.initial??0,page.groups.length-1),closed=false,width=0,height=0,body=0,split=0,limit=0;
@@ -25,11 +25,12 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
  const group=()=>page.groups[tab]!;
  const redraw=()=>{hits=[];opt.redraw();};
  const close=()=>{if(!closed){closed=true;hits=[];opt.close();}};
- const back=()=>{if(pane().detail){pane().detail=false;redraw();}else close();};
+ const back=()=>{if(pane().detail&&!opt.startInDetail){pane().detail=false;redraw();}else close();};
+ const activate=(action:string)=>{if(!closed&&opt.current()&&opt.activate){closed=true;hits=[];opt.activate(action);}};
  const open=(index=pane().cursor)=>{
   const row=group().rows[index];
   if(!row||!opt.current())return;
-  if(row.action&&opt.activate){closed=true;hits=[];opt.activate(row.action);return;}
+  if(row.action&&opt.activate){activate(row.action);return;}
   const state=pane();
   if(state.cursor!==index)state.offset=0;
   state.cursor=index;state.detail=true;redraw();
@@ -48,7 +49,7 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
  };
  const render=(columns:number)=>{
   hits=[];width=size(columns);height=size(opt.rows());body=Math.max(0,height-4);
-  split=width>=100&&height>=9?Math.min(42,Math.floor(width*.38)):0;
+  split=!opt.startInDetail&&width>=100&&height>=9?Math.min(42,Math.floor(width*.38)):0;
   const paint=(value:string,n:number,tone:Tone="text",active=false)=>{
    const fit=truncateForTerminal(value,n);
    return opt.theme.bg(active?"selectedBg":"customMessageBg",opt.theme.fg(tone,active?opt.theme.bold(fit):fit)+" ".repeat(n-visibleWidth(fit)));
@@ -90,7 +91,12 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
    activeDetail||!indices.length?drawDetail(i):drawIndex(i,width));
   const help=activeDetail?" ↑↓ Desplazar · Esc Atrás":indices.length?" ↑↓ Elegir · Intro Abrir · Esc Salir":" Esc Salir";
   const tabHelp=page.groups.length>1?" · Tab Sección":"",progress=limit&&activeDetail?" · "+(state.offset+1)+"/"+(limit+1):"";
-  lines.push(paint(help+tabHelp+progress,width,"muted"));
+  if(activeDetail&&opt.nextAction&&opt.activate&&width>=14){
+   const next=width>=42?" [Intro · Siguiente] ":" [Siguiente] ";
+   const right=width-visibleWidth(next);
+   hits.push({x:right,end:width,y:height-1,click:()=>activate(opt.nextAction!)});
+   lines.push((right>0?paint(help+progress,right,"muted"):"")+paint(next,visibleWidth(next),"accent",true));
+  }else lines.push(paint(help+tabHelp+progress,width,"muted"));
   return renderNocturnoFullPage(lines,width,height,opt.theme);
  };
  function handleInput(data:string){
@@ -107,7 +113,8 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
   if(matches("tui.select.up","\u001b[A")){move(-1);return;}
   if(matches("tui.select.down","\u001b[B")){move(1);return;}
   if(matches("tui.select.confirm","\r","\n")){
-   if(!pane().detail&&body>0&&width>=12)open();
+   if(pane().detail&&opt.nextAction&&body>0&&width>=14)activate(opt.nextAction);
+   else if(!pane().detail&&body>0&&width>=12)open();
    return;
   }
   if(data==="\u001b[5~"||data==="\u001b[6~")move(data==="\u001b[5~"?-body:body);

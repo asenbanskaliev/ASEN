@@ -116,3 +116,27 @@ test("Datos ofrece la búsqueda sólo por acción explícita y no activa un proy
  assert.deepEqual(actions,["search-memory"]);
  assert.equal(closes,1);
 });
+
+test("una nota larga avanza directamente, deja todo el ancho para leer y vuelve con un solo Esc",()=>{
+ const active={title:"Memoria",groups:[{name:"Recuerdo local",summary:"Regla",empty:"Sin nota",rows:[{
+  label:"Regla",lines:["Un detalle que debe ocupar el ancho libre de la página."]
+ }]}]} as const;
+ let closes=0;const actions:string[]=[];
+ let valid=true;
+ const opts={theme:{fg:(_tone:string,text:string)=>text,bg:(_tone:string,text:string)=>text,bold:(s:string)=>s},
+  keys:new KeybindingsManager(TUI_KEYBINDINGS,{"tui.select.confirm":"ctrl+n"}),
+  rows:()=>15,current:()=>valid,redraw(){},close:()=>closes++,startInDetail:true,nextAction:"next",
+  activate:(action:string)=>actions.push(action)};
+ const a=createNocturnoInspectionPage(active,opts);
+ const first=a.render(110);
+ assert.match(first.join("\n"),/Un detalle que debe ocupar el ancho libre de la página\./u);
+ assert.doesNotMatch(first.join("\n"),/│/u);
+ assert.match(first.at(-1)!,/Siguiente/u);
+ a.handleInput("\r");assert.deepEqual(actions,[]);
+ a.handleInput("\x0e");a.handleInput("\x0e");
+ assert.deepEqual(actions,["next"]);
+ const b=createNocturnoInspectionPage(active,opts);
+ assert.match(b.render(42).join("\n"),/Siguiente/u);b.handleInput("\x1b");assert.equal(closes,1);
+ const c=createNocturnoInspectionPage(active,opts);c.render(58);valid=false;c.handleInput("\x0e");
+ assert.deepEqual(actions,["next"]);assert.equal(closes,2);
+});

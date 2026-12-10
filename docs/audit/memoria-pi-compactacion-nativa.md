@@ -2,7 +2,6 @@
 
 ## Comparación y decisión
 
-- Engram (revisión `2b5772c`, [contrato Pi](https://github.com/Gentleman-Programming/engram/blob/2b5772c73db00d5c6292fdbf69a76c48af7a9214/plugin/pi/README.md#compaction-recovery)): archiva el resumen de compactación con la identidad efectiva de su servidor y comunica el resultado a la sesión correcta. Distingue un fallo definitivo de un resultado de guardado incierto.
 - Pi 1.8.0 entrega en `session_compact` la entrada `compactionEntry` ya incorporada a su gestor, con `id`, `summary` y `firstKeptEntryId`. La entrada puede contener también estado de prompt y herramientas. ASEN usa el evento para avisos y estado, no para escribir otra memoria.
 - Decisión: no copiar automáticamente texto generado, el prompt ni el estado de herramientas a SQLite. Un resumen de Pi puede contener datos privados no etiquetados. Redactar patrones conocidos no prueba su ausencia. La sesión de Pi ya dispone de una copia; además, el resumen no otorga permisos ni reanuda trabajos de ASEN.
 

@@ -2047,9 +2047,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const advance=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
      title:"Memoria",groups:[{name:"Recuerdo local",summary:reading.title,empty:"Recuerdo no disponible",rows:[
       {label:reading.title,lines:[...(reading.relations?.map(describeMemoryRelation)??[]),...(reading.relations?.length?[""]:[]),...reading.content.split("\n")]},
-      ...(reading.nextCursor?[{label:"Página siguiente",lines:[],action:"next"}]:[]),
      ]}],
-    },{theme,keys,rows:()=>tui.terminal.rows,current,startInDetail:true,redraw:()=>tui.requestRender(),
+    },{theme,keys,rows:()=>tui.terminal.rows,current,startInDetail:true,...(reading.nextCursor?{nextAction:"next"}:{}),redraw:()=>tui.requestRender(),
      close:()=>complete(undefined),activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
     if(advance!=="next"||!reading.nextCursor||!current())break;
     if(await currentMemoryBinding(ctx)!==binding||!current())break;
@@ -2061,19 +2060,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const current=()=>{try{guard();return activeMemory===binding&&!binding.closed&&!ctx.signal?.aborted;}catch{return false;}};
    if(!current())return noTranscript;
    const safeLabel=(value:string)=>sanitizeTerminalText(value).replace(/[\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim();
-   const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
-   const targets=new Set(matches.map(item=>item.id).filter(id=>MEMORY_ID_PATTERN.test(id)));
    const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
-   const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
-    title:"Memoria · Buscar",groups:[{name:"Resultados",summary:`${matches.length} coincidencias · Intro o clic para abrir`,empty:"No hay recuerdos relacionados.",rows:matches.map(item=>({
-     label:safeLabel(item.title??item.topicKey??item.kind)||"Recuerdo",lines:[],...(targets.has(item.id)?{action:item.id}:{}),
-    }))}],
-   },{theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),close:()=>complete(undefined),
-    activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
-   if(typeof selected!=="string"||!targets.has(selected)||!current()||await currentMemoryBinding(ctx)!==binding||!current())return noTranscript;
-   const page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),selected);
-   if(page)return openNocturnoMemoryDetail(ctx,binding,page,guard);
-   ctx.ui.notify("No hay un recuerdo disponible con ese ID en este proyecto.","info");
+   while(current()){
+    const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
+    const targets=new Set(matches.map(item=>item.id).filter(id=>MEMORY_ID_PATTERN.test(id)));
+    const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+     title:"Memoria · Buscar",groups:[{name:"Resultados",summary:`${matches.length} ${matches.length===1?"coincidencia":"coincidencias"} · Intro o clic para abrir`,empty:"No hay recuerdos relacionados.",rows:matches.map(item=>({
+      label:safeLabel(item.title??item.topicKey??item.kind)||"Recuerdo",lines:[],...(targets.has(item.id)?{action:item.id}:{}),
+     }))}],
+    },{theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+     activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+    if(typeof selected!=="string"||!targets.has(selected)||!current()||await currentMemoryBinding(ctx)!==binding||!current())break;
+    const page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),selected);
+    if(page)await openNocturnoMemoryDetail(ctx,binding,page,guard);
+    else {ctx.ui.notify("No hay un recuerdo disponible con ese ID en este proyecto.","info");break;}
+   }
    return noTranscript;
   };
   registerData("asen-customize",{description:"Open visual settings; explicit options retain ASEN appearance, shortcuts and permissions commands",
@@ -2743,6 +2744,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const parts=(args??"").trim().split(/\s+/u),operation=parts[0]??"status";
    if(operation==="status"){
     if(parts.length>1)return ["Uso: /asen-memory [status | search <texto> | forget <id>"];
+    const totals=binding.store.countProject?.(binding.projectId);
+    if(totals)return [`Memoria local activa para este proyecto: ${totals.observations} recuerdos; ${totals.summaries} resúmenes de sesión.`,`Base privada: ${path.basename(memoryFile)}.`];
     const data=binding.store.exportProject(binding.projectId);
     return [`Memoria local activa para este proyecto: ${data.observations.length} recuerdos; ${data.summaries.length} resúmenes de sesión.`,`Base privada: ${path.basename(memoryFile)}.`];
    }

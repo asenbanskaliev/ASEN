@@ -23,12 +23,14 @@ const modules=join(resolve(host),"node_modules"),piRoot=join(modules,"@earendil-
 const asen=join(modules,"asen"),pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
 assert.equal(pi.version,"1.8.0");
 
-const dir=mkdtempSync(join(tmpdir(),"asen-pty-memoria-")),cols=120,rows=42;
+const dir=mkdtempSync(join(tmpdir(),"asen-pty-memoria-")),cols=110,rows=32;
 const project=join(dir,"consultas"),home=join(dir,"home"),piHome=join(home,"pi"),state=join(home,".asen");
 const probe=join(dir,"probe.ts"),ready=join(dir,"ready"),seeded=join(dir,"seeded"),shutdown=join(dir,"quit"),receipt=join(dir,"receipt");
 const frame=createPtyScreen(cols,rows),commands=[];
 const quitAt=Date.now()+80_000;
-let child,exit,exitCode=1;
+const captureDir=process.env.ASEN_MEMORY_CAPTURE_DIR;
+let child,exit,exitCode=1,ansi="";
+const capture=(name)=>{if(captureDir)writeFileSync(join(captureDir,name+".ansi"),ansi,{mode:0o600});};
 const stopOwnedChild=()=>{if(child&&!exit)try{process.kill(child.pid,"SIGKILL");}catch{/* Sólo el PID efímero. */}};
 const leaf=files=>files.map(p=>[p,createHash("sha256").update(readFileSync(p)).digest("hex")]);
 function contents(directory){
@@ -75,8 +77,27 @@ export default function(pi){
    try{
     store.registerSession(projectId,sessionId);
     store.importProject({version:1,projectId,relations:[],summaries:[],observations:[{
-     id:"recuerdo-pty",projectId,sessionId,kind:"decision",title:"Ajuste de granate",scope:"project",
-     content:"Granate encabeza la nota. "+"Anexo con texto neutro. ".repeat(120)+"Código final: ZULU-731.",
+     id:"recuerdo-pty",projectId,sessionId,kind:"decision",title:"Granate · Regla de guardia",scope:"project",
+     content:[
+      "Granate encabeza la nota.",
+      "",
+      "DECISIÓN",
+      "La guardia comienza a las 08:15, hora local del equipo.",
+      "Antes de confirmar el horario, consulta el calendario de turnos.",
+      "",
+      "EXCEPCIONES",
+      "Si hay festivo, consulta el relevo. No des por válida la última semana.",
+      "Si el calendario no está disponible, marca el horario como provisional.",
+      "",
+      "POR QUÉ SE GUARDÓ",
+      "Evita confundir el horario habitual con la cobertura provisional.",
+      "",
+      "Este recuerdo de ejemplo pertenece sólo al proyecto de la prueba.",
+      "",
+      "ANEXO DE PRUEBA DE PAGINACIÓN",
+      "Anexo con texto neutro. ".repeat(86),
+      "Código final: ZULU-731.",
+     ].join("\\n"),
      createdAt:"2026-01-03T00:00:00.000Z",
     }]});
     store.registerSession("proyecto-ajeno","ajena");
@@ -97,7 +118,7 @@ export default function(pi){
   "--no-extensions","--extension",join(asen,"extensions","asen.ts"),"--extension",probe,
   "--no-skills","--no-builtin-tools","--tui-mode","fullscreen","--provider","openai","--model","gpt-4o"],
   {cwd:project,env,cols,rows,name:"xterm-256color"});
- child.onData(chunk=>frame.feed(chunk));child.onExit(value=>{exit=value;});
+ child.onData(chunk=>{frame.feed(chunk);if(captureDir){ansi+=chunk;assert.ok(ansi.length<2_000_000);}});child.onExit(value=>{exit=value;});
  const wait=async(test,message,deadline=8000)=>{
   const until=Math.min(quitAt,Date.now()+deadline);
   while(Date.now()<until){if(test())return;if(exit)break;await delay(60);}
@@ -113,36 +134,35 @@ export default function(pi){
  const expect=async(value,notice)=>wait(()=>frame.find(value),notice);
  child.write("/asen-memory\r");
  await expect("Buscar recuerdos","No se abrió Datos · Memoria");
+ capture("01-datos-memoria");
  child.write("\x1b[B");
  child.write("\r");
  await expect("Buscar en la memoria del proyecto","La acción de Datos no abrió el editor de búsqueda");
  child.write("granate");
  child.write("\r");
- await expect("1 coincidencias","No se vio la lista acotada del proyecto");
+ await expect("1 coincidencia","No se vio la lista acotada del proyecto");
  assert.equal(frame.find("Granate ajeno"),undefined);
+ capture("02-resultados-memoria");
  child.write("\r");
  await expect("Granate encabeza la nota.","No se abrió la nota elegida");
  assert.equal(frame.find("ZULU-731"),undefined,"La primera página no puede exceder su cota");
- child.write("\x1b");
- await expect("Intro Abrir","No apareció el índice de la nota");
- assert.ok(frame.find("Página siguiente"));
- child.write("\x1b[B");
+ await expect("Intro · Siguiente","No hay navegación directa a la siguiente página");
+ capture("03-recuerdo-abierto");
  child.write("\r");
  await expect("ZULU-731.","No se leyó el final de la nota en la segunda página");
- child.write("\x1b");await expect("Intro Abrir","No salió del detalle");
- child.write("\x1b");await wait(()=>!frame.find("Memoria · solo lectura")&&frame.find("› Mensaje"),"No volvió al compositor");
+ child.write("\x1b");await expect("1 coincidencia","Esc no devolvió a los resultados");
  const click=async(label)=>{
   const at=frame.find(label);assert.ok(at);
   const x=at.x+1,y=at.y;
   child.write(`\x1b[<0;${x};${y}M`);await delay(80);
   child.write(`\x1b[<0;${x};${y}m`);
  };
- child.write("/asen-memory search granate\r");
- await expect("1 coincidencias","No reapareció la lista de memoria");
- await click("Ajuste de granate");
+ await click("Granate · Regla de guardia");
  await expect("Granate encabeza la nota.","El clic real no abrió el recuerdo");
- child.write("\x1b");await expect("Intro Abrir","No volvió al índice de la nota");
- child.write("\x1b");await wait(()=>!frame.find("Memoria · solo lectura")&&frame.find("› Mensaje"),"No volvió al compositor tras el clic");
+ await click("Siguiente");
+ await expect("ZULU-731.","El clic real no abrió la página siguiente");
+ child.write("\x1b");await expect("1 coincidencia","No volvió al índice de memoria");
+ child.write("\x1b");await wait(()=>!frame.find("Memoria · Buscar")&&frame.find("› Mensaje"),"No volvió al compositor tras el clic");
  commands.push("Datos > buscar > abrir > leer página siguiente");
  assert.deepEqual(snapshot(),before,"Las consultas no deben persistir ni modificar preferencias o diarios");
  assert.equal(git("rev-parse","HEAD"),head);assert.equal(git("status","--porcelain=v1"),"");
@@ -159,6 +179,6 @@ finally{
  }catch(error){exitCode=1;console.error("Falló la limpieza",error);}
 }
 if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,
- commands,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true}));
+ dimensions:{cols,rows},commands,keyboardAndMouse:true,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true}));
 await Promise.race([Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve)))),delay(1000)]);
 process.exit(exitCode);

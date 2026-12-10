@@ -1,6 +1,6 @@
 # Índice explícito de notas antiguas y relaciones existentes
 
-Referencia de diseño: [historial opcional de Engram en Pi](https://github.com/Gentleman-Programming/engram/blob/2b5772c73db00d5c6292fdbf69a76c48af7a9214/plugin/pi/README.md#compact-memory-tool-rendering). La propuesta conserva la conexión SQLite de ASEN y no imita todo Engram. No añade motores, proveedores, migraciones, captura ni contexto automático.
+La propuesta conserva la conexión SQLite de ASEN. No añade motores, proveedores, migraciones, captura ni contexto automático.
 
 - `readOlderMemoryPage`: recibe el proyecto ya verificado y una fecha UTC exclusiva. Devuelve sólo identidades, títulos limitados, clase y fijado. Hasta 20 entradas y cursor por fecha/ID, incluso con fechas empatadas. No devuelve contenidos, resúmenes de sesión, recuento global ni versiones. Sólo incluye notas activas de ámbito proyecto, no prompts. Las identidades/fechas inválidas no salen; una frontera de legado inválida puede terminar la paginación.
 - `readActiveMemoryRelations`: una consulta con ambos extremos activos del mismo proyecto y ámbito. Devuelve hasta 8 conflictos o sustituciones ya registrados, dirección y marca de revisión observada. Que una arista exista no implica que haya sido revisada, ni afirma que su contenido siga siendo cierto. No analiza semántica. Las relaciones de una nota eliminada o reclasificada no aparecen.
