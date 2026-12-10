@@ -22,7 +22,7 @@ const controls=(lines:readonly string[])=>({label:"Operaciones separadas",tone:"
  "Esta página no cambia datos.","",...lines,
 ]});
 
-function history(facts:NocturnoDataFacts["history"]):InspectionGroup{
+function history(facts:NocturnoDataFacts["history"],canSearch:boolean):InspectionGroup{
  const known=facts&&count(facts.entries);
  return {name:"Historial",summary:known?"Proyecto · "+facts.entries+(facts.entries===1?" entrada":" entradas"):"Proyecto · "+unavailable.toLowerCase(),empty:unavailable,rows:[
   {label:"Historial del proyecto",lines:[
@@ -32,6 +32,7 @@ function history(facts:NocturnoDataFacts["history"]):InspectionGroup{
    observed("Límite de retención",facts?.retention),
    "No se muestran textos ni vistas previas.",
   ]},
+  ...(canSearch?[{label:"Buscar entradas del proyecto",lines:[],tone:"accent" as const,action:"search-history"}]:[]),
   controls(["Buscar: /asen-history search <texto>","Recuperar en el editor: /asen-history select","Borrar: /asen-history delete <id|all>"]),
  ]};
 }
@@ -81,6 +82,6 @@ function usage(facts:NocturnoDataFacts):InspectionGroup{
 }
 
 /** Proyección pura: no lee archivos, no contiene texto privado ni expone acciones mutantes. */
-export function projectNocturnoData(facts:NocturnoDataFacts,initial?:NocturnoDataTab,canSearch=false):InspectionPage{
- return {title:"Datos",groups:[history(facts.history),memory(facts.memory,canSearch),usage(facts)],initial:initial==="memory"?1:initial==="usage"?2:0};
+export function projectNocturnoData(facts:NocturnoDataFacts,initial?:NocturnoDataTab,canSearch=false,canSearchHistory=false):InspectionPage{
+ return {title:"Datos",groups:[history(facts.history,canSearchHistory),memory(facts.memory,canSearch),usage(facts)],initial:initial==="memory"?1:initial==="usage"?2:0};
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,writeFileSync} from "node:fs";
+import {rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
@@ -23,7 +24,10 @@ for(const relative of targetPaths)assert.deepEqual(readFileSync(join(asen,relati
 // Pi recibe la misma raíz física que observa el escáner asíncrono de ASEN.
 const root=realpathSync.native(mkdtempSync(join(tmpdir(),"asen-pty-skills-"))),project=join(root,"repo"),home=join(root,"home"),piHome=join(home,"pi");
 const ready=join(root,"ready"),receipt=join(root,"receipt"),shutdown=join(root,"shutdown"),probe=join(root,"probe.ts");
-let child,exit,cols=120,rows=28,frame=createPtyScreen(cols,rows),verified=false;
+let child,exit,cols=120,rows=28,frame=createPtyScreen(cols,rows),exitCode=1,phase="preparación";
+// ConPTY puede bloquear el cierre nativo o dejar un trabajador reteniendo el bucle.
+// Solo terminamos por PID nuestro Pi efímero cuando el ensayo ya ha fallado.
+const stopOwnedChild=()=>{if(child&&!exit)try{process.kill(child.pid,"SIGKILL");}catch{/* Sólo el fixture. */}};
 const scenarios=[];
 const bytes=file=>createHash("sha256").update(readFileSync(file)).digest("hex");
 try{
@@ -58,17 +62,21 @@ try{
   {cwd:project,env,cols,rows,name:"xterm-256color"});
  child.onData(chunk=>frame.feed(chunk));child.onExit(value=>{exit=value;});
  const wait=async(test,message,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){if(test())return;if(exit)break;await delay(60);}assert.fail(message);};
+ phase="arranque";
  await wait(()=>existsSync(ready)&&frame.find("› Mensaje"),"No inició Nocturno Pi 1.8",18000);
+ phase="catálogo";
  child.write("/asen-skill-registry refresh\r");
  await wait(()=>frame.find("ASEN skill registry refreshed:"),"No se regeneró el catálogo sintético");
  const snapshot=[shadow,user,catalog,join(project,".asen","skill-registry.md"),join(project,".asen","skill-registry.cache.json"),join(piHome,"settings.json")];
  const before=snapshot.map(bytes);
+ phase="ficha inicial";
  child.write("/asen-skill-registry browse auditar-horarios\r");
  await wait(()=>["Skills · Pi","Sólo manual","Duplicado"].every(s=>frame.find(s)),"No se observó skill manual y duplicado");
  assert.ok(!frame.find("› Mensaje"),"La página no ocultó el compositor");
  assert.ok(frame.find("Ruta Pi:")&&frame.find("Ruta catálogo:"));
  scenarios.push("manual-duplicada-y-catalogo");
  child.write("\x1b");await wait(()=>!frame.find("Skills · Pi")&&frame.find("› Mensaje"),"Esc no recuperó el editor");
+ phase="integraciones";
  child.write("/asen-integrations skills\r");await wait(()=>frame.find("Skills · Pi"),"No abrió Skills desde Integraciones");
  child.write("solo-catalogo");await wait(()=>frame.find("Buscar › solo-catalogo")&&frame.find("Sin ruta Pi")&&frame.find("Sólo catálogo"),"No filtró por nombre");
  child.write("\r");await delay(200);assert.ok(frame.find("Buscar › solo-catalogo"),"Intro salió para una skill sin ruta Pi");
@@ -88,6 +96,7 @@ try{
  scenarios.push("raton-y-58x15");
  child.write("\x15");await wait(()=>!frame.find("/skill:auditar-horarios"),"No se limpió el borrador tras el ratón");
  cols=120;rows=28;frame.resize(cols,rows);child.resize(cols,rows);
+ phase="auditoría incremental";
  const audit=async(marker)=>{
   const mark=frame.mark();child.write("/asen-skill-registry audit\r");
   await wait(()=>frame.find(marker,mark),"No aparecieron los resultados de la auditoría");
@@ -97,15 +106,24 @@ try{
  scenarios.push("auditoria-incremental");
 
 
+ phase="verificación de persistencia";
  assert.deepEqual(snapshot.map(bytes),before);
  assert.equal(git("rev-parse","HEAD"),originalHead);
  assert.ok(git("status","--porcelain").split(/\r?\n/u).every(line=>!line||line==="?? .asen/"));
- await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill:()=>{if(!exit)child.kill();}},shutdownFile:shutdown});
+ phase="cierre nativo de Pi";
+ await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill:stopOwnedChild},shutdownFile:shutdown});
  assert.deepEqual(JSON.parse(readFileSync(receipt,"utf8")),{turns:0,provider:0});
- verified=true;
-}catch(error){console.error(frame.lines().filter(line=>line.trim()).slice(-28));throw error;}
+ exitCode=0;
+}catch(error){console.error("Skills Nocturno:",phase,scenarios,frame.lines().filter(line=>line.trim()).slice(-28));console.error(error);}
 finally{
- if(child&&!exit)try{child.kill();}catch{/* PID efímero propio */}
- rmSync(root,{recursive:true,force:true,maxRetries:4,retryDelay:120});
+ stopOwnedChild();
+ try{
+  const cleanup=await Promise.race([rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:120}).then(()=>true),
+   delay(3500,false,{ref:false})]);
+  if(!cleanup)throw Error("La limpieza excedió 3500 ms");
+ }catch(error){exitCode=1;console.error("Falló la limpieza de Skills:",error);}
 }
-if(verified)console.log(JSON.stringify({result:"PASS",head,pi:pi.version,platform:process.platform,scenarios,modelCalls:0,persistedChanges:0}));
+if(exitCode===0)console.log(JSON.stringify({result:"PASS",head,pi:pi.version,platform:process.platform,scenarios,modelCalls:0,persistedChanges:0}));
+// No dejar que un trabajador de ConPTY retenga el verificador tras cerrar Pi.
+await Promise.race([Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve)))),delay(1000)]);
+process.exit(exitCode);

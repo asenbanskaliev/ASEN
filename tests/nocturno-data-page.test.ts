@@ -140,3 +140,13 @@ test("una nota larga avanza directamente, deja todo el ancho para leer y vuelve 
  const c=createNocturnoInspectionPage(active,opts);c.render(58);valid=false;c.handleInput("\x0e");
  assert.deepEqual(actions,["next"]);assert.equal(closes,2);
 });
+
+test("Datos ofrece buscar Historial sin presentar registros en la portada",()=>{
+ const view=projectNocturnoData({history:{entries:2,retention:10,enabled:true}},"history",false,true);
+ const rows=view.groups[0].rows;
+ assert.equal(rows[1]?.label,"Buscar entradas del proyecto");
+ assert.equal(rows[1]?.action,"search-history");
+ assert.deepEqual(rows[1]?.lines,[]);
+ assert.equal(view.groups[1]?.rows.some(row=>row.action==="search-memory"),false);
+ assert.equal(projectNocturnoData({},"history").groups[0].rows.some(row=>row.action==="search-history"),false);
+});

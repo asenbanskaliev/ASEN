@@ -20,6 +20,7 @@ import {registerOrdinaryReviewCommand} from "../src/review/ordinary-review-comma
 import type {PiReviewRegistry} from "../src/review/pi-model-reviewer.js";
 import {AgentRuntime} from "../src/agents/agent-runtime.js";
 import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
+import {TaskAgentTodoReconciler} from "../src/runtime/agents/task-agent-reconciler.js";
 
 import {executeRddRepositoryInspection,prepareRddRepositoryInspection} from "../src/defects/rdd-repository-inspection.js";
 import {parseRddPolicyBytes} from "../src/defects/rdd-policy-source.js";
@@ -85,7 +86,7 @@ test("conserva valores exactos",()=>assert.equal(discount(250,1000),25));
  return {base,root,git,tree,id,sessionId,raw,draft,fixtureBase};
 }
 // Sólo Linux/macOS implementan el diario durable; Windows ya verifica el rechazo.
-test("R3 de laboratorio: Binder y Runtime reales enlazan una sola corrección rojo→verde",
+test("R3 de laboratorio: una sola corrección rojo→verde y reapertura sin aceptar ni relanzar",
  {skip:process.platform!=="linux"&&process.platform!=="darwin"},async t=>{
  const f=fixture(t),observed=inspectLiveFixCandidate(f.draft);
  assert.equal(observed.matchedSource,true);
@@ -249,6 +250,34 @@ test("R3 de laboratorio: Binder y Runtime reales enlazan una sola corrección ro
   assert.match(green.stdout,/# pass 2\b/u);
   assert.match(green.stdout,/# fail 0\b/u);
 
+  // Reabrir los tres diarios como el anfitrión tras terminar el Worker. El
+  // resultado durable permite reconciliarlo, pero no completar la revisión.
+  const reopenedTodos=await SessionTodoStore.open(join(f.base,"todos.json"));
+  const reopenedLinks=new TaskAgentLinkStore(join(f.base,"task-agent-links.json"));
+  let unexpectedRuns=0;
+  const reopenedRuntime=await AgentRuntime.open({storeFile:join(f.base,"agents.json"),runner:{
+   async run(request){
+    unexpectedRuns++;
+    return {id:request.id,ok:false,output:"Reejecución inesperada en el fixture"};
+   }
+  }});
+  const reconciler=new TaskAgentTodoReconciler(reopenedTodos,reopenedRuntime,reopenedLinks);
+  assert.deepEqual(await reopenedLinks.list(identity),linked);
+  assert.equal((await reopenedRuntime.query(launched.agentId,identity))?.record.state,"completed");
+  assert.deepEqual(await reconciler.reconcile(identity),[]);
+  const afterReconcile=(await reopenedTodos.list(identity)).find(row=>row.taskId===worker.taskId);
+  assert.ok(afterReconcile);
+  assert.equal(afterReconcile.current.state,"succeeded");
+  assert.match(afterReconcile.current.reason??"",/independent review is still required/u);
+  assert.deepEqual(await reconciler.reconcile(identity),[]);
+  assert.deepEqual((await reopenedTodos.list(identity)).find(row=>row.taskId===worker.taskId),afterReconcile);
+
+  const repeated=await dispatchNextPlanTask({...dispatch,todos:reopenedTodos,links:reopenedLinks,agents:reopenedRuntime,
+   confirm:async()=>assert.fail("Un Worker reconciliado no debe volver a pedir permiso")});
+  assert.equal(repeated.status,"blocked");
+  assert.equal(unexpectedRuns,0);
+  assert.equal((await reopenedRuntime.list(identity)).length,1);
+
   // Revisión separada del workspace corregido. No sustituye el rejuicio
   // vinculado a los hallazgos congelados del Todo ni la aceptación humana.
   const calls:Array<{model:string;tree:string}>=[];
@@ -297,6 +326,10 @@ test("R3 de laboratorio: Binder y Runtime reales enlazan una sola corrección ro
   assert.equal(reviewed.deliveryAuthority,false);
   assert.equal(reviewed.autoMerge,false);
   assert.equal(reviewed.fixAgent,"not-launched");
+  assert.deepEqual((await reopenedTodos.list(identity)).find(row=>row.taskId===worker.taskId),afterReconcile,
+   "Pasar los dos jueces de workspace no debe aceptar ni finalizar el Todo");
+  assert.deepEqual(await reopenedLinks.list(identity),linked);
+  assert.equal(unexpectedRuns,0);
   assert.equal(writes,1);
   assert.equal(f.git("status","--porcelain","--untracked-files=all"),"M "+target);
   assert.equal(f.git("rev-parse","HEAD"),head);

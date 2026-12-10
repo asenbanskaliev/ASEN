@@ -124,6 +124,18 @@ export default function(pi){
  await query("/asen-banner",["no separate persisted preference is shipped"]);
  await query("/asen-presentation status",['"mode": "compact"']);
  await query("/asen-telemetry",["managed through asen-usage"]);
+ await query("/asen",['"product": "ASEN"','"mode": "pi-native"']);
+ await query("/asen-mode status",['"session": "normal"','"savedDefault": "normal"']);
+ await query("/asen-language show",['"language":','/asen-language show']);
+ await query("/asen-yolo status",['"session": "normal"','"boundary": "Primary-only mode']);
+ await query("/asen-usage telemetry preview",["Local-only telemetry preview (nothing sent):"]);
+ await query("/asen-stats --by-day",["asen.pi-history-stats/v2",'"totalTokens": null']);
+ await query("/asen-flow-metrics",['"billingVerified": false','Un coste nulo significa desconocido']);
+ await query("/asen-changes",["Current Git state (read-only; separate from session attribution):","— 0 changed"]);
+ await query("/asen-agent-inspect agente-que-no-existe",["ASEN agent does not belong to this Pi session/project."]);
+ await query("/asen-agent-follow",["Usage: /asen-agent-follow <agent-id>. No agent selected."]);
+ await query("/asen-job-inspect trabajo-que-no-existe",["ASEN job unavailable for this session/project."]);
+ await query("/asen-research-probe",["Research probe is disabled by default;"]);
 
  const openPalette=async()=>{
   const mark=frame.mark();

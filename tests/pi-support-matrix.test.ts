@@ -236,15 +236,28 @@ test("El recibo de consultas exige recorrido completo y ninguna mutación o acti
  const options={candidate,version,platform,artifactSha256,slug:"nocturno-command-queries"};
  const commands=[
   "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
-  "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry","/asen-palette",
+  "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry",
+  "/asen","/asen-mode status","/asen-language show","/asen-yolo status","/asen-usage telemetry preview",
+  "/asen-stats --by-day","/asen-flow-metrics","/asen-changes","/asen-agent-inspect agente-que-no-existe",
+  "/asen-agent-follow","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
  ];
  const receipt={head:candidate,pi:version,platform,result:"PASS",commands,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true};
  assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
- for(const partial of [{commands:commands.slice(1)},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
+ for(const partial of [{commands:commands.slice(1)},{commands:[...commands.slice(0,-2),commands.at(-1),commands.at(-1)]},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
   assert.throws(()=>bindPackagedPtyReceipt({...receipt,...partial},options));
  }
 });
 
+
+test("Historial de Pi requiere navegación real y borrador sin persistir",()=>{
+ const candidate="a".repeat(40),artifactSha256="b".repeat(64),version="1.8.0",platform="linux";
+ const options={candidate,version,platform,artifactSha256,slug:"nocturno-history"};
+ const receipt={head:candidate,pi:version,platform,result:"PASS",dimensions:{cols:110,rows:32},
+  commands:["Datos > buscar > vista previa > recuperar"],keyboardAndMouse:true,modelCalls:0,gitUnchanged:true,persistenceUnchanged:true};
+ assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
+ for(const partial of [{commands:[]},{keyboardAndMouse:false},{persistenceUnchanged:false},{modelCalls:1}])
+  assert.throws(()=>bindPackagedPtyReceipt({...receipt,...partial},options));
+});
 
 test("La matriz no admite celdas ausentes ni fallos acumulados por recorrido",()=>{
  const cells=[{id:"pi-tui",result:"PASS"},{id:"pi-rpc",result:"PASS"}];

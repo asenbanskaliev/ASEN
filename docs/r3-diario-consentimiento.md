@@ -31,3 +31,9 @@ El anfitrión de pruebas no arranca ningún Writer, no sustituye la aprobación 
 El carril de evidencia firmada mantiene un máximo conservador de 64 rutas y 16 KiB por documento; un plan más amplio no entra en este carril. El tipo de objetos Git debe ser homogéneo: las revisiones y el árbol son todos SHA-1 o todos SHA-256. El formato no afirma que se haya ensayado Pi con un repositorio SHA-256.
 
 El fixture de corrección de un archivo usa ahora el runtime y el enlazador reales: primero rechaza la edición sin confirmación y comprueba que no se creó ningún agente. Luego, con evidencia de reproducción del defecto y una confirmación aparte del anfitrión de pruebas, un proceso Node fijo hace una única escritura y deja un enlace persistido. La misma suite pasa de 1/2 a 2/2; no se usa un modelo, Pi ni la autoridad de un repositorio operativo.
+
+## Comprobación reproducible del reinicio posterior al Writer
+
+En Linux o macOS, ejecutar `node --import tsx --test tests/r3-fix-signed-consent-red-green.test.ts`. Es un único recorrido local de laboratorio: observación roja real de Node, una escritura acotada tras confirmación separada simulada, suite verde y reapertura de los diarios Todo, enlace y agente. El reconciliador deja el Worker en `succeeded` y exige revisión independiente; repetir la reconciliación no cambia la revisión guardada y volver a pedir el despacho exacto no inicia otro Worker ni muestra otro permiso. Tras una doble revisión simulada del workspace corregido, el Todo conserva ese mismo estado y registro de enlace. Windows no recorre este caso porque el diario de firma no está admitido en ese anfitrión.
+
+La revisión de workspace verifica el árbol corregido, pero no es el rejuicio de los hallazgos congelados del Todo ni la aceptación humana. Esta prueba tampoco es caída de proceso Pi, verificación de proveedores o aprobación real; no cierra R3 ni habilita entrega.

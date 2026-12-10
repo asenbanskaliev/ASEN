@@ -159,10 +159,20 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
    "borrador-sin-enviar","raton-y-58x15","auditoria-incremental"]);
   assert.equal(receipt.persistedChanges,0);
  }
+ if(slug==="nocturno-history"){
+  assert.deepEqual(receipt.dimensions,{cols:110,rows:32});
+  assert.deepEqual(receipt.commands,["Datos > buscar > vista previa > recuperar"]);
+  assert.equal(receipt.keyboardAndMouse,true);
+  assert.equal(receipt.gitUnchanged,true);
+  assert.equal(receipt.persistenceUnchanged,true);
+ }
  if(slug==="nocturno-command-queries"){
   assert.deepEqual(receipt.commands,[
    "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
-   "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry","/asen-palette",
+   "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry",
+   "/asen","/asen-mode status","/asen-language show","/asen-yolo status","/asen-usage telemetry preview",
+   "/asen-stats --by-day","/asen-flow-metrics","/asen-changes","/asen-agent-inspect agente-que-no-existe",
+   "/asen-agent-follow","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
   ]);
   assert.equal(receipt.paletteDispatches,0);
   assert.equal(receipt.gitUnchanged,true);
@@ -329,6 +339,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      ["nocturno-pie-en-panel","nocturno-footer-panel"],
      ["nocturno-ajustes-pagina","nocturno-settings-page"],
      ["nocturno-consultas-publicas","nocturno-command-queries"],
+     ["nocturno-historial-pagina","nocturno-history"],
      ["nocturno-skills","nocturno-skills"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));

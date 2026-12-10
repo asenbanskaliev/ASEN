@@ -43,8 +43,9 @@ import {globalRuntimeRoutingFacts,resolveRuntimeRoute,resolveRuntimeDelegationMo
 import {AGENT_PROFILE_TARGETS,isAgentProfileTarget,resolveAgentProfileTarget} from "../src/runtime/lifecycle/agent-profile-targets.js";
 import {canonicalProfilePartition,captureSessionProfile,readSessionProfile,clearSessionProfiles,selectSessionProfile,resetSessionProfile,type ProfileSessionIdentity,type SessionProfileSnapshot} from "../src/runtime/lifecycle/session-profile-binding.js";
 import {ASEN_PERSONA_STYLE_SECTION,ASEN_PERSONA_USAGE,isPersonaStyle,personaConfigPaths,personaStyleText,resolvePersonaStyle,selectPersonaStyle,type PersonaStyle} from "../src/runtime/lifecycle/persona.js";
-import {parseHistoryStore,emptyHistoryStore} from "../src/runtime/lifecycle/history-store.js";
+import {parseHistoryStore,emptyHistoryStore,readHistoryStore} from "../src/runtime/lifecycle/history-store.js";
 import {parseUsageFile,emptyUsageFile} from "../src/runtime/lifecycle/usage-store.js";
+import {normalizeHistoryQuery,projectHistory,selectHistoryEntry} from "../src/runtime/lifecycle/history-selector.js";
 import {runHistoryCommand,recordHistoryInput,type HistoryCommandResult} from "../src/runtime/lifecycle/history-command.js";
 import {runUsageCommand} from "../src/runtime/lifecycle/usage-command.js";
 import {runPiHistoryStatsCommand} from "../src/stats/pi-history-command.js";
@@ -2122,15 +2123,80 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(!current()||!now||now.sessionId!==identity.sessionId||now.projectId!==identity.projectId)return noTranscript;
    const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
    const canSearch=!!binding&&typeof ctx.ui.input==="function";
-   const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(projectNocturnoData(facts,tab,canSearch),{
+   const canSearchHistory=!!facts.history&&typeof ctx.ui.input==="function";
+   const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(projectNocturnoData(facts,tab,canSearch,canSearchHistory),{
     theme,keys,rows:()=>tui.terminal.rows,current,
     redraw:()=>tui.requestRender(),close:()=>complete(undefined),activate:action=>complete(action),
    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   if(selected==="search-history"&&canSearchHistory&&current())
+    return openNocturnoHistorySearch(ctx,identity,check);
    if(selected==="search-memory"&&binding&&current()&&typeof ctx.ui.input==="function"){
     const raw=await ctx.ui.input("Buscar en la memoria del proyecto","Palabras clave");
     if(raw?.trim()&&raw.trim().length<=2000&&current()&&await currentMemoryBinding(ctx)===binding&&current())
      return openNocturnoMemorySearch(ctx,binding,raw.trim(),check);
    }
+   return noTranscript;
+  };
+  const openNocturnoHistorySearch=async(ctx:CommandContext,identity:ProfileSessionIdentity,check:()=>void)=>{
+   const ui=ctx.ui,custom=ui.custom as ExtensionContext["ui"]["custom"];
+   if(typeof ui.input!=="function")return noTranscript;
+   try{
+    check();const guard=nativeAccessScope(ctx);
+    const current=()=>{try{check();guard();return ctx.ui===ui;}catch{return false;}};
+    const assertCurrent=()=>{if(!current())throw new Error("Contexto de Historial cambiado");};
+    const fromOriginalScope=async()=>{
+     assertCurrent();const owner=await sessionIdentity(ctx);assertCurrent();
+     if(owner.projectId!==identity.projectId||owner.sessionId!==identity.sessionId)
+      throw new Error("Ámbito de Historial cambiado");
+     const store=await readHistoryStore(historyFile);assertCurrent();return store;
+    };
+    const raw=await ui.input("Buscar en Historial del proyecto","Palabras clave; vacío para mostrar recientes",ctx.signal?{signal:ctx.signal}:undefined);
+    if(raw===undefined||!current())return noTranscript;
+    const query=normalizeHistoryQuery(raw),limit=12;
+    const snapshot=await fromOriginalScope();
+    const matches=projectHistory(snapshot.entries,identity.projectId,query,limit);
+    const shortDate=(value:string)=>new Date(value).toISOString().slice(0,10);
+    const rows=matches.rows.map((row,index)=>({label:`${shortDate(row.timestamp)} · Entrada ${index+1}`,lines:[],action:"history-"+index}));
+    const canRestore=typeof ui.getEditorText==="function"&&typeof ui.setEditorText==="function";
+    while(current()){
+     const chosen=await custom.call(ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+      title:"Historial · Resultados",groups:[{name:"Proyecto activo",summary:`${rows.length} mostradas`+
+       (matches.state==="data"&&matches.nextCursor?" · afina la búsqueda para ver otras":""),empty:"No hay entradas que coincidan.",rows}],
+     },{theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),close:()=>complete(undefined),activate:action=>complete(action)}),
+     {overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+     if(typeof chosen!=="string"||!current())break;
+     const index=rows.findIndex(row=>row.action===chosen),row=matches.rows[index];
+     if(!row)break;
+     const readEntry=async()=>{
+      const store=await fromOriginalScope();
+      if(store.revision!==snapshot.revision)throw new Error("Historial actualizado");
+      const entry=selectHistoryEntry(store.entries,identity.projectId,query,limit,row.id);
+      if(entry.state!=="selected")throw new Error("Entrada no disponible");
+      return entry.text;
+     };
+     const text=await readEntry();
+     const original=snapshot.entries.find(entry=>entry.id===row.id&&entry.projectId===identity.projectId);
+     if(!original||text!==original.text)throw new Error("Entrada de Historial cambiada");
+     const decision=await custom.call(ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+      title:"Historial · Vista previa",groups:[{name:"Proyecto activo",summary:"Vista previa acotada",empty:"Entrada no disponible",rows:[{
+       label:rows[index]!.label,lines:["Vista previa · "+shortDate(row.timestamp),row.redacted?"Entrada con partes ocultas.":"",row.preview||"Sin texto visible.","",
+        canRestore?"Recuperar copia el texto guardado al borrador vacío, sin enviar.":"El editor no admite recuperación literal."],
+      }]}],
+     },{theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),startInDetail:true,close:()=>complete(undefined),
+      ...(canRestore?{nextAction:"restore",nextLabel:"Recuperar",activate:(action:string)=>complete(action)}:{})}),
+     {overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+     if(decision!=="restore"||!canRestore)continue;
+     const rechecked=await readEntry();
+     if(rechecked!==text||!text)throw new Error("Entrada no disponible");
+     assertCurrent();
+     if(ui.getEditorText!()!==""){ui.notify("No se recuperó la entrada: el editor ya tiene un borrador.","info");return noTranscript;}
+     assertCurrent();
+     ui.setEditorText!(text);
+     if(ui.getEditorText!()===text)ui.notify("Entrada recuperada en el borrador, sin enviar.","info");
+     else ui.notify("No se pudo verificar el borrador recuperado.","warning");
+     return noTranscript;
+    }
+   }catch{ui.notify("Historial no disponible o actualizado. Vuelve a abrir la búsqueda.","info");}
    return noTranscript;
   };
   const describeMemoryRelation=(relation:NonNullable<LocalMemoryPage["relations"]>[number])=>

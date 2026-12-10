@@ -10,7 +10,7 @@ export type InspectionPage=Readonly<{title:string;groups:readonly [InspectionGro
 type Options={
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
- startInDetail?:boolean;nextAction?:string;activate?:(action:string)=>void;
+ startInDetail?:boolean;nextAction?:string;nextLabel?:string;activate?:(action:string)=>void;
 };
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
 const size=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
@@ -93,7 +93,8 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
   const help=activeDetail?" ↑↓ Desplazar · Esc Atrás":indices.length?" ↑↓ Elegir · Intro Abrir · Esc Salir":" Esc Salir";
   const tabHelp=page.groups.length>1?" · Tab Sección":"",progress=limit&&activeDetail?" · "+(state.offset+1)+"/"+(limit+1):"";
   if(activeDetail&&opt.nextAction&&opt.activate&&width>=14){
-   const next=width>=42?" [Intro · Siguiente] ":" [Siguiente] ";
+   const label=opt.nextLabel??"Siguiente";
+   const next=truncateForTerminal(width>=42?" [Intro · "+label+"] ":" ["+label+"] ",width);
    const right=width-visibleWidth(next);
    hits.push({x:right,end:width,y:height-1,click:()=>activate(opt.nextAction!)});
    lines.push((right>0?paint(help+progress,right,"muted"):"")+paint(next,visibleWidth(next),"accent",true));
