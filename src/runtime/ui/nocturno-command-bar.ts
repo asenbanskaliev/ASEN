@@ -158,10 +158,6 @@ export function renderNocturnoCommandBar(
   remaining=0;
  }
  if(remaining>0)for(const part of candidates)if(part.priority>=7)admit(part);
- for(const item of taken){
-  const extra=visibleWidth(item.part.full)-visibleWidth(item.text);
-  if(extra<=remaining){item.text=item.part.full;remaining-=extra;}
- }
  // Los pictogramas acompañan etiquetas, nunca sustituyen texto ni
  // expulsan datos, y ceden el sitio en terminales estrechas.
  if(width>=50)for(const order of glyphOrder){
@@ -170,6 +166,11 @@ export function renderNocturnoCommandBar(
   if(!item||!glyph||item.text.startsWith("!"))continue;
   const extra=visibleWidth(glyph)+1;
   if(extra<=remaining){item.glyph=glyph;remaining-=extra;}
+ }
+
+ for(const item of taken){
+  const extra=visibleWidth(item.part.full)-visibleWidth(item.text);
+  if(extra<=remaining){item.text=item.part.full;remaining-=extra;}
  }
 
 
