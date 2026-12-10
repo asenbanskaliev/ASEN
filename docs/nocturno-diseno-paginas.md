@@ -37,3 +37,23 @@ Se compararon el selector con salida al chat, una sola lista expandible y el ín
 ## Revisión: consultar no es aceptar
 
 `/asen-panel review` y **Abrir Revisión** en el panel muestran la observación local de la sesión, con índice y detalle juntos desde 100 columnas. En terminal estrecho se abre el detalle por separado; Esc vuelve a la lista y finalmente al borrador. El detalle empieza por el dictamen declarado y los hallazgos, antes del identificador y candidato. Sólo muestra hallazgos estructurados de un agente completado con un único vínculo válido de la sesión, proyecto y rol. Las revisiones de hijos son un contador observado, no una copia de sus informes; las lecturas parciales o no disponibles se indican. La página no verifica recibos, no acepta, no corrige y no lanza agentes; el desacuerdo dual sigue visible en la ruta de revisión que lo produjo. Este corte no completa toda la aceptación de pantalla.
+
+Se valoraron tres composiciones: el resumen del panel (rápido, pero insuficiente para leer un hallazgo), un informe largo de todos los resultados (pierde la relación entre tarea y dictamen) y un índice con la ficha seleccionada (permite consultar sin abarrotar la pantalla). La tercera incorpora tres refinamientos de diseño: deja el dictamen y la advertencia de verificación juntos; conserva el título y el retorno independientemente del contenido; y en estrecho mantiene la selección al volver de la ficha. Las pruebas de layout y ratón usan datos de laboratorio; la portada y la devolución del foco se comprobaron en Pi 1.8 real en Linux. Una revisión dual ni una aceptación se simulan en la página.
+
+## Plan y Actividad: propuesta para la siguiente implementación
+
+Usar el mismo escenario para comparar: dos lecturas independientes, una tarea que espera ambas, una tarea bloqueada y una terminada. La prueba se repite con una fuente temporalmente inaccesible y con una sesión reabierta. Plan responde qué falta y Actividad responde quién está trabajando; no son dos copias del mismo listado.
+
+| Composición | Ventaja | Riesgo |
+|---|---|---|
+| Cronología única | Explica bien qué ocurrió y cuándo. | Una cola activa queda enterrada entre resultados anteriores. |
+| Tablero de estados con tres columnas | Hace visibles las tareas activas y los bloqueos en terminal ancha. | En 58 o 42 columnas trunca títulos y dependencias y fuerza desplazamiento horizontal. |
+| Índice por prioridad y detalle inspeccionable | Conserva orden y selección al pasar de dos columnas a una. | El segundo paso debe ser evidente tanto con teclado como con ratón. |
+
+La tercera opción es la candidata, no una pantalla ya validada. Tres refinamientos antes de aprobarla:
+
+1. Mostrar bloqueos y ejecución observada antes que la lista cerrada. Decir «planificada» o «dependencias pendientes», no «autorizada» ni «a punto de arrancar» por inferencia.
+2. En la ficha, mostrar sólo las dependencias observadas y separar los agentes de esta sesión de los hijos enlazados. Una fuente no disponible conserva su aviso; no equivale a cero.
+3. Mantener el título, la salida y el foco. En 160 y 105 columnas se prueba índice y ficha simultáneos; en 58 y 42 se prueba el paso de índice a ficha y vuelta a la misma fila. El borrador y cursor del chat se conservan.
+
+Plan puede abrirse desde Tareas en el panel. Actividad parte de Agentes y Trabajos. Las órdenes existentes conservan su contrato; navegación, filtros, apertura y Escape no despachan, reanudan, cancelan ni aplican cambios. Los oráculos funcionales deben comprobar diarios y Git intactos, cero llamadas a modelos, cambio de sesión sin fuga de filas, pulsación/arrastre sin activar y clic en el control visible. No se declaran resultados ni tiempos hasta ejecutar ambos recorridos en Pi 1.8.
