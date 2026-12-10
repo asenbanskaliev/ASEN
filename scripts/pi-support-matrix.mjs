@@ -306,6 +306,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      assert.deepEqual(scenarios.map(row=>row.scen),["implícito","Sistema explícito","--use-theme"]);
      assert.equal(scenarios[0]?.reviewFullscreenAndFocusRestored,true);
      assert.equal(scenarios[0]?.welcomeHeightReflows,true);
+     assert.equal(scenarios[0]?.planAndActivityFullscreen,true);
      for(const scenario of scenarios){
       assert.equal(scenario.head,candidate);
       assert.equal(scenario.pi,version);

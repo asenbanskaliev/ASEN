@@ -4,6 +4,10 @@ import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import type {KeybindingsManager,TuiMouseEvent,TuiMouseEventResult} from "@earendil-works/pi-tui";
 
+export type WorkPageSection="TODOS"|"JOBS"|"AGENTS";
+export const isWorkPageSection=(section:AsenPanelSection|undefined):section is WorkPageSection=>
+ section==="TODOS"||section==="JOBS"||section==="AGENTS";
+
 export interface NativePanelControls{
  readonly requestRender:()=>void;
  readonly close:()=>void;
@@ -24,6 +28,7 @@ export interface NativePanelControls{
  readonly openChanges?:()=>void;
  readonly openIntegrations?:()=>void;
  readonly openReview?:()=>void;
+ readonly openWorkPage?:(section:WorkPageSection)=>void;
  /** Devuelve al host una consulta, sin abrir ni modificar configuraciones. */
  readonly openProfiles?:()=>void;
  /** Solicita el editor explícito; selección de perfil y guardado viven fuera del panel. */
@@ -92,7 +97,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
  const collapsed=new Set<AsenPanelSection>();
  const sections=[...ASEN_PANEL_SECTIONS];
  const activeName=()=>sections[active]!;
- type Row={text:string;section?:AsenPanelSection;heading?:ReturnType<typeof layoutNocturnoPanelHeading>;openPage?:"integrations"|"review"};
+ type Row={text:string;section?:AsenPanelSection;heading?:ReturnType<typeof layoutNocturnoPanelHeading>;openPage?:"integrations"|"review"|WorkPageSection};
  let displayedRows:Row[]=[];
  type Hit={from:number;to:number};
  let profileHit:Hit|undefined,editProfileHit:Hit|undefined,sessionHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
@@ -118,6 +123,10 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    rows.push({text:heading.title+heading.icon+heading.gap+heading.summary,section,heading});
    if(!selectedOnly&&section==="AGENTS"&&noWork&&!snapshot.agentFlowUnavailable)rows.push({text:"  No work in this session"});
    if(!open)continue;
+   if(controls.openWorkPage&&isWorkPageSection(section))rows.push({
+    text:section==="TODOS"?"  Abrir Plan ›":section==="AGENTS"?"  Abrir Agentes ›":"  Abrir Trabajos ›",
+    section,openPage:section,
+   });
    let source:readonly string[]=[];
    if(snapshot.activityUnavailable)source=layout.lines.slice(group.start+1,group.end);
    else if(selectedOnly)source=renderAsenPanelSection(snapshot,section,width,true);
@@ -226,6 +235,8 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    if(activeName()==="CHANGES"&&controls.openChanges){activationRequested=true;dispose();controls.openChanges();return;}
    if(activeName()==="INTEGRATIONS"&&controls.openIntegrations){activationRequested=true;dispose();controls.openIntegrations();return;}
    if(activeName()==="REVIEW"&&controls.openReview){activationRequested=true;dispose();controls.openReview();return;}
+   const section=activeName();
+   if(isWorkPageSection(section)&&controls.openWorkPage){activationRequested=true;dispose();controls.openWorkPage(section);return;}
    selectedOnly=true;scrollTop=0;controls.requestRender();return;
   }
   if(matches("tui.editor.deleteCharBackward","\u007f","\b")){selectedOnly=false;scrollTop=0;controls.requestRender();}
@@ -255,7 +266,9 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   }
   // Sólo cabeceras realmente dibujadas, independientemente de scroll y plegado.
   const target=event.y>0?displayedRows[event.y-1]:undefined;
-  const openPage=target?.openPage==="review"?controls.openReview:target?.openPage==="integrations"?controls.openIntegrations:undefined;
+  const targetPage=target?.openPage;
+  const openPage=targetPage==="review"?controls.openReview:targetPage==="integrations"?controls.openIntegrations:
+   controls.openWorkPage&&isWorkPageSection(targetPage)?()=>controls.openWorkPage!(targetPage):undefined;
   if(target&&openPage&&event.x>=1&&event.x<Math.min(renderedWidth,visibleWidth(target.text)+1)){
    if(event.type==="click"){activationRequested=true;dispose();openPage();}
    return {handled:true,render:false};

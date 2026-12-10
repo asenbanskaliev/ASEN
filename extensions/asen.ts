@@ -99,7 +99,7 @@ import {discoverWorkspaceWorktrees,snapshotWorkspaceRoots,captureWorkspaceRootId
 import {prepareWorkspaceCorrection,applyWorkspaceCorrection} from "../src/runtime/workspace-resolution.js";
 import {hostContentColumns,layoutMode,sanitizeTerminalText,truncateForTerminal} from "../src/runtime/responsive-layout.js";
 import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenStatusLine,renderAsenWorkRow,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
-import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
+import {createNativeWorkPanel,isWorkPageSection,type WorkPageSection} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
 import {installNocturnoChatAuthor} from "../src/runtime/ui/nocturno-chat-author.js";
 import {installNocturnoComposer} from "../src/runtime/ui/nocturno-composer.js";
@@ -128,6 +128,8 @@ import {integrationPage,integrationPanel} from "../src/runtime/ui/integrations-p
 import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integration-page.js";
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
 import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
+import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspection-page.js";
+import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/nocturno-plan-activity.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
 import {renderAgentConversation} from "../src/runtime/agents/agent-conversation.js";
@@ -2107,6 +2109,28 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
      return noTranscript;
     };
+    const canOpenWorkPage=()=>ctx.mode==="tui"&&ctx.hasUI===true&&VERSION==="1.8.0"&&
+     t11CommandHeader?.matches(ctx)&&typeof ctx.ui.custom==="function";
+    const openWorkPage=async(section:WorkPageSection,snapshot:AsenPanelSnapshot)=>{
+     const check=()=>{assertCurrent();if(ctx.signal?.aborted)throw Error("Consulta de actividad cancelada");};
+     check();
+     const page=section==="TODOS"?projectNocturnoPlan(snapshot,identity):
+      projectNocturnoActivity(snapshot,identity,section==="AGENTS"?"agents":"jobs",!!(agentRuntimePromise||dependencies.agents));
+     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+     await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(page,{
+      theme,keys,rows:()=>tui.terminal.rows,
+      current:()=>{try{check();return true;}catch{return false;}},
+      redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+     }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+     return noTranscript;
+    };
+    const readForWorkPage=async()=>{
+     try{return await readCurrentManualPanel(ctx);}
+     catch{
+      assertCurrent();
+      return {todos:[],agents:[],jobs:[],activityUnavailable:true,agentFlowUnavailable:true} satisfies AsenPanelSnapshot;
+     }
+    };
     // A real Pi TUI overlay is preferred to message-only selection.
     // The modal only returns an explicit selection; edits happen in their own guarded view.
     if(!view&&ctx.mode==="tui"&&ctx.hasUI===true&&typeof ctx.ui.custom==="function"){
@@ -2131,7 +2155,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
         requestRender:()=>tui.requestRender(),close,
         openChanges:()=>done(VERSION==="1.8.0"&&tui.mode==="fullscreen"?"ASEN_OPEN_CHANGES_PAGE":"ASEN_OPEN_CHANGES_VIEW"),
         ...(VERSION==="1.8.0"&&tui.mode==="fullscreen"?{openIntegrations:()=>done("ASEN_OPEN_INTEGRATIONS"),
-         openReview:()=>done("ASEN_OPEN_REVIEW")}:{}),
+         openReview:()=>done("ASEN_OPEN_REVIEW"),
+         openWorkPage:(section:WorkPageSection)=>done(section)}:{}),
         ...(profileScope?{openProfiles:()=>done("ASEN_INSPECT_PROFILES"),
          openSession:()=>done("ASEN_INSPECT_SESSION"),
          ...(canEditProfilesInNocturno(ctx)?{editProfiles:()=>done("ASEN_EDIT_PROFILES")}:{}),
@@ -2175,6 +2200,11 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        return nativePanel;
       },{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:bottomRows}}});
      }finally{nativePanel?.dispose();}
+     if(action==="TODOS"||action==="JOBS"||action==="AGENTS"){
+      const fresh=await readForWorkPage();assertCurrent();
+      if(!fresh||!fresh.activityUnavailable&&!t11ManualActual(fresh))return noTranscript;
+      return openWorkPage(action,fresh);
+     }
      if(action==="ASEN_OPEN_REVIEW"){
       assertCurrent();
       const fresh=await readCurrentManualPanel(ctx);assertCurrent();
@@ -2243,6 +2273,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const current=await sessionIdentity(ctx);
     if(current.sessionId!==identity.sessionId||current.projectId!==identity.projectId)
      return ["ASEN panel scope changed. No action performed."];
+    if(isWorkPageSection(section)&&canOpenWorkPage()){
+     const fresh=await readForWorkPage();assertCurrent();
+     if(!fresh||!fresh.activityUnavailable&&!t11ManualActual(fresh))return noTranscript;
+     // Nunca publicar una lectura fallida como actualización del lateral.
+     if(!fresh.activityUnavailable)publishInspectedWorkRow(ctx,fresh);
+     return openWorkPage(section,fresh);
+    }
     const snapshot=await readCurrentManualPanel(ctx);
     if(!snapshot)return ["ASEN: una nueva lectura sustituyó esta consulta."];
     const width=Math.max(12,terminalColumns());assertCurrent();

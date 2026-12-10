@@ -205,6 +205,27 @@ export default function(pi){
    child.write("\x1b[20~");
    const restored=await wait(()=>rows().filter(row=>row.phase==="borrador")[1],"Revisión no devolvió el foco al editor");
    assert.deepEqual(restored,{phase:"borrador",text:"Vuelve el foco",calls:0});
+   // Cada alias abre la página existente, sin lanzar las acciones del plan.
+   child.write("/asen-panel todos\r");
+   await wait(()=>frame.find("Plan · solo lectura")?.y===1&&frame.find("Tareas locales")&&frame.find("Esc Salir")?.y===32,
+    "No se dibujó Plan desde /asen-panel todos");
+   assert.ok(!frame.find("› Mensaje")&&!frame.find("Resultado de la revisión."));
+   child.write("\x1b");
+   await wait(()=>frame.find("› Mensaje"),"Plan no devolvió el editor");
+   child.write("/asen-panel jobs\r");
+   await wait(()=>frame.find("Actividad · solo lectura")?.y===1&&frame.find("[Trabajos]")&&frame.find("Tab Sección")?.y===32,
+    "No se dibujó Actividad desde /asen-panel jobs");
+   assert.ok(!frame.find("› Mensaje")&&!frame.find("Conversación de ejemplo."));
+   child.write("\t");
+   await wait(()=>frame.find("[Agentes]"),"Tab no abrió Agentes en la misma página");
+   const compact=frame.mark();
+   frame.resize(58,26);child.resize(58,26);
+   await wait(()=>frame.find("Tab Sección",compact)?.y===26&&frame.find("[Agentes]"),"Actividad perdió la pestaña al estrechar");
+   assert.ok(!frame.find("› Mensaje")&&!frame.find("Resultado de la revisión."));
+   child.write("\x1b");
+   await wait(()=>frame.find("› Mensaje"),"Actividad no devolvió el editor");
+   await checkChat();
+
   }
 
   assert.ok(Date.now()<stopAt,"La prueba PTY excedió su plazo total");
@@ -218,7 +239,7 @@ export default function(pi){
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
    observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
    draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",
-   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true,welcomeHeightReflows:true}:{}),modelCalls:0,result:"PASS"});
+   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true,welcomeHeightReflows:true,planAndActivityFullscreen:true}:{}),modelCalls:0,result:"PASS"});
  }catch(error){
   exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
  }finally{
