@@ -100,23 +100,24 @@ export function validateCellObservation(cell,result){
  }
 }
 
-async function runCell(cell,cli,packageRoot,root){
- const work=join(root,cell.id);mkdirSync(work);
- const observation=join(work,"observation.json"),probe=join(work,"probe.ts"),ready=join(work,"tui-ready"),ack=join(work,"tui-ack");
- const primary=join(packageRoot,"extensions","asen.ts");
- writeFileSync(probe,`import {writeFileSync,readFileSync} from 'node:fs';
+export function buildMatrixProbe({observation,ready,ack,primary}){
+ return `import {writeFileSync,readFileSync} from 'node:fs';
  export default function(pi){
   let modelCalls=0;
-  let themeAtStart=null;
+  let startupObserved=false,themeAtStart=null,themeAfterNew=null;
   pi.on('before_agent_start',()=>{modelCalls++;throw Error('Matrix forbids model calls');});
   const observe=(ctx,shutdownObserved)=>{
    writeFileSync(${JSON.stringify(observation)},JSON.stringify({mode:ctx.mode,hasUI:ctx.hasUI,
     commands:pi.getCommands().filter(c=>c.source==='extension'&&c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),
-    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved,themeAtStart}));
+    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved,themeAtStart,themeAfterNew}));
   };
   pi.on('session_shutdown',(_event,ctx)=>observe(ctx,true));
-  pi.on('session_start',(_event,ctx)=>{
-   if(ctx.mode==='tui')themeAtStart=ctx.ui.theme?.name??null;
+  pi.on('session_start',(event,ctx)=>{
+   if(ctx.mode==='tui'){
+    const theme=ctx.ui.theme?.name??null;
+    if(!startupObserved){startupObserved=true;themeAtStart=theme;}
+    else if(event?.reason==='new')themeAfterNew=theme;
+   }
    observe(ctx,false);
    if(ctx.mode==='tui'){
     writeFileSync(${JSON.stringify(ready)},"ready");
@@ -126,7 +127,14 @@ async function runCell(cell,cli,packageRoot,root){
     const safety=setTimeout(()=>{clearInterval(pulse);ctx.shutdown();},15000);
    }
   });
- }`);
+ }`;
+}
+
+async function runCell(cell,cli,packageRoot,root){
+ const work=join(root,cell.id);mkdirSync(work);
+ const observation=join(work,"observation.json"),probe=join(work,"probe.ts"),ready=join(work,"tui-ready"),ack=join(work,"tui-ack");
+ const primary=join(packageRoot,"extensions","asen.ts");
+ writeFileSync(probe,buildMatrixProbe({observation,ready,ack,primary}));
  const args=[cli,"--no-extensions","--extension",primary,"--extension",probe,
   "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o"];
  if(cell.mode==="print")args.push("--print");

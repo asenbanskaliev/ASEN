@@ -4,6 +4,7 @@ import {visibleWidth} from "@earendil-works/pi-tui";
  * Admite las actualizaciones VT absolutas/relativas de Pi y ConPTY. */
 export function createPtyScreen(columns,rows){
  let x=0,y=0,wrap=true,pendingWrap=false,saved=[0,0],rest="",paint=0;
+ let controlString="",controlEscape=false;
  let cells=Array.from({length:rows},()=>Array(columns).fill(null));
  const segmenter=new Intl.Segmenter(undefined,{granularity:"grapheme"});
  const clamp=(n,max)=>Math.max(0,Math.min(max-1,n));
@@ -77,6 +78,14 @@ export function createPtyScreen(columns,rows){
   let at=0;
   while(at<raw.length){
    const code=raw.charCodeAt(at);
+   if(controlString){
+    // Sólo conservamos el tipo y el posible primer byte de ST. El payload
+    // no ocupa memoria ni se confunde con celdas, aunque cruce callbacks.
+    if((controlString==="]"&&code===7)||(controlEscape&&code===92)){
+     controlString="";controlEscape=false;
+    }else controlEscape=code===27;
+    at++;continue;
+   }
    if(code===27){
     const kind=raw[at+1];
     if(kind===undefined)break;
@@ -86,9 +95,7 @@ export function createPtyScreen(columns,rows){
      csi(token[1],token[2]);at+=token[0].length;continue;
     }
     if(["]","P","_","^"].includes(kind)){
-     const bell=kind==="]"?raw.indexOf("\x07",at+2):-1,st=raw.indexOf("\x1b\\",at+2);
-     if(bell<0&&st<0)break;
-     at=bell>=0&&(st<0||bell<st)?bell+1:st+2;continue;
+     controlString=kind;controlEscape=false;at+=2;continue;
     }
     const token=/^\x1b[ -/]*[0-~]/u.exec(raw.slice(at));
     if(!token)break;
@@ -110,7 +117,7 @@ export function createPtyScreen(columns,rows){
    const end=next===-1?raw.length:at+next;
    write(raw.slice(at,end));at=end;
   }
-  // Fragmentos CSI/OSC pueden cruzar callbacks; el límite evita conservar
+  // Fragmentos CSI/ESC pueden cruzar callbacks; el límite evita conservar
   // indefinidamente una secuencia dañada. Sólo se observan fixtures aislados.
   if(at<raw.length&&raw.length-at<=16384)rest=raw.slice(at);
  }
@@ -120,16 +127,20 @@ export function createPtyScreen(columns,rows){
   move(x,y);
  }
  function find(text,after=0){
-  const wanted=[...text];
-  if(!wanted.length)return undefined;
-  for(let row=0;row<rows;row++)for(let col=0;col<=columns-wanted.length;col++){
-   let recent=false;
-   for(let i=0;i<wanted.length;i++){
-    const cell=cells[row][col+i];
-    if((cell?.char??" ")!==wanted[i])break;
+  const wanted=Array.from(segmenter.segment(text),({segment})=>({segment,wide:visibleWidth(segment)}));
+  if(!wanted.length||wanted.some(row=>row.wide<1))return undefined;
+  const total=wanted.reduce((sum,row)=>sum+row.wide,0);
+  for(let row=0;row<rows;row++)for(let col=0;col<=columns-total;col++){
+   let recent=false,pos=col;
+   for(const {segment,wide} of wanted){
+    const cell=cells[row][pos];
+    if((cell?.char??" ")!==segment)break;
+    // Una celda ancha parcialmente sobrescrita no representa ese grafema.
+    if(wide>1&&cells[row].slice(pos+1,pos+wide).some(pad=>pad?.char!==""||pad.at!==cell?.at))break;
     if((cell?.at??0)>after)recent=true;
-    if(i===wanted.length-1&&recent)return {x:col+1,y:row+1};
+    pos+=wide;
    }
+   if(pos===col+total&&recent)return {x:col+1,y:row+1};
   }
   return undefined;
  }

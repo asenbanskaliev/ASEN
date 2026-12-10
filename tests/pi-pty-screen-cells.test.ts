@@ -57,3 +57,26 @@ test("Los anchos del terminal y OSC partidos no falsean la coordenada del botón
  screen.feed("\x07\x1b[H界 [Panel]");
  assert.deepEqual(screen.find("[Panel]"),{x:4,y:1});
 });
+
+test("Descarta OSC largos entre fragmentos hasta BEL o ST sin pintar controles falsos",()=>{
+ for(const ending of ["\x07","\x1b\\"]){
+  const screen=createPtyScreen(40,6);
+  screen.feed("\x1b]0;"+"x".repeat(17_000));
+  screen.feed("[Panel]");
+  assert.equal(screen.find("[Panel]"),undefined);
+  for(const char of ending)screen.feed(char);
+  screen.feed("real [Panel]");
+  assert.deepEqual(screen.find("[Panel]"),{x:6,y:1});
+  assert.equal(screen.lines()[0],"real [Panel]");
+ }
+});
+
+test("Encuentra grafemas anchos y combinados en las mismas celdas que escribe",()=>{
+ const screen=createPtyScreen(40,6);
+ screen.feed("界 e\u0301 👩‍💻 [Panel]");
+ assert.deepEqual(screen.find("界 e\u0301 👩‍💻 [Panel]"),{x:1,y:1});
+ assert.deepEqual(screen.find("[Panel]"),{x:9,y:1});
+ const prior=screen.mark();
+ screen.feed("\x1b[9G[Panel]");
+ assert.deepEqual(screen.find("界 e\u0301 👩‍💻 [Panel]",prior),{x:1,y:1});
+});
