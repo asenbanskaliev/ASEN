@@ -44,6 +44,7 @@ jobs:
           npm ci --no-audit --no-fund
           node --import tsx --test tests/pi-support-matrix.test.ts
       - name: Comprobar Chat → Panel → Cambios con el Pi del lock local
+        timeout-minutes: 3
         run: node scripts/nocturno-chat-panel-changes-pty.mjs
       - name: Comprobar TUI, RPC, JSON y print con Pi 1.8.0
         shell: bash

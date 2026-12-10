@@ -13,11 +13,11 @@ const repo=fileURLToPath(new URL("../",import.meta.url));
 const piRoot=join(repo,"node_modules","@earendil-works","pi-coding-agent");
 const pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
 const binary=join(piRoot,typeof pi.bin==="string"?pi.bin:pi.bin.pi);
-const sha=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8"}).trim();
+const sha=execFileSync("git",["-C",repo,"rev-parse","HEAD"],{encoding:"utf8",timeout:10_000}).trim();
 const expected=process.env.ASEN_EXPECTED_SHA;
 if(expected!==undefined){
  assert.match(expected,/^[a-f0-9]{40}$/u);assert.equal(sha,expected);
- execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe"});
+ execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout:10_000});
 }
 const dir=mkdtempSync(join(tmpdir(),"asen-nocturno-chat-"));
 const project=join(dir,"project"),home=join(dir,"home"),probe=join(dir,"probe.ts");
@@ -31,7 +31,7 @@ try{
  const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,
   PI_CODING_AGENT_DIR:join(home,"pi"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color",
   GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:join(home,"gitconfig")};
- const git=(...args)=>execFileSync("git",["--no-optional-locks","-C",project,...args],{env,encoding:"utf8"}).trim();
+ const git=(...args)=>execFileSync("git",["--no-optional-locks","-C",project,...args],{env,encoding:"utf8",timeout:10_000}).trim();
  git("init","-q");writeFileSync(file,"línea original\n");git("add","seguimiento.txt");
  git("-c","user.name=ASEN Test","-c","user.email=asen@example.invalid","commit","-qm","fixture");
  writeFileSync(file,source);
@@ -107,3 +107,8 @@ try{
  if(child&&!exit)try{child.kill();}catch{/* Limpieza de un fallo, nunca PASS. */}
  rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});
 }
+
+// Igual que en la matriz PTY: cerrar el controlador sólo después de validar
+// el cierre natural del hijo. ConPTY puede retener manejadores del controlador.
+await Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve))));
+process.exit(0);
