@@ -93,6 +93,19 @@ test("17 rechaza conflictos, permisos, ejecuciones sin solape y revisión incomp
  for(const candidate of rejected)
   assert.equal(inspectFlow17(sha,candidate).status,"blocked");
 });
+test("17 bloquea identidades de revisión desconocidas, duplicadas o del propio Writer",()=>{
+ const ok=flow(),a=ok.writers[0]!,b=ok.writers[1]!;
+ for(const [modelA,modelB] of [
+  ["unknown",ok.review.modelB],["nvidia/unknown",ok.review.modelB],
+  [a.modelActual,ok.review.modelB],[ok.review.modelA,b.modelActual],
+  ["nvidia/nvidia/modelo-a",ok.review.modelB],
+  [ok.review.modelA,"nvidia/nvidia/revisor-a"]
+ ] as const){
+  const result=inspectFlow17(sha,{...ok,review:{...ok.review,modelA,modelB}});
+  assert.equal(result.status,"blocked",modelA+" / "+modelB);
+  assert.equal(result.accepted,false);
+ }
+});
 test("16 no confunde 18 recibos falsos o inexistentes con una comparación real",()=>{
  assert.equal(inspectComparison16(sha,null).status,"blocked");
  const malformed=[{scenario:"directo",repetition:1,asen:{commit:sha},

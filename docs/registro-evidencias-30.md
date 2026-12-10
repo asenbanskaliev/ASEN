@@ -35,6 +35,12 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 - La [prueba T11 de CI en Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48551349388/job/149168917502) no observó el arranque del ensayo de Pi 1.6.0 con ASEN ni del reintento acotado. Dejó el recibo `NOT_VERIFIED` y observó error de limpieza de ConPTY. Quedó sin medir la geometría de ese ensayo; la matriz Pi 1.8 es un carril distinto y su resultado no lo sustituye.
 - El recorrido de dos lectores de laboratorio demuestra que el padre de prueba sólo sintetiza al obtener ambos resultados acotados. El [recorrido](aceptacion-recorridos-agentes.md) no acredita la generación de un grafo ni un despacho sucesor por un modelo.
 
+### Recorrido R3 reforzado en laboratorio
+
+- [Prueba del recorrido](../tests/r3-fix-signed-consent-red-green.test.ts): una prueba de Node detecta el defecto; el plan y el diario ligan la autorización al ámbito; la negativa no escribe. Tras una confirmación simulada e independiente, un proceso fijo corrige un único archivo y ambas comprobaciones de Node pasan. La revisión del workspace corregido se cancela sin llamar al registro si se deniega; si se confirma, dos revisores simulados ven los mismos bytes y el mismo árbol exacto. No se repite la escritura ni se altera HEAD.
+- [Control 17](../tests/flow-closure-evidence.test.ts): el informe previo a auditoría bloquea revisores desconocidos, duplicados por equivalencias conocidas de Pi o que también figuran como autores. El informe no concede autoridad.
+- Límite: el segundo análisis es del **workspace**. La ruta `todo … judgment-day` de un Fix sigue bloqueada hasta poder verificar la cadena de la corrección y cada hallazgo original. No se usaron proveedores, no hay Writer Pi real ni aceptación humana, y no se cierra E4/F.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |

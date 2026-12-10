@@ -16,6 +16,8 @@ import {draftOddFromStoredFix} from "../src/review/judgment-fix-odd-draft.js";
 import {validateFreshFixOddRequest} from "../src/review/judgment-fix-odd-planning.js";
 import {inspectLiveFixCandidate} from "../src/review/judgment-fix-odd-preflight.js";
 import type {StoredJudgmentFixProposal} from "../src/review/judgment-fix-proposal-journal.js";
+import {registerOrdinaryReviewCommand} from "../src/review/ordinary-review-command.js";
+import type {PiReviewRegistry} from "../src/review/pi-model-reviewer.js";
 import {AgentRuntime} from "../src/agents/agent-runtime.js";
 import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
 
@@ -246,6 +248,58 @@ test("R3 de laboratorio: Binder y Runtime reales enlazan una sola corrección ro
   assert.equal(green.status,0,green.stderr);
   assert.match(green.stdout,/# pass 2\b/u);
   assert.match(green.stdout,/# fail 0\b/u);
+
+  // Revisión separada del workspace corregido. No sustituye el rejuicio
+  // vinculado a los hallazgos congelados del Todo ni la aceptación humana.
+  const calls:Array<{model:string;tree:string}>=[];
+  const author={provider:"autor-local",id:"writer"};
+  const judgeA={provider:"juez-local-a",id:"revisor-a"};
+  const judgeB={provider:"juez-local-b",id:"revisor-b"};
+  const registry:PiReviewRegistry={
+   getAvailable:()=>[author,judgeA,judgeB],
+   hasConfiguredAuth:model=>model!==author,
+   streamSimple:(model,context)=>{return (async function*(){
+    const message=context.messages[0]?.content[0];
+    assert.ok(message?.type==="text");
+    const payload=JSON.parse(message.text);
+    assert.deepEqual(payload.candidateFiles.map((file:{path:string;content:string})=>[file.path,file.content]),[[target,greenSource]]);
+    calls.push({model:model.provider+"/"+model.id,tree:payload.candidate.treeIdentity});
+    yield {type:"done" as const,reason:"stop" as const,message:{role:"assistant",provider:model.provider,model:model.id,
+     content:[{type:"text",text:JSON.stringify({verdict:"pass",summary:"Corrección comprobada en laboratorio",findings:[]})}]}};
+   })();}
+  };
+  let command:Parameters<Parameters<typeof registerOrdinaryReviewCommand>[0]>[1]|undefined;
+  registerOrdinaryReviewCommand((name,registered)=>{if(name==="asen-review")command=registered;});
+  assert.ok(command);
+  let authorizeReview=false;
+  const context={cwd:f.root,hasUI:true,modelRegistry:registry,model:author,
+   sessionManager:{getSessionId:()=>f.sessionId},
+   ui:{notify:()=>{},select:async(_title:string,choices:string[])=>choices[0],
+    editor:async(title:string)=>title.includes("untracked")?"[]":title.includes("Rutas exactas")?JSON.stringify([target]):"Comprobar el redondeo y no cambiar otros archivos.",
+    confirm:async()=>authorizeReview}};
+  const corrected=captureWorkspaceReviewProjection({repositoryRoot:f.root,intendedUntracked:[]},[target]).candidateTree;
+  assert.notEqual(corrected,f.tree);
+  const reviewDenied=await command.handler("workspace judgment-day",context);
+  assert.match(JSON.stringify(reviewDenied),/"status":"cancelled"/u);
+  assert.equal(calls.length,0);
+  authorizeReview=true;
+  const reviewed=await command.handler("workspace judgment-day",context) as {
+   status:string;acceptance:string;deliveryAuthority:boolean;autoMerge:boolean;fixAgent:string;
+   candidate:{treeIdentity:string};judges:Array<{identity?:{status:string}}>;
+  };
+  assert.equal(reviewed.status,"analysis-complete");
+  assert.equal(reviewed.candidate.treeIdentity,corrected);
+  assert.deepEqual(calls,[
+   {model:"juez-local-a/revisor-a",tree:corrected},{model:"juez-local-b/revisor-b",tree:corrected}
+  ]);
+  assert.deepEqual(reviewed.judges.map(j=>j.identity?.status),["declared-match","declared-match"]);
+  assert.equal(reviewed.acceptance,"not-accepted");
+  assert.equal(reviewed.deliveryAuthority,false);
+  assert.equal(reviewed.autoMerge,false);
+  assert.equal(reviewed.fixAgent,"not-launched");
+  assert.equal(writes,1);
+  assert.equal(f.git("status","--porcelain","--untracked-files=all"),"M "+target);
+  assert.equal(f.git("rev-parse","HEAD"),head);
  }finally{await runtime.cancelSession(identity);}
 
 });

@@ -3,6 +3,8 @@
  * estado GitHub omitido en aceptación final. */
 import {compareAgentFlowSeries,type AgentFlowSeriesPair} from "../../review/agent-flow-series-comparison.js";
 
+import {reviewModelIdentityKey,splitPiModelIdentity} from "../../review/model-identity.js";
+
 /** Versiones de Pi admitidas para la matriz de cierre. La matriz debe usar una
  * sola versión completa: mezclar celdas de versiones distintas no acredita
  * ningún host. La base fija hoy 1.6.0; 1.2.0 se conserva por los recibos
@@ -75,6 +77,14 @@ export interface FlowClosureReport {
 const text=(s:unknown,max=256):s is string=>
  typeof s==="string"&&s.length>0&&s.length<=max&&s===s.trim()&&
  !/[\u0000-\u001f\u007f]/u.test(s);
+/** Misma identidad conservadora que verifica Pi; un nombre de modelo sin
+ * proveedor o un marcador de ausencia no acredita un participante. */
+function witnessedModelKey(route:string|undefined):string|undefined{
+ const model=splitPiModelIdentity(route);
+ if(!model||model.provider==="unknown"||
+  /^(?:nvidia\/)*unknown$/iu.test(model.id))return;
+ return reviewModelIdentityKey(model);
+}
 const path=(s:unknown):s is string=>text(s,320)&&
  !s.startsWith("/")&&!s.includes("\\")&&
  s.split("/").every(x=>x!==""&&x!=="."&&x!=="..");
@@ -162,7 +172,7 @@ export function inspectFlow17(sha:string,proof:FlowEndToEndWitness|null):Closure
   return outcome(["Faltan listas válidas de archivos autorizados o cambiados"]);
  for(const worker of [a,b]){
   if(!text(worker.taskId)||!text(worker.sessionId)||!text(worker.worktree,1024)||
-   !text(worker.modelActual)||worker.modelActual==="unknown"||
+   !witnessedModelKey(worker.modelActual)||
    worker.candidateSha!==sha||!Array.isArray(worker.authorizedPaths)||
    !Array.isArray(worker.changedPaths)||worker.authorizedPaths.length===0||
    worker.changedPaths.length===0||
@@ -188,8 +198,10 @@ export function inspectFlow17(sha:string,proof:FlowEndToEndWitness|null):Closure
     Math.max(a.startedAtMs,b.startedAtMs)>=Math.min(a.completedAtMs,b.completedAtMs))
   problems.push("No se observó ejecución simultánea");
  const review=proof.review;
- if(!review||!text(review.modelA)||!text(review.modelB)||
-  review.modelA===review.modelB||review.judgeAReceiptObserved!==true||
+ const judgeA=witnessedModelKey(review?.modelA),judgeB=witnessedModelKey(review?.modelB);
+ const authors=new Set([witnessedModelKey(a.modelActual),witnessedModelKey(b.modelActual)]);
+ if(!review||!judgeA||!judgeB||judgeA===judgeB||authors.has(judgeA)||authors.has(judgeB)||
+  review.judgeAReceiptObserved!==true||
   review.judgeBReceiptObserved!==true||review.verdictA!=="pass"||
   review.verdictB!=="pass"||review.unresolvedFindings!==0)
   problems.push("La doble revisión independiente no está acreditada");
