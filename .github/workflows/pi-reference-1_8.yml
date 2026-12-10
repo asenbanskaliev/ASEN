@@ -5,6 +5,8 @@ on:
       - ".github/workflows/pi-reference-1_8.yml"
       - "extensions/asen.ts"
       - "src/runtime/ui/nocturno-*.ts"
+      - "src/runtime/ui/keymaps.ts"
+      - "scripts/nocturno-chat-panel-changes-pty.mjs"
       - "registry/parity/pi-matrix/pi-1.8.0.package-lock.json"
       - "scripts/pi-support-matrix.mjs"
       - "scripts/pi-matrix-install-lock.mjs"
@@ -41,6 +43,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
           node --import tsx --test tests/pi-support-matrix.test.ts
+      - name: Comprobar Chat → Panel → Cambios con el Pi del lock local
+        run: node scripts/nocturno-chat-panel-changes-pty.mjs
       - name: Comprobar TUI, RPC, JSON y print con Pi 1.8.0
         shell: bash
         run: |

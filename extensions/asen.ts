@@ -1901,7 +1901,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   registerData("asen-plan",{description:"Materialize validated ODD facts with applicable tests and scoped admission; ordinary requests are planned from chat",handler:preparePlan});
   if(pi.registerTool)registerAsenPlanRequestTool({registerTool:pi.registerTool.bind(pi)},(args,ctx,signal)=>preparePlan(args,ctx,true,false,undefined,signal));
-  registerData("asen-panel",{description:"Show safe read-only work panel: Todos, Jobs, Agents, Changes, Review, Integrations",handler:async(args:string|undefined,ctx:CommandContext)=>{
+  registerData("asen-panel",{description:"Show safe read-only work panel: Todos, Jobs, Agents, Changes, Review, Integrations",handler:async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
     const view=String(args??"").trim().toUpperCase();
     if(view&&!["ALL","STATUS",...ASEN_PANEL_SECTIONS].includes(view))
      return ["Usage: /asen-panel [all|status|todos|jobs|agents|changes|review|integrations]"];
@@ -1971,11 +1971,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        const now=await sessionIdentity(ctx);assertCurrent();
        if(now.sessionId!==identity.sessionId||now.projectId!==identity.projectId||ctx.cwd!==before)
         return ["ASEN panel scope changed. No Changes preview opened."];
-       const viewer=keymapCommandHandlers.get("asen-changes-view");
-       if(!viewer)return ["ASEN Changes viewer unavailable."];
-       await viewer("",ctx);assertCurrent();
-       return ["ASEN Changes viewer closed (read-only)."];
-      }catch{return ["ASEN panel context changed or Git inspection failed. No further action performed."];}
+       // Publicar el diff una sola vez: Pi sustituye avisos consecutivos en el chat.
+       return await inspectReadOnlyChanges("",ctx,bindPublicationGuard);
+      }catch{
+       // El mensaje neutro no revela datos del proyecto anterior.
+       bindPublicationGuard(()=>{});
+       return ["ASEN panel context changed or Git inspection failed. No further action performed."];
+      }
      }
      return ["ASEN work panel closed (read-only)."];
     }
@@ -1998,7 +2000,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(section)return [...renderAsenPanelSection(snapshot,section,width)];
     if(view==="STATUS")return [renderAsenStatusLine(snapshot,width)];
     return [...renderAsenPanel(snapshot,width)];
-   }});
+   }},true);
    registerData("asen-job-inspect",{description:"Inspect owned Jobs metadata with a bounded read-only log tail; native view can request Stop for owned live ASEN jobs",handler:async(args:string|undefined,ctx:CommandContext)=>{
     const assertScope=panelScope(ctx),width=Math.max(12,terminalColumns());
     try{
@@ -2150,7 +2152,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       return [...renderAgentFollowTail(journalRows,{agentId:id,sessionId:identity.sessionId,projectId:identity.projectId},Math.max(12,terminalColumns()))];
      }catch(error){if(error instanceof Error&&error.message==="Agent scope changed")return ["ASEN agent scope changed. No follow performed."];throw error;}
     }});
-   registerData("asen-changes-view",{description:"Inspect bounded, read-only Git status and per-file diff for the current workspace",handler:async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
+   const inspectReadOnlyChanges=async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
     let assertScope:(()=>void)|undefined,rootIdentity:WorkspaceRootIdentity|undefined;
     const assertCurrent=()=>{
      try{
@@ -2209,7 +2211,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      assertCurrent();
      return ["Git diff could not be safely previewed; inspect the current repository state."];
     }
-   }},true);
+   };
+   registerData("asen-changes-view",{description:"Inspect bounded, read-only Git status and per-file diff for the current workspace",handler:inspectReadOnlyChanges},true);
    registerData("asen-agents",{description:"Show attributed ASEN agent lifecycle",handler:async(_args:string|undefined,ctx:CommandContext)=>{const width=terminalColumns();if(agentRuntimePromise){const rows=await (await agentRuntimePromise).list(await sessionIdentity(ctx));return agentStatusRows(rows,width);}return dependencies.agents?agentStatusRows(dependencies.agents(),width):[truncateForTerminal("ASEN agents unavailable: no local agent provider configured.",width)];}});
   registerData("asen-changes",{description:"Show attributed Git changes or perform an explicit, scoped UI correction for a recorded conflict",handler:async(args:string|undefined,ctx:CommandContext)=>{const action=(args??"").trim();if(action&&action!=="resolve")return ["Uso: /asen-changes [resolve]"];if(action==="resolve"){
    if(!workspaceStorePromise)return ["La gestión de cambios de ASEN no está habilitada."];

@@ -37,3 +37,7 @@ Criterio de simplificación: conservar un paso, reintento o aviso sólo si reduc
 ## Regresión de coordinación y reapertura
 
 `tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.
+
+## Escritura realizada y aviso incierto
+
+`tests/asen-flow-uncertain-writer.test.ts` prepara un plan por la extensión real y pide confirmación al anfitrión de pruebas. Si se rechaza, no se lanza nada; si se concede, un proceso Node fijo añade exactamente una línea al único archivo autorizado. El transporte simulado falla después de registrar el intento de aviso. Al reabrir, el resultado queda consultable, se rechaza confirmar un aviso incierto y no se repite ni la escritura ni el envío. El proceso de escritura es real; la decisión del usuario, el transporte y la reapertura del anfitrión son de laboratorio. No se usa un modelo ni se provoca un apagado abrupto de Pi.

@@ -357,8 +357,9 @@ test("M3 G2: CHANGES Enter closes panel and opens the existing scoped Git picker
  };
  const answer=await h.commands.get("asen-panel")!.handler("",context);
  assert.equal(picks,1,"Enter routes through existing scoped Git selector");
- assert.match(String(answer),/Changes viewer closed/u);
- assert.ok(messages.some(message=>message.includes("changed-file.txt")),JSON.stringify(messages));
+ assert.match(String(answer),/Read-only diff against HEAD/u);
+ assert.equal(messages.length,1,"El cierre no debe sustituir el diff por otro aviso");
+ assert.match(messages[0]??"",/changed-file.txt/u);
 });
 
 test("native panel command forwards injected navigation bindings and rejects project drift",async t=>{

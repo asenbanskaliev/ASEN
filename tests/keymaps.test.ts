@@ -205,7 +205,7 @@ test("every ASEN keymap env slot is honoured before saved bindings and targets r
 // UFC-M1-04 (functional RED against the shipped code): the registry has no consumer today.
 // Only the history seam may call pi.registerShortcut; no startup path registers the effective
 // keys of ASEN_KEYMAP_ACTIONS, so these registration tests fail until the wiring ships.
-const KEYMAP_ENV_SLOTS=["ASEN_PALETTE_KEY","ASEN_CHANGES_KEY","ASEN_USAGE_KEY","ASEN_AGENTS_VIEW_KEY","ASEN_HISTORY_SHORTCUT"] as const;
+const KEYMAP_ENV_SLOTS=["ASEN_PALETTE_KEY","ASEN_CHANGES_KEY","ASEN_PANEL_KEY","ASEN_USAGE_KEY","ASEN_AGENTS_VIEW_KEY","ASEN_HISTORY_SHORTCUT"] as const;
 function isolateKeymapEnv(t:TestContext){
 	for(const name of KEYMAP_ENV_SLOTS){
 		const prior=process.env[name];
@@ -244,7 +244,7 @@ test("UFC-M1-04 startup registers the effective default keys through the public 
 	const host=keymapHostPi();
 	wiringExtensions(home)(host.pi as never);
 	const keys=host.shortcuts.map(row=>row.key);
-	for(const key of ["alt+k","alt+g","alt+u","alt+a"])assert.ok(keys.includes(key),`${key} registers at startup`);
+	for(const key of ["alt+k","alt+g","alt+u","alt+a","alt+w"])assert.ok(keys.includes(key),`${key} registers at startup`);
 	assert.ok(!host.shortcuts.some(row=>/history/iu.test(row.description??"")),"history stays on its dedicated opt-in seam");
 	// Recorded target decision (plan UFC-M1-04): `changes` keeps the shipped registry command.
 	assert.equal(keymapAction("changes")?.command,"asen-changes-view","Browse changes routes to the existing guarded viewer");
@@ -278,6 +278,7 @@ test("UFC-M1-04 env-locked, disabled and saved bindings drive registration witho
 	t.after(dispose);
 	process.env.ASEN_PALETTE_KEY="alt+j";
 	process.env.ASEN_USAGE_KEY="";
+	process.env.ASEN_PANEL_KEY="off";
 	writeKeymaps(home,{changes:null});
 	const host=keymapHostPi();
 	wiringExtensions(home)(host.pi as never);
@@ -286,6 +287,7 @@ test("UFC-M1-04 env-locked, disabled and saved bindings drive registration witho
 	assert.ok(!keys.includes("alt+k"),"the default never registers while the env slot owns the action");
 	assert.ok(!keys.includes("alt+u"),"an explicitly disabled action registers nothing");
 	assert.ok(!keys.includes("alt+g"),"a saved null binding disables the action");
+	assert.ok(!keys.includes("alt+w"),"a user can independently disable the Panel key");
 });
 
 test("UFC-M1-04 a refused registration surfaces visibly and never silently drops",t=>{
@@ -325,4 +327,21 @@ test("el acceso público de personalización abre atajos sin inventar un comando
  assert.match(String(await customize("keymaps",{...ctx,mode:"rpc"})),/requires interactive TUI/u);
  assert.deepEqual(readKeymaps(home),before);
  assert.equal(opened,3);
+});
+
+test("Alt+W abre el panel de trabajo de solo lectura y no envía el borrador",async t=>{
+ isolateKeymapEnv(t);
+ const {home,dispose}=fixtureHome();t.after(dispose);
+ const host=keymapHostPi();wiringExtensions(home)(host.pi as never);
+ const shortcut=host.shortcuts.find(row=>row.key==="alt+w");
+ assert.ok(shortcut);
+ assert.equal(keymapAction("panel")?.command,"asen-panel");
+ let opened=0;
+ const draft="Borrador sin enviar";
+ await shortcut.handler({cwd:home,mode:"tui",hasUI:true,sessionManager:{getSessionId:()=>"panel-key"},
+  ui:{getEditorText:()=>draft,setEditorText:()=>assert.fail("no editar el borrador"),
+   notify(){},confirm:()=>assert.fail("un panel de consulta no pide permisos"),
+   custom:async()=>{opened++;return undefined;}
+  }});
+ assert.equal(opened,1);
 });
