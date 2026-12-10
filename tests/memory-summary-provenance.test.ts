@@ -19,7 +19,8 @@ test("los resúmenes nuevos siguen el origen tras transferir el tópico entre co
   finishPiMemorySession(owner);
   assert.match(a.getSessionSummary("P",owner.memorySessionId)?.content??"",/ANTERIOR/u);
   b.setPinned(id,true);assert.ok(a.getSessionSummary("P",owner.memorySessionId),"fijar no cambia el resumen");
-  assert.equal(save(next,"Una nueva versión sustituye la anterior [VIGENTE]."),id);
+  assert.equal(b.addObservation({projectId:"P",sessionId:next.memorySessionId,kind:"decision",title:"Regla de cierre",
+   topic:"regla-cierre",content:"Una nueva versión sustituye la anterior [VIGENTE].",scope:"project",toolName:"asen_memory_save"}),id);
   assert.equal(a.getSessionSummary("P",owner.memorySessionId),undefined);
   b.deleteObservation(id,"P",true);
   assert.doesNotMatch(a.formatContext("P"),/\[(ANTERIOR|VIGENTE|AJENO)\]/u);

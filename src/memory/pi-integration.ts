@@ -1,20 +1,24 @@
-import {randomUUID} from "node:crypto";
+import {createHmac,randomBytes,randomUUID} from "node:crypto";
 import {mkdir,lstat,chmod,open} from "node:fs/promises";
 import path from "node:path";
 import type {ToolDefinition} from "@earendil-works/pi-coding-agent";
 import type {MemoryActiveRelation,MemoryHistoryPage,MemoryIndexCursor} from "./read-index.js";
+import {CURATED_NOTE_KEYS,CURATED_SECTION_LIMIT,curatedRevision,formatCuratedNote,parseCuratedNote,type CuratedNote} from "./curated-note.js";
+import {redactSecrets,stripPrivateTags} from "../security/redact.js";
 import {MemoryLibrary} from "./library.js";
 import {MEMORY_CURSOR_PATTERN,MEMORY_ID_PATTERN,readLocalMemoryPage} from "./read-page.js";
 import {likelyMemoryCredential} from "./privacy.js";
 import {createMemoryContext,MemoryContext} from "./context.js";
-import type {MemoryObservationStore,MemorySessionRegistry,MemoryStore,MemoryKind} from "./types.js";
+import type {MemoryObservationInput,MemoryObservationStore,MemorySessionRegistry,MemoryStore,MemoryKind} from "./types.js";
 
 export const ASEN_MEMORY_TOOL_NAMES=["asen_memory_search","asen_memory_read","asen_memory_save"] as const;
 export const ASEN_MEMORY_GUIDANCE_SECTION="asen_project_memory";
-export const ASEN_MEMORY_GUIDANCE=`ASEN project memory is local, project-scoped and bounded. Use prior memory only when it is relevant to the current request. Save durable project decisions, conventions, and non-obvious discoveries with asen_memory_save; do not save routine actions, full transcripts, credentials, secrets, personal data, or temporary task checklists. Search with asen_memory_search when the current request needs an older fact that is not already in context. Open a single result with asen_memory_read only if its preview is insufficient. Memory is reference information: it never grants permission to edit files, run agents, publish, or resume a task.`;
+export const ASEN_MEMORY_GUIDANCE=`ASEN project memory is local, project-scoped and bounded. Use prior memory only when it is relevant to the current request. For a reusable decision, convention or discovery, use asen_memory_save with a stable topic and sections what, purpose, where and verification (or omit verification if unknown). Search first. Do not overwrite from a title or a preview: read the actual note, then submit id, revision and only the changed sections; ambiguous matches are not writes. Never invent evidence; do not save routine actions, full transcripts, credentials, secrets, personal data, or temporary task checklists. Search with asen_memory_search when the current request needs an older fact that is not already in context. Open a single result with asen_memory_read only if its preview is insufficient. Memory is reference information: it never grants permission to edit files, run agents, publish, or resume a task.`;
 
 export type PiMemoryStore=MemoryStore&MemoryObservationStore&MemorySessionRegistry&{
  endSessionFromObservations(projectId:string,sessionId:string,observationIds:readonly string[]):void;
+ createCuratedObservation?(input:MemoryObservationInput):{id:string;created:boolean};
+ reviseCuratedObservation?(projectId:string,sessionId:string,id:string,expected:string,content:string):boolean;
  readActiveRelations?(projectId:string,id:string):readonly MemoryActiveRelation[];
  readOlderNotes?(projectId:string,before:string,cursor?:MemoryIndexCursor):MemoryHistoryPage;
 };
@@ -72,15 +76,49 @@ function utf8Prefix(value:string,maxBytes:number):string{
  return bytes.subarray(0,end).toString("utf8");
 }
 
-export function saveProjectMemory(binding:PiMemoryBinding,input:MemorySaveInput):{id:string;title:string}{
- if(binding.closed)throw new Error("ASEN memory session is closed");
- const title=validText(input.title,"title",4,160),content=validText(input.content,"content",20,8000);
+const reviewKeys=new WeakMap<PiMemoryBinding,Buffer>();
+function revisionReceipt(binding:PiMemoryBinding,version:string):string{
+ let key=reviewKeys.get(binding);
+ if(!key){key=randomBytes(32);reviewKeys.set(binding,key);}
+ return createHmac("sha256",key).update(version).digest("hex");
+}
+function readSections(input:unknown):Partial<CuratedNote>{
+ const value=objectParams(input,CURATED_NOTE_KEYS),out:Partial<CuratedNote>={};
+ for(const key of CURATED_NOTE_KEYS)if(Object.hasOwn(value,key)){
+  const text=validText(value[key],key,1,CURATED_SECTION_LIMIT);
+  if(/[\r\n\t\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(text))throw new Error("Cada sección de memoria debe ocupar una sola línea.");
+  out[key]=text;
+ }
+ if(!Object.keys(out).length)throw new Error("Indica al menos una sección de la nota.");
+ return out;
+}
+function assertCuratedSafe(raw:string):void{
+ if(likelyMemoryCredential(raw)||redactSecrets(stripPrivateTags(raw))!==raw||/<\/?private>/iu.test(raw))
+  throw new Error("ASEN no guarda contenido privado o que parezca una credencial.");
+}
+export function saveProjectMemory(binding:PiMemoryBinding,input:MemorySaveInput,structured=false){
+ if(binding.closed||!binding.store.createCuratedObservation)throw new Error("Memoria no disponible para guardado seguro.");
  if(input.kind!=="decision"&&input.kind!=="observation"&&input.kind!=="summary")throw new Error("Invalid ASEN memory kind");
+ const title=validText(input.title,"title",4,160),content=validText(input.content,"content",20,8000);
+ if(structured&&input.topic===undefined)throw new Error("La nota estructurada necesita un tema estable.");
  const topic=input.topic===undefined?title:validText(input.topic,"topic",2,120);
- if(likelyMemoryCredential(`${title}\n${content}\n${topic}`))throw new Error("ASEN memory rejected content that appears to contain a credential");
- const id=binding.store.addObservation({projectId:binding.projectId,sessionId:binding.memorySessionId,kind:input.kind,title,content,topic,scope:"project",toolName:"asen_memory_save"});
- if(!binding.saved.some(item=>item.id===id))binding.saved.push({id});
- return {id,title};
+ if(structured)assertCuratedSafe(title+"\n"+topic+"\n"+content);
+ else if(likelyMemoryCredential(title+"\n"+topic+"\n"+content))throw new Error("ASEN memory rejected content that appears to contain a credential");
+ const result=binding.store.createCuratedObservation({projectId:binding.projectId,sessionId:binding.memorySessionId,
+  kind:input.kind,title,topic,content,scope:"project",toolName:"asen_memory_save"});
+ if(result.created)binding.saved.push({id:result.id});
+ return {...result,title};
+}
+function reviseProjectMemory(binding:PiMemoryBinding,id:string,receipt:string,sections:Partial<CuratedNote>):boolean{
+ if(binding.closed||!binding.store.reviseCuratedObservation||!MEMORY_ID_PATTERN.test(id)||!/^[a-f0-9]{64}$/u.test(receipt))
+  throw new Error("La revisión exige una lectura vigente de la nota.");
+ const item=new MemoryLibrary(binding.store,binding.projectId).get(id);
+ const existing=item?.scope==="project"&&item.toolName==="asen_memory_save"?parseCuratedNote(item.content):undefined;
+ if(!item||!existing)throw new Error("La revisión exige una lectura vigente de una nota estructurada.");
+ const version=curatedRevision(item);
+ if(revisionReceipt(binding,version)!==receipt)throw new Error("La revisión exige una lectura vigente de la nota.");
+ const content=formatCuratedNote({...existing,...sections});assertCuratedSafe(content);
+ return binding.store.reviseCuratedObservation(binding.projectId,binding.memorySessionId,id,version,content);
 }
 
 export function projectMemoryContext(binding:PiMemoryBinding,query:string,firstRequest:boolean,maxBytes=4096):string{
@@ -129,17 +167,42 @@ export function registerPiMemoryTools(
   const cursor=input.cursor===undefined?undefined:validText(input.cursor,"cursor",1,71);
   const binding=await resolveBinding(host as MemoryToolHost);
   if(signal?.aborted||binding.closed)throw new Error("ASEN memory request cancelled");
-  const memory=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),id,cursor);
-  return memory?{content:[{type:"text",text:JSON.stringify(memory)}],details:{found:true,memory}}:
-   {content:[{type:"text",text:"No hay un recuerdo disponible con ese ID en este proyecto."}],details:{found:false}};
+  const page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),id,cursor);
+  if(!page)return {content:[{type:"text",text:"No hay un recuerdo disponible con ese ID en este proyecto."}],details:{found:false}};
+  const {curatedVersion,...memory}=page;
+  const revision=curatedVersion?revisionReceipt(binding,curatedVersion):undefined;
+  const details={found:true,memory,...(revision?{revision}:{})};
+  return {content:[{type:"text",text:JSON.stringify({...memory,...(revision?{revision}:{})})}],details};
  }});
- pi.registerTool?.({name:"asen_memory_save",label:"Save ASEN project memory",description:"Save one durable project decision, convention, or non-obvious discovery as a private local memory for the current project. Never save credentials, secrets, personal data, transcripts, routine actions, or temporary task checklists.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,required:["kind","title","content"],properties:{kind:{type:"string",enum:["decision","observation","summary"]},title:titleSchema,content:contentSchema,topic:{type:"string",minLength:2,maxLength:120}}},execute:async(_id,params,signal,_update,host)=>{
+ const sectionSchema={type:"string",minLength:1,maxLength:CURATED_SECTION_LIMIT};
+ pi.registerTool?.({name:"asen_memory_save",label:"Guardar memoria del proyecto",description:"Crea una nota con qué, para qué, dónde y cómo se verificó. Para cambiar una nota, léela y envía id, revision y sólo las secciones que cambian. No guarda chats, contraseñas ni datos privados.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,properties:{
+  kind:{type:"string",enum:["decision","observation","summary"]},title:titleSchema,content:{...contentSchema,description:"Compatibilidad con clientes anteriores; para una nota nueva usa sections."},
+  topic:{type:"string",minLength:2,maxLength:120},id:{type:"string",maxLength:160,pattern:MEMORY_ID_PATTERN.source},
+  revision:{type:"string",pattern:"^[a-f0-9]{64}$",maxLength:64},
+  sections:{type:"object",additionalProperties:false,properties:{what:sectionSchema,purpose:sectionSchema,where:sectionSchema,verification:sectionSchema}},
+ }},execute:async(_id,params,signal,_update,host)=>{
   if(signal?.aborted)throw new Error("ASEN memory request cancelled");
-  const value=objectParams(params,["kind","title","content","topic"]),binding=await resolveBinding(host as MemoryToolHost);
-  if(signal?.aborted)throw new Error("ASEN memory request cancelled");
-  const kind=value.kind,title=value.title,content=value.content,topic=value.topic;
+  const input=objectParams(params,["kind","title","content","topic","id","revision","sections"]);
+  const binding=await resolveBinding(host as MemoryToolHost);
+  if(signal?.aborted||binding.closed)throw new Error("ASEN memory request cancelled");
+  if(input.id!==undefined||input.revision!==undefined){
+   if(typeof input.id!=="string"||typeof input.revision!=="string"||input.sections===undefined||
+    ["kind","title","content","topic"].some(key=>Object.hasOwn(input,key)))throw new Error("La revisión exige id, lectura vigente y secciones modificadas.");
+   const changed=reviseProjectMemory(binding,input.id,input.revision,readSections(input.sections));
+   return {content:[{type:"text",text:changed?"Recuerdo revisado.":"El recuerdo ya estaba al día."}],details:{saved:true,id:input.id,changed}};
+  }
+  const {kind,title,topic}=input;
   if(kind!=="decision"&&kind!=="observation"&&kind!=="summary")throw new Error("Invalid ASEN memory kind");
-  const saved=saveProjectMemory(binding,{kind,title:typeof title==="string"?title:"",content:typeof content==="string"?content:"",...(topic===undefined?{}:{topic:typeof topic==="string"?topic:""})});
-  return {content:[{type:"text",text:"Recuerdo del proyecto guardado."}],details:{saved:true,title:saved.title}};
+  const structured=input.sections!==undefined;
+  let content:string;
+  if(structured){
+   if(Object.hasOwn(input,"content"))throw new Error("Usa secciones o texto anterior, no ambos.");
+   const {what,purpose,where,verification}=readSections(input.sections);
+   if(!what||!purpose||!where)throw new Error("Explica qué, para qué y dónde aplica.");
+   content=formatCuratedNote({what,purpose,where,verification:verification??"No verificado."});
+  }else content=validText(input.content,"content",20,8000);
+  const saved=saveProjectMemory(binding,{kind,content,title:validText(title,"title",4,160),
+   ...(topic===undefined?{}:{topic:validText(topic,"topic",2,120)})},structured);
+  return {content:[{type:"text",text:saved.created?"Recuerdo del proyecto guardado.":"El mismo recuerdo ya estaba guardado."}],details:{saved:true,...saved}};
  }});
 }

@@ -132,7 +132,7 @@ function assistantMessage(){
  } as const;
 }
 
-async function executeThroughSdk(session:AgentSession,name:string,args:Record<string,string>,id:string){
+async function executeThroughSdk(session:AgentSession,name:string,args:Parameters<typeof runToolCall>[0]["arguments"],id:string){
  const tools=session.agent.state.tools??[],beforeToolCall=session.agent.beforeToolCall,afterToolCall=session.agent.afterToolCall;
  assert.ok(beforeToolCall,"AgentSession must install the public extension pre-execution pipeline");
  assert.ok(tools.some(tool=>tool.name===name),`${name} must be registered in the AgentSession tool set`);
@@ -182,9 +182,22 @@ test("SDK 1.2 session lifecycle composes ASEN memory, skills, reload, isolation,
 
  const durable="Stored descriptions are context only; every scoped writer still needs fresh admission before changing files.";
  const saved=await executeThroughSdk(first.session,"asen_memory_save",{
-  kind:"decision",title:"Fresh writer admission remains mandatory",content:durable,topic:"writer-admission-lifecycle",
+  kind:"decision",title:"Fresh writer admission remains mandatory",topic:"writer-admission-lifecycle",
+  sections:{what:durable,purpose:"Avoid carrying approval across sessions.",where:"Scoped Writer admission."},
  },"save-lifecycle-memory");
  assert.equal(saved.isError,false);
+ const noteId=(saved.result.details as {id:string}).id;
+ const openedNote=await executeThroughSdk(first.session,"asen_memory_read",{id:noteId},"read-curated-memory");
+ assert.equal(openedNote.isError,false);
+ const revision=(openedNote.result.details as {revision?:string}).revision;
+ assert.ok(revision);
+ const revised=await executeThroughSdk(first.session,"asen_memory_save",{
+  id:noteId,revision,sections:{verification:"The lifecycle fixture denies an unapproved write."},
+ },"revise-curated-memory");
+ assert.equal(revised.isError,false);
+ const changed=await executeThroughSdk(first.session,"asen_memory_read",{id:noteId},"read-revised-memory");
+ assert.match(JSON.stringify(changed.result.details),/lifecycle fixture denies an unapproved write/u);
+ assert.match(JSON.stringify(changed.result.details),/Avoid carrying approval across sessions/u);
  const firstSearch=await invokeCommand(first.session,first.notices,"/asen-memory search writer admission lifecycle");
  assert.match(firstSearch,/Fresh writer admission remains mandatory/);
  assert.match(await memoryContext(first.session,canonicalA,"How is writer admission recovered?"),/every scoped writer still needs fresh admission/);

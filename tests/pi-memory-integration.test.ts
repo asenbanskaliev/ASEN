@@ -191,7 +191,10 @@ test("Al finalizar, Pi no vuelve a resumir recuerdos borrados o transferidos por
   other.updateObservation({id:kept,expectedProject:project,content:"Texto de laboratorio CONTENIDO-VIGENTE"});
   other.deleteObservation(soft,project);
   other.deleteObservation(hard,project,true);
-  assert.equal(save("sauce","VERSION-NUEVA",b),moved);
+  // Un productor legado puede transferir el tema: el cierre de Pi
+  // sigue validando el origen en SQLite, sin confiar en memoria RAM.
+  assert.equal(other.addObservation({projectId:project,sessionId:b.memorySessionId,kind:"decision",
+   title:"Regla sauce",topic:"sauce",content:"Texto de laboratorio VERSION-NUEVA",scope:"project",toolName:"asen_memory_save"}),moved);
   finishPiMemorySession(a);
   const summary=other.getSessionSummary(project,a.memorySessionId);
   assert.ok(summary);

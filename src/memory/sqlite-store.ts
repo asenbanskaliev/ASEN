@@ -7,6 +7,7 @@ import {existsSync,rmSync} from "node:fs";
 import {withExclusiveFileLockSync} from "../io/exclusive-file-lock.js";
 import {likelyMemoryCredential} from "./privacy.js";
 import {readActiveMemoryRelations,readOlderMemoryPage,type MemoryIndexCursor} from "./read-index.js";
+import {curatedRevision,parseCuratedNote} from "./curated-note.js";
 import {validateMemoryImport} from "./export-validation.js";
 import type { MemoryItem, MemoryObservationInput, MemoryObservationStore, MemoryObservationUpdate, MemoryContextOptions, MemoryExport, MemoryRelation, MemoryRelationInput, MemorySessionState, MemorySessionSummary, MemorySearchOptions, MemorySearchPreview, MemorySearchPreviewOptions, MemorySessionRegistry, MemoryStore } from "./types.js";
 
@@ -274,13 +275,19 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
     .run(item.id,item.projectId,item.sessionId,item.kind,item.topic??null,content,item.createdAt);
   });
  }
- addObservation(item:MemoryObservationInput):string{
+ addObservation(item:MemoryObservationInput):string{return this.#addObservation(item).id;}
+ createCuratedObservation(item:MemoryObservationInput):{id:string;created:boolean}{
+  if(item.scope!=="project"||item.toolName!=="asen_memory_save"||!normalizeTopicKey(item.topic??""))
+   throw new Error("Ámbito o tema de memoria no válido.");
+  return this.#addObservation(item,true);
+ }
+ #addObservation(item:MemoryObservationInput,explicit=false):{id:string;created:boolean}{
   this.#requireIdentity(item.projectId,item.sessionId);
   const title=stripPrivateTags(redactSecrets(item.title));
   if(!title.trim())throw new Error("Memory observation title is required");
   const content=prepareStoredContent(item.content);
   if(!content.trim())throw new Error("Memory observation content is required");
-  let id:string=randomUUID();
+  let id:string=randomUUID(),created=false;
   const scope=normalizeScope(item.scope),topicKey=normalizeTopicKey(item.topic??"");
   const normalizedHash=hashNormalizedContent(content);
   const now=new Date().toISOString();
@@ -289,10 +296,15 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    if(!session||session.project_id!==item.projectId)throw new Error("Memory session identity conflict");
    if(session.status!=="live")throw new Error("Memory session is ended");
    if(topicKey){
-    const existing=this.#db.prepare(`SELECT id FROM memory WHERE topic_key=? AND project_id=? AND scope=? AND deleted_at IS NULL
-     ORDER BY updated_at DESC,created_at DESC LIMIT 1`).get(topicKey,item.projectId,scope) as {id:string}|undefined;
+    const rows=this.#db.prepare(`SELECT ${explicit?"id,kind,title,content":"id"} FROM memory WHERE topic_key=? AND project_id=? AND scope=? AND deleted_at IS NULL
+     ORDER BY updated_at DESC,created_at DESC LIMIT ${explicit?2:1}`).all(topicKey,item.projectId,scope) as Array<{id:string;kind?:string;title?:string;content?:string}>;
+    const existing=rows[0];
     if(existing){
      id=existing.id;
+     if(explicit){
+      if(rows.length===1&&existing.kind===item.kind&&existing.title===title&&existing.content===content)return;
+      throw new Error("El tema ya existe o es ambiguo. Busca y abre la nota vigente antes de revisarla.");
+     }
      this.#db.prepare(`UPDATE memory SET session_id=?,kind=?,topic=?,content=?,title=?,tool_name=?,topic_key=?,normalized_hash=?,
       revision_count=revision_count+1,last_seen_at=?,updated_at=? WHERE id=?`)
       .run(item.sessionId,item.kind,item.topic??null,content,title,item.toolName??null,topicKey,normalizedHash,now,now,id);
@@ -303,6 +315,7 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
     AND datetime(created_at)>=datetime('now',?) ORDER BY created_at DESC LIMIT 1`)
     .get(normalizedHash,item.projectId,scope,item.kind,title,dedupeWindowExpression(this.#dedupeWindowMs)) as {id:string}|undefined;
    if(duplicate){
+    if(explicit)throw new Error("Hay una nota equivalente con otro tema. Busca antes de guardar.");
     id=duplicate.id;
     this.#db.prepare("UPDATE memory SET duplicate_count=duplicate_count+1,last_seen_at=?,updated_at=? WHERE id=?").run(now,now,id);
     return;
@@ -310,8 +323,25 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    this.#db.prepare(`INSERT INTO memory(id,project_id,session_id,kind,topic,content,created_at,title,tool_name,scope,topic_key,normalized_hash,revision_count,duplicate_count,last_seen_at,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,1,?,?)`)
     .run(id,item.projectId,item.sessionId,item.kind,item.topic??null,content,now,title,item.toolName??null,scope,topicKey||null,normalizedHash,now,now);
+   created=true;
   });
-  return id;
+  return {id,created};
+ }
+ reviseCuratedObservation(projectId:string,sessionId:string,id:string,expected:string,content:string):boolean{
+  this.#requireIdentity(projectId,sessionId);
+  const next=prepareStoredContent(content);
+  if(!parseCuratedNote(next)||next!==content||likelyMemoryCredential(next)||redactSecrets(next)!==next)
+   throw new Error("Revisión con formato o contenido no válido.");
+  return this.#transaction(()=>{
+   const actor=this.#db.prepare("SELECT 1 FROM memory_sessions WHERE project_id=? AND session_id=? AND status='live'").get(projectId,sessionId);
+   const item=this.get(id);
+   if(!actor||!item||item.projectId!==projectId||item.scope!=="project"||item.toolName!=="asen_memory_save"||
+    !parseCuratedNote(item.content)||curatedRevision(item)!==expected)throw new Error("La revisión exige una lectura vigente de la nota.");
+   if(item.content===next)return false;
+   this.#db.prepare("UPDATE memory SET content=?,normalized_hash=?,revision_count=revision_count+1,updated_at=? WHERE id=?")
+    .run(next,hashNormalizedContent(next),new Date().toISOString(),id);
+   return true;
+  });
  }
  updateObservation(input:MemoryObservationUpdate):MemoryItem{
   if(!input.expectedProject.trim())throw new Error("Expected memory project must be nonblank");
