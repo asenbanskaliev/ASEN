@@ -18,22 +18,24 @@ function boundedPaths(value:readonly string[],label:string):string[]{
  if(new Set(paths).size!==paths.length)throw new Error(`${label} contains duplicate paths`);
  return paths;
 }
-function statusPaths(root:string):string[]{
+function recoveryStatus(root:string):{paths:string[];hasUnmergedPaths:boolean}{
  const raw=execFileSync("git",["-C",root,"status","--porcelain=v1","-z","--untracked-files=all"],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
  const rows=raw.split("\0"),paths:string[]=[];
+ let hasUnmergedPaths=false;
  for(let index=0;index<rows.length;index++){
   const row=rows[index]!;if(!row)continue;
   if(row.length<4||row[2]!==" ")throw new Error("Git returned malformed recovery status");
+  if(/^(?:DD|AU|UD|UA|DU|AA|UU)$/u.test(row.slice(0,2)))hasUnmergedPaths=true;
   paths.push(row.slice(3));
   if(/[RC]/u.test(row.slice(0,2))){const source=rows[++index];if(!source)throw new Error("Git returned incomplete recovery rename status");paths.push(source);}
  }
- return [...new Set(paths)].sort();
+ return {paths:[...new Set(paths)].sort(),hasUnmergedPaths};
 }
 
 /**
  * Reconciles an interrupted authorized write without executing or replaying it.
  * Exact expected bytes prove completion; a clean tree proves only that a new
- * authorization is needed; every partial, stale or out-of-scope result remains
+ * authorization is needed; every conflicted, partial, stale or out-of-scope result remains
  * uncertain and blocked.
  */
 export function reconcileInterruptedAuthorizedWrite(input:{
@@ -54,9 +56,12 @@ export function reconcileInterruptedAuthorizedWrite(input:{
  if(!entry||entry.state!=="interrupted"||entry.projectId!==root||entry.expectedHead!==expectedHead||!entry.allowedPaths||[...entry.allowedPaths].sort().join("\0")!==[...allowed].sort().join("\0"))throw new Error("Interrupted write does not match its durable authorization");
  // A corrupt or unreadable Git index is not proof of a clean worktree.
  // Recovery must quarantine the operation rather than throw or infer a retry.
- let observed:string[];
- try{observed=statusPaths(root);}
+ let status:ReturnType<typeof recoveryStatus>;
+ try{status=recoveryStatus(root);}
  catch{return Object.freeze({state:"uncertain",action:"manual-reconciliation-required",observedPaths:Object.freeze([]),reason:"Git recovery status is unavailable or malformed"});}
+ const observed=status.paths;
+ // A matching worktree file is not proof while Git still has unmerged stages.
+ if(status.hasUnmergedPaths)return Object.freeze({state:"uncertain",action:"manual-reconciliation-required",observedPaths:Object.freeze(observed),reason:"Git index contains unresolved conflicts"});
  let head:string;try{head=execFileSync("git",["-C",root,"rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();}catch{return Object.freeze({state:"uncertain",action:"manual-reconciliation-required",observedPaths:Object.freeze(observed),reason:"Git candidate identity is unavailable"});}
  if(head!==expectedHead)return Object.freeze({state:"uncertain",action:"manual-reconciliation-required",observedPaths:Object.freeze(observed),reason:"Candidate HEAD changed after interruption"});
  if(observed.length===0)return Object.freeze({state:"pending",action:"fresh-authorization-required",observedPaths:Object.freeze([]),reason:"No authorized output is present; the interrupted grant is never reused"});

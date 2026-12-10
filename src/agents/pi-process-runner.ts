@@ -1032,6 +1032,12 @@ export class PiProcessRunner implements AgentRunner{
       const envelope=responses[0];
       if(envelope.success!==true)return finish({id:request.id,ok:false,output:"pi correlated response failed"});
       if(settlementRequired&&!finalAgentSettled)return finish({id:request.id,ok:false,output:`pi child exited before final agent_settled${rpcFailure?` (${rpcFailure})`:""}`});
+      // El ACK sólo confirma recepción. En un Explorer de plan, no
+      // convertir una salida limpia sin fin de turno en evidencia duradera.
+      // Se conserva el cierre legacy sin agent_settled para Pi 1.2.
+      if(!settlementRequired&&request.role==="explorer"&&request.expectedPhase==="explore"&&
+         (!strictMessageEnd||!strictAgentEnd))
+       return finish({id:request.id,ok:false,output:"pi planned Explorer exited without a completed assistant turn"});
       // Sin fallback ni cierre estricto, el código de salida 0 de Pi no
       // convierte un mensaje terminal del proveedor con error en éxito.
       if(!settlementRequired&&lastAssistantFailure)

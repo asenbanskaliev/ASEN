@@ -128,3 +128,27 @@ test("el resumen conserva evidencia parcial, pendiente o contradictoria sin asig
  assert.match(text,/Resumen: 0\/5 controles superados · En curso: 1 · Sin evidencia: 3 · Contradictorios: 1/u);
  assert.doesNotMatch(text,/Cancelados|Bloqueados/u);
 });
+
+test("cinco controles verdes no ocultan una revisión actual que pide cambios",()=>{
+ const record=buildCandidateHandoff(packet(passed(),[
+  bot(201,sha,"APPROVED"),bot(202,sha,"CHANGES_REQUESTED"),bot(203,old,"APPROVED"),
+ ]));
+ assert.deepEqual(record.controls.map(c=>c.state),Array(5).fill("passed"));
+ assert.equal(record.review.kind,"CHANGES_REQUESTED");
+ assert.match(record.next,/Resolver los cambios solicitados/u);
+ const text=formatCandidateHandoff(record);
+ assert.match(text,/CodeRabbit: cambios solicitados/u);
+ assert.match(text,/#pullrequestreview-202/u);
+ assert.equal(record.acceptance,"not-evaluated");
+ assert.equal(record.automaticMerge,false);
+ assert.equal(record.globalFull,false);
+});
+test("la revisión de otro SHA no bloquea el actual y una aprobación no lo acepta",()=>{
+ const record=buildCandidateHandoff(packet(passed(),[
+  bot(201,sha,"APPROVED"),bot(202,old,"CHANGES_REQUESTED"),
+ ]));
+ assert.doesNotMatch(record.next,/cambios solicitados/u);
+ assert.match(formatCandidateHandoff(record),/aprobación observada.*no equivale a aceptación/u);
+ assert.equal(record.acceptance,"not-evaluated");
+ assert.equal(record.globalFull,false);
+});

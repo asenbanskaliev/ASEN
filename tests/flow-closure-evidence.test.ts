@@ -93,6 +93,20 @@ test("17 rechaza conflictos, permisos, ejecuciones sin solape y revisión incomp
  for(const candidate of rejected)
   assert.equal(inspectFlow17(sha,candidate).status,"blocked");
 });
+test("17 bloquea pruebas parciales u omitidas aunque los escritores y revisores tengan recibos",()=>{
+ const ok=flow(),[a,b]=ok.writers;
+ assert.ok(a&&b);
+ const {joinedTestsPassed:_omittedJoined,...omitted}=ok;
+ const {testsPassed:_omittedWorkerTests,...workerOmitted}=a;
+ for(const proof of [
+  {...ok,joinedTestsPassed:false},omitted as FlowEndToEndWitness,
+  {...ok,writers:[{...a,testsPassed:false},b]},
+  {...ok,writers:[workerOmitted as FlowEndToEndWitness["writers"][number],b]},
+ ] as const){
+  const result=inspectFlow17(sha,proof);
+  assert.equal(result.status,"blocked");assert.equal(result.accepted,false);assert.equal(result.globalFull,false);
+ }
+});
 test("17 bloquea identidades de revisión desconocidas, duplicadas o del propio Writer",()=>{
  const ok=flow(),a=ok.writers[0]!,b=ok.writers[1]!;
  for(const [modelA,modelB] of [

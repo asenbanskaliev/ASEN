@@ -82,6 +82,7 @@ export function buildCandidateHandoff({pr,runs,reviews,observedAt,source="snapsh
  const partial=unavailable.length>0||runs.total_count>runs.workflow_runs.length||reviews.length===100||ignored.unverified>0;
  const next=candidate.prState==="closed"?"Revisar el estado de la PR antes de continuar.":
   rows.some(row=>row.state==="failed"||row.state==="conflict")?"Abrir la ejecución fallida o contradictoria y comprobar su diagnóstico.":
+  review.kind==="CHANGES_REQUESTED"?"Resolver los cambios solicitados en la revisión del SHA actual antes de considerar el cierre.":
   partial?"Completar el listado antes de evaluar lo que falta.":
   rows.some(row=>row.state==="pending")?"Esperar los controles en curso; no duplicarlos.":
   rows.some(row=>row.state!=="passed")?"Comprobar por qué faltan controles concluyentes del mismo SHA.":
@@ -127,6 +128,7 @@ export async function collectCandidateHandoff(number,{request=fetch,now=()=>new 
 
 export function formatCandidateHandoff(report){
  const {candidate,observation,controls,review,ignored}=report;
+ const reviewLabel=review.kind==="CHANGES_REQUESTED"?"cambios solicitados":review.kind==="APPROVED"?"aprobación observada":"comentario observado";
  const counts=new Map();
  for(const row of controls){
   const reason=row.reason??row.state;
@@ -145,7 +147,7 @@ export function formatCandidateHandoff(report){
   ...controls.map(row=>"| "+row.gate+" ("+row.coverage+") | "+stateNames[row.reason??row.state]+" | "+
    (row.run?"[Intento "+row.run.attempt+"]("+row.run.url+")":"Sin enlace vigente")+" |"),
   "",
-  review.url?"- CodeRabbit: [observación del SHA actual]("+review.url+"); no equivale a aceptación.":review.state==="unavailable"?"- CodeRabbit: no se pudo consultar la lista de revisiones.":"- CodeRabbit: no se observó revisión del SHA actual en el listado.",
+  review.url?"- CodeRabbit: "+reviewLabel+"; [revisión del SHA actual]("+review.url+"); no equivale a aceptación.":review.state==="unavailable"?"- CodeRabbit: no se pudo consultar la lista de revisiones.":"- CodeRabbit: no se observó revisión del SHA actual en el listado.",
   "- Ejecuciones descartadas: "+ignored.otherCandidate+" de otro SHA, "+ignored.wrongSource+" de otro ámbito, "+ignored.unverified+" incompletas.",
   "- Siguiente paso: "+report.next,"",
  ].join("\n");

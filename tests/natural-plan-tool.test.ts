@@ -1,6 +1,7 @@
+import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {registerAsenPlanRequestTool,ASEN_PLAN_REQUEST_TOOL} from "../src/runtime/lifecycle/natural-plan-tool.js";
@@ -375,4 +376,48 @@ test("El plan natural conserva el contexto vivo y transmite la cancelación orig
  controller.abort();
  await assert.rejects(()=>tool.execute("call",request(),controller.signal,undefined,context),/Planificación cancelada/u);
  assert.equal(calls,1);
+});
+
+test("una invocación repetida no demuestra progreso; un candidato nuevo sí",async()=>{
+ const directory=await mkdtemp(path.join(os.tmpdir(),"asen-replan-fixture-"));
+ try{
+  const git=(...args:string[])=>execFileSync("git",["-C",directory,...args],{stdio:"pipe"});
+  git("init","-q");
+  const commit=(message:string)=>git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","-c","commit.gpgsign=false","commit","-q","--allow-empty","-m",message);
+  await writeFile(path.join(directory,"form.ts"),"export const revision = 1;\n");
+  git("add","form.ts");
+  commit("Candidato uno");
+  const tools=new Map<string,any>(),todos=await SessionTodoStore.open(path.join(directory,"todos.json"));
+  createAsenExtension({enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,todoStoreFactory:async()=>todos})({registerCommand(){},registerTool(tool:any){tools.set(tool.name,tool);},on(){}});
+  const tool=tools.get(ASEN_PLAN_REQUEST_TOOL);
+  const scope={sessionId:"replan-fixture",projectId:directory};
+  let userEntry="turn-one",branchAvailable=true;
+  const context={cwd:directory,sessionManager:{getSessionId:()=>scope.sessionId,getBranch:()=>{if(!branchAvailable)throw new Error("Host sin historial de rama");return [{type:"message",id:userEntry,message:{role:"user"}}];}},ui:{notify(){}}};
+  const facts={...request(),scope:{kind:"known",expectedPaths:["src/form.ts","src/model.ts","src/control.ts","tests/form.test.ts"]},review:{kind:"dual_explicit",estimatedMinutes:5}};
+  const run=(call:string)=>tool.execute(call,facts,undefined,undefined,context);
+  const first=await run("one"), repeated=await run("two");
+  assert.equal(first.details.persistence.status,"saved");
+  assert.equal(repeated.details.execution.started,false);
+  assert.equal(repeated.details.persistence.status,"already-planned");
+  assert.equal(repeated.details.executablePlan,undefined);
+  assert.match(repeated.content[0].text,/Continúa con el plan existente/u);
+  const repeatedCount=(await todos.list(scope)).length;
+  await writeFile(path.join(directory,"form.ts"),"export const revision = 2;\n");
+  git("add","form.ts");
+  commit("Candidato dos");
+  const fresh=await run("three"),all=await todos.list(scope);
+  assert.equal(fresh.details.persistence.status,"saved");
+  assert.equal(fresh.details.execution.authorized,false);
+  assert.equal(new Set(all.map(row=>row.plan?.candidate?.revision).filter(Boolean)).size,2);
+  assert.equal(repeatedCount,3,"No deben materializarse dos DAG iguales de tres nodos cada uno");
+  userEntry="turn-two";
+  const askedAgain=await run("four");
+  assert.equal(askedAgain.details.persistence.status,"saved");
+  assert.equal((await todos.list(scope)).length,9);
+  branchAvailable=false;
+  const withoutBranch=await run("five");
+  assert.equal(withoutBranch.details.persistence.status,"saved");
+  assert.equal(withoutBranch.details.execution.authorized,false);
+  assert.equal((await todos.list(scope)).length,12);
+ }finally{await rm(directory,{recursive:true,force:true});}
 });
