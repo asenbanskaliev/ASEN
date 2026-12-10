@@ -268,12 +268,13 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      ["nocturno-profiles-session-settings","nocturno-profiles-session-settings",version],
      ["nocturno-panel-raton","nocturno-panel-profiles","mouse","mouse"],
      ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"],
-     ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"]
+     ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"],
+     ["nocturno-pie-en-panel","nocturno-footer-panel"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");
      try{
-      const raw=execFileSync(process.execPath,[script,host,arg],{
+      const raw=execFileSync(process.execPath,[script,host,...(arg===undefined?[]:[arg])],{
        stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
        env:{...process.env,ASEN_EXPECTED_SHA:candidate}
       });

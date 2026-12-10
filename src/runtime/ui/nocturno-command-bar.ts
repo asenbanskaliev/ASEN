@@ -29,6 +29,11 @@ interface Part{
  readonly role:Role;
 }
 const separator=" · ";
+const groupSeparator=" │ ";
+const group=(order:number):number=>order<=3?0:order<=7?1:2;
+// Símbolos de una celda en Pi, sin emoji, fuentes de iconos ni dependencia de color.
+const glyphs=new Map<number,string>([[1,"◆"],[3,"↳"],[4,"◈"],[8,"◔"],[5,"↪"]]);
+const glyphOrder=[4,8,3,1,5] as const;
 const separatorWidth=visibleWidth(separator);
 
 function clean(value:string|null|undefined):string{
@@ -86,7 +91,7 @@ export function renderNocturnoCommandBar(
  else if(mode==="auto")add(0,5,"Auto","Modo Auto","warning");
  const project=clean(facts.project).split(/[\\/]+/u).filter(Boolean).at(-1);
  const brandIsProject=project?.toLowerCase()==="asen";
- add(1,brandIsProject?2:6,"ASEN","π ASEN","accent");
+ add(1,brandIsProject?2:6,"ASEN",undefined,"accent");
  if(project&&!brandIsProject)add(2,2,bounded(project,13),bounded(project,24),"accent");
 
  const branch=clean(facts.changes?.branch);
@@ -108,7 +113,7 @@ export function renderNocturnoCommandBar(
   // coincidan. Antes que mostrar la misma identidad, señalar la diferencia.
   add(5,3,"Resp. "+(responseShort===chosenShort?"distinta":responseShort),
    "Respuesta "+(responseFull===chosenFull||responseFull===chosenShort?"distinta":responseFull));
- }else if(!response&&width>=105)add(5,10,"Resp. ?","Respuesta ?","muted");
+ }else if(!response&&!chosen&&width>=105)add(5,10,"Resp. ?","Respuesta ?","muted");
  // La igualdad observada no repite el mismo modelo. Un esfuerzo sólo se dibuja
  // si el anfitrión lo ha verificado; no se traduce un null a «off».
  const effort=clean(host?.effectiveThinking);
@@ -134,14 +139,15 @@ export function renderNocturnoCommandBar(
  // La ventana de contexto no representa el consumo de la cuenta.
 
  const candidates=[...parts].sort((a,b)=>a.priority-b.priority||a.order-b.order);
- const taken:{part:Part;text:string}[]=[];
+ const taken:{part:Part;text:string;glyph?:string}[]=[];
  let remaining=width;
- for(const part of candidates){
+ const admit=(part:Part):void=>{
   const extra=taken.length?separatorWidth:0,size=visibleWidth(part.short);
-  if(size+extra>remaining)continue;
+  if(size+extra>remaining)return;
   taken.push({part,text:part.short});
   remaining-=size+extra;
- }
+ };
+ for(const part of candidates)if(part.priority<7)admit(part);
  // Si ni la versión corta de una señal crítica entra, la señal no se
  // sustituye por una métrica menor; el prefijo visible sigue avisando.
  const first=candidates[0]!;
@@ -150,18 +156,35 @@ export function renderNocturnoCommandBar(
   taken.splice(0,taken.length,{part:first,text:fallback});
   remaining=0;
  }
+ // Los pictogramas acompañan etiquetas, nunca sustituyen texto ni
+ // expulsan datos, y ceden el sitio en terminales estrechas.
+ if(width>=50)for(const order of glyphOrder){
+  const item=taken.find(row=>row.part.order===order);
+  const glyph=glyphs.get(order);
+  if(!item||!glyph||item.text.startsWith("!"))continue;
+  const extra=visibleWidth(glyph)+1;
+  if(extra<=remaining){item.glyph=glyph;remaining-=extra;}
+ }
+
+ if(remaining>0)for(const part of candidates)if(part.priority>=7)admit(part);
  for(const item of taken){
   const extra=visibleWidth(item.part.full)-visibleWidth(item.text);
   if(extra<=remaining){item.text=item.part.full;remaining-=extra;}
  }
 
+
  taken.sort((a,b)=>a.part.order-b.part.order);
  const theme=options.theme;
- const rendered=taken.map(({part,text})=>{
-  if(!theme)return text;
+ const rendered=taken.map(({part,text,glyph},index)=>{
+  const prior=taken[index-1];
+  const delimiter=!prior?"":group(prior.part.order)===group(part.order)?separator:groupSeparator;
+  const divider=theme?theme.fg(delimiter===groupSeparator?"dim":"muted",delimiter):delimiter;
+  const sign=glyph?glyph+" ":"";
+  if(!theme)return delimiter+sign+text;
   const tinted=theme.fg(part.role,text);
-  return part.role==="accent"||part.role==="error"?theme.bold(tinted):tinted;
- }).join(theme?theme.fg("muted",separator):separator);
+  const icon=sign?theme.fg(part.role==="muted"?"muted":"accent",sign):"";
+  return divider+icon+(part.role==="accent"||part.role==="error"?theme.bold(tinted):tinted);
+ }).join("");
  // A partir de aquí sólo se aplican secuencias propias de Theme; no se
  // truncan escapes ni se mezclan los estilos con datos de repositorio.
  return theme?.bg&&options.surface==="tinted"

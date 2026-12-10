@@ -3,10 +3,12 @@
  * La API interna es experimental: si no está disponible, no se modifica Pi.
  * Jamás ejecuta tareas, concede permisos ni inventa datos de modelos.
  */
-import {ScrollView,getKeybindings,type KeybindingsManager,type Component,type TUI,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
+import {ScrollView,getKeybindings,visibleWidth,type KeybindingsManager,type Component,type TUI,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import {ASEN_PANEL_SECTIONS,projectAsenEditorialRail,type AsenPanelSection,type AsenPanelSnapshot,type EditorialRailRow} from "./ide-panel.js";
-import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
+import {truncateForTerminal} from "../responsive-layout.js";
+import {layoutNocturnoPanelHeading,nocturnoSessionMarker,renderNocturnoPanelPath} from "./nocturno-panel-style.js";
+import {renderNocturnoSessionRail,type NocturnoSessionFacts} from "./nocturno-session-panel.js";
 import type {T11Surface} from "./t11-chrome-settings.js";
 import type {AsenAppearancePreset} from "./t11-appearance.js";
 import type {T11Position,T11Density} from "./t11-layout-settings.js";
@@ -39,7 +41,8 @@ export function installAsenNativeRail(
  readPreset:()=>AsenAppearancePreset=()=>"neutral",
  readPosition:()=>T11Position=()=>"auto",readDensity:()=>T11Density=()=>"comfortable",
  keybindings:Pick<KeybindingsManager,"matches">=getKeybindings(),
- readSurface:()=>T11Surface=()=>"transparent"
+ readSurface:()=>T11Surface=()=>"transparent",
+ readSession:()=>NocturnoSessionFacts|undefined=()=>undefined
 ):AsenRailHandle{
  const host=tui as Host;
  let closed=false,originalRoot:Root|undefined,originalNode:(()=>LayoutNode)|undefined;
@@ -77,28 +80,36 @@ export function installAsenNativeRail(
     const line=" "+text;
     if(surface!=="tinted"||typeof theme.bg!=="function")return line;
     const widthCells=Math.max(1,Math.min(1000,Math.floor(width)));
-    return theme.bg("customMessageBg",line+" ".repeat(Math.max(0,widthCells-visibleWidth(line))));
+    const padding=" ".repeat(Math.max(0,widthCells-visibleWidth(line)));
+    // El tramo de relleno tiene su propio fondo: un reset de estilos en
+    // una celda de texto no puede dejar en escalera la superficie derecha.
+    return theme.bg("customMessageBg",line)+(padding?theme.bg("customMessageBg",padding):"");
    };
    const paintFact=(fact:EditorialRailRow)=>paintRow(theme.fg(fact.tone,truncateForTerminal("  "+fact.text,cols)));
    if(density==="comfortable")rows.push(paintRow(""));
    for(const group of editorial){
     const collapsed=folded.has(group.section);
     const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&group.section===sections[selected];
-    const title=(highlighted?"> ":"")+(collapsed?"▸ ":"▾ ")+group.section;
-    const titleWidth=visibleWidth(title);
-    // Fijar primero el título (también es el área interactiva) y alinear
-    // el contador como una segunda columna, sin truncar escapes de Theme.
-    const available=Math.max(0,cols-titleWidth-1);
-    const summary=available?truncateForTerminal(group.summary.text,available):"";
-    const gap=Math.max(0,cols-titleWidth-visibleWidth(summary));
+    const heading=layoutNocturnoPanelHeading({section:group.section,summary:group.summary.text,width:cols,
+     folded:collapsed,...(highlighted?{leading:"> "}:{})});
     if(group.section==="CHANGES"&&density==="comfortable")rows.push(paintRow(""));
     renderedHeadings.set(rows.length,group.section);
-    rows.push(paintRow(theme.fg("accent",theme.bold(title))+(summary?" ".repeat(gap)+theme.fg(group.summary.tone,summary):"")));
+    rows.push(paintRow(theme.fg("accent",theme.bold(heading.title))+
+     (heading.icon?theme.fg("muted",heading.icon):"")+heading.gap+
+     (heading.summary?theme.fg(group.summary.tone,heading.summary):"")));
     if(collapsed||density==="minimal")continue;
     const limit=density==="comfortable"?4:2;
     const shown=group.rows.length>limit?limit-1:limit;
     for(const fact of group.rows.slice(0,shown))rows.push(paintFact(fact));
     if(group.rows.length>shown)rows.push(paintFact({text:"… "+(group.rows.length-shown)+" más",tone:"muted"}));
+   }
+   const session=readSession();
+   if(session){
+    if(density==="comfortable")rows.push(paintRow(""));
+    const heading=renderNocturnoSessionRail(session,cols,true)[0]!;
+    const icon=nocturnoSessionMarker(cols,visibleWidth(heading));
+    rows.push(paintRow(theme.fg("accent",theme.bold(heading))+(icon?theme.fg("muted",icon):"")));
+    if(density!=="minimal")rows.push(paintRow(theme.fg("muted",renderNocturnoPanelPath(session.project,cols))));
    }
    return rows;
   },

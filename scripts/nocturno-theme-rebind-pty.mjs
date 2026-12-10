@@ -62,7 +62,7 @@ export default function(pi){
  function record(ctx,phase){
   appendFileSync(${JSON.stringify(observed)},JSON.stringify({
    phase,reason,theme:ctx.ui.theme.name,accent:ctx.ui.theme.fg("accent","sonda"),
-   preference:pi.getSettings().theme??null,calls
+   preference:pi.getSettings().theme??null,calls,composer:typeof ctx.ui.getEditorComponent()==="function"
   })+"\\n");
  }
  function deny(){calls++;throw Error("La prueba de Nocturno no admite modelos");}
@@ -74,6 +74,10 @@ export default function(pi){
   timer=setInterval(()=>{if(existsSync(${JSON.stringify(shutdown)})){clearInterval(timer);ctx.shutdown();}},60);
  });
  pi.on("session_shutdown",(_event,ctx)=>{clearInterval(timer);record(ctx,"cierre");});
+ pi.registerShortcut("f9",{description:"Observar borrador del fixture",handler:async(ctx)=>{
+  appendFileSync(${JSON.stringify(observed)},JSON.stringify({phase:"borrador",text:ctx.ui.getEditorText(),calls})+"\\n");
+  ctx.ui.setEditorText("");
+ }});
  pi.registerCommand("nocturno-prueba-leer",{handler:async(_args,ctx)=>record(ctx,"visible")});
  pi.registerCommand("nocturno-prueba-reabrir",{handler:async(_args,ctx)=>{await ctx.switchSession(${JSON.stringify(sessionFile)});}});
 }`);
@@ -99,6 +103,7 @@ export default function(pi){
    assert.equal(row.theme,scenario.expected,`${scenario.name}: se perdió el tema visible tras ${reason}`);
    assert.equal(row.preference,scenario.setting??null,"La sonda no debe observar una preferencia escrita");
    assert.equal(row.calls,0);
+   assert.equal(row.composer,scenario.expected==="ASEN-Nocturno",`Editor inesperado tras ${reason}`);
    if(scenario.expected==="ASEN-Nocturno")assert.ok(row.accent.includes("\u001b[38;2;169;184;255m"),row.accent);
   };
   await wait(()=>rows().some(row=>row.phase==="inicio"&&row.reason==="startup"),"No inició Pi");
@@ -110,6 +115,15 @@ export default function(pi){
   child.write("/nocturno-prueba-reabrir\r");
   await wait(()=>strip(screen).includes("Resumed session"),"Pi no completó la reapertura");
   await visible("resume");
+  child.resize(58,26);
+  child.write("\x1b[200~Borrador café 👩‍💻\nSegunda A B\x1b[201~");
+  await wait(()=>strip(screen).includes("Segunda A B"),"No se dibujó el borrador multilínea");
+  child.write("\x1b[D%");
+  child.write("\x1b[20~");
+  const draft=await wait(()=>rows().find(row=>row.phase==="borrador"),"Pi no entregó el borrador con su atajo");
+  assert.deepEqual(draft,{phase:"borrador",text:"Borrador café 👩‍💻\nSegunda A %B",calls:0});
+  assert.equal(strip(screen).includes("› Mensaje"),scenario.expected==="ASEN-Nocturno");
+
   assert.ok(Date.now()<stopAt,"La prueba PTY excedió su plazo total");
   await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill:stopOwnedChild},
    shutdownFile:shutdown,timeoutMs:Math.min(15_000,Math.max(1,stopAt-Date.now()))});
@@ -118,7 +132,8 @@ export default function(pi){
   assert.equal(final.theme,scenario.setting,"El tema se aplica sólo en memoria, no a settings.json");
   assert.equal(final.quietStartup,preference.quietStartup);
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
-   observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),modelCalls:0,result:"PASS"});
+   observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
+   draftWithUnicodeAndCursor:true,composerObserved:scenario.expected==="ASEN-Nocturno",modelCalls:0,result:"PASS"});
  }catch(error){
   exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
  }finally{

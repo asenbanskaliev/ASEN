@@ -90,6 +90,8 @@ try{
  if(mode==="mouse"){
   await wait(()=>frame.find("▾ TODOS")&&frame.find("▾ AGENTS"),
    "No aparecieron las secciones del lateral en el arranque fullscreen a 160 columnas");
+  await wait(()=>frame.find("▾ TODOS ≡")&&frame.find("▾ AGENTS ◇"),
+   "Los iconos del lateral no conservaron los títulos visibles");
   events.push("lateral-visible-a-160");
   const shrunk=frame.mark();resize(105,42);
   await wait(()=>frame.find("[Panel]",shrunk)?.y>20&&!frame.find("▾ TODOS")&&!frame.find("▾ AGENTS"),
@@ -127,6 +129,7 @@ try{
   // Se conservan las comprobaciones de extremo a extremo: el clic SGR
   // abrió la hoja en el punto observado y los clics/rueda siguientes deben funcionar.
   if(process.platform!=="win32")assert.equal(sgrNegotiationObserved,true,"Pi no activó informes de ratón SGR");
+  await wait(()=>frame.find("▾ TODOS ≡",openedFrame),"La hoja de 105 no dibujó la marca del título");
   events.push("hoja-acoplada-a-la-primera-fila");
   const x=point.x+3,y=point.y;
   send(0,x,y,"M");await delay(250);
@@ -167,6 +170,22 @@ try{
   await wait(()=>strip(screen.slice(closed)).includes("ASEN work panel closed (read-only)."),"Volver no cerró la hoja");
   child.write("3");await draft("borrador-ASEN23$");
   events.push("volver-clicable-restaura-foco-y-cursor");
+
+  const narrow=frame.mark();resize(42,14);
+  await wait(()=>frame.find("borrador-ASEN23$",narrow)?.y>7,"El borrador no sobrevivió al ancho mínimo");
+  const openedNarrow=frame.mark();child.write("\x1bw");
+  await wait(()=>{
+   const back=frame.find(returnLabel,openedNarrow);
+   const title=frame.find("Panel · TODOS",openedNarrow);
+   return title?.x===1&&title.y===1&&back?.y===1&&back.x+returnLabel.length-1===42&&
+    frame.find("▾ TODOS",openedNarrow)?.y===2;
+  },"La hoja de 42 columnas no conservó la cabecera, el título y Volver");
+  assert.doesNotMatch(frame.lines()[1]??"",/≡/u,"En ancho mínimo se retira la marca, no la etiqueta");
+  assert.ok(frame.find("borrador-ASEN23$")?.y>7,"El editor permanece visible bajo la hoja");
+  child.write("\x1b");
+  await wait(()=>!frame.find(returnLabel),"Escape no cerró la hoja mínima");
+  child.write("4");await draft("borrador-ASEN234$");
+  events.push("hoja-42x14-sin-iconos-y-escape-devuelve-editor");
  }
  assert.equal(readFileSync(profiles,"utf8"),bytes);
  events.push("perfil-global-intacto");

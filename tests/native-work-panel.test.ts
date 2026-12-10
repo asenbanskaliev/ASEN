@@ -489,8 +489,8 @@ test("T06/T07: lectura fallida retira tareas, revisiones y Git antiguos; la recu
  assert.match(before,/3 needs review/u);
  await panel.refreshNow();
  const missing=panel.render(120).join("\n");
- assert.match(missing,/TODOS\s+unavailable/u);
- assert.match(missing,/REVIEW\s+unverified/u);
+ assert.match(missing,/TODOS(?: ≡)?\s+unavailable/u);
+ assert.match(missing,/REVIEW(?: ◎)?\s+unverified/u);
  assert.match(missing,/Actividad no disponible/u);
  assert.match(missing,/Inventario sin observar/u);
  assert.doesNotMatch(missing,/No work in this session|rama-obsoleta|3 needs review|Tarea anterior|Consentimiento pendiente/iu);

@@ -297,9 +297,9 @@ test("T11: sin observación viva, el lateral indica indisponibilidad en vez de c
  const scroll=(f.root[NODE] as ()=>any)().entries[1].component;
  const content=scroll[NODE]().component;
  const rows=content.render(50).join("\n");
- assert.match(rows,/TODOS +tareas \?/);
- assert.match(rows,/JOBS +procesos \?/);
- assert.match(rows,/AGENTS +local \? · hijos \?/);
+ assert.match(rows,/TODOS(?: ≡)? +tareas \?/);
+ assert.match(rows,/JOBS(?: ⌁)? +procesos \?/);
+ assert.match(rows,/AGENTS(?: ◇)? +local \? · hijos \?/);
  assert.match(rows,/Actividad no disponible/);
  assert.doesNotMatch(rows,/No tasks in this session|No owned jobs|No agents|0 running/);
  h.dispose();
@@ -316,14 +316,14 @@ test("T11: el lateral derecho muestra actividad no disponible tras error y se re
  assert.match(content.render(50).join("\n"),/1 por revisar/u);
  current=unavailableT11RailSnapshot();rail.refresh();
  const unknown=content.render(50).join("\n");
- assert.match(unknown,/TODOS +tareas \?/u);
- assert.match(unknown,/REVIEW +Sin verificar/u);
+ assert.match(unknown,/TODOS(?: ≡)? +tareas \?/u);
+ assert.match(unknown,/REVIEW(?: ◎)? +Sin verificar/u);
  assert.match(unknown,/Actividad no disponible/u);
  assert.doesNotMatch(unknown,/Tarea anterior|1 por revisar|0\/0/u);
  current={todos:[],agents:[],jobs:[],todosObserved:true,review:{pending:0}};
  rail.refresh();
  const fresh=content.render(50).join("\n");
- assert.match(fresh,/TODOS +0\/0/u);
+ assert.match(fresh,/TODOS(?: ≡)? +0\/0/u);
  assert.doesNotMatch(fresh,/Actividad no disponible|Tarea anterior/u);
  rail.dispose();
 });
@@ -335,7 +335,7 @@ test("Lateral editorial: seis títulos y contadores sin pies diagnósticos en re
  const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
  const rows=content.render(50) as string[];
  assert.equal(rows.filter(row=>row.trim()).length,6);
- assert.match(rows.join("\n"),/TODOS +0\/0[\s\S]*JOBS +0 activos[\s\S]*AGENTS +0 activos[\s\S]*CHANGES +Sin cambios/u);
+ assert.match(rows.join("\n"),/TODOS(?: ≡)? +0\/0[\s\S]*JOBS(?: ⌁)? +0 activos[\s\S]*AGENTS(?: ◇)? +0 activos[\s\S]*CHANGES(?: ±)? +Sin cambios/u);
  assert.doesNotMatch(rows.join("\n"),/\/asen-|Git state|Read-only|No (?:tasks|agents|owned jobs)/u);
  assert.ok(rows.every(row=>visibleWidth(row)<=50));
  rail.dispose();
@@ -347,8 +347,29 @@ test("Lateral editorial: un fallo de lectura degrada una vez sin repetir cifras 
  const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
  const text=content.render(50).join("\n");
  assert.equal((text.match(/hijos \?/gu)??[]).length,1);
- assert.match(text,/TODOS +0\/0 locales/u);
- assert.match(text,/AGENTS +0 local · hijos \?/u);
- assert.match(text,/REVIEW +Sin pendientes local/u);
+ assert.match(text,/TODOS(?: ≡)? +0\/0 locales/u);
+ assert.match(text,/AGENTS(?: ◇)? +0 local · hijos \?/u);
+ assert.match(text,/REVIEW(?: ◎)? +Sin pendientes local/u);
+ rail.dispose();
+});
+
+test("El bloque Sesión tintado reserva todas las celdas también con fg y bold ANSI",()=>{
+ const f=host(160);
+ const theme={
+  fg(_role:string,text:string){return "\x1b[38;2;169;184;255m"+text+"\x1b[39m";},
+  bold:(text:string)=>"\x1b[1m"+text+"\x1b[22m",
+  bg:(_role:string,text:string)=>"\x1b[48;2;23;28;40m"+text+"\x1b[49m",
+ } as never;
+ const rail=installAsenNativeRail(f.ui,theme,()=>snapshot,undefined,undefined,undefined,undefined,()=>"tinted",
+  ()=>({project:"/tmp/agenda/turno",branch:"demo"}));
+ const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const rows=(content.render(50) as string[]).filter(row=>row.includes("SESIÓN")||row.includes("Ruta"));
+ assert.equal(rows.length,2);
+ for(const row of rows){
+  assert.equal(visibleWidth(row),50,"medir escapes no debe comerse el relleno");
+  assert.match(row,/\x1b\[48;2;23;28;40m +\x1b\[49m$/u,"las celdas de relleno tienen fondo propio");
+ }
+ assert.match(rows[0]!,/SESIÓN · demo/u);
+ assert.match(rows[1]!,/Ruta …\/agenda\/turno/u);
  rail.dispose();
 });

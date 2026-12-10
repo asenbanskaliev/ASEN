@@ -52,6 +52,8 @@ test("Desconocido no es cero, no equivale a normal y no inventa la ejecución",(
  assert.doesNotMatch(line,/0|Rama|Perfil|Esfuerzo|Ventana|Coste|Auto|YOLO|Normal|compact\. desact\./iu);
  const same=projectHostStatus({model:{provider:"pi",id:"m"}},{role:"assistant",provider:"pi",responseModel:"m"});
  assert.doesNotMatch(renderNocturnoCommandBar({hostStatus:same},105),/Resp/u);
+ const selected=projectHostStatus({model:{provider:"pi",id:"m"}});
+ assert.doesNotMatch(renderNocturnoCommandBar({hostStatus:selected},160),/Resp/u);
  const noChoice=projectHostStatus({}, {role:"assistant",provider:"pi",responseModel:"m"});
  const observed=renderNocturnoCommandBar({hostStatus:noChoice},105);
  assert.match(observed,/Modelo \?.*Respuesta pi\/m/u);
@@ -105,4 +107,31 @@ test("Las abreviaturas de modelos distintos no se muestran como la misma identid
  const branchOnly=renderNocturnoCommandBar({changes:{branch:"dev"}},105);
  assert.match(branchOnly,/rama dev/u);
  assert.doesNotMatch(branchOnly,/±/u,"La rama observada no implica un número de cambios");
+});
+
+test("Iconos de una celda agrupan la barra sin volver imprescindibles los símbolos",()=>{
+ const wide=renderNocturnoCommandBar(facts,160);
+ for(const label of ["◆ ASEN","↳ rama dev","◈ Modelo pi/mini","◔ Contexto 19%"])assert.ok(wide.includes(label),wide);
+ assert.equal(wide.split(" │ ").length,3);
+ for(const width of [38,49]){
+  const narrow=renderNocturnoCommandBar(facts,width);
+  assert.doesNotMatch(narrow,/[◆↳◈◔↪]/u);
+  assert.match(narrow,/Mod(?:\.|elo) /u);
+  assert.match(narrow,/(?:Ctx|Contexto) 19%/u);
+  assert.ok(visibleWidth(narrow)<=width);
+ }
+});
+
+test("Al variar el ancho y la longitud no se pierde la advertencia ni se parte una fila",()=>{
+ let seed=0x6a5818;
+ for(let i=0;i<240;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  const width=1+((seed>>>8)%192);
+  const name="feature/"+"界👩‍💻é".repeat((seed&15)+1);
+  const line=renderNocturnoCommandBar({...facts,project:name,changes:{branch:name},permission:"super-yolo"},width);
+  assert.match(line,/^!/u);
+  assert.doesNotMatch(line,/\r|\n/u);
+  assert.ok(visibleWidth(line)<=width,`${width}: ${line}`);
+  if(width<50)assert.doesNotMatch(line,/[◆↳◈◔↪]/u);
+ }
 });

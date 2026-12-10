@@ -89,15 +89,17 @@ export default function(pi){
 
  if(frame){
   const assertBar=async(cols,after=0)=>{
-   const model=await wait(()=>frame.find("Modelo openai/gpt-4o",after)??frame.find("Modelo ope…/gp…4o",after),
+   const model=await wait(()=>frame.find("Modelo ",after),
     "No apareció el modelo elegido en la cabecera superior");
    const line=frame.lines()[model.y-1];
    assert.ok(model.y<=2,"La barra debe ir antes de la conversación");
    assert.match(line,/proyecto-demo/u);
+   if(cols===160)assert.match(line,/◈ Modelo .* │ /u,"El grupo de modelo debe llevar un icono y estar separado");
    assert.match(line,/rama demo/u);
    assert.match(line,/(?:Ctx|Contexto) 0%/u);
    assert.equal((line.match(/\brama\b/gu)??[]).length,1);
    assert.equal((line.match(/\bModelo\b/gu)??[]).length,1);
+   assert.match(line,/Modelo (?:openai|ope…)\/(?:gpt-4o|gp…4o)/u);
    assert.equal((line.match(/\b(?:Ctx|Contexto)\b/gu)??[]).length,1);
    const footer=frame.lines().slice(-3);
    assert.ok(footer.some(row=>row.includes("gpt-4o")),"Pi conserva su pie y modelo nativos");

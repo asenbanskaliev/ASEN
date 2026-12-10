@@ -1,3 +1,4 @@
+import {layoutNocturnoPanelHeading} from "./nocturno-panel-style.js";
 import {ASEN_PANEL_SECTIONS,renderAsenPanelSection,renderAsenPanelWithLayout,type AsenPanelSection,type AsenPanelSnapshot} from "./ide-panel.js";
 import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
 import type {Theme} from "@earendil-works/pi-coding-agent";
@@ -23,6 +24,7 @@ export interface NativePanelControls{
  readonly openChanges?:()=>void;
  /** Devuelve al host una consulta, sin abrir ni modificar configuraciones. */
  readonly openProfiles?:()=>void;
+ readonly openSession?:()=>void;
  readonly pointer?:boolean;
  readonly surface?:"transparent"|"tinted";
  readonly terminalRows:()=>number;
@@ -86,10 +88,10 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
  const collapsed=new Set<AsenPanelSection>();
  const sections=[...ASEN_PANEL_SECTIONS];
  const activeName=()=>sections[active]!;
- type Row={text:string;section?:AsenPanelSection;heading?:boolean};
+ type Row={text:string;section?:AsenPanelSection;heading?:ReturnType<typeof layoutNocturnoPanelHeading>};
  let displayedRows:Row[]=[];
  type Hit={from:number;to:number};
- let profileHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
+ let profileHit:Hit|undefined,sessionHit:Hit|undefined,closeHit:Hit|undefined,renderedWidth=0;
  // Fit plain text first. Theme escapes must never pass back through sanitization.
  const fitLine=(left:string,right:string,width:number)=>{
   const tail=visibleWidth(right)+2<width?right:"";
@@ -108,7 +110,8 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    const open=selectedOnly||!collapsed.has(section);
    const header=layout.lines[group.start]??section;
    const summary=header.split(" · ").slice(1).join(" · ");
-   rows.push({text:fitLine((section===activeName()?"> ":"  ")+(open?"▾ ":"▸ ")+section,summary,width),section,heading:true});
+   const heading=layoutNocturnoPanelHeading({section,summary,width,folded:!open,leading:section===activeName()?"> ":"  "});
+   rows.push({text:heading.title+heading.icon+heading.gap+heading.summary,section,heading});
    if(!selectedOnly&&section==="AGENTS"&&noWork&&!snapshot.agentFlowUnavailable)rows.push({text:"  No work in this session"});
    if(!open)continue;
    let source:readonly string[]=[];
@@ -127,7 +130,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   return rows;
  };
  const render=(width:number):string[]=>{
-  displayedRows=[];profileHit=undefined;closeHit=undefined;
+  displayedRows=[];profileHit=undefined;sessionHit=undefined;closeHit=undefined;
   const cols=Number.isFinite(width)?Math.max(1,Math.min(1000,Math.floor(width))):1;
   renderedWidth=cols;
   const requested=controls.availableRows?controls.availableRows():controls.terminalRows()*.9;
@@ -152,14 +155,16 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   // La única acción visible sigue siendo el retorno en geometrías extremas.
   if(cols<12){closeHit={from:0,to:closeWidth};return [paint(closeLabel,"accent",true)];}
   if(height<3)return [paint(titleLine("Panel"),"accent",true)];
-  const profilesLabel="[p Perfiles]";
-  const titleName=cols<34?"Panel":"Panel · "+activeName();
-  let title:string;
-  if(controls.openProfiles&&visibleWidth(titleName)+visibleWidth(profilesLabel)+visibleWidth(closeLabel)+4<=cols){
-   const text=titleName+"  "+profilesLabel,from=visibleWidth(titleName)+2;
-   profileHit={from,to:from+visibleWidth(profilesLabel)};
-   title=titleLine(text);
-  }else title=titleLine(titleName);
+  let titleText=cols<34?"Panel":"Panel · "+activeName();
+  const addButton=(label:string):Hit|undefined=>{
+   const from=visibleWidth(titleText)+2,to=from+visibleWidth(label);
+   if(to+closeWidth+2>cols)return undefined;
+   titleText+="  "+label;
+   return {from,to};
+  };
+  if(controls.openProfiles)profileHit=addButton("[p Perfiles]");
+  if(controls.openSession)sessionHit=addButton("[s Sesión]");
+  const title=titleLine(titleText);
   const content=rowsFor(Math.max(12,cols-2));
   const usable=height-2,max=Math.max(0,content.length-usable);
   if(revealActive){
@@ -171,8 +176,14 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   displayedRows=content.slice(scrollTop,scrollTop+usable);
   const visible=displayedRows.map(row=>{
    const focused=row.heading&&row.section===activeName();
+   if(row.heading&&controls.theme){
+    const theme=controls.theme,h=row.heading;
+    const styled=" "+theme.fg(focused?"accent":"text",theme.bold(h.title))+
+     (h.icon?theme.fg("muted",h.icon):"")+h.gap+(h.summary?theme.fg("muted",h.summary):"");
+    return controls.surface==="transparent"?styled:theme.bg("customMessageBg",styled+" ".repeat(Math.max(0,cols-1-visibleWidth(row.text))));
+   }
    const muted=/unknown|unavailable|unverified|No work/u.test(row.text);
-   return paint(" "+row.text,muted?"muted":focused?"accent":"text",row.heading);
+   return paint(" "+row.text,muted?"muted":focused?"accent":"text",!!row.heading);
   });
   const indicator=max>0?(scrollTop>0?"↑ ":"")+(scrollTop<max?"↓ "+(content.length-scrollTop-usable)+" more":"end")+" · ":"";
   const host=typeof controls.keybindings?.matches==="function";
@@ -191,6 +202,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   if(data==="q"||matches("tui.select.cancel","\u001b","\u0003")){close();return;}
   if(closeOnly)return;
   if(data==="p"&&controls.openProfiles){activationRequested=true;dispose();controls.openProfiles();return;}
+  if(data==="s"&&controls.openSession){activationRequested=true;dispose();controls.openSession();return;}
   if(data==="r"&&controls.refresh){void refreshNow();return;}
   if(data==="j"||matches("tui.select.down","\u001b[B")){scrollTop++;controls.requestRender();return;}
   if(data==="k"||matches("tui.select.up","\u001b[A")){scrollTop=Math.max(0,scrollTop-1);controls.requestRender();return;}
@@ -219,9 +231,10 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    controls.requestRender();return {handled:true};
   }
   if((event.type!=="press"&&event.type!=="click")||event.button!=="left")return undefined;
-  if(controls.openProfiles&&titleHit(profileHit)){
+  const action=titleHit(profileHit)?controls.openProfiles:titleHit(sessionHit)?controls.openSession:undefined;
+  if(action){
    // Pi sólo sintetiza el clic si la pulsación y liberación no arrastran.
-   if(event.type==="click"){activationRequested=true;dispose();controls.openProfiles();}
+   if(event.type==="click"){activationRequested=true;dispose();action();}
    return {handled:true,render:false};
   }
   // Sólo cabeceras realmente dibujadas, independientemente de scroll y plegado.
