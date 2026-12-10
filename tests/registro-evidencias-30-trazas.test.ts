@@ -7,9 +7,10 @@ const registryPath=new URL("../docs/registro-evidencias-30.md",import.meta.url);
 const matrix=readFileSync(matrixPath,"utf8"),registry=readFileSync(registryPath,"utf8");
 
 function section(text:string,heading:string){
- const marker="\n## "+heading+"\n",start=text.indexOf(marker);
+ const normalized=text.replace(/\r\n/gu,"\n");
+ const marker="\n## "+heading+"\n",start=normalized.indexOf(marker);
  assert.ok(start>=0,"No se encontró la sección "+heading);
- return text.slice(start+marker.length).split("\n## ")[0]??"";
+ return normalized.slice(start+marker.length).split("\n## ")[0]??"";
 }
 function ids(text:string){
  return [...text.matchAll(/^\|\s*((?:A)?\d{2})\s*\|/gmu)].map(row=>row[1]!);
@@ -41,6 +42,10 @@ function assertPilot(candidate:string){
 }
 test("el registro activo conserva exactamente los 18+12 objetivos de la matriz",()=>{
  assertCorrespondence(registry);
+ const crlf=(value:string)=>value.replace(/\r?\n/gu,"\r\n");
+ assert.deepEqual(ids(section(crlf(matrix),"18 objetivos originales")),expected.slice(0,18));
+ assert.deepEqual(ids(section(crlf(matrix),"12 puntos adicionales")).map(id=>"A"+id),expected.slice(18));
+ assertCorrespondence(crlf(registry));
  for(const changed of [
   registry.replace(/^\| 09 \|.*$/mu,""),
   registry.replace(/^\| 18 \|/mu,"| 17 |"),
@@ -49,6 +54,7 @@ test("el registro activo conserva exactamente los 18+12 objetivos de la matriz",
 });
 test("el piloto de trazabilidad enlaza la responsabilidad y el caso desde las filas existentes",()=>{
  assertPilot(registry);
+ assertPilot(registry.replace(/\r?\n/gu,"\r\n"));
  assert.throws(()=>assertPilot(registry.replace("[Frente B]","[Frente A]")),/Frente sin enlace en 13/u);
  assert.throws(()=>assertPilot(registry.replace("[Caso](../scripts/pi-support-matrix.mjs)","[Caso](../scripts/missing.mjs)")),/Caso sin enlace exacto en 18/u);
 });
