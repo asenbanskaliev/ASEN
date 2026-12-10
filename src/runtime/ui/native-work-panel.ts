@@ -107,7 +107,10 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   const head=truncateForTerminal(left,Math.max(1,width-visibleWidth(tail)-(tail?1:0)));
   return head+" ".repeat(Math.max(0,width-visibleWidth(head)-visibleWidth(tail)))+tail;
  };
- const rowsFor=(width:number):Row[]=>{
+ const navigationActions=["tui.select.cancel","tui.select.down","tui.select.up","tui.input.tab",
+  "tui.select.confirm","tui.editor.deleteCharBackward"] as const;
+ const ownsLetter=(letter:string)=>!navigationActions.some(action=>controls.keybindings?.matches(letter,action));
+ const rowsFor=(width:number,headingWidth:number):Row[]=>{
   const layout=renderAsenPanelWithLayout(snapshot,width,[...collapsed]);
   const trustedFlow=snapshot.agentFlowUnavailable?undefined:snapshot.agentFlow;
   const rows:Row[]=[];
@@ -119,7 +122,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    const open=selectedOnly||!collapsed.has(section);
    const header=layout.lines[group.start]??section;
    const summary=header.split(" · ").slice(1).join(" · ");
-   const heading=layoutNocturnoPanelHeading({section,summary,width,folded:!open,leading:section===activeName()?"> ":"  "});
+   const heading=layoutNocturnoPanelHeading({section,summary,width:Math.min(width,headingWidth),folded:!open,leading:section===activeName()?"> ":"  "});
    rows.push({text:heading.title+heading.icon+heading.gap+heading.summary,section,heading});
    if(!selectedOnly&&section==="AGENTS"&&noWork&&!snapshot.agentFlowUnavailable)rows.push({text:"  No work in this session"});
    if(!open)continue;
@@ -179,11 +182,11 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
    titleText+="  "+label;
    return {from,to};
   };
-  if(controls.openProfiles)profileHit=addButton("[p Perfiles]");
-  if(controls.openSession)sessionHit=addButton("[s Sesión]");
-  if(controls.editProfiles)editProfileHit=addButton("[e Editar perfiles]");
+  if(controls.openProfiles)profileHit=addButton(ownsLetter("p")?"[p Perfiles]":"[Perfiles]");
+  if(controls.openSession)sessionHit=addButton(ownsLetter("s")?"[s Sesión]":"[Sesión]");
+  if(controls.editProfiles)editProfileHit=addButton(ownsLetter("e")?"[e Editar perfiles]":"[Editar perfiles]");
   const title=titleLine(titleText);
-  const content=rowsFor(Math.max(12,cols-2));
+  const content=rowsFor(Math.max(12,cols-2),cols-1);
   const usable=height-2,max=Math.max(0,content.length-usable);
   if(revealActive){
    const index=content.findIndex(row=>row.heading&&row.section===activeName());
@@ -207,7 +210,7 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
   const bound=(key:Parameters<KeybindingsManager["matches"]>[1],value:string)=>controls.keybindings?.matches(value,key)??true;
   const scrollKeys=bound("tui.select.up","\u001b[A")&&bound("tui.select.down","\u001b[B")?"↑/↓ o j/k":"j/k";
   const hints=[scrollKeys+" desplazar",
-   ...(controls.refresh?["r refrescar"]:[]),
+   ...(controls.refresh&&ownsLetter("r")?["r refrescar"]:[]),
    ...(bound("tui.input.tab","\t")?["Tab: sección"]:[]),
    ...(cols>=60&&bound("tui.select.confirm","\r")?["Intro: detalle"]:[]),
    ...(cols>=60&&selectedOnly&&bound("tui.editor.deleteCharBackward","\u007f")?["Borrar: todos"]:[]),
@@ -223,10 +226,10 @@ export function createNativeWorkPanel(snapshot:AsenPanelSnapshot,controls:Native
     ?controls.keybindings.matches(data,action):fallback.includes(data);
   if(data==="q"||matches("tui.select.cancel","\u001b","\u0003")){close();return;}
   if(closeOnly)return;
-  if(data==="e"&&editProfileHit&&controls.editProfiles){activationRequested=true;dispose();controls.editProfiles();return;}
-  if(data==="p"&&controls.openProfiles){activationRequested=true;dispose();controls.openProfiles();return;}
-  if(data==="s"&&controls.openSession){activationRequested=true;dispose();controls.openSession();return;}
-  if(data==="r"&&controls.refresh){void refreshNow();return;}
+  if(data==="e"&&ownsLetter("e")&&editProfileHit&&controls.editProfiles){activationRequested=true;dispose();controls.editProfiles();return;}
+  if(data==="p"&&ownsLetter("p")&&controls.openProfiles){activationRequested=true;dispose();controls.openProfiles();return;}
+  if(data==="s"&&ownsLetter("s")&&controls.openSession){activationRequested=true;dispose();controls.openSession();return;}
+  if(data==="r"&&ownsLetter("r")&&controls.refresh){void refreshNow();return;}
   if(data==="j"||matches("tui.select.down","\u001b[B")){scrollTop++;controls.requestRender();return;}
   if(data==="k"||matches("tui.select.up","\u001b[A")){scrollTop=Math.max(0,scrollTop-1);controls.requestRender();return;}
   if(matches("tui.input.tab","\t")){active=(active+1)%sections.length;scrollTop=0;revealActive=true;controls.requestRender();return;}

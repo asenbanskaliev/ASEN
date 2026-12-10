@@ -32,9 +32,10 @@ export function projectNocturnoSessionUsage(entries:readonly unknown[]|undefined
  for(const entry of entries){
   if(!record(entry))continue;
   const message=entry.type==="message"&&record(entry.message)?entry.message:undefined;
-  const raw=entry.type==="usage"||entry.type==="branch_summary"||entry.type==="compaction"?entry.usage:
+  const summary=entry.type==="branch_summary"||entry.type==="compaction";
+  const raw=entry.type==="usage"||summary?entry.usage:
    message?.role==="assistant"||message?.role==="toolResult"?message.usage:undefined;
-  if(raw===undefined){if(message?.role==="assistant")incomplete=true;continue;}
+  if(raw===undefined){if(summary||message?.role==="assistant")incomplete=true;continue;}
   if(!record(raw)){incomplete=true;continue;}
   const {input,output,cacheRead,cacheWrite}=raw;
   if(!count(input)||!count(output)||!count(cacheRead)||!count(cacheWrite)){incomplete=true;continue;}

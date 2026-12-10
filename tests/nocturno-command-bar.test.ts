@@ -144,3 +144,11 @@ test("Al variar el ancho y la longitud no se pierde la advertencia ni se parte u
   if(width<50)assert.doesNotMatch(line,/[◆↳◈◔↪]/u);
  }
 });
+
+test("Un perfil que cabe tiene prioridad sobre los iconos de la barra",()=>{
+ const hostStatus=projectHostStatus({model:{provider:"pi",id:"m"},
+  getContextUsage:()=>({tokens:12000,contextWindow:64000,percent:18.75})});
+ const line=renderNocturnoCommandBar({project:"ASEN",changes:{branch:"dev"},profile:"dev",hostStatus},52);
+ assert.match(line,/Perfil dev/u);
+ assert.ok(visibleWidth(line)<=52);
+});

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
 import {ASEN_PANEL_SECTIONS,renderAsenPanel,type AsenPanelSnapshot} from "../src/runtime/ui/ide-panel.js";
 import {visibleWidth} from "../src/runtime/responsive-layout.js";
-import {KeybindingsManager,TUI_KEYBINDINGS} from "@earendil-works/pi-tui";
+import {KeybindingsManager,TUI_KEYBINDINGS,stripTerminalSequences} from "@earendil-works/pi-tui";
 import {inspectIntegrationProfiles} from "../src/runtime/ui/integration-profile-inspection.js";
 import {projectParallelAgentFlow} from "../src/runtime/ui/agent-flow-overview.js";
 
@@ -735,4 +735,31 @@ test("la hoja desplaza con rueda y vuelve con el control de la última columna",
  assert.equal(closes,0);
  assert.equal(panel.handleMouse({type:"click",button:"left",x,y:0} as any)?.handled,true);
  assert.equal(closes,1);
+});
+
+test("Las cabeceras decoradas conservan el margen dentro de 12 y 13 columnas",()=>{
+ for(const surface of ["transparent","tinted"] as const){
+  const panel=createNativeWorkPanel(snapshot,{terminalRows:()=>40,close(){},requestRender(){},surface,
+   theme:{fg:(_role,text)=>"\x1b[34m"+text+"\x1b[39m",bg:(_role,text)=>"\x1b[40m"+text+"\x1b[49m",bold:text=>text}});
+  for(const columns of [12,13])for(const line of panel.render(columns))assert.ok(visibleWidth(stripTerminalSequences(line))<=columns,JSON.stringify(line));
+ }
+});
+
+test("Las teclas de navegación del anfitrión preceden a las acciones auxiliares",()=>{
+ let auxiliary=0;
+ const panel=createNativeWorkPanel(snapshot,{
+  keybindings:new KeybindingsManager(TUI_KEYBINDINGS,{
+   "tui.select.down":"s","tui.select.up":"p","tui.input.tab":"e","tui.select.confirm":"r",
+  }),
+  close(){},requestRender(){},terminalRows:()=>6,openSession(){auxiliary++;},openProfiles(){auxiliary++;},
+  editProfiles(){auxiliary++;},refresh:async()=>{auxiliary++;return snapshot;},
+ });
+ const start=panel.render(110);
+ assert.doesNotMatch(start[0]!,/\[(?:s|p|e) /u);
+ assert.doesNotMatch(start.at(-1)!,/r refrescar/u);
+ panel.handleInput("s");assert.notDeepEqual(panel.render(110),start);
+ panel.handleInput("p");assert.deepEqual(panel.render(110),start);
+ panel.handleInput("e");assert.match(panel.render(110)[0]!,/JOBS/u);
+ panel.handleInput("r");assert.doesNotMatch(panel.render(110).join("\n"),/TODOS/u);
+ assert.equal(auxiliary,0);
 });

@@ -67,3 +67,21 @@ test("Un diagnóstico de disponibilidad no deja ruido debajo del editor; permiso
  assert.equal(projectNocturnoFooterAttention({...empty,review:{pending:1}},{childBlocked:2,childUnavailable:true}),
   "! 1 por revisar");
 });
+
+test("Un resumen sin medición vuelve parciales los totales y oculta el coste",()=>{
+ const observed={type:"message",message:{role:"assistant",usage:{input:7,output:4,cacheRead:2,cacheWrite:0,cost:{total:.001}}}};
+ for(const type of ["compaction","branch_summary"]){
+  const entries=[observed,{type}];
+  const usage=projectNocturnoSessionUsage(entries);
+  assert.equal(usage?.partial,true);
+  assert.equal(usage?.reportedUsd,null);
+  assert.equal(usage?.input,7);
+  const detail=renderNocturnoSessionDetail({project:"/tmp/demo",entries},110).join("\n");
+  assert.match(detail,/Uso observado \(parcial\)/u);
+  assert.doesNotMatch(detail,/USD|Coste/u);
+ }
+ const ordinary=projectNocturnoSessionUsage([observed,{type:"message",message:{role:"user"}},
+  {type:"message",message:{role:"toolResult"}}]);
+ assert.equal(ordinary?.partial,false);
+ assert.equal(ordinary?.reportedUsd,.001);
+});
