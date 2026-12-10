@@ -15,7 +15,10 @@ const gates=[
  ["asen-r3-host-sin-proveedores.yml","R3 sin proveedores","flujo de laboratorio"],
 ];
 const stateNames={passed:"Pasó",failed:"Falló",pending:"Pendiente",skipped:"Omitido",
- missing:"Sin evidencia en el listado",conflict:"Evidencia contradictoria",unknown:"Sin resultado concluyente"};
+ missing:"Sin evidencia en el listado",conflict:"Evidencia contradictoria",unknown:"Sin resultado concluyente",
+ cancelled:"Cancelado, sin veredicto",action_required:"Bloqueado, requiere actuación"};
+const summaryLabels=[["failed","Fallidos"],["cancelled","Cancelados"],["action_required","Bloqueados"],
+ ["pending","En curso"],["skipped","Omitidos"],["missing","Sin evidencia"],["conflict","Contradictorios"],["unknown","Inconcluyentes"]];
 const optKey=([file])=>".github/workflows/"+file;
 const gatePaths=new Set(gates.map(optKey));
 const ghStatus=(item)=>{
@@ -67,7 +70,9 @@ export function buildCandidateHandoff({pr,runs,reviews,observedAt,source="snapsh
   const peers=candidates.filter(other=>other.id===item.id&&other.run_attempt===item.run_attempt);
   const state=peers.some(other=>other.status!==item.status||other.conclusion!==item.conclusion||
    other.created_at!==item.created_at)?"conflict":ghStatus(item);
-  return {...base,state,run:{id:item.id,attempt:item.run_attempt,url:web+"/actions/runs/"+item.id+"/attempts/"+item.run_attempt}};
+  // El motivo complementa el diagnóstico; ambos siguen bloqueando como failed.
+  const reason=state==="failed"&&["cancelled","action_required"].includes(item.conclusion)?{reason:item.conclusion}:{};
+  return {...base,state,...reason,run:{id:item.id,attempt:item.run_attempt,url:web+"/actions/runs/"+item.id+"/attempts/"+item.run_attempt}};
  });
  const robot=reviews.filter(review=>review?.user?.login==="coderabbitai[bot]"&&review.commit_id===candidate.sha&&
   integer(review.id)&&timestamp(review.submitted_at)&&["COMMENTED","APPROVED","CHANGES_REQUESTED"].includes(review.state))
@@ -122,14 +127,22 @@ export async function collectCandidateHandoff(number,{request=fetch,now=()=>new 
 
 export function formatCandidateHandoff(report){
  const {candidate,observation,controls,review,ignored}=report;
+ const counts=new Map();
+ for(const row of controls){
+  const reason=row.reason??row.state;
+  counts.set(reason,(counts.get(reason)??0)+1);
+ }
+ const summary=[(counts.get("passed")??0)+"/"+controls.length+" controles superados",
+  ...summaryLabels.filter(([state])=>counts.has(state)).map(([state,label])=>label+": "+counts.get(state))].join(" · ");
  return [
   "# Expediente de ASEN · PR #"+candidate.pr,"",
   "- Candidato: `"+candidate.sha+"` · base: `"+candidate.baseSha+"`.",
   "- Consultado: "+observation.at+" · "+(observation.source==="github-public"?"GitHub público":"instantánea aportada, no autenticada")+
    (observation.partial?" · listado parcial":"")+".",
+  "- Resumen: "+summary+".",
   "- Este informe no acepta cambios, no fusiona y no acredita un Writer real.","",
   "| Control | Estado | Evidencia |","|---|---|---|",
-  ...controls.map(row=>"| "+row.gate+" ("+row.coverage+") | "+stateNames[row.state]+" | "+
+  ...controls.map(row=>"| "+row.gate+" ("+row.coverage+") | "+stateNames[row.reason??row.state]+" | "+
    (row.run?"[Intento "+row.run.attempt+"]("+row.run.url+")":"Sin enlace vigente")+" |"),
   "",
   review.url?"- CodeRabbit: [observación del SHA actual]("+review.url+"); no equivale a aceptación.":review.state==="unavailable"?"- CodeRabbit: no se pudo consultar la lista de revisiones.":"- CodeRabbit: no se observó revisión del SHA actual en el listado.",

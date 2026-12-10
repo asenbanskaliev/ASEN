@@ -95,3 +95,36 @@ test("fuzzing de 220 combinaciones mantiene el SHA exacto y no convierte estados
   assert.equal(r.globalFull,false);
  }
 });
+
+test("el cierre distingue fallos, cancelaciones y bloqueos sin promover su estado",()=>{
+ const conclusions=["success","failure","cancelled","action_required","skipped"];
+ const record=buildCandidateHandoff(packet(paths.map((file,i)=>run(file,500+i,{conclusion:conclusions[i]}))));
+ assert.deepEqual(record.controls.map(c=>c.state),["passed","failed","failed","failed","skipped"]);
+ assert.deepEqual(record.controls.map(c=>c.reason),[undefined,undefined,"cancelled","action_required",undefined]);
+ const text=formatCandidateHandoff(record);
+ assert.match(text,/Resumen: 1\/5 controles superados · Fallidos: 1 · Cancelados: 1 · Bloqueados: 1 · Omitidos: 1/u);
+ assert.match(text,/\| CI completa \(integración\) \| Falló \|/u);
+ assert.match(text,/\| Release Gate \(paquete\) \| Cancelado, sin veredicto \|/u);
+ assert.match(text,/\| Pi 1\.8 exacto \(Pi sin modelos\) \| Bloqueado, requiere actuación \|/u);
+ assert.match(record.next,/fallida/u);
+ assert.equal(record.acceptance,"not-evaluated");
+ assert.equal(record.automaticMerge,false);
+ assert.equal(record.globalFull,false);
+});
+
+test("el resumen conserva evidencia parcial, pendiente o contradictoria sin asignar un motivo dudoso",()=>{
+ const rows=passed(),input=packet([
+  rows[0],{...rows[0],conclusion:"cancelled"},
+  {...rows[1],status:"queued",conclusion:"action_required"},
+  {...rows[2],head_sha:old,conclusion:"action_required"},
+ ]);
+ input.runs.total_count+=1;
+ const record=buildCandidateHandoff(input);
+ assert.equal(record.observation.partial,true);
+ assert.deepEqual(record.controls.map(c=>c.state),["conflict","pending","missing","missing","missing"]);
+ assert.ok(record.controls.every(c=>c.reason===undefined));
+ const text=formatCandidateHandoff(record);
+ assert.match(text,/listado parcial/u);
+ assert.match(text,/Resumen: 0\/5 controles superados · En curso: 1 · Sin evidencia: 3 · Contradictorios: 1/u);
+ assert.doesNotMatch(text,/Cancelados|Bloqueados/u);
+});

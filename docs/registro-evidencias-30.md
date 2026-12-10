@@ -65,6 +65,8 @@ En los mismos archivos rastreados y las mismas preguntas, no se incorporó otro 
 
 ## Matriz de trazabilidad
 
+En las filas piloto 09, 13 y 18, «Frente» remite al reparto ya documentado y «Caso» al arnés o prueba exacta de ese objetivo. El caso describe qué ejecutar, no prueba que se haya ejecutado en el candidato. Los estados y las evidencias con SHA conservan el alcance indicado en este registro.
+
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |
 |---|---|---|---|
 | 01 | Resolver o delegar | Real local parcial | L18 directo, ambiguo y delegado; reapertura de un plan de aclaración sin despacho probada en anfitrión de prueba, no con modelo |
@@ -75,16 +77,16 @@ En los mismos archivos rastreados y las mismas preguntas, no se incorporó otro 
 | 06 | Ampliación sin conceder permisos | Pendiente real | Falta autorización nueva y rechazo de ampliación en ejecución real |
 | 07 | Resultado una sola vez | Pendiente en candidato | L23 no prueba entrega padre-hijo tras reinicio |
 | 08 | Continuidad tras fallo seguro | Simulado parcial | S4 acotado; falta recorrido natural con proveedor en candidato |
-| 09 | Cambiar de modelo | Simulado; real histórico parcial | S4 simula el 429; X4 sólo Explorer, no Writer de extremo a extremo |
+| 09 | Cambiar de modelo | Simulado; real histórico parcial | S4 simula el 429; X4 sólo Explorer, no Writer de extremo a extremo. [Frente A](../COORDINACION-CIERRE-30.md) · [Caso](../scripts/r4-model-fallback.mjs) |
 | 10 | Modelo principal del perfil | Real local parcial | L23 solicitado coincide con efectivo; falta recibo tras reanudación |
 | 11 | Verificación según riesgo | Real histórico/local parcial | L22, E3 enfocados; no acreditan todas las rutas de riesgo |
 | 12 | Revisión completa | Real local parcial | L22 autorización firmada, desacuerdo y no aceptación; falta recorrido positivo exacto |
-| 13 | Dos jueces y correcciones limitadas | Real histórico/local parcial | E3 Fix/test focalizado NVIDIA; L22 no lanzó corrector; falta ciclo integrado con nuevos consentimientos y segunda revisión |
+| 13 | Dos jueces y correcciones limitadas | Real histórico/local parcial | E3 Fix/test focalizado NVIDIA; L22 no lanzó corrector; falta ciclo integrado con nuevos consentimientos y segunda revisión. [Frente B](../COORDINACION-CIERRE-30.md) · [Caso](../tests/r3-fix-signed-consent-red-green.test.ts) |
 | 14 | Preguntar lo imprescindible | Real local parcial | L18 pregunta ambigua; respuesta fija y continuación de sólo lectura en anfitrión de prueba; falta diálogo real |
 | 15 | Seguridad y control de cambios | Real local parcial | L18 sin escrituras, L22 sin entrega, L23 acota rutas; no certificación integral |
 | 16 | Tiempos, tokens, calidad y costes | Real histórico parcial | P16 no sustituye E4 comparativa; coste no observado sigue desconocido |
 | 17 | Recorrido completo real | Pendiente integral | E3, X4 y L18/L22/L23 acreditan cortes separados, no un candidato exacto con E4/F |
-| 18 | Compatibilidad de Pi | Automatizado parcial | M18 confirma Pi 1.2.0 y 1.6.0 sin modelos; 7265aab confirma Pi 1.8.0 en los tres sistemas; falta matriz con modelos |
+| 18 | Compatibilidad de Pi | Automatizado parcial | M18 confirma Pi 1.2.0 y 1.6.0 sin modelos; 7265aab confirma Pi 1.8.0 en los tres sistemas; falta matriz con modelos. [Frente C](../COORDINACION-CIERRE-30.md) · [Caso](../scripts/pi-support-matrix.mjs) |
 | A01 | Modos | Real local parcial | L18 y cambio de perfil de sesión probado al turno siguiente en anfitrión de prueba; falta recorrido con modelo |
 | A02 | Decisión automática | Real local parcial | L18 tres casos; falta degradación explícita ante fallo del clasificador |
 | A03 | Independencia | Real local parcial | L22 sesiones/modelos distintos no prueban proveedores independientes; L23 mismo modelo |
