@@ -113,7 +113,7 @@ export default function(pi){
  };
  await query("/asen-help asen-status",["/asen-status - Show bounded local ASEN status","This guide does not execute the command."]);
  await query("/asen-help zz-no-existe",['No exact registered command matches "zz-no-existe".']);
- await query("/asen-commands asen-help",["Registered command discovery","/asen-help"]);
+ await query("/asen-commands asen-help",['"name": "asen-help"','"implemented": true']);
  await query("/asen-status",["profile: default","workspace changes: 0","telemetry: disabled"]);
  await query("/asen-doctor",['"name": "pi-version"','"name": "telemetry-consent"']);
  await query("/asen-todos",["Revisar el horario de prueba","No incluir esta tarea cancelada"],
