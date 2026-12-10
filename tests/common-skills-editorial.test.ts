@@ -25,6 +25,7 @@ test("las doce skills comunes conservan identidad, estructura y descubrimiento e
  const expected=paths.map((path,index)=>{
   const raw=readFileSync(path,"utf8").replace(/\r\n/gu,"\n");
   const metadata=parseSkillIndexMetadata(raw);
+  assert.ok(metadata, path);
   assert.equal(metadata?.name,names[index],path);
   assert.ok(metadata?.description.startsWith("Trigger:")&&metadata.description.length<=250,path);
   assert.deepEqual([...raw.matchAll(/^## (.+)$/gmu)].map(match=>match[1]),[
