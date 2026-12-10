@@ -107,3 +107,20 @@ test("una invalidación de Pi 1.8 durante la reapertura restaura Nocturno una so
  }
  assert.equal(attempts,1,"Revalidar tema, preferencias y sesión justo antes de aplicar");
 });
+
+test("el mensaje humano tiene una superficie propia más oscura que la página Nocturno",()=>{
+ const asset=JSON.parse(readFileSync(new URL("../themes/ASEN-Nocturno.json",import.meta.url),"utf8"));
+ const theme=createAsenNocturnoTheme(fixture);
+ const resolve=(role:string)=>asset.vars[role] as string;
+ const channels=(value:string)=>value.slice(1).match(/../gu)!.map(x=>parseInt(x,16));
+ const luminance=(value:string)=>channels(value).map(x=>{
+  const c=x/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+ }).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i]!,0);
+ const background=hex(theme,"userMessageBg");
+ const page=resolve(asset.export.pageBg),body=hex(theme,"userMessageText");
+ assert.ok(luminance(background)<=luminance(page)*.5,"La superficie humana reduce como mínimo a la mitad la luminancia lineal de la página");
+ assert.ok(channels(background).every((channel,i)=>channels(page)[i]!-channel>=8),"No depender sólo de un cambio de matiz");
+ assert.ok((luminance(body)+.05)/(luminance(background)+.05)>=7,"Texto claro de alto contraste");
+ assert.notEqual(background,hex(theme,"customMessageBg"),"Avisos y salida de herramientas no son el mensaje humano");
+ assert.equal(resolve(asset.export.infoBg),"#25374A","La superficie de información exportada no cambia");
+});

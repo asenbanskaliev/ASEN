@@ -40,6 +40,7 @@ jobs:
             tests/authority-pin.test.ts \
             tests/ci-por-tandas.test.ts \
             tests/ci-shard-receipts.test.ts \
+            tests/evidence-search.test.mjs \
             tests/candidate-handoff.test.mjs \
             tests/ci-specialized-gates.test.ts \
             tests/t06-github-workflow-boundary.test.ts \

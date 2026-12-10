@@ -47,6 +47,22 @@ Desde el checkout de ASEN, `npm run --silent traspaso:candidato -- --pr 201` re�
 
 La consulta pública usa cuatro lecturas, sin credenciales, y revalida el candidato al final. No muestra como vigentes pruebas o revisiones de otro SHA. Diferencia reintentos, fallos, omisiones, datos parciales y consultas no disponibles. No abre diarios ni lee logs, memorias o cuerpos de revisiones. Su veredicto no acredita modelos reales, aceptación, fusión ni cierre global.
 
+## Búsqueda asistida de evidencia sobre el SHA
+
+`npm run --silent evidencia:buscar -- --sinonimos -- 'se interrumpió la sesión al modificar un archivo; comprobar el árbol de trabajo antes de repetir'` usa el HEAD confirmado. Con `--sha <sha-completo>` exige un commit local exacto. Sin `--sinonimos` sólo se calculan coincidencias literales. No se modifican herramientas de Pi ni CodeGraph. La búsqueda lee TypeScript rastreado en las áreas de agentes, ciclo de vida, evidencia, revisión y skills; no lee el árbol de trabajo ni llama a proveedores.
+
+Las seis equivalencias inglés/español son un carril explícito de hasta dos fragmentos adicionales. No reemplaza ninguna de las seis filas literales y comparte un límite de 40 KiB de evidencia. No expande símbolos, citas, rutas o SHA originales ni decide entre dos interpretaciones. Una búsqueda limitada se declara parcial; fragmentos candidatos no equivalen a pruebas pasadas ni a una acción autorizada.
+
+Validación con `node scripts/bench-evidence-search.mjs`: 30 preguntas congeladas y 24 nuevas. En el primer grupo las respuestas con todas las anclas pasaron de **9/24 a 14/24**; en el nuevo, de **5/14 a 13/14** (paráfrasis **1/10 a 9/10**, identificadores exactos **4/4** en ambos). No se desplazaron filas literales; ninguna negativa ni ambigua activó sugerencias adicionales. Al conservar todas las filas literales, el volumen de evidencia creció un **7,6 % y 15,5 %**, respectivamente. En el índice ya preparado, p95 **0,43 → 0,68 ms** en una medición local; preparar 180 archivos llevó ~410 ms. Son métricas del buscador local, no de respuesta de un modelo ni de CodeGraph. Por eso se habilita sólo con la opción explícita.
+
+### Comparación con otras referencias
+
+En los mismos archivos rastreados y las mismas preguntas, no se incorporó otro buscador ni índice:
+
+- [Aider](https://github.com/Aider-AI/aider/blob/5dc9490bb35f9729ef2c95d00a19ccd30c26339c/aider/repomap.py#L365-L558): aproximación local con AST de TypeScript y ranking de relaciones, no Aider ejecutado. En 54 consultas mantuvo las 27 completas del buscador asistido y añadió ~241 kB sin más anclas. En ocho consultas específicas de relaciones, pasó de 2/8 a 4/8; es evidencia preliminar para una acción separada, no para el buscador general.
+- [Zoekt](https://github.com/sourcegraph/zoekt/blob/d241b5db80f794c3fd4a64e11c4a45bc5e86a63c/README.md): binario real, sin ctags ni servidor. Coincidió con `git grep` y `rg` en los conjuntos de ruta y línea de 90 consultas literales (4/38 preguntas positivas completas como frase íntegra; 59/59 oráculos existentes al preguntarlos por separado). En modo CLI en frío, p95 observado 92,95 ms frente a 20,59 ms con Git y 13,26 ms con rg. Esto no mide un servidor persistente ni comprensión de sinónimos.
+- [Continue](https://github.com/continuedev/continue/blob/5522c6f44ca0ac3528b37244818fbfa39b5af470/core/indexing/FullTextSearchCodebaseIndex.ts#L25-L35): dos aproximaciones SQLite FTS5 de su búsqueda léxica, no ejecución del producto completo. Entre 11 y 15/38 completas frente a 27/38 con equivalencias manuales de ASEN. Ambas devolvieron fragmentos en 16/16 consultas sin evidencia, frente a 14/16 en ASEN. El resultado literal no debe confundirse con confirmación.
+
 ## Matriz de trazabilidad
 
 | Nº | Objetivo | Tipo y estado de evidencia | Alcance o falta |

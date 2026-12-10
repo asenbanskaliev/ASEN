@@ -19,6 +19,7 @@
     "info": "#9DD4E4",
     "violeta": "#C9B8EE",
     "mensaje": "#25374A",
+    "mensajeHumano": "#080D16",
     "correcto": "#21332E",
     "fallo": "#352A35"
   },
@@ -39,7 +40,7 @@
     "scrollbarThumb": "muted",
     "searchMatchBg": "busqueda",
     "searchMatchText": "texto",
-    "userMessageBg": "mensaje",
+    "userMessageBg": "mensajeHumano",
     "userMessageText": "texto",
     "customMessageBg": "superficie",
     "customMessageText": "texto",
