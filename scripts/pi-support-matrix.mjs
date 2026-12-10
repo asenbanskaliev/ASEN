@@ -149,6 +149,10 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
  assert.equal(receipt.result,"PASS");
  assert.equal(receipt.modelCalls,0);
  if(input)assert.equal(receipt.input,input);
+ if(slug==="nocturno-settings-page")assert.deepEqual(receipt.events,[
+  "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
+  "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
+ ]);
  return {...receipt,head:candidate,artifactSha256};
 }
 
@@ -301,7 +305,8 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      ["nocturno-panel-raton","nocturno-panel-profiles","mouse","mouse"],
      ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"],
      ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"],
-     ["nocturno-pie-en-panel","nocturno-footer-panel"]
+     ["nocturno-pie-en-panel","nocturno-footer-panel"],
+     ["nocturno-ajustes-pagina","nocturno-settings-page"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");
