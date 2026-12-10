@@ -129,6 +129,8 @@ import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integrat
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
 import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
 import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspection-page.js";
+import {projectNocturnoData,type NocturnoDataTab} from "../src/runtime/ui/nocturno-data-page.js";
+import {observeNocturnoData} from "../src/runtime/ui/nocturno-data-observation.js";
 import {createNocturnoSettingsPage,isNocturnoSettingChoice,type NocturnoSettingsFacts} from "../src/runtime/ui/nocturno-settings-page.js";
 import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/nocturno-plan-activity.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
@@ -2002,6 +2004,26 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
    return noTranscript;
   };
+  const openNocturnoData=async(ctx:CommandContext,tab:NocturnoDataTab)=>{
+   const check=panelScope(ctx);
+   const current=()=>{try{check();return !ctx.signal?.aborted;}catch{return false;}};
+   const identity=await sessionIdentity(ctx).catch(()=>undefined);
+   if(!identity||!current())return noTranscript;
+   const binding=await currentMemoryBinding(ctx).catch(()=>undefined);
+   if(!current())return noTranscript;
+   let entries:readonly unknown[]|undefined;
+   try{entries=ctx.sessionManager?.getEntries?.();}catch{/* No hay una observación fiable de la sesión. */}
+   const facts=await observeNocturnoData({home:home(),scope:identity,entries,current,
+    memory:binding?{projectId:binding.projectId,sessionId:binding.piSessionId,store:binding.store}:undefined});
+   const now=await sessionIdentity(ctx).catch(()=>undefined);
+   if(!current()||!now||now.sessionId!==identity.sessionId||now.projectId!==identity.projectId)return noTranscript;
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(projectNocturnoData(facts,tab),{
+    theme,keys,rows:()=>tui.terminal.rows,current,
+    redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+   }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   return noTranscript;
+  };
   registerData("asen-customize",{description:"Open visual settings; explicit options retain ASEN appearance, shortcuts and permissions commands",
    handler:(raw:string|undefined,ctx:CommandContext)=>!(raw??"").trim()&&canOpenNocturnoSettings(ctx)?openNocturnoSettings(ctx):customize(raw,ctx)});
   registerData("asen-telemetry",{description:"Report ASEN telemetry status and where to act without changing consent",handler:()=>({telemetry:"managed through asen-usage (status, preview, enable, disable)",related_commands:["asen-usage","asen-stats","asen-commands"],implemented:true,note:"Telemetry state is not split into a second global screen in this shell; the same lifecycle entry points own the state."})});
@@ -2662,6 +2684,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   registerData("asen-integrations",{description:"Inspect public integration inventory and effective profile routes without claiming connectivity",handler:handleIntegrations},true);
   registerData("asen-todos",{description:"Show active Todo tasks, or archived completed task history for the current Pi session and project",handler:async(args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise)return ["ASEN no tiene un almacén local de tareas configurado."];const store=await todoStorePromise,identity=await sessionIdentity(ctx),history=args?.trim()==="history",rows=history?await store.archived(identity):await store.list(identity);return rows.length?todoStatusRows(rows):[history?"No hay tareas archivadas para este proyecto y sesión.":"No hay tareas activas para este proyecto y sesión."];}});
   registerData("asen-memory",{description:"Consultar o borrar recuerdos locales del proyecto actual",handler:async(args:string|undefined,ctx:CommandContext)=>{
+   if(!(args??"").trim()&&canOpenNocturnoSettings(ctx))return openNocturnoData(ctx,"memory");
    if(!memoryStorePromise)return ["La memoria local de ASEN está desactivada."];
    const binding=await currentMemoryBinding(ctx),parts=(args??"").trim().split(/\s+/u),operation=parts[0]??"status";
    if(operation==="status"){
@@ -3099,6 +3122,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const result=await selectPersonaStyle(files.globalFile,files.projectFile,input as PersonaStyle,guard);guard();return result;
   }},true);
   pi.registerCommand?.("asen-history",{description:"Manage opt-in, redacted, project-scoped local prompt history",handler:async(args:string,ctx:CommandContext)=>{
+   if(!(args??"").trim()&&canOpenNocturnoSettings(ctx))return openNocturnoData(ctx,"history");
    const sessionId=ctx.sessionManager?.getSessionId?.();if(!sessionId){ctx.ui.notify("ASEN history is unavailable without a current session.","error");return;}
    const selecting=args.trim().split(/\s+/u)[0]==="select";
    try{
@@ -3188,6 +3212,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    });
   }
   register("asen-usage",{description:"Show, delete and review local ASEN usage and telemetry consent",handler:async(args:string,ctx:CommandContext)=>{
+   if(!(args??"").trim()&&canOpenNocturnoSettings(ctx))return openNocturnoData(ctx,"usage");
    try{const result=await runUsageCommand(args,{storePath:usageFile,hasUI:ctx.hasUI===true,...(ctx.ui.confirm?{confirm:ctx.ui.confirm.bind(ctx.ui)}:{})});ctx.ui.notify(result,"info");return result;}
    catch(error){ctx.ui.notify(`ASEN usage failed: ${safeErrorMessage(error)}`,"error");throw error;}
   }});
