@@ -162,6 +162,46 @@ test("Pi history selection notifications stay generic for every non-success stat
  assert.ok(notices.flat().every(message=>message.length<128));assert.doesNotMatch(notices.join("\n"),new RegExp(`${id}|private preview marker|raw selector failure marker|malformed private raw marker`));
 });
 
+test("Historial comprueba ámbito y preserva el borrador para comando y atajo",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-history-editor-scope-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const commands=new Map<string,{handler:(...args:any[])=>any}>(),events=new Map<string,(...args:any[])=>any>(),notices:string[]=[];
+ let shortcut:((ctx:any)=>Promise<void>)|undefined;
+ const pi={registerCommand:(name:string,command:any)=>commands.set(name,command),on:(name:string,handler:any)=>events.set(name,handler),
+  registerShortcut:(_key:string,options:any)=>{if(options.description==="Open ASEN history selection")shortcut=options.handler;},
+  registerFlag(){},getFlag(){return false;}};
+ createAsenExtension({homeDir:()=>root,packageRoot:root,historyShortcutKey:"ctrl+h"})(pi);
+ assert.ok(shortcut);
+ const history=commands.get("asen-history")!,marker="Texto benigno del proyecto";
+ let sessionId="session-one",draft="",insertions=0,mode:"normal"|"context"|"draft"|"failure"|"unknown"="normal";
+ const context:any={cwd:root,hasUI:true,ui:{
+  notify:(message:string)=>notices.push(message),confirm:async()=>true,
+  select:async(_title:string,options:string[])=>{
+   if(mode==="context")sessionId="session-two";
+   if(mode==="draft")draft="Borrador ya escrito";
+   return options[0];
+  },
+  getEditorText:()=>draft,
+  pasteToEditor:(text:string)=>{if(mode==="failure")throw new Error("detalle privado no publicable");insertions++;draft+=text;},
+ },sessionManager:{getSessionId:()=>sessionId}};
+ await history.handler("enable",context);await events.get("input")!({text:marker,source:"interactive"},context);
+ const file=path.join(root,".asen","history.json"),before=await readFile(file,"utf8");
+ const cases=[
+  ["normal",marker,"History entry restored to editor.",1],
+  ["context","","ASEN history selection failed.",0],
+  ["draft","Borrador ya escrito","History entry not restored: the editor already has a draft.",0],
+  ["failure","","ASEN history selection failed.",0],
+  ["unknown","","History entry could not be restored to the editor.",0],
+ ] as const;
+ for(const run of [()=>history.handler("select",context),()=>shortcut!(context)])for(const [scenario,expected,notice,count] of cases){
+  sessionId="session-one";draft="";insertions=0;notices.length=0;mode=scenario;
+  context.ui.getEditorText=scenario==="unknown"?undefined:()=>draft;
+  await run();assert.equal(draft,expected,scenario);assert.equal(insertions,count,scenario);
+  assert.deepEqual(notices,[notice],scenario);
+  assert.doesNotMatch(notices[0]!,/Texto benigno|detalle privado/u);
+ }
+ assert.equal(await readFile(file,"utf8"),before);
+});
+
 test("successful worker dispatch reconstructs the persisted public plan against its own disposable candidate",async t=>{
  const root=await mkdtemp(path.join(tmpdir(),"asen-worker-reroute-")),home=path.join(root,"home"),projectPath=path.join(root,"candidate");t.after(()=>rm(root,{recursive:true,force:true}));await Promise.all([mkdir(home,{recursive:true}),mkdir(projectPath,{recursive:true})]);const project=await realpath(projectPath);
  const git=(...args:string[])=>execFileSync("git",args,{cwd:project,encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:10_000}).trim();

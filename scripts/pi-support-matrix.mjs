@@ -257,6 +257,12 @@ async function runCell(cell,cli,packageRoot,root){
  return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged,...(checkWelcome?{welcomeObserved,welcomeBeforeNew,startupMarkObserved}:{})}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
 }
 
+/** Completar diagnósticos independientes nunca admite una matriz parcial. */
+export function assertPiSupportResult(results,expected,ptyFailures){
+ assert.equal(results.length,expected,"Faltan celdas reales de compatibilidad");
+ const failures=[...results.filter(row=>row.result!=="PASS").map(row=>row.id),...ptyFailures];
+ assert.deepEqual(failures,[],"Fallaron celdas reales o recorridos PTY; consultar sus recibos");
+}
 export async function main({tarball=process.argv[2],output=process.argv[3],candidate=process.env.ASEN_EXPECTED_SHA}={}){
  assert.match(candidate??"",/^[a-f0-9]{40}$/);
  // La versión adicional solo se prueba cuando una ejecución concreta la solicita.
@@ -270,7 +276,7 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
  const out=resolve(output);
  const artifactSha256=createHash("sha256").update(readFileSync(resolve(tarball))).digest("hex");
  const baseline=JSON.parse(readFileSync(new URL("../registry/parity/ecosystem-sources-v1.json",import.meta.url),"utf8"));
- const results=[];
+ const results=[],ptyFailures=[];
  const npmCli=process.env.npm_execpath;
  assert.ok(npmCli,"Run through npm run verify:pi-matrix");
  mkdirSync(out,{recursive:true});
@@ -339,7 +345,8 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
       writeFileSync(receiptPath,JSON.stringify({
        result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)
       },null,2)+"\n");
-      throw error;
+      ptyFailures.push(name);
+      console.error("Fallo PTY:",name,String(error));
      }
     }
     const themePath=join(out,"nocturno-tema-reapertura.json");
@@ -362,16 +369,16 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      }
      writeFileSync(themePath,JSON.stringify({result:"PASS",head:candidate,pi:version,platform:process.platform,artifactSha256,scenarios},null,2)+"\n");
     }catch(error){
-     writeFileSync(themePath,JSON.stringify({result:"FAIL",head:candidate,pi:version,platform:process.platform,error:String(error)},null,2)+"\n");
-     throw error;
+     writeFileSync(themePath,JSON.stringify({result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)},null,2)+"\n");
+     ptyFailures.push("nocturno-tema-reapertura");
+     console.error("Fallo PTY: reapertura del tema",String(error));
     }
    }
   }
  }finally{
   console.log("MATRIX_CLEANUP_STARTED");cleanupMatrixWorkspace(root);console.log("MATRIX_CLEANUP_COMPLETED");
  }
- assert.equal(results.length,versions.length*4);
- assert.ok(results.every(row=>row.result==="PASS"),"Some real-host cells failed; inspect receipts");
+ assertPiSupportResult(results,versions.length*4,ptyFailures);
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

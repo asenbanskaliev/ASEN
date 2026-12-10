@@ -511,7 +511,6 @@ export class PiProcessRunner implements AgentRunner{
   const signal=runSignal&&this.options.signal?AbortSignal.any([runSignal,this.options.signal]):runSignal??this.options.signal;
 
   return new Promise(resolve=>{
-   const spawnStartedAt=performance.now();
    let child:ChildProcessWithoutNullStreams;
    try{
     const deadline=runnerStartDeadline(request);
@@ -600,18 +599,14 @@ export class PiProcessRunner implements AgentRunner{
     })();
    };
    const alive=()=>!settled&&!stopResult&&!signal?.aborted;
-   // Phase budget: every phase owns the same budget and is measured with a
-   // monotonic clock, so a wall-clock adjustment cannot extend a phase and a
-   // healthy fallback attempt is never killed by the previous attempt's time.
+   // Cada transición rearma el temporizador con el presupuesto de la fase nueva.
    let phase:PiRunnerPhase="spawn";
-   let phaseDeadline=spawnStartedAt+timeoutMs;
    let rpcFailure:string|undefined;
    const onPhaseTimeout=()=>{
     stop({id:request.id,ok:false,output:`pi process timed out after ${timeoutMs}ms (phase: ${phase})`});
    };
-   const armPhase=(next:PiRunnerPhase,startedAt?:number)=>{
+   const armPhase=(next:PiRunnerPhase)=>{
     phase=next;
-    phaseDeadline=(startedAt??performance.now())+timeoutMs;
     if(timer)clearTimeout(timer);
     timer=setTimeout(onPhaseTimeout,timeoutMs);
    };
@@ -637,8 +632,8 @@ export class PiProcessRunner implements AgentRunner{
     writeChain=next;
     return next;
    };
-   armPhase("spawn",spawnStartedAt);
-   child.once("spawn",()=>{armPhase("preflight",spawnStartedAt);});
+   armPhase("spawn");
+   child.once("spawn",()=>{armPhase("preflight");});
    const sendRpc=(payload:Record<string,unknown>,onIssued?:(id:string)=>void,beforeWrite?:()=>Promise<boolean>,stillOwned?:()=>boolean):Promise<Record<string,unknown>>=>{
     if(!alive())return Promise.resolve({success:false,error:"task is not running"});
     const id=`asen-fallback:${request.id}:${++rpcSequence}`;
@@ -1053,7 +1048,7 @@ export class PiProcessRunner implements AgentRunner{
     });
    });
 
-   armPhase("preflight",spawnStartedAt);
+   armPhase("preflight");
 
    if(signal?.aborted)onAbort();
    else signal?.addEventListener("abort",onAbort,{once:true});

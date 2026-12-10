@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 // @ts-expect-error CI-only matrix planner.
-import {planPiSupportMatrix,validateCellObservation,supplementalPiVersions,observeMatrixRpcReply,matrixReferenceVersion,buildMatrixProbe,bindPackagedPtyReceipt} from "../scripts/pi-support-matrix.mjs";
+import {planPiSupportMatrix,validateCellObservation,supplementalPiVersions,observeMatrixRpcReply,matrixReferenceVersion,buildMatrixProbe,bindPackagedPtyReceipt,assertPiSupportResult} from "../scripts/pi-support-matrix.mjs";
 
 test("La matriz normal conserva Pi 1.2.0 y prueba la versión de desarrollo 1.6.0",()=>{
  const cells=planPiSupportMatrix();
@@ -243,4 +243,14 @@ test("El recibo de consultas exige recorrido completo y ninguna mutación o acti
  for(const partial of [{commands:commands.slice(1)},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
   assert.throws(()=>bindPackagedPtyReceipt({...receipt,...partial},options));
  }
+});
+
+
+test("La matriz no admite celdas ausentes ni fallos acumulados por recorrido",()=>{
+ const cells=[{id:"pi-tui",result:"PASS"},{id:"pi-rpc",result:"PASS"}];
+ assert.doesNotThrow(()=>assertPiSupportResult(cells,2,[]));
+ assert.throws(()=>assertPiSupportResult(cells,3,[]),/Faltan celdas reales/u);
+ assert.throws(()=>assertPiSupportResult([{id:"pi-tui",result:"FAIL"},cells[1]],2,["editar-perfil","habilidades"]),(error:any)=>{
+  assert.deepEqual(error.actual,["pi-tui","editar-perfil","habilidades"]);return true;
+ });
 });

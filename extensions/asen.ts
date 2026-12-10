@@ -102,7 +102,7 @@ import {SharedSessionDirectory} from "../src/runtime/lifecycle/shared-session-di
 import {discoverWorkspaceWorktrees,snapshotWorkspaceRoots,captureWorkspaceRootIdentity,assertWorkspaceRootIdentity,type WorkspaceRootIdentity} from "../src/runtime/workspace-snapshot.js";
 import {prepareWorkspaceCorrection,applyWorkspaceCorrection} from "../src/runtime/workspace-resolution.js";
 import {hostContentColumns,layoutMode,sanitizeTerminalText,truncateForTerminal} from "../src/runtime/responsive-layout.js";
-import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenStatusLine,renderAsenWorkRow,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
+import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenStatusLine,derivePanelReview,type AsenPanelSnapshot,type AsenPanelSection} from "../src/runtime/ui/ide-panel.js";
 import {createNativeWorkPanel,isWorkPageSection,type WorkPageSection} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
 import {installNocturnoChatAuthor} from "../src/runtime/ui/nocturno-chat-author.js";
@@ -3445,64 +3445,65 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(input===""||input==="show")try{return await resolvePersonaStyle(files.globalFile,files.projectFile);}catch{return {style:"professional",source:"default",available:false};}
    const result=await selectPersonaStyle(files.globalFile,files.projectFile,input as PersonaStyle,guard);guard();return result;
   }},true);
+  const selectPrivateHistory=async(args:"select"|`select ${string}`,ctx:CommandContext,sessionId:string)=>{
+   const ui=ctx.ui,select=ui.select;
+   if(ctx.hasUI!==true||typeof select!=="function"){ui.notify("History selection is unavailable.","info");return;}
+   if(ctx.signal?.aborted){ui.notify("History selection cancelled.","info");return;}
+   try{
+    const assertScope=nativeAccessScope(ctx);
+    const guard=()=>{assertScope();if(ctx.ui!==ui)throw new Error("ASEN history context changed");};
+    const projectId=await canonical(ctx.cwd);guard();
+    const result=await runHistoryCommand(args,{storePath:historyFile,projectId,sessionId,hasUI:true,
+     ...(ctx.signal?{signal:ctx.signal}:{}),
+     select:async(title,options,opts)=>{guard();const selected=await select.call(ui,title,options,opts);guard();return selected;}
+    });guard();
+    switch(result.state){
+     case "selected":{
+      if(typeof ui.pasteToEditor!=="function"){ui.notify("History entry selected.","info");return;}
+      // No asumir que el editor está vacío, ni reemplazar un borrador activo.
+      if(typeof ui.getEditorText!=="function"){ui.notify("History entry could not be restored to the editor.","warning");return;}
+      const draft=ui.getEditorText();guard();
+      if(draft!==""){ui.notify("History entry not restored: the editor already has a draft.","info");return;}
+      ui.pasteToEditor(result.text);
+      ui.notify("History entry restored to editor.","info");return;
+     }
+     case "cancelled":ui.notify("History selection cancelled.","info");return;
+     case "empty":ui.notify("No matching history entries.","info");return;
+     case "unavailable":ui.notify("History selection is unavailable.","info");return;
+    }
+   }catch{
+    if(ctx.signal?.aborted)ui.notify("History selection cancelled.","info");
+    else ui.notify("ASEN history selection failed.","error");
+   }
+  };
   pi.registerCommand?.("asen-history",{description:"Manage opt-in, redacted, project-scoped local prompt history",handler:async(args:string,ctx:CommandContext)=>{
    if(!(args??"").trim()&&canOpenNocturnoSettings(ctx))return openNocturnoData(ctx,"history");
    const sessionId=ctx.sessionManager?.getSessionId?.();if(!sessionId){ctx.ui.notify("ASEN history is unavailable without a current session.","error");return;}
    const selecting=args.trim().split(/\s+/u)[0]==="select";
+   if(selecting)return selectPrivateHistory(args as "select"|`select ${string}`,ctx,sessionId);
    try{
     const result=await runHistoryCommand(args,{storePath:historyFile,projectId:await canonical(ctx.cwd),sessionId,hasUI:ctx.hasUI===true,...(ctx.signal?{signal:ctx.signal}:{}),...(ctx.ui.select?{select:ctx.ui.select.bind(ctx.ui)}:{}),...(ctx.ui.confirm?{confirm:ctx.ui.confirm.bind(ctx.ui)}:{})}) as HistoryCommandResult;
-    if(selecting){
-     if(typeof result==="string")throw new Error("Unexpected history selection result");
-     let message:string;
-     if(result.state==="selected"&&typeof ctx.ui.pasteToEditor==="function"){
-      try{ctx.ui.pasteToEditor(result.text);}catch{/* paste failed; fall through to notify */}
-      message="History entry restored to editor.";
-     }else{switch(result.state){case "selected":message="History entry selected.";break;case "cancelled":message="History selection cancelled.";break;case "empty":message="No matching history entries.";break;case "unavailable":message="History selection is unavailable.";break;}}
-     ctx.ui.notify(message,"info");return;
-    }
     if(typeof result!=="string")throw new Error("Unexpected history command result");ctx.ui.notify(result,"info");return result;
    }
-   catch(error){if(selecting){ctx.ui.notify("ASEN history selection failed.","error");return;}ctx.ui.notify(`ASEN history failed: ${safeErrorMessage(error)}`,"error");throw error;}
+   catch(error){ctx.ui.notify(`ASEN history failed: ${safeErrorMessage(error)}`,"error");throw error;}
   }});
-  if (typeof pi.registerShortcut === "function") {
-   const requestedShortcut = dependencies.historyShortcutKey ?? process.env.ASEN_HISTORY_SHORTCUT;
-   if (typeof requestedShortcut === "string" && requestedShortcut.trim()) {
-    try {
-     pi.registerShortcut(requestedShortcut as any, {
-      description: "Open ASEN history selection",
-      handler: async (context: any) => {
-        if (!context || typeof context !== "object") return;
-        const sessionId = context.sessionManager?.getSessionId?.();
-        if (typeof sessionId !== "string" || !sessionId) {
-         context?.ui?.notify?.("ASEN history is unavailable without a current session.","error");
-         return;
-        }
-        if (!context.ui?.select) { context?.ui?.notify?.("ASEN history selection is unavailable.","info"); return; }
-        try {
-         const result = await runHistoryCommand("select", {
-          storePath: historyFile,
-          projectId: await canonical(context.cwd),
-          sessionId,
-          hasUI: context.hasUI === true,
-          ...(context.signal ? { signal: context.signal } : {}),
-          select: context.ui.select.bind(context.ui),
-          ...(context.ui.confirm ? { confirm: context.ui.confirm.bind(context.ui) } : {})
-         }) as any;
-         let message: string;
-         if (result.state === "selected" && typeof context.ui?.pasteToEditor === "function") {
-          try { context.ui.pasteToEditor(result.text); } catch { /* paste failed; fall through */ }
-          message = "History entry restored to editor.";
-         } else { switch (result.state) { case "selected": message = "History entry selected."; break; case "cancelled": message = "History selection cancelled."; break; case "empty": message = "No matching history entries."; break; default: message = "ASEN history selection is unavailable."; } }
-         context.ui.notify(message, "info");
-        } catch {
-         context?.ui?.notify?.("ASEN history selection failed.", "error");
-        }
+  if(typeof pi.registerShortcut==="function"){
+   const requestedShortcut=dependencies.historyShortcutKey??process.env.ASEN_HISTORY_SHORTCUT;
+   if(typeof requestedShortcut==="string"&&requestedShortcut.trim())try{
+    pi.registerShortcut(requestedShortcut as any,{
+     description:"Open ASEN history selection",
+     handler:async(context:any)=>{
+      if(!context||typeof context!=="object")return;
+      const sessionId=context.sessionManager?.getSessionId?.();
+      if(typeof sessionId!=="string"||!sessionId){
+       context.ui?.notify?.("ASEN history is unavailable without a current session.","error");
+       return;
       }
-     });
-    } catch {
-     // Optional host keybinding support never changes routing, permissions, or authority.
-    }
-   }
+      if(!context.ui?.notify)return;
+      return selectPrivateHistory("select",context,sessionId);
+     }
+    });
+   }catch{/* El atajo es opcional; no altera el enrutamiento del anfitrión. */}
   }
   // UFC-M3-01 G2: the built-in Changes key invokes /asen-changes-view (guarded,
   // read-only). /asen-changes remains a separately registered explicit correction

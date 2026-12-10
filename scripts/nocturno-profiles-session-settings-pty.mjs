@@ -191,14 +191,24 @@ try{
   child.write("\x1b[D");await delay(100);
   const beforeResize=frame.mark();
   frame.resize(105,42);child.resize(105,42);
-  // El emulador conserva celdas viejas al cambiar el tamaño. Usar sólo las
-  // nuevas coordenadas del control tras el repintado (especialmente en ConPTY).
-  await wait(()=>frame.find("[Panel]",beforeResize)&&frame.find("borrador-perfiles$",beforeResize),
-   "No se repintó el control Panel junto al borrador después del cambio de tamaño");
-  const opener=frame.find("[Panel]",beforeResize);
+  // ConPTY puede repartir un repintado (cabecera, widget, editor) entre callbacks.
+  // El botón real es el de la fila inmediatamente anterior al compositor, no
+  // una coincidencia parcial de la cabecera ni una celda heredada del resize.
+  const layout=()=>{
+   const hit=frame.find("[Panel]",beforeResize),editor=frame.find("› Mensaje",beforeResize);
+   if(hit&&editor&&hit.y===editor.y-1&&frame.find("borrador-perfiles$",beforeResize)&&!frame.find("▾ Plan"))return hit;
+  };
+  await wait(()=>!!layout(),"No se repintó el Panel junto al compositor sin lateral");
+  await wait(()=>layout()?.y>20,"El acceso al panel quedó en la cabecera o el frame no se asentó");
+  await delay(240);
+  const opener=layout();
+  assert.ok(opener,"No se conservó el control Panel al terminar el repintado");
+  const openedFrame=frame.mark();
   child.write(sgr(0,opener.x+2,opener.y,"M"));await delay(80);
+  assert.equal(frame.find("[e Editar perfiles]",openedFrame),undefined,"Presionar el acceso no debe abrir el panel");
   child.write(sgr(0,opener.x+2,opener.y,"m"));
-  await wait(()=>has("[p Perfiles]","[e Editar perfiles]"),"No se mostró la entrada independiente en el panel");
+  await wait(()=>frame.find("Panel · TODOS",openedFrame)&&frame.find("[p Perfiles]",openedFrame)&&frame.find("[e Editar perfiles]",openedFrame),
+   "No se mostró la entrada independiente en el panel tras clic en "+JSON.stringify(opener));
   const entry=frame.find("[e Editar perfiles]");
   child.write(sgr(0,entry.x+1,entry.y,"M"));await delay(80);
   assert.ok(has("[p Perfiles]","[e Editar perfiles]"));
