@@ -89,50 +89,63 @@ export default function(pi){
 
  if(frame){
   const assertBar=async(cols,after=0)=>{
-   const rows=()=>frame.lines();
-   const {model,line,footer}=await wait(()=>{
-    const model=frame.find("Modelo ",after);
-    if(!model||model.y>2)return false;
-    const visible=rows(),line=visible[model.y-1],footer=visible.slice(-3);
-    return /proyecto-demo/u.test(line)&&/rama demo/u.test(line)&&
-     /(?:Ctx|Contexto) 0%/u.test(line)&&/Modelo (?:openai|ope…)\/(?:gpt-4o|gp…4o)/u.test(line)&&
-     (cols!==160||/◈ Modelo .* │ /u.test(line))&&
-     (line.match(/\brama\b/gu)??[]).length===1&&(line.match(/\bModelo\b/gu)??[]).length===1&&
-     (line.match(/\b(?:Ctx|Contexto)\b/gu)??[]).length===1&&
-     footer.some(row=>row.includes("gpt-4o"))&&!/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso/iu.test(footer.join("\n"))&&
-     {model,line,footer};
-   },"No apareció una cabecera completa y coherente a "+cols+" columnas");
-   assert.ok(model.y<=2,"La barra debe ir antes de la conversación");
-   assert.match(line,/proyecto-demo/u);
-   if(cols===160)assert.match(line,/◈ Modelo .* │ /u,"El grupo de modelo debe llevar un icono y estar separado");
-   assert.match(line,/rama demo/u);
-   assert.match(line,/(?:Ctx|Contexto) 0%/u);
-   assert.equal((line.match(/\brama\b/gu)??[]).length,1);
-   assert.equal((line.match(/\bModelo\b/gu)??[]).length,1);
-   assert.match(line,/Modelo (?:openai|ope…)\/(?:gpt-4o|gp…4o)/u);
-   assert.equal((line.match(/\b(?:Ctx|Contexto)\b/gu)??[]).length,1);
-   assert.ok(footer.some(row=>row.includes("gpt-4o")),"Pi conserva su pie y modelo nativos");
-   assert.doesNotMatch(footer.join("\n"),/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso/iu);
-   events.push("top-"+cols+"-sin-estado-ASEN-duplicado");
+   const wide=cols>=65;
+   const hit=await wait(()=>{
+    const control=frame.find("Conductor",after);
+    if(!control||control.y>2)return false;
+    const visible=frame.lines(),line=visible[control.y-1],footer=visible.slice(-3);
+    return /proyecto-demo/u.test(line)&&/Listo(?: 0% ctx)? +Panel/u.test(line)&&
+     (wide?/↳ demo.*Conductor ▾.*openai\/gpt-4o.*0% ctx/u.test(line):!/(↳ demo|gpt-4o|0% ctx|▾)/u.test(line))&&
+     footer.some(row=>row.includes("gpt-4o"))&&!/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso|\/asen-panel/iu.test(footer.join("\n"))&&
+     control;
+   },"No apareció Mando editorial coherente a "+cols+" columnas");
+   events.push("mando-"+cols+"-sin-estado-ASEN-duplicado");
+   return hit;
   };
+  const topTarget=word=>{
+   const line=frame.lines().findIndex((value,i)=>i<2&&value.includes("Conductor")&&value.includes(word));
+   assert.ok(line>=0,"No se encontró el control "+word);
+   return {x:frame.lines()[line].indexOf(word),y:line+1};
+  };
+  const mouse=(target,suffix)=>child.write(`\x1b[<0;${target.x+1};${target.y}${suffix}`);
+  const click=target=>{mouse(target,"M");mouse(target,"m");};
   await assertBar(160);
+  await wait(()=>frame.find("› Mensaje"),"No se dibujó el compositor de Grafito al arrancar");
   assert.equal(preference(),undefined,"Instalar la barra no escribe el ajuste de posición");
   child.write("/new\r");
   await wait(()=>frame.find("¿Qué quieres hacer?"),"No se dibujó la bienvenida tras /new");
+  await wait(()=>frame.find("› Mensaje"),"No se recuperó el compositor de Grafito tras /new");
+  events.push("grafito-conserva-marco-en-new");
   await wait(()=>frame.find("▾ TODOS")&&frame.find("▾ AGENTS"),"No apareció el lateral real a 160 columnas");
   child.write(draftText);
   await draft(draftText);
   await wait(()=>frame.find(draftText),"No se dibujó el borrador a 160 columnas");
-  const model=frame.find("Modelo openai/gpt-4o");
-  assert.ok(model&&model.y<frame.find(draftText).y);
+  const top=topTarget("Conductor");
+  assert.ok(top.y<frame.find(draftText).y);
   wideCapture=screen;
   events.push("lateral-chat-y-cabecera-visibles");
   child.write("\x1b[D");await delay(140);
-  for(const width of [105,58]){
+  click({x:1,y:top.y});await delay(160);
+  assert.ok(!frame.lines().some(line=>line.includes("ASEN profiles")));
+  mouse(top,"M");await delay(120);
+  assert.ok(!frame.lines().some(line=>line.includes("ASEN profiles")),"No se abre al presionar sin soltar");
+  mouse(top,"m");
+  await wait(()=>frame.lines().some(line=>line.includes("ASEN profiles")),"Conductor no abrió perfiles al soltar");
+  child.write("\x1b");await wait(()=>!frame.lines().some(line=>line.includes("ASEN profiles")),"Esc no cerró Perfiles");
+  await draft(draftText);
+  events.push("raton-conductor-sin-activar-perfil");
+  for(const width of [105,58,42]){
    const at=frame.mark();frame.resize(width,rows);child.resize(width,rows);
    await assertBar(width,at);
    await draft(draftText);
   }
+  click(topTarget("Panel"));
+  await wait(()=>frame.lines().some(line=>line.includes("Panel · TODOS")),"No abrió el panel desde 42 columnas");
+  child.write("\x1b");await wait(()=>!frame.lines().some(line=>line.includes("Panel · TODOS")),"Esc no cerró el panel");
+  child.write("\x1bw");
+  await wait(()=>frame.lines().some(line=>line.includes("Panel · TODOS")),"Se perdió el acceso al panel desde teclado");
+  child.write("\x1b");await wait(()=>!frame.lines().some(line=>line.includes("Panel · TODOS")),"Esc no cerró el panel tras el atajo");
+  events.push("panel-raton-y-teclado-estrecho");
   child.write("X");await draft(draftText.slice(0,-1)+"X"+draftText.at(-1));
   events.push("resize-devuelve-borrador-y-cursor");
   child.write("\x1b[C\x15");await draft("");
@@ -142,7 +155,7 @@ export default function(pi){
    settings(kind);
    await wait(()=>preference()?.header===kind&&frame.lines().slice(-8).some(line=>line.includes("Pi 1.8.0")),
     "No se recolocaron los detalles bajo el editor: "+kind);
-   assert.ok(!frame.lines().slice(0,2).some(line=>/\bModelo\b/u.test(line)));
+   assert.ok(!frame.lines().slice(0,2).some(line=>/\bConductor\b/u.test(line)));
    assert.equal(frame.lines().slice(0,2).some(line=>line.includes("π ASEN")),kind==="split");
    await wait(()=>frame.lines().slice(-3).some(line=>line.includes("modelo openai/gpt-4o")),
     "El estado anterior no se recuperó al recolocar: "+kind);

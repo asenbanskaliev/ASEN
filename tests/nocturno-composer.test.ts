@@ -84,3 +84,21 @@ test("instala sólo en eventos seguros de Pi 1.8 sin editor ajeno ni borrador",(
  assert.equal(factory,other);
  assert.equal(calls,1);
 });
+
+test("Grafito enfocado resalta el punto de entrada sin cambiar celdas, texto o cursor",()=>{
+ const editor=new NocturnoComposer(tui,editorTheme,keys,()=>theme);
+ editor.setText("Texto del usuario");
+ editor.handleInput("\u001b[D");
+ editor.focused=true;
+ const top=editor.render(58)[0]!;
+ assert.ok(top.includes(theme.fg("accent",theme.bold("›")+" ")));
+ assert.ok(top.includes(theme.fg("text","Mensaje")));
+ assert.ok(top.endsWith(theme.fg("border"," "+"─".repeat(44)+"╴")));
+ editor.focused=false;
+ const blurred=editor.render(58)[0]!;
+ assert.ok(blurred.includes(theme.fg("muted","› ")));
+ assert.equal(stripTerminalSequences(blurred),stripTerminalSequences(top));
+ editor.focused=true;
+ editor.handleInput("X");
+ assert.equal(editor.getText(),"Texto del usuariXo");
+});

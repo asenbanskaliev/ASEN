@@ -41,6 +41,9 @@ jobs:
             tests/ci-por-tandas.test.ts \
             tests/ci-shard-receipts.test.ts \
             tests/nocturno-numbered-diff.test.ts \
+            tests/nocturno-command-bar.test.ts \
+            tests/nocturno-status.test.ts \
+            tests/nocturno-composer.test.ts \
             tests/evidence-search.test.mjs \
             tests/candidate-handoff.test.mjs \
             tests/ci-specialized-gates.test.ts \

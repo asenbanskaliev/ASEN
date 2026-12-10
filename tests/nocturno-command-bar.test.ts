@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {stripTerminalSequences,visibleWidth} from "@earendil-works/pi-tui";
-import {renderNocturnoCommandBar,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
+import {layoutNocturnoEditorialBar,paintNocturnoEditorialBar,renderNocturnoCommandBar,type NocturnoEditorialFacts,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
 import {projectHostStatus} from "../src/runtime/ui/host-status-projection.js";
 
 const host=projectHostStatus({
@@ -151,4 +151,61 @@ test("Un perfil que cabe tiene prioridad sobre los iconos de la barra",()=>{
  const line=renderNocturnoCommandBar({project:"ASEN",changes:{branch:"dev"},profile:"dev",hostStatus},52);
  assert.match(line,/Perfil dev/u);
  assert.ok(visibleWidth(line)<=52);
+});
+
+const editorial:NocturnoEditorialFacts={...facts,activity:"editing",profilesAvailable:true,panelAvailable:true};
+test("Mando editorial: controles reales entre proyecto y estado; hace visible una ruta distinta",()=>{
+ const layout=layoutNocturnoEditorialBar(editorial,110),line=paintNocturnoEditorialBar(layout);
+ assert.match(line,/◆ Prueba ↳ dev +Conductor ▾ +↪ nvidia\/nano +◐ Editando 19% ctx +Panel ›/u);
+ assert.doesNotMatch(line,/Esfuerzo|Ventana|Coste|\/tmp\//u);
+ assert.deepEqual(layout.hits.map(hit=>hit.action),["profiles","panel"]);
+ assert.equal(layout.hits.at(-1)?.to,110);
+});
+test("Mando editorial: al compactar sólo deja identidad, estado y navegación; no inventa contexto",()=>{
+ for(const cols of [58,42]){
+  const layout=layoutNocturnoEditorialBar({...editorial,activity:"ready"},cols),line=paintNocturnoEditorialBar(layout);
+  assert.match(line,/^Prueba +Conductor +Listo +Panel\s*$/u);
+  assert.doesNotMatch(line,/dev|ctx|nano|◆|↳|▾|›/u);
+  assert.equal(visibleWidth(line),cols);
+ }
+ const noData=paintNocturnoEditorialBar(layoutNocturnoEditorialBar({
+  activity:"ready",profilesAvailable:false,panelAvailable:false,
+ },105));
+ assert.doesNotMatch(noData,/Conductor|Panel|ctx|\?/u);
+});
+test("Mando editorial: observaciones y seguridad tienen prioridad, incluso en terminales mínimas",()=>{
+ const approval={...editorial,activity:"approval"} as const;
+ assert.match(paintNocturnoEditorialBar(layoutNocturnoEditorialBar(approval,42)),/! Requiere aprobación/u);
+ const high=projectHostStatus({getContextUsage:()=>({tokens:61000,contextWindow:64000,percent:95.31})},undefined,()=>({}));
+ const alert={...approval,hostStatus:high,permission:"super-yolo"};
+ const visible=paintNocturnoEditorialBar(layoutNocturnoEditorialBar(alert,58));
+ assert.match(visible,/SUPER-YOLO/u);assert.match(visible,/aprobación/iu);assert.match(visible,/Ctx 95%/u);
+ for(const width of [1,8,16,24])assert.match(paintNocturnoEditorialBar(layoutNocturnoEditorialBar(alert,width)),/!/u);
+});
+test("Mando editorial: los límites de clic coinciden con celdas, incluso con CJK, emoji y controles",()=>{
+ const corpus=["単語","👩‍💻","a\u202Eb","a\u009b31mb","\x1b]0;no\x07e\u0301","G".repeat(220)];
+ let runs=0;
+ for(const project of corpus)for(let width=1;width<=160;width++){
+  const layout=layoutNocturnoEditorialBar({...editorial,project},width),line=paintNocturnoEditorialBar(layout);
+  assert.equal(visibleWidth(line),width);
+  assert.doesNotMatch(line,/[\x00-\x1f\x7f-\x9f\u202e]/u);
+  let previous=0;
+  for(const hit of layout.hits){
+   assert.ok(hit.from>=previous&&hit.to>hit.from&&hit.to<=width);
+   const name=hit.action==="panel"?"Panel":"Conductor";
+   const x=line.indexOf(name);
+   assert.ok(x>=0);
+   assert.equal(visibleWidth(line.slice(0,x)),hit.from+1);
+   previous=hit.to;
+  }
+  runs++;
+ }
+ assert.equal(runs,960);
+});
+
+test("Mando editorial: mientras el padre trabaja, el nombre del conductor no ofrece cambiar el perfil",()=>{
+ const layout=layoutNocturnoEditorialBar({...editorial,profileBusy:true},105);
+ assert.match(paintNocturnoEditorialBar(layout),/Conductor /u);
+ assert.doesNotMatch(paintNocturnoEditorialBar(layout),/Conductor ▾/u);
+ assert.deepEqual(layout.hits.map(hit=>hit.action),["panel"]);
 });

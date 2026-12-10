@@ -82,3 +82,11 @@ test("el panel local sigue visible aunque no se consulte inventario en estrecho"
  assert.match(renderNocturnoStatus(empty,80,{ownPanel:true,readCommands}),/\/asen-panel/u);
  assert.equal(reads,0);
 });
+
+test("El pie de Mando editorial no repite Panel y conserva los avisos",()=>{
+ const base={agents:[],todos:[],jobs:[]};
+ const options={commandBarAtTop:true,panelInHeader:true,ownPanel:true};
+ assert.equal(renderNocturnoStatus(base,58,options),"");
+ assert.match(renderNocturnoStatus({...base,activityUnavailable:true},58,options),/actividad no disponible/u);
+ assert.equal(renderNocturnoStatus(base,58,{...options,panelInHeader:false}),"/asen-panel");
+});

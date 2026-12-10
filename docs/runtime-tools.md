@@ -257,3 +257,22 @@ En «Cambios», una vez abierto un diff, `[` y `]` saltan entre bloques y `l` al
 La revisión con ideas de [Delta](https://dandavison.github.io/delta/line-numbers.html) comprobó 98 coordenadas contra las dos versiones de un archivo en Git y siete saltos de bloque a 42, 58, 105, 130 y 160 columnas. Se conserva el índice al lado de un solo diff: no se añade una tercera columna. No se incorpora Delta como dependencia.
 
 [ast-grep real, versión 0.51.3](https://github.com/ast-grep/ast-grep/releases/tag/0.51.3) distinguió llamadas de texto en comentarios en un ensayo controlado, pero un patrón estructural simple encontró 7/16 casos positivos, frente a 8/16 de la expresión de texto; el primero tuvo 0 falsos positivos y la segunda 6. El escaneo de 372 archivos TS tuvo p95 de CLI de 1.542 ms frente a 25 ms de `rg` con expresión regular (procesos separados, caché de disco no vaciada). No se activa un escaneo AST ni se usa para excluir candidatos de la búsqueda actual.
+
+### Mando editorial (Nocturno en Pi 1.8.0, pantalla completa)
+
+Proyecto y rama a la izquierda; el control **Conductor** abre Perfiles y
+**Panel** abre la vista de trabajo. Ambos reutilizan los comandos existentes;
+es posible entrar sin ratón con `/asen-profiles` y `Alt+W` o `/asen-panel`.
+El estado indica «En curso» durante una ejecución y «Editando» sólo mientras
+Pi notifica una llamada `edit` o `write` del padre. La solicitud de autorización
+de un cambio de modelo se distingue de la actividad normal. El indicador no
+concede permisos. Una ruta alternativa observada se marca con `↪`.
+
+En una ventana estrecha se ocultan los detalles de rama y el contexto normal
+antes que una alerta. Se respetan los demás temas y las posiciones anteriores.
+
+El editor **Grafito enfocado** da contraste a `› Mensaje` cuando tiene
+foco y atenúa el marco al entrar en otra vista. Conserva el color que Pi
+asigne al nivel de pensamiento, las señales nativas de actividad y consola,
+y la longitud del campo. No usa un fondo propio ni cambia el pegado,
+el cursor, los atajos ni el editor instalado por otra extensión.

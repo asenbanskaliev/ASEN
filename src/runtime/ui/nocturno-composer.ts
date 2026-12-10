@@ -34,8 +34,12 @@ export class NocturnoComposer extends CustomEditor{
   // no se dibuja un estado paralelo que pueda contradecirlos.
   if(theme?.name!==ASEN_NOCTURNO||this.#hasWorkingIndicator||hiddenLineCount>0||width<15||this.#preserveNativeBorder(theme))
    return super.renderTopBorder(width,hiddenLineCount);
-  return this.borderColor("╶─ ")+theme.fg("accent","› ")+theme.fg("muted","Mensaje")+
-   theme.fg("borderMuted"," "+"─".repeat(width-14)+"╴");
+  // Grafito enfocado: la entrada gana contraste, sin añadir filas. La
+  // regla mantiene el color semántico que Pi asigna al nivel de pensamiento.
+  const focus=this.focused===true;
+  const rule=(value:string)=>focus?this.borderColor(value):theme.fg("borderMuted",value);
+  return rule("╶─ ")+theme.fg(focus?"accent":"muted",focus?theme.bold("›")+" ":"› ")+
+   theme.fg(focus?"text":"muted","Mensaje")+rule(" "+"─".repeat(width-14)+"╴");
  }
 
  protected override renderBottomBorder(width:number,hiddenLineCount:number):string{

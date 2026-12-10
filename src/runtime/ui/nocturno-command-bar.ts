@@ -192,3 +192,130 @@ export function renderNocturnoCommandBar(
   ?theme.bg("customMessageBg",rendered+" ".repeat(Math.max(0,width-visibleWidth(rendered))))
   :rendered;
 }
+
+export type NocturnoEditorialAction="profiles"|"panel";
+export type NocturnoEditorialActivity="ready"|"working"|"editing"|"approval";
+export interface NocturnoEditorialFacts extends NocturnoCommandBarFacts{
+ readonly activity:NocturnoEditorialActivity;
+ readonly profilesAvailable:boolean;
+ readonly panelAvailable:boolean;
+ readonly profileBusy?:boolean;
+}
+interface EditorialCell{
+ readonly text:string;
+ readonly tone:Role;
+ readonly action?:NocturnoEditorialAction;
+ readonly bold?:boolean;
+}
+interface EditorialHit{readonly action:NocturnoEditorialAction;readonly from:number;readonly to:number}
+export interface NocturnoEditorialLayout{
+ readonly width:number;
+ readonly cells:readonly EditorialCell[];
+ readonly hits:readonly EditorialHit[];
+}
+
+/** Una fila de navegación, no una copia del inventario de la sesión.
+ * Celda y zona pulsable comparten geometría, sin contar escapes ni UTF-16. */
+export function layoutNocturnoEditorialBar(facts:NocturnoEditorialFacts,columns:number):NocturnoEditorialLayout{
+ const width=Number.isSafeInteger(columns)?Math.min(1000,Math.max(1,columns)):80;
+ const cell=(text:string,tone:Role="text",action?:NocturnoEditorialAction,bold=false):EditorialCell=>
+  ({text,tone,...(action?{action}:{}),...(bold?{bold}:{})});
+ const span=(cells:readonly EditorialCell[])=>cells.reduce((sum,c)=>sum+visibleWidth(c.text),0);
+ const groupOf=(...cells:EditorialCell[])=>cells.flatMap((c,i)=>!i?[c]:[cell(" "),c]);
+ const project=clean(facts.project).split(/[\\/]+/u).filter(Boolean).at(-1)||"ASEN";
+ const branch=clean(facts.changes?.branch),compact=width<65;
+ const projectCell=(w:number)=>cell((compact?"":"◆ ")+bounded(project,w),"accent",undefined,true);
+ const context=facts.hostStatus?.context,percent=percentage(context?.percent);
+ const contextAlert=context?.state==="error"||context?.state==="warning";
+ const compaction=facts.hostStatus?.compactionPressure;
+ const near=compaction?.state==="available"&&compaction.atOrAboveThreshold===true;
+ const dangerous=facts.permission==="super-yolo"||facts.permission==="yolo";
+ const activity=facts.activity==="approval"?"Requiere aprobación":facts.activity==="editing"?"Editando":
+  facts.activity==="working"?"En curso":"Listo";
+ const status=cell((facts.activity==="approval"?"! ":facts.activity==="ready"||compact?"":"◐ ")+activity,
+  facts.activity==="approval"?"warning":facts.activity==="ready"?"muted":"accent");
+ const panel=facts.panelAvailable?cell(compact?" Panel ":" Panel › ","accent","panel"):undefined;
+ const profiles=facts.profilesAvailable?facts.profileBusy?cell("Conductor","muted"):
+  cell(compact?" Conductor ":" Conductor ▾ ","accent","profiles",true):undefined;
+ const activeAlerts:EditorialCell[]=[];
+ if(dangerous)activeAlerts.push(cell("! "+facts.permission!.toUpperCase(),"error",undefined,true));
+ if(facts.activity==="approval")activeAlerts.push(status);
+ if(contextAlert)activeAlerts.push(cell("! Ctx "+percent,context.state==="error"?"error":"warning"));
+ if(near)activeAlerts.push(cell("! Compactar","warning"));
+ const pressure=activeAlerts.length>0;
+ const model=facts.hostStatus?.selectedModel,response=facts.hostStatus?.respondingModel;
+ const alternative=response&&(response.provider!==model?.provider||response.model!==model?.model);
+ const modelLimit=width>=105?32:19;
+ const chosen=modelText(model,modelLimit),reply=modelText(response,modelLimit);
+ // Si el recorte hace coincidir dos rutas, señalar el cambio sin afirmar igualdad.
+ const route=cell(alternative?"↪ "+(reply===chosen?"Otro modelo":reply):chosen,alternative?"warning":"text");
+ const left=[projectCell(width>=105?22:14)];
+ if(branch&&!compact){
+  const prefix=facts.changes?.lastInspected?"↳ ~":"↳ ";
+  left.push(cell(prefix+bounded(branch,width>=105?22:12),"muted"));
+ }
+ const middle:EditorialCell[]=[];
+ if(profiles)middle.push(profiles);
+ if(!compact&&model&&(chosen!=="?"||alternative))middle.push(route);
+ const right:EditorialCell[]=[...(pressure?activeAlerts:[status])];
+ if(!compact&&!contextAlert&&percent!=="?")right.push(cell(percent+" ctx","muted"));
+ if(panel)right.push(panel);
+ const gap=2;
+ const size=()=>[left,middle,right].filter(g=>g.length).reduce((n,g,i)=>n+(i?gap:0)+span(groupOf(...g)),0);
+ // Primero pierde sitio el contexto rutinario, luego rama/modelo y adornos;
+ // ningún aviso pasa a indicar «Listo» al estrechar la terminal.
+ const remove=(group:EditorialCell[],target:EditorialCell|undefined)=>{
+  const at=target?group.indexOf(target):-1;if(at>=0)group.splice(at,1);
+ };
+ if(size()>width)remove(right,right.find(c=>c.text.endsWith(" ctx")));
+ if(size()>width&&left.length>1)left.pop();
+ if(size()>width)remove(middle,route);
+ if(size()>width)left[0]=cell(bounded(project,8),"accent",undefined,true);
+ if(size()>width)remove(middle,profiles);
+ if(size()>width)left.length=0;
+ if(size()>width)remove(right,panel);
+ if(size()>width){
+  const load=right.find(c=>c.text.startsWith("! Ctx"));
+  const approval=right.find(c=>c===status&&facts.activity==="approval");
+  if(approval)right[right.indexOf(approval)]=cell("! Aprobación","warning");
+  if(size()>width&&load&&right.length>1)remove(right,load);
+  if(size()>width&&right.length>1)remove(right,right.find(c=>c.text==="! Compactar"));
+ }
+ if(size()>width){
+  const critical=right[0]??status;
+  right.splice(0,right.length,cell(width===1&&pressure?"!":bounded(critical.text,width),critical.tone,undefined,critical.bold));
+ }
+ const groups=[left,middle,right].filter(g=>g.length).map(g=>groupOf(...g));
+ const available=Math.max(0,width-size());
+ const cells:EditorialCell[]=[];
+ for(let i=0;i<groups.length;i++){
+  if(i){
+   // Mantener el panel en el extremo derecho. Con tres grupos el selector
+   // queda entre ambos mediante un reparto sencillo, sin solapar los textos.
+   const extra=groups.length===3?(i===1?Math.floor(available/2):Math.ceil(available/2)):available;
+   cells.push(cell(" ".repeat(gap+extra)));
+  }
+  cells.push(...groups[i]!);
+ }
+ const trailing=width-span(cells);
+ if(trailing>0)cells.push(cell(" ".repeat(trailing)));
+ let offset=0;
+ const hits:EditorialHit[]=[];
+ for(const item of cells){
+  const to=offset+visibleWidth(item.text);
+  if(item.action&&item.text.trim())hits.push({action:item.action,from:offset,to});
+  offset=to;
+ }
+ return {width,cells,hits};
+}
+
+export function paintNocturnoEditorialBar(layout:NocturnoEditorialLayout,options:NocturnoCommandBarOptions={}):string{
+ const theme=options.theme;
+ return layout.cells.map(({text,tone,action,bold})=>{
+  if(!theme)return text;
+  const content=tone==="text"?text:theme.fg(tone,text);
+  const label=bold?theme.bold(content):content;
+  if(action&&theme.bg)return theme.bg("selectedBg",label);
+  return options.surface==="tinted"&&theme.bg?theme.bg("customMessageBg",label):label;
+ }).join("");
+}

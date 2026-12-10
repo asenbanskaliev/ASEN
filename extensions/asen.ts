@@ -114,7 +114,7 @@ import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {projectNocturnoFooterAttention,renderNocturnoFooterSignals,renderNocturnoSessionDetail,type NocturnoSessionFacts} from "../src/runtime/ui/nocturno-session-panel.js";
 import {NOCTURNO_FULL_PAGE_OVERLAY,createNocturnoFullPageChoice,renderNocturnoFullPage} from "../src/runtime/ui/nocturno-full-page.js";
 import {createNocturnoProfileEditor,profileEditorModelLabel} from "../src/runtime/ui/nocturno-profile-editor.js";
-import {renderNocturnoCommandBar,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
+import {layoutNocturnoEditorialBar,paintNocturnoEditorialBar,renderNocturnoCommandBar,type NocturnoCommandBarFacts,type NocturnoEditorialLayout,type NocturnoEditorialAction} from "../src/runtime/ui/nocturno-command-bar.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
 import {createT11GitObservationCache} from "../src/runtime/ui/t11-git-observation.js";
 import {readT11Chrome,updateT11Chrome,validT11Footer,validT11Header,validT11Surface,type T11FooterPlacement,type T11HeaderPlacement,type T11Surface} from "../src/runtime/ui/t11-chrome-settings.js";
@@ -334,6 +334,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   const finishActiveMemory=()=>{if(!activeMemory||activeMemory.closed)return;finishPiMemorySession(activeMemory);activeMemory=undefined;};
   // Una aprobación por intento: no guardar ni heredar permisos de gasto.
+  let editorialApproval:object|undefined;
+  const editorialWrites=new Set<string>();
   let fallbackConsentPending:{owner:object;controller:AbortController}|undefined;
    let fallbackSessionReady=false;
   const confirmFallbackAttempt=async(ctx:CommandContext|undefined,scope:{sessionId:string;projectId:string},model:string,signal?:AbortSignal,validateTarget?:()=>Promise<boolean>):Promise<boolean>=>{
@@ -349,11 +351,17 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const before=await sessionIdentity(ctx);
     if(before.sessionId!==owner.sessionId||before.projectId!==owner.projectId||!currentOwner()||ctx.signal?.aborted||signal?.aborted)return false;
     if(validateTarget&&(!await validateTarget()||!currentOwner()||ctx.signal?.aborted||signal?.aborted))return false;
-    const approved=await confirmWithAbort(dialogAbort=>ctx.ui.confirm!("Autorizar un cambio de modelo",`Modelo exacto: ${model}\nProyecto autorizado: ${scope.projectId}\n\nEl coste real y su inclusión en la suscripción no están verificados. ¿Autorizas este único intento de continuación con este modelo? No autoriza otros modelos ni intentos posteriores.`,dialogAbort?{signal:dialogAbort}:undefined),dialogSignal);
+    const approved=await confirmWithAbort(dialogAbort=>{
+     editorialApproval=pending;t11CommandHeader?.refresh();
+     return ctx.ui.confirm!("Autorizar un cambio de modelo",`Modelo exacto: ${model}\nProyecto autorizado: ${scope.projectId}\n\nEl coste real y su inclusión en la suscripción no están verificados. ¿Autorizas este único intento de continuación con este modelo? No autoriza otros modelos ni intentos posteriores.`,dialogAbort?{signal:dialogAbort}:undefined);
+    },dialogSignal);
     const after=await sessionIdentity(ctx);
     if(approved!==true||!currentOwner()||after.sessionId!==owner.sessionId||after.projectId!==owner.projectId||ctx.signal?.aborted||signal?.aborted)return false;
     return (!validateTarget||await validateTarget())&&currentOwner()&&!ctx.signal?.aborted&&!signal?.aborted;
-   }catch{return false;}finally{if(fallbackConsentPending===pending)fallbackConsentPending=undefined;}
+   }catch{return false;}finally{
+    if(fallbackConsentPending===pending)fallbackConsentPending=undefined;
+    if(editorialApproval===pending){editorialApproval=undefined;t11CommandHeader?.refresh();}
+   }
   };
   const agentProviderCredential=dependencies.agentProviderCredential??configuredPiProviderCredential(process.env);
   const notificationProjection=new PiNotificationProjection();
@@ -536,8 +544,10 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const presentHostStatus=(ctx:CommandContext,info:AsenPanelSnapshot):void=>{
    const header=t11CommandHeader;
    const commandBarAtTop=t11Header==="top"&&header?.matches(ctx)===true;
-   const line=renderNocturnoStatus(info,terminalColumns(),{
-    headerAtTop:t11Header!=="below-input",commandBarAtTop,activityUnavailable:t11ActivityUnavailable,
+   const columns=terminalColumns();
+   const panelInHeader=commandBarAtTop&&VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO;
+   const line=renderNocturnoStatus(info,columns,{
+    headerAtTop:t11Header!=="below-input",commandBarAtTop,panelInHeader,activityUnavailable:t11ActivityUnavailable,
     agentFlowUnavailable:t11ChildFlowUnavailable,ownPanel:keymapCommandHandlers.has("asen-panel"),
     readCommands:()=>pi.getCommands?.()
    });
@@ -546,7 +556,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    // setStatus ya solicita redibujar el TUI: sólo invalidar el encabezado
    // aparte si cambió el texto mostrado arriba, pero no la ranura inferior.
    if(text!==hostStatusText){
-    ctx.ui.setStatus?.("asen:host",text);
+    ctx.ui.setStatus?.("asen:host",text||undefined);
     hostStatusText=text;
    }else if(commandBarAtTop)header.refresh();
   };
@@ -979,6 +989,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    ctx.ui.setWidget("asen:t11-chrome",lines?.length?lines:undefined,{placement:"belowEditor"});
   };
   let welcomeGeneration=0;
+  let composerDiscovery:Readonly<{generation:number;ui:CommandContext["ui"];reason:unknown}>|undefined;
   const clearNocturnoWelcome=(ctx:CommandContext|undefined)=>{
    ++welcomeGeneration;
    try{if(ctx?.mode==="tui"&&ctx.hasUI===true)ctx.ui?.setWidget?.(NOCTURNO_WELCOME_WIDGET,undefined,{placement:"aboveEditor"});}
@@ -1020,6 +1031,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    t11Rail?.dispose();t11Rail=undefined;t11Snapshot=undefined;t11ActivityCache.clear();t11GitObservation.clear();++workRowGeneration;++todoWidgetGeneration;t11ActivityUnavailable=false;t11ChildFlowUnavailable=false;t11ChildObservedAt=0;
    t11ChromeInfo=undefined;t11ChromeTheme=undefined;t11CommandHeader=undefined;
    fallbackSessionReady=false;fallbackConsentPending?.controller.abort();
+   editorialWrites.clear();editorialApproval=undefined;agentParentRunActive=false;composerDiscovery=undefined;
     const parentGeneration=++parentBindingGeneration;parentFallback.activate(undefined);panelEpoch++;hostStatusClosed=false;clearHostStatus();
    const startupCurrent=()=>parentGeneration===parentBindingGeneration&&!hostStatusClosed&&!ctx.signal?.aborted;
    // Cada sesión captura sus propios datos de perfil, aunque otra sesión
@@ -1049,15 +1061,45 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      if(startupCurrent()){
       ctx.ui.setHeader((tui,theme)=>{
        let headerActive=true,lastWidth:number|undefined,lastCommandLine:string|undefined;
+       let lastEditorial:NocturnoEditorialLayout|undefined,openingNavigation=false;
        const headerCurrent=()=>headerActive&&startupCurrent()&&ctx.sessionManager===captureManager&&
         captureManager?.getSessionId?.()===captureId&&ctx.cwd===captureCwd;
        const fullscreen=()=>tui.mode==="fullscreen"&&headerCurrent();
+       const editorialAvailable=()=>VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO;
+       const layoutEditorial=(width:number)=>layoutNocturnoEditorialBar({
+        ...commandBarFacts(captureCwd),permission:permissionSession.mode(ctx),
+        activity:editorialApproval?"approval":agentParentRunActive?(editorialWrites.size?"editing":"working"):"ready",
+        profilesAvailable:keymapCommandHandlers.has("asen-profiles")&&typeof ctx.ui.select==="function",
+        panelAvailable:!editorialApproval&&keymapCommandHandlers.has("asen-panel"),
+        profileBusy:agentParentRunActive||!!editorialApproval,
+       },width);
+       const buildHeader=(width:number,paint:boolean)=>{
+        if(editorialAvailable()){
+         const layout=layoutEditorial(width);
+         if(paint)lastEditorial=layout;
+         return paintNocturnoEditorialBar(layout,paint?{theme,surface:t11Surface}:{});
+        }
+        if(paint)lastEditorial=undefined;
+        return renderNocturnoCommandBar(commandBarFacts(captureCwd),width,paint?{theme,surface:t11Surface}:{});
+       };
+       const openEditorialAction=(action:NocturnoEditorialAction)=>{
+        const handler=keymapCommandHandlers.get(action==="profiles"?"asen-profiles":"asen-panel");
+        if(!handler||openingNavigation||editorialApproval||action==="profiles"&&agentParentRunActive)return false;
+        openingNavigation=true;
+        void Promise.resolve().then(()=>{
+         if(fullscreen()&&t11Header==="top"&&editorialAvailable()&&!editorialApproval&&(action==="panel"||!agentParentRunActive))
+          return handler("",ctx);
+        }).catch(()=>{
+         if(headerCurrent())ctx.ui.notify("No se pudo abrir la vista de ASEN.","error");
+        }).finally(()=>{openingNavigation=false;});
+        return true;
+       };
        const commandHeader=Object.freeze({
         matches:(context:CommandContext)=>fullscreen()&&context.ui===ctx.ui&&context.cwd===captureCwd&&
          context.sessionManager?.getSessionId?.()===captureId,
         refresh:()=>{
          if(lastWidth!==undefined&&fullscreen()&&t11Header==="top"&&
-          renderNocturnoCommandBar(commandBarFacts(captureCwd),lastWidth)!==lastCommandLine)
+          buildHeader(lastWidth,false)!==lastCommandLine)
           tui.requestRender();
         },
        });
@@ -1111,7 +1153,16 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        const setTheme=ctx.ui.setTheme?.bind(ctx.ui);
        const repairTheme=setTheme?prepareAsenNocturnoRebindRepair({
         reason:event?.reason,version:VERSION,argv:process.argv.slice(2),readSettings:hostSettings,
-        readTheme:()=>ctx.ui.theme,setTheme,
+        readTheme:()=>ctx.ui.theme,setTheme:next=>{
+         const result=setTheme(next);
+         // En un rebind Pi puede mostrar Sistema durante el descubrimiento.
+         // Reintentar una vez sólo después de restaurar Nocturno y de que
+         // las extensiones hayan pasado por session_start.
+         const discovery=composerDiscovery;
+         if(result.success&&discovery?.generation===parentGeneration&&discovery.ui===ctx.ui&&headerCurrent())
+          installNocturnoComposer(ctx.ui as ExtensionContext["ui"],VERSION,discovery.reason);
+         return result;
+        },
         isCurrent:headerCurrent,
        }):undefined;
        t11ChromeInfo={asenVersion,piVersion:VERSION};t11ChromeTheme=theme;
@@ -1130,14 +1181,23 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
          // Cuando el lateral está abierto, Pi entrega el ancho de la
          // conversación; nunca intentar abarcarlo sobre el árbol del host.
          if(t11Header==="top"&&fullscreen()){
-          lastWidth=width;const facts=commandBarFacts(captureCwd);
-          lastCommandLine=renderNocturnoCommandBar(facts,width);
-          return [renderNocturnoCommandBar(facts,width,{theme,surface:t11Surface})];
+          lastWidth=width;
+          const line=buildHeader(width,true);
+          lastCommandLine=lastEditorial?paintNocturnoEditorialBar(lastEditorial):buildHeader(width,false);
+          return [line];
          }
-         lastWidth=undefined;lastCommandLine=undefined;
+         lastWidth=undefined;lastCommandLine=undefined;lastEditorial=undefined;
          return renderAsenFocusHeader({asenVersion,piVersion:VERSION},width,theme,{part:t11ChromeParts(t11Header).top,surface:t11Surface});
-        },invalidate(){repairTheme?.();},dispose(){
-         headerActive=false;if(t11CommandHeader===commandHeader)t11CommandHeader=undefined;
+        },
+        handleMouse(event:import("@earendil-works/pi-tui").TuiMouseEvent){
+         const layout=lastEditorial;
+         if(!layout||!fullscreen()||t11Header!=="top"||!editorialAvailable()||
+          event.type!=="click"||event.button!=="left"||event.y!==0||event.width!==layout.width)return;
+         const hit=layout.hits.find(({from,to})=>event.x>=from&&event.x<to);
+         return hit&&openEditorialAction(hit.action)?{handled:true}:undefined;
+        },
+        invalidate(){lastEditorial=undefined;repairTheme?.();},dispose(){
+         lastEditorial=undefined;headerActive=false;if(t11CommandHeader===commandHeader)t11CommandHeader=undefined;
          try{releaseFooter();}catch{/* Un fallo del componente opcional no impide retirarlo. */}
         },
        };
@@ -1557,8 +1617,22 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   // Pi 1.8 descubre recursos después de todos los session_start. No ocupar
   // el editor antes de que otras extensiones hayan podido registrarlo.
   pi.on?.("resources_discover",(event,ctx:CommandContext)=>{
-   if(!hostStatusClosed&&ctx.mode==="tui"&&ctx.hasUI===true&&!ctx.signal?.aborted&&event?.cwd===ctx.cwd)
+   if(!hostStatusClosed&&ctx.mode==="tui"&&ctx.hasUI===true&&!ctx.signal?.aborted&&event?.cwd===ctx.cwd){
+    composerDiscovery={generation:parentBindingGeneration,ui:ctx.ui,reason:event?.reason};
     installNocturnoComposer(ctx.ui as ExtensionContext["ui"],VERSION,event?.reason);
+   }
+  });
+  // Estado visual del padre: sólo «Editando» mientras Pi notifica una
+  // herramienta edit/write en curso. Los hijos y Bash no se deducen aquí.
+  pi.on?.("tool_execution_start",(event,ctx:CommandContext)=>{
+   const header=t11CommandHeader,id=event?.toolCallId;
+   if(!agentParentRunActive||!header?.matches(ctx)||typeof id!=="string"||!id||id.length>512||
+      !["edit","write"].includes(event?.toolName)||editorialWrites.size>=128)return;
+   editorialWrites.add(id);header.refresh();
+  });
+  pi.on?.("tool_execution_end",(event,ctx:CommandContext)=>{
+   const header=t11CommandHeader;
+   if(header?.matches(ctx)&&editorialWrites.delete(event?.toolCallId))header.refresh();
   });
   // This is a temporary UI projection only: it records no validation evidence and never changes task state.
   pi.on?.("tool_execution_start",async(event,ctx)=>{
@@ -1587,13 +1661,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   // Parent Pi run lifecycle is separate from child task state. A running
   // parent receives steer; an idle parent receives queued data then one wake.
   pi.on?.("input",(_event,ctx)=>{clearNocturnoWelcome(ctx as CommandContext);});
-  pi.on?.("agent_start",(_event,ctx)=>{clearNocturnoWelcome(ctx as CommandContext);agentParentRunActive=true;agentWakeOwed=undefined;
+  pi.on?.("agent_start",(_event,ctx)=>{clearNocturnoWelcome(ctx as CommandContext);agentParentRunActive=true;agentWakeOwed=undefined;editorialWrites.clear();t11CommandHeader?.refresh();
    if(agentWakeTimer){clearTimeout(agentWakeTimer);agentWakeTimer=undefined;}
   });
   // Pi emits agent_end for each failed attempt; only the final attempt is classified at agent_settled.
   pi.on?.("agent_end",async(event,ctx)=>parentFallback.onAgentEnd(event,await parentEventScope(ctx as CommandContext)));
   const flushAgentBoundary=async(ctx:CommandContext|undefined,settled=false)=>{
-   if(settled)agentParentRunActive=false;
+   if(settled){agentParentRunActive=false;editorialWrites.clear();t11CommandHeader?.refresh();}
    if(!ctx)return;
    try{await flushPendingAgentNotices?.(ctx);}
    catch{try{ctx.ui.notify("ASEN no pudo entregar los avisos pendientes; sus resultados continúan guardados.","error");}catch (error) { void error; }}

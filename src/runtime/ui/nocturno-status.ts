@@ -11,6 +11,8 @@ interface NocturnoStatusOptions extends Omit<T11StatusOptions,"panelCommand">{
  readonly ownPanel?:boolean;
  /** La cabecera fullscreen ya muestra los hechos de proyecto y modelo. */
  readonly commandBarAtTop?:boolean;
+ /** Con Mando editorial no repetir la entrada normal del panel bajo el editor. */
+ readonly panelInHeader?:boolean;
  readonly readCommands?:()=>unknown;
 }
 
@@ -37,8 +39,9 @@ export function renderNocturnoStatus(
   const {hostStatus:_,changes:__,model:___,effort:____,contextPercent:_____,cost:______,subscription:_______,...attention}=snapshot;
   // Conservar avisos de actividad y el modo en la ranura de ASEN, no los
   // hechos ya dibujados arriba. No tocar el pie nativo ni estados de terceros.
-  return renderAsenT11CompactStatus(attention,width,{...options,headerAtTop:true,
-   panelCommand:options.ownPanel===true||availableAccess(options.readCommands).has("asen-panel")});
+  const result=renderAsenT11CompactStatus(attention,width,{...options,headerAtTop:true,
+   panelCommand:!options.panelInHeader&&(options.ownPanel===true||availableAccess(options.readCommands).has("asen-panel"))});
+  return options.panelInHeader&&result==="ASEN"?"":result;
  }
  const available=width<140&&options.ownPanel===true?undefined:availableAccess(options.readCommands);
  const panel=options.ownPanel===true||available?.has("asen-panel")===true;
