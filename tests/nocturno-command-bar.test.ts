@@ -12,7 +12,7 @@ const facts:NocturnoCommandBarFacts={project:"/tmp/Prueba",changes:{branch:"dev"
 
 test("La barra ordena proyecto, rama, modelo elegido, respuesta observada y contexto",()=>{
  const line=renderNocturnoCommandBar(facts,140);
- const sections=["Prueba","rama dev","Modelo pi/mini","nvi","Contexto 19%","12000/64000"];
+ const sections=["Prueba","rama dev","Modelo pi/mini","nvi","Contexto 19%","12K/64K"];
  let offset=-1;
  for(const section of sections){
   const next=line.indexOf(section,offset+1);
@@ -23,6 +23,15 @@ test("La barra ordena proyecto, rama, modelo elegido, respuesta observada y cont
  assert.doesNotMatch(line,/Coste/u);
  assert.doesNotMatch(line,/\/tmp\/|Trabajando|Pensando|Esperando/u);
  assert.ok(visibleWidth(line)<=140);
+});
+
+test("Ventana de contexto: K y M en la misma barra, sin cambiar la ocupación",()=>{
+ const hostStatus=projectHostStatus({getContextUsage:()=>({tokens:128_500,contextWindow:1_200_000,percent:10.708})},
+  undefined,()=>({}));
+ const line=renderNocturnoCommandBar({hostStatus},105);
+ assert.match(line,/Contexto 11%/u);
+ assert.match(line,/Ventana 128,5K\/1,2M/u);
+ assert.doesNotMatch(line,/128500|1200000/u);
 });
 
 test("Al estrechar no desaparecen el modelo, contexto o proyecto por un modelo largo",()=>{

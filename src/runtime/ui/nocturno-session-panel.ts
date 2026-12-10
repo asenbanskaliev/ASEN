@@ -3,6 +3,7 @@ import {sanitizeTerminalText,truncateForTerminal} from "../responsive-layout.js"
 import type {AsenPanelSnapshot} from "./ide-panel.js";
 import type {HostStatusProjection} from "./host-status-projection.js";
 import {compactionPressureLabel} from "./compaction-pressure.js";
+import {formatContextTokens} from "./context-window-label.js";
 
 export interface NocturnoSessionFacts{
  readonly project:string;
@@ -73,7 +74,7 @@ export function renderNocturnoSessionDetail(facts:NocturnoSessionFacts,width:num
   "Modelo elegido: "+model(host?.selectedModel),
   "Respuesta observada: "+model(host?.respondingModel),
   "Esfuerzo: "+(host?.effectiveThinking?clean(host.effectiveThinking):"?"),
-  "Contexto: "+ctxLabel(host)+(count(facts.contextWindow)&&facts.contextWindow>0?"/"+facts.contextWindow:""),
+  "Contexto: "+ctxLabel(host)+(count(facts.contextWindow)&&facts.contextWindow>0?"/"+formatContextTokens(facts.contextWindow):""),
   ...(pressure?[compactionPressureLabel(pressure)]:[]),
   ...(usage?[(usage.partial?"Uso observado (parcial): ":"Uso de sesión: ")+"↑"+usage.input+" ↓"+usage.output,
    "Caché: "+usage.cacheRead+" leídos · "+usage.cacheWrite+" escritos",

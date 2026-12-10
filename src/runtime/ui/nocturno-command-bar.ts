@@ -4,6 +4,7 @@ import {truncateForTerminal,truncateStartForTerminal} from "../responsive-layout
 import type {HostStatusProjection} from "./host-status-projection.js";
 import type {AsenPanelSnapshot} from "./ide-panel.js";
 import type {T11Surface} from "./t11-chrome-settings.js";
+import {formatContextTokens} from "./context-window-label.js";
 
 export interface NocturnoCommandBarFacts{
  /** Etiqueta o ruta del proyecto activo: sólo se dibuja su último segmento. */
@@ -131,7 +132,7 @@ export function renderNocturnoCommandBar(
   const value=percentage(pressure.percent),lead=near?"! ":"";
   add(9,near?-3:9,lead+"Comp. "+value,lead+"Compact. "+value,near?"warning":"muted");
   if(finiteCount(pressure.usedTokens)&&finiteCount(pressure.windowTokens)&&pressure.windowTokens>0){
-   const tokens=pressure.usedTokens+"/"+pressure.windowTokens;
+   const tokens=formatContextTokens(pressure.usedTokens)+"/"+formatContextTokens(pressure.windowTokens);
    add(10,9.5,"Vent. "+tokens,"Ventana "+tokens,"muted");
   }
  }else if(pressure?.state==="off")add(9,9,"Comp. off","Compact. desact.","muted");

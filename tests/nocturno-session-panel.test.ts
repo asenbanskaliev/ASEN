@@ -28,9 +28,19 @@ test("El detalle conserva identidad y contexto, sin presentar coste no observado
  assert.deepEqual(renderNocturnoSessionRail(facts,50),["SESIÓN · tema-a","  p/m · Ctx 1%"]);
  assert.deepEqual(renderNocturnoSessionRail(facts,50,true),["SESIÓN · tema-a"]);
  const detail=renderNocturnoSessionDetail(facts,60).join("\n");
- for(const info of ["/tmp/demo","Diseño","tema-a","yolo","p/m","q/n","1%/128000","Uso de sesión: no observado"])
+ for(const info of ["/tmp/demo","Diseño","tema-a","yolo","p/m","q/n","1%/128K","Uso de sesión: no observado"])
   assert.ok(detail.includes(info),info);
  assert.doesNotMatch(detail,/USD|Coste/u);
+});
+
+test("La ventana de Sesión abrevia miles y millones, sin fingir contexto conocido",()=>{
+ for(const [window,label] of [[999,"999"],[1000,"1K"],[1_000_000,"1M"],[1_200_000,"1,2M"]] as const){
+  assert.ok(renderNocturnoSessionDetail({project:"Demo",contextWindow:window},38).includes("Contexto: ?/"+label));
+ }
+ for(const invalid of [undefined,0,NaN,Infinity,-128_000,128_000.1]){
+  const facts={project:"Demo",...(invalid===undefined?{}:{contextWindow:invalid})};
+  assert.ok(renderNocturnoSessionDetail(facts,38).includes("Contexto: ?"));
+ }
 });
 
 test("El pie trasladado deja avisos propios y ajenos, sin recuperar métricas debajo del editor",()=>{
