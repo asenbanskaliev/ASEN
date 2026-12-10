@@ -37,6 +37,7 @@ jobs:
       - name: Comprobar las reglas de cierre y las pruebas acotadas
         run: |
           node --import tsx --test \
+            tests/authority-pin.test.ts \
             tests/ci-por-tandas.test.ts \
             tests/ci-shard-receipts.test.ts \
             tests/ci-specialized-gates.test.ts \
