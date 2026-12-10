@@ -53,6 +53,7 @@ export interface MemoryDeletionMarker { id:string; projectId:string; deletedAt:s
 export interface MemoryExport { version:1; projectId:string; observations:MemoryItem[]; relations:MemoryRelation[]; summaries:MemorySessionSummary[]; sessions?:MemorySessionState[]; deletions?:MemoryDeletionMarker[]; }
 export interface MemoryRelationInput { id:string; sourceId:string; targetId:string; relation:MemoryRelationType; expectedProject:string; }
 export interface MemorySearchPreview { id:string; kind:MemoryKind; title?:string; preview:string; truncated:boolean; topicKey?:string; }
+export interface MemoryProjectCounts { readonly observations:number; readonly summaries:number; }
 export interface MemoryStore {
   save(item: MemoryItem): void;
   /** Atomically replaces one exact previously observed record, or rejects stale state. */
@@ -70,6 +71,7 @@ export interface MemoryStore {
   markRelationReviewed(id:string,expectedProject:string):MemoryRelation;
   saveSessionSummary(projectId:string,sessionId:string,content:string):MemorySessionSummary;
   getSessionSummary(projectId:string,sessionId:string):MemorySessionSummary|undefined;
+  countProject?(projectId:string):MemoryProjectCounts;
   exportProject(projectId:string):MemoryExport;
   importProject(data:MemoryExport):void;
   repairIndexesWithBackup(backupPath:string):{backupPath:string;integrity:{ok:boolean;detail:string}};

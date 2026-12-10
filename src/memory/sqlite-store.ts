@@ -356,6 +356,17 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
   const result=this.#db.prepare("PRAGMA integrity_check").get() as Record<string,unknown>|undefined,value=String(result?Object.values(result)[0]:"missing");
   return {ok:value==="ok",detail:value};
  }
+ /** Consulta sólo dos contadores del proyecto en la conexión ya abierta. */
+ countProject(projectId:string):{observations:number;summaries:number}{
+  if(!projectId.trim())throw new Error("Memory project is required");
+  const counts=this.#db.prepare(`SELECT
+   (SELECT COUNT(*) FROM memory WHERE project_id=? AND deleted_at IS NULL) AS observations,
+   (SELECT COUNT(*) FROM memory_session_summaries WHERE project_id=?) AS summaries`).get(projectId,projectId);
+  const observations=counts?.observations,summaries=counts?.summaries;
+  if(typeof observations!=="number"||!Number.isSafeInteger(observations)||observations<0||
+     typeof summaries!=="number"||!Number.isSafeInteger(summaries)||summaries<0)throw new Error("Invalid memory counts");
+  return {observations,summaries};
+ }
  exportProject(projectId:string):MemoryExport{
   if(!projectId.trim())throw new Error("Memory project is required");
   return this.#transaction(()=>{
