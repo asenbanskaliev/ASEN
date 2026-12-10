@@ -54,6 +54,12 @@ La prueba llama a la guarda con una propuesta de edición, nunca ejecuta esa her
 
 `tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.
 
+### Entrada de dos lecturas para una comparación posterior
+
+El banco público `tests/pi-agent-runtime.test.ts` entrega al anfitrión una petición normal que nombra dos lecturas no solapadas. La guía efectiva indica conservar la petición y crear un Todo por lector; el padre de prueba sigue esa vía mediante `asen_todo_add` y `asen_agent_start`. Los lectores leen archivos distintos y se solapan. Mientras sólo llega un resultado, el padre de prueba no sintetiza; con ambos resultados consultados mediante `asen_agent_status` compara los valores publicados sin volver a leer sus fuentes, sin permisos de escritura ni cambios en los archivos. Los Todos ad hoc siguen bloqueados para aceptación, aunque los lectores hayan terminado.
+
+Modelo y padre son sustitutos fijos de prueba, sin red. No acredita que un modelo genere el grafo desde lenguaje natural ni que el planificador despache una sucesora con los resultados incorporados. El caso de dependencia automática y reapertura de arriba sigue usando un plan presembrado.
+
 ## Escritura realizada y aviso incierto
 
 `tests/asen-flow-uncertain-writer.test.ts` prepara un plan por la extensión real y pide confirmación al anfitrión de pruebas. Si se rechaza, no se lanza nada; si se concede, un proceso Node fijo añade exactamente una línea al único archivo autorizado. El transporte simulado falla después de registrar el intento de aviso. Al reabrir, el resultado queda consultable, se rechaza confirmar un aviso incierto y no se repite ni la escritura ni el envío. El proceso de escritura es real; la decisión del usuario, el transporte y la reapertura del anfitrión son de laboratorio. No se usa un modelo ni se provoca un apagado abrupto de Pi.

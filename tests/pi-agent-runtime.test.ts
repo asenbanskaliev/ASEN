@@ -263,22 +263,45 @@ test("Pi launch persists Todo-agent ownership before dispatch and blocks for ind
  await state.events.get("session_shutdown")![0]!({},state.context());
 });
 
-test("public Todo-bound tools run two explicitly scoped read-only branches concurrently without authority",async t=>{
+test("Dos lectores acotados se solapan y el padre sólo puede contrastar sus resultados al observar ambos",async t=>{
  const home=await mkdtemp(join(tmpdir(),"asen-pi-parallel-read-only-"));t.after(()=>rm(home,{recursive:true,force:true}));
- const state=host(),sessionId="parallel-read-only-session",projectId=await realpath(process.cwd()),identity={sessionId,projectId},agentFile=join(home,".asen","agents.json"),linkFile=join(home,".asen","task-agent-links.json");
- const originalRequest="Inspect the API and UI contracts for the requested compatibility change without modifying files.";
+ const project=join(home,"project");await mkdir(project);
+ const state=host(),sessionId="parallel-read-only-session",projectId=await realpath(project),identity={sessionId,projectId},agentFile=join(home,".asen","agents.json"),linkFile=join(home,".asen","task-agent-links.json");
+ const originalRequest="Usa dos lectores separados: uno para api.txt y otro para panel.txt. No edites nada; compara los resultados cuando tengas ambos.";
  const branches=[
-  {title:"API contract branch",scope:"Inspect only src/api/schema.ts and report the API contract.",prompt:`${originalRequest} Explicit non-overlapping scope: Inspect only src/api/schema.ts and report the API contract.`},
-  {title:"UI contract branch",scope:"Inspect only src/ui/panel.ts and report the UI contract.",prompt:`${originalRequest} Explicit non-overlapping scope: Inspect only src/ui/panel.ts and report the UI contract.`},
- ] as const;
- const requests:import("../src/agents/dispatcher.js").AgentRequest[]=[],executing=new Set<string>();let release!:()=>void,overlap!:()=>void;
- const releaseGate=new Promise<void>(resolve=>{release=resolve;}),bothExecuting=new Promise<void>(resolve=>{overlap=resolve;});
- const runner:AgentRunner={run:async request=>{requests.push(request);executing.add(request.id);if(executing.size===2)overlap();await releaseGate;executing.delete(request.id);return{id:request.id,ok:true,output:`Read-only result for ${request.prompt}`};}};
- const context=state.context(sessionId);createPiExtension({homeDir:()=>home,agentRunner:runner,agentStoreFile:agentFile,agentMaxConcurrency:2})(state.pi as any);await state.events.get("session_start")![0]!({},context);
+  {title:"Contrato de API",file:"api.txt",value:"API: formato v2"},
+  {title:"Contrato del panel",file:"panel.txt",value:"Panel: formato v1"},
+ ].map(branch=>({...branch,prompt:`${originalRequest} Ámbito de este lector: sólo ${branch.file}.`}));
+ for(const branch of branches)await writeFile(join(project,branch.file),branch.value);
+ const requests:import("../src/agents/dispatcher.js").AgentRequest[]=[],executing=new Set<string>();let overlap!:()=>void;
+ const bothExecuting=new Promise<void>(resolve=>{overlap=resolve;});
+ const gates=branches.map(()=>{
+  let release!:()=>void;const wait=new Promise<void>(resolve=>{release=resolve;});return {release,wait};
+ });
+ const runner:AgentRunner={run:async request=>{
+  const index=branches.findIndex(branch=>branch.prompt===request.prompt);
+  const branch=branches[index],gate=gates[index];assert.ok(branch&&gate,"alcance exacto del lector");
+  requests.push(request);executing.add(request.id);if(executing.size===2)overlap();
+  try{await gate.wait;return{id:request.id,ok:true,output:await readFile(join(request.repository,branch.file),"utf8")};}
+  finally{executing.delete(request.id);}
+ }};
+ let confirmations=0;
+ const base=state.context(sessionId,projectId);
+ const context={...base,ui:{...base.ui,confirm:async()=>{confirmations++;return false;}}};
+ createPiExtension({homeDir:()=>home,agentRunner:runner,agentStoreFile:agentFile,agentMaxConcurrency:2,enableMemoryRuntime:false,
+  enableWorkspaceRuntime:false})(state.pi as any);
  try{
+  await startPublicSession(state,context);
+  const sections:Record<string,string>={};
+  for(const hook of state.events.get("input")??[])await hook({source:"interactive",text:originalRequest},context);
+  for(const hook of state.events.get("before_agent_start")??[])await hook({
+   prompt:originalRequest,systemPromptOptions:{sections,selectedTools:[...state.tools.keys()]},
+  },context);
+  assert.match(sections.asen_request_handling??"",/For explicitly named, non-overlapping read-only branches/u);
+  assert.match(sections.asen_request_handling??"",/create separate Todos, and launch each with Todo-bound asen_agent_start/u);
   const todos=[] as any[],agents=[] as any[];
   for(const [index,branch] of branches.entries()){
-   assert.equal(branch.prompt.startsWith(originalRequest),true);assert.equal(branch.prompt.includes(branch.scope),true);
+   assert.equal(branch.prompt.startsWith(originalRequest),true);assert.equal(branch.prompt.endsWith(`sólo ${branch.file}.`),true);
    const todo=await state.tools.get("asen_todo_add").execute(`parallel-todo-${index}`,{title:branch.title,description:branch.prompt},new AbortController().signal,()=>{},context);todos.push(todo.details);
    const agent=await state.tools.get("asen_agent_start").execute(`parallel-agent-${index}`,{prompt:branch.prompt,todoId:todo.details.taskId},new AbortController().signal,()=>{},context);agents.push(agent.details);
   }
@@ -294,11 +317,32 @@ test("public Todo-bound tools run two explicitly scoped read-only branches concu
   for(const entry of persisted.entries)for(const key of ["candidate","writeSurfaces","writerAdmission","phaseGrant","runnerWriteReceiver"])assert.equal(Object.hasOwn(entry.request,key),false,`${key} must not be persisted for a read-only branch`);
   const links=await new TaskAgentLinkStore(linkFile).list(identity);assert.equal(links.length,2);for(const [index,agent] of agents.entries())assert.deepEqual(links.filter(link=>link.agentId===agent.id).map(link=>link.taskId),[todos[index].taskId]);
   const runningTodos=(await state.tools.get("asen_todo_list").execute("parallel-running-todos",{},new AbortController().signal,()=>{},context)).details;assert.ok(runningTodos.every((todo:any)=>todo.current.state==="running"));
-  release();
+  const statuses=()=>Promise.all(agents.map(async agent=>(await state.tools.get("asen_agent_status").execute(
+   "parent-observe",{id:agent.id},new AbortController().signal,()=>{},context)).details.task.record));
+  // La síntesis del padre es fija: consume los resultados publicados por los
+  // lectores, no reabre los ficheros ni da por terminados sus Todos.
+  const compared=(items:Awaited<ReturnType<typeof statuses>>)=>{
+   if(!items.every(item=>item.state==="completed"&&typeof item.summary==="string"&&item.summary.length))return undefined;
+   return items.map(item=>item.summary).join(" / ");
+  };
+  assert.equal(compared(await statuses()),undefined);
+  gates[0]!.release();
+  const firstDeadline=Date.now()+5000;
+  let partial=await statuses();
+  while(Date.now()<firstDeadline&&partial[0]?.state!=="completed"){
+   await new Promise(resolve=>setTimeout(resolve,10));partial=await statuses();
+  }
+  assert.equal(partial[0]?.summary,branches[0]?.value);
+  assert.equal(partial[1]?.state,"running");
+  assert.equal(compared(partial),undefined);
+  gates[1]!.release();
   const deadline=Date.now()+5000;let finalTodos:any[]=[];while(Date.now()<deadline){finalTodos=(await state.tools.get("asen_todo_list").execute("parallel-final-todos",{},new AbortController().signal,()=>{},context)).details;if(finalTodos.length===2&&finalTodos.every(todo=>todo.current.state==="blocked"))break;await new Promise(resolve=>setTimeout(resolve,5));}
   assert.deepEqual(finalTodos.map(todo=>todo.current.state),["blocked","blocked"],"agent completion must leave each linked Todo awaiting independent acceptance");
-  const finalAgents=await state.tools.get("asen_agent_status").execute("parallel-final-agents",{},new AbortController().signal,()=>{},context);assert.ok(finalAgents.details.every((agent:any)=>agent.state==="completed"));
- }finally{release();await state.events.get("session_shutdown")![0]!({},context);}
+  const finalAgents=await statuses();
+  assert.equal(compared(finalAgents),"API: formato v2 / Panel: formato v1");
+  assert.equal(confirmations,0);
+  assert.deepEqual(await Promise.all(branches.map(branch=>readFile(join(project,branch.file),"utf8"))),branches.map(branch=>branch.value));
+ }finally{for(const gate of gates)gate.release();await state.events.get("session_shutdown")![0]!({},context);}
 });
 
 test("a persisted plan explorer dispatches the exact selected read-only skills through Pi",async t=>{
