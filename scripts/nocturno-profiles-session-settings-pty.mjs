@@ -34,6 +34,7 @@ const events=[];
 const frame=mode==="editor"?createPtyScreen(160,42):null;
 let child,exit,screen="",exitCode=1,canonicalization=null;
 const strip=text=>text.replace(/\x1b\][^\x07]*\x07/gu,"").replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"");
+let sgrNegotiationObserved=false;
 try{
  mkdirSync(project);mkdirSync(state,{recursive:true,mode:0o700});
  writeFileSync(profiles,bytes);
@@ -138,7 +139,10 @@ try{
    else assert.equal(frame.find("SESIÓN ACTUAL"),undefined,"A ancho estrecho la ficha se vuelve una columna");
 
   };
-  assert.ok(screen.includes("\x1b[?1006h"),"Pi no negoció el ratón SGR");
+  sgrNegotiationObserved=/\x1b\[\?(?:\d+;)*1006(?:;\d+)*h/u.test(screen);
+  // ConPTY puede consumir el control DEC de activación. En Windows, el
+  // oráculo sigue siendo el efecto real de pulsar y soltar en cada control.
+  if(process.platform!=="win32")assert.equal(sgrNegotiationObserved,true,"Pi no negoció el ratón SGR");
   await openEditor();
   assert.ok(has("Ruta en sesión: openai/gpt-4o"),"La ruta efectiva de sesión no se mostró");
   for(const [cols,rows] of [[105,32],[58,18],[42,14],[160,42]])await resized(cols,rows);
@@ -222,7 +226,7 @@ try{
  try{rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:120});}
  catch(error){exitCode=1;console.error("Falló la limpieza del recorrido de Perfiles",error);}
 }
-if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:frame?"keyboard-and-sgr-mouse":"keyboard",events,canonicalization,modelCalls:0}));
+if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,input:frame?"keyboard-and-sgr-mouse":"keyboard",events,canonicalization,...(frame?{sgrNegotiationObserved}:{}),modelCalls:0}));
 // ConPTY puede retener manejadores también después de un fallo. El estado
 // cero exige cierre natural del hijo, verificaciones y limpieza correctos.
 await Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve))));
