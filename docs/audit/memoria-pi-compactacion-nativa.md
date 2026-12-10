@@ -2,7 +2,7 @@
 
 ## Comparación y decisión
 
-- Pi 1.8.0 entrega en `session_compact` la entrada `compactionEntry` ya incorporada a su gestor, con `id`, `summary` y `firstKeptEntryId`. La entrada puede contener también estado de prompt y herramientas. ASEN usa el evento para avisos y estado, no para escribir otra memoria.
+- Pi 1.8.0 entrega en `session_compact` la entrada `compactionEntry` ya incorporada a su gestor, con `id`, `summary` y `firstKeptEntryId`. La entrada puede contener también estado de prompt y herramientas. ASEN usa el evento para avisos, estado y, si ya quedó pendiente y el padre está libre, el despertar de trabajo autorizado. No escribe otra memoria a partir del resumen.
 - Decisión: no copiar automáticamente texto generado, el prompt ni el estado de herramientas a SQLite. Un resumen de Pi puede contener datos privados no etiquetados. Redactar patrones conocidos no prueba su ausencia. La sesión de Pi ya dispone de una copia; además, el resumen no otorga permisos ni reanuda trabajos de ASEN.
 
 Si hiciera falta recuperar contexto de otro inicio, la alternativa para evaluar es

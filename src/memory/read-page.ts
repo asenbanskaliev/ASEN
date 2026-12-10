@@ -7,7 +7,7 @@ import {redactSecrets,stripPrivateTags} from "../security/redact.js";
 
 export const MEMORY_PAGE_BYTES=2048;
 export const MEMORY_ID_PATTERN=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/u;
-export const MEMORY_CURSOR_PATTERN=/^[1-9][0-9]{0,5}\.[a-f0-9]{64}$/u;
+export const MEMORY_CURSOR_PATTERN=/^[1-9][0-9]{0,14}\.[a-f0-9]{64}$/u;
 
 export type LocalMemoryPage=Readonly<{
  id:string; title:string; kind:string; content:string; historicalVersion?:number; supersededAt?:string; curatedVersion?:string; nextCursor?:string; relations?:readonly MemoryActiveRelation[];

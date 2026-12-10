@@ -165,11 +165,11 @@ export function registerPiMemoryTools(
   const matches=binding.store.searchPreviews(binding.projectId,query,{matchMode:"any",limit:5,preferMatch:true});
   return {content:[{type:"text",text:matches.length?JSON.stringify(matches):"No relevant ASEN project memories were found."}],details:{matches}};
  }});
- pi.registerTool?.({name:"asen_memory_read",label:"Leer un recuerdo de ASEN",description:"Lee bajo demanda una página de un único recuerdo vigente del proyecto activo por ID. Usa versions para listar el historial o version para abrir una anterior. Las versiones antiguas no modifican datos ni autorizan revisiones.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,required:["id"],properties:{id:{type:"string",maxLength:160,pattern:MEMORY_ID_PATTERN.source},cursor:{type:"string",maxLength:71,pattern:MEMORY_CURSOR_PATTERN.source},versions:{type:"boolean",description:"Lista sólo las versiones anteriores de este recuerdo."},version:{type:"integer",minimum:1,description:"Lee esta versión antigua sin autorización de edición."}}},execute:async(_id,params,signal,_update,host)=>{
+ pi.registerTool?.({name:"asen_memory_read",label:"Leer un recuerdo de ASEN",description:"Lee bajo demanda una página de un único recuerdo vigente del proyecto activo por ID. Usa versions para listar el historial o version para abrir una anterior. Las versiones antiguas no modifican datos ni autorizan revisiones.",executionMode:"sequential",parameters:{type:"object",additionalProperties:false,required:["id"],properties:{id:{type:"string",maxLength:160,pattern:MEMORY_ID_PATTERN.source},cursor:{type:"string",maxLength:80,pattern:MEMORY_CURSOR_PATTERN.source},versions:{type:"boolean",description:"Lista sólo las versiones anteriores de este recuerdo."},version:{type:"integer",minimum:1,description:"Lee esta versión antigua sin autorización de edición."}}},execute:async(_id,params,signal,_update,host)=>{
   if(signal?.aborted)throw new Error("ASEN memory request cancelled");
   const input=objectParams(params,["id","cursor","versions","version"]),id=validText(input.id,"id",1,160);
   if(!MEMORY_ID_PATTERN.test(id))throw new Error("Identificador de recuerdo no válido.");
-  const cursor=input.cursor===undefined?undefined:validText(input.cursor,"cursor",1,71);
+  const cursor=input.cursor===undefined?undefined:validText(input.cursor,"cursor",1,80);
   const number=input.version;
   if((input.versions!==undefined&&typeof input.versions!=="boolean")||
    (number!==undefined&&(typeof number!=="number"||!Number.isSafeInteger(number)||number<1))||

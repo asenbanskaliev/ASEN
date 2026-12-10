@@ -2047,7 +2047,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const reading:LocalMemoryPage=page;
     const advance=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
      title:reading.historicalVersion===undefined?"Memoria":"Memoria · Versión anterior",groups:[{name:"Recuerdo local",summary:reading.title,empty:"Recuerdo no disponible",rows:[
-      {label:reading.title,lines:[...(reading.historicalVersion===undefined?[]:[`Versión ${reading.historicalVersion} · Sustituida el ${reading.supersededAt?.slice(0,10)} · Sólo consulta`,""]),...(reading.relations?.map(describeMemoryRelation)??[]),...(reading.relations?.length?[""]:[]),...reading.content.split("\n")]},
+      {label:reading.title,lines:[`ID: ${reading.id}`,"",...(reading.historicalVersion===undefined?[]:[`Versión ${reading.historicalVersion} · Sustituida el ${reading.supersededAt?.slice(0,10)} · Sólo consulta`,""]),...(reading.relations?.map(describeMemoryRelation)??[]),...(reading.relations?.length?[""]:[]),...reading.content.split("\n")]},
      ]}],
     },{theme,keys,rows:()=>tui.terminal.rows,current,startInDetail:true,...(reading.nextCursor?{nextAction:"next"}:{}),redraw:()=>tui.requestRender(),
      close:()=>complete(undefined),activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});

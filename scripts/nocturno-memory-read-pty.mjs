@@ -22,6 +22,10 @@ execFileSync("git",["-C",repo,"diff","--exit-code","HEAD"],{stdio:"pipe",timeout
 const modules=join(resolve(host),"node_modules"),piRoot=join(modules,"@earendil-works","pi-coding-agent");
 const asen=join(modules,"asen"),pi=JSON.parse(readFileSync(join(piRoot,"package.json"),"utf8"));
 assert.equal(pi.version,"1.8.0");
+const packagedSource=execFileSync("git",["-C",repo,"ls-files","-z","--","src/","extensions/","themes/","skills/"],{encoding:"utf8",timeout:10_000}).split("\0").filter(Boolean);
+assert.ok(packagedSource.includes("extensions/asen.ts")&&packagedSource.includes("src/memory/sqlite-store.ts"));
+for(const name of packagedSource)assert.ok(readFileSync(join(asen,name)).equals(readFileSync(join(repo,name))),`El paquete instalado difiere del candidato en ${name}`);
+
 
 const dir=mkdtempSync(join(tmpdir(),"asen-pty-memoria-")),cols=110,rows=32;
 const project=join(dir,"consultas"),home=join(dir,"home"),piHome=join(home,"pi"),state=join(home,".asen");

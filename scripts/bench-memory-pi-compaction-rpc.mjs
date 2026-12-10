@@ -16,7 +16,7 @@ assert.equal(JSON.parse(readFileSync(join(sdk,"package.json"),"utf8")).version,"
 const {SessionManager}=await import(pathToFileURL(join(sdk,"dist/index.js")).href);
 const lab=mkdtempSync(join(tmpdir(),"asen-compact-rpc-"));
 const children=new Set();
-let providerRequests=0;
+let providerRequests=0,processesStarted=0;
 const server=createServer((_req,res)=>{providerRequests++;res.writeHead(500).end();});
 await new Promise((ok,fail)=>{server.once("error",fail);server.listen(0,"127.0.0.1",ok);});
 const providerURL=`http://127.0.0.1:${server.address().port}/v1`;
@@ -51,7 +51,7 @@ function open(f){
  const env={PATH:process.env.PATH??"",...(process.platform==="win32"?{SYSTEMROOT:process.env.SYSTEMROOT,WINDIR:process.env.WINDIR}:{}),
   HOME:home,USERPROFILE:home,PI_CODING_AGENT_DIR:agent,PI_OFFLINE:"1",ASEN_FIXTURE_TAG:f.tag,ASEN_FIXTURE_RECEIPT:f.receipt};
  const p=spawn(process.execPath,[cli,"--offline","--mode","rpc","--no-extensions","--no-skills","--no-context-files","--no-prompt-templates","--no-themes","--no-tools","--session",f.file,"--provider","fixture-local","--model","fixture","-e",extension],{cwd:f.cwd,env,stdio:["pipe","pipe","pipe"]});
- children.add(p);
+ children.add(p);processesStarted++;
  const waiting=new Map(),unobserved=new Set();
  let stderr="",unexpected=0;
  p.stderr.on("data",chunk=>{stderr=(stderr+chunk).slice(-2000);});
@@ -105,10 +105,13 @@ try{
   assert.match(JSON.stringify(messages),new RegExp(f.tag));
   assert.doesNotMatch(JSON.stringify(messages),new RegExp(f===a?b.tag:a.tag));
   await reopened.close();
+  const afterDisk=readFileSync(f.file,"utf8").trim().split("\n").map(line=>JSON.parse(line)).filter(e=>e.type==="compaction");
+  assert.deepEqual(afterDisk.map(e=>e.id),[event[0].id]);
+
   assert.equal(readFileSync(f.receipt,"utf8").trim().split("\n").length,1);
  }
  assert.equal(providerRequests,0);
- console.log(JSON.stringify({pi:"1.8.0",proyectos:2,procesos:4,entradaNativaPorSesion:1,ackIgnorado:1,caidaTrasPersistir:1,reaperturaSinDuplicar:true,otroProyectoVisible:false,modelos:0}));
+ console.log(JSON.stringify({node:process.version,platform:process.platform,pi:"1.8.0",proyectos:[a,b].length,procesos:processesStarted,entradaNativaPorSesion:1,ackIgnorado:1,caidaTrasPersistir:1,reaperturaSinDuplicar:true,otroProyectoVisible:false,modelos:providerRequests}));
 }finally{
  for(const child of children){child.stdin.destroy();child.kill("SIGKILL");}
  server.closeAllConnections();server.close();
