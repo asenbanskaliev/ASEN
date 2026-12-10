@@ -5,7 +5,7 @@ import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-pa
 
 type Tone="text"|"accent"|"muted"|"warning";
 export type InspectionRow=Readonly<{label:string;lines:readonly string[];tone?:Tone;action?:string}>;
-export type InspectionGroup=Readonly<{name:string;summary:string;empty:string;rows:readonly InspectionRow[]}>;
+export type InspectionGroup=Readonly<{name:string;summary:string;empty:string;rows:readonly InspectionRow[];previewSelected?:boolean}>;
 export type InspectionPage=Readonly<{title:string;groups:readonly [InspectionGroup,...InspectionGroup[]];initial?:number}>;
 type Options={
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
@@ -67,7 +67,8 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
   else if(state.cursor>=state.first+body)state.first=state.cursor-body+1;
   state.first=clamp(state.first,indices.length-body);
   const wrap=(rows:readonly string[])=>rows.flatMap(row=>row?wrapTextWithAnsi(row,extent-2).map(text=>" "+text):[""]);
-  const source=activeDetail?item.lines:indices.length?["Elige una fila con Intro o clic."]:[data.empty];
+  const preview=!!(split&&data.previewSelected&&item);
+  const source=(activeDetail||preview)&&item?item.lines:indices.length?["Elige una fila con Intro o clic."]:[data.empty];
   const main=wrap(source);
   limit=Math.max(0,main.length-body);state.offset=clamp(state.offset,limit);
   let tabs="";

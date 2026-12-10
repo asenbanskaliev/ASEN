@@ -31,6 +31,8 @@ const fieldValue=(field:typeof fields[number],value:string)=>field.values.find(e
  * visual al anfitrión, que conserva la autoridad sobre ámbito y archivo. */
 export function createNocturnoSettingsPage(options:Options){
  let facts=options.facts,stage:Stage="settings",fieldIndex=0,choiceIndex=0,buttonIndex=0,first=0;
+ let searching=false,query="",shown=fields.map((_,i)=>i);
+ const comparable=(value:string)=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
  let width=0,height=0,closed=false,notice="",failed=false,visible=0;
  let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
  const field=()=>fields[fieldIndex]!;
@@ -42,6 +44,7 @@ export function createNocturnoSettingsPage(options:Options){
   if(stage==="saving")return;
   if(stage==="confirm"){stage="values";reset();return;}
   if(stage==="values"){stage="settings";reset();return;}
+  if(searching||query){searching=false;query="";shown=fields.map((_,i)=>i);reset();return;}
   close();
  };
  const open=(index=fieldIndex)=>{
@@ -67,13 +70,13 @@ export function createNocturnoSettingsPage(options:Options){
   })();
  };
  const activate=(i:number)=>{
-  if(stage==="settings")open(i);
+  if(stage==="settings"&&shown[i]!==undefined){searching=false;open(shown[i]);}
   else if(stage==="values")choose(i);
   else if(stage==="confirm"){if(i===0)save();else back();}
  };
- const active=()=>stage==="settings"?fieldIndex:stage==="values"?choiceIndex:buttonIndex;
+ const active=()=>stage==="settings"?Math.max(0,shown.indexOf(fieldIndex)):stage==="values"?choiceIndex:buttonIndex;
  const move=(d:number)=>{
-  if(stage==="settings")fieldIndex=clamp(fieldIndex+d,fields.length-1);
+  if(stage==="settings")fieldIndex=shown[clamp(active()+d,shown.length-1)]??fieldIndex;
   if(stage==="values")choiceIndex=clamp(choiceIndex+d,field().values.length-1);
   if(stage==="confirm")buttonIndex=clamp(buttonIndex+d,1);
   redraw();
@@ -95,10 +98,10 @@ export function createNocturnoSettingsPage(options:Options){
   const {label,values,help}=field(),setting=currentValue();
   const saved=fieldValue(field(),setting.value);
   const selected=fieldValue(field(),values[choiceIndex]?.[0]??"");
-  const sub=stage==="settings"?" Preferencias visuales · ámbito de usuario":stage==="values"?" "+label+" · valor guardado: "+saved:
+  const sub=stage==="settings"?(searching||query?" Buscar › "+query:" Preferencias visuales · / Buscar"):stage==="values"?" "+label+" · valor guardado: "+saved:
    stage==="confirm"?" "+label+" · "+saved+" → "+selected:" Guardando…";
   const source=setting.source==="invalid"?"Archivo no válido · se muestra el valor seguro":setting.source==="default"?"Predeterminado":"Guardado";
-  const lines=stage==="settings"?fields.map(item=>item.label+": "+fieldValue(item,facts[item.id].value)):
+  const lines=stage==="settings"?shown.map(index=>fields[index]!).map(item=>item.label+": "+fieldValue(item,facts[item.id].value)):
    stage==="values"?values.map(row=>row[1]+(row[0]===setting.value?" · actual":"")):
    stage==="confirm"?["Guardar cambio","Cancelar"]:["Espera a que termine el guardado."];
   const body=height-4,idx=active();
@@ -106,7 +109,7 @@ export function createNocturnoSettingsPage(options:Options){
   else if(idx>=first+body)first=idx-body+1;
   first=clamp(first,lines.length-body);
   visible=Math.min(body,lines.length-first);
-  const details=stage==="settings"||stage==="values"?[
+  const details=stage==="settings"&&!shown.length?["No hay ajustes que coincidan."]:stage==="settings"||stage==="values"?[
    label,source+": "+saved,"",help,"","No cambia permisos, agentes ni modelos.",
   ]:stage==="confirm"?["Confirmar preferencia",saved+" → "+selected,"","Sólo cambia "+label.toLowerCase()+"."]:
    ["Guardando la preferencia visual del usuario…"];
@@ -114,7 +117,7 @@ export function createNocturnoSettingsPage(options:Options){
   const wrapped=details.flatMap(row=>row?wrapTextWithAnsi(row,extentDetail-2).map(text=>" "+text):[""]);
   const drawIndex=(i:number,n:number)=>{
    const row=lines[first+i];
-   if(row===undefined)return paint("",n);
+   if(row===undefined)return paint(i===0&&stage==="settings"&&!shown.length?" Sin coincidencias":"",n,"muted");
    const index=first+i,focused=index===idx&&stage!=="saving";
    if(stage!=="saving")hits.push({x:0,end:n,y:i+2,click:()=>activate(index)});
    return paint((focused?" › ":"   ")+row,n,focused?"accent":"text",focused);
@@ -138,7 +141,18 @@ export function createNocturnoSettingsPage(options:Options){
   const keys=options.keys;
   const matches=(key:Parameters<KeybindingsManager["matches"]>[1],...fallback:string[])=>
    typeof keys?.matches==="function"?keys.matches(data,key):fallback.includes(data);
-  if(data==="\u001b"||data==="q"||matches("tui.select.cancel")){back();return;}
+  if(data==="\u001b"||(!searching&&data==="q")||matches("tui.select.cancel")){back();return;}
+  if(stage==="settings"&&data==="/"&&!searching){searching=true;redraw();return;}
+  if(stage==="settings"&&searching){
+   let next=query;
+   if(matches("tui.editor.deleteCharBackward","\x7f","\b"))next=[...query].slice(0,-1).join("");
+   else if(query.length+data.length<=48&&data.length<=2&&[...data].length===1&&!/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(data))next+=data;
+   if(next!==query){
+    query=next;shown=fields.flatMap((f,i)=>comparable(f.label+" "+f.help).includes(comparable(query.trim()))?[i]:[]);
+    if(!shown.includes(fieldIndex))fieldIndex=shown[0]??0;
+    reset();return;
+   }
+  }
   if(matches("tui.select.up","\u001b[A")){move(-1);return;}
   if(matches("tui.select.down","\u001b[B")){move(1);return;}
   if(matches("tui.select.confirm","\r","\n")&&active()>=first&&active()<first+visible)activate(active());

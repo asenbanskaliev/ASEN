@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
@@ -19,7 +19,8 @@ if(process.env.ASEN_EXPECTED_SHA)assert.equal(head,process.env.ASEN_EXPECTED_SHA
 
 const targetPaths=["extensions/asen.ts","src/runtime/ui/nocturno-skills-page.ts","src/skills/discovery.ts","src/skills/generated-registry.ts","src/skills/incremental-audit.ts"];
 for(const relative of targetPaths)assert.deepEqual(readFileSync(join(asen,relative)),readFileSync(relative),"El paquete no contiene el corte: "+relative);
-const root=mkdtempSync(join(tmpdir(),"asen-pty-skills-")),project=join(root,"repo"),home=join(root,"home"),piHome=join(home,"pi");
+// macOS expone /var como alias de /private/var; ambos registros deben recibir la raíz física del fixture.
+const root=realpathSync(mkdtempSync(join(tmpdir(),"asen-pty-skills-"))),project=join(root,"repo"),home=join(root,"home"),piHome=join(home,"pi");
 const ready=join(root,"ready"),receipt=join(root,"receipt"),shutdown=join(root,"shutdown"),probe=join(root,"probe.ts");
 let child,exit,cols=120,rows=28,frame=createPtyScreen(cols,rows),verified=false;
 const scenarios=[];

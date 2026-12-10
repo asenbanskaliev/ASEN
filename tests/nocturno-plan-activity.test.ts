@@ -28,31 +28,52 @@ const snapshot:AsenPanelSnapshot={todosObserved:true,todos:[
 const options={theme:{fg:(_tone:any,line:string)=>line,bg:(_tone:any,line:string)=>line,bold:(line:string)=>line},
  keys:new KeybindingsManager(TUI_KEYBINDINGS),current:()=>true,redraw(){},close(){}};
 
-test("Plan prioriza bloqueos y ejecución, y no inventa aprobación, dependencia ni alcance",()=>{
- const before=structuredClone(snapshot),plan=projectNocturnoPlan(snapshot,scope).groups[0]!;
+test("Plan separa decisión, espera y cerradas sin conceder autorización",()=>{
+ const before=structuredClone(snapshot),[plan,closed]=projectNocturnoPlan(snapshot,scope).groups;
  assert.deepEqual(plan.rows.map(r=>r.label),[
-  "Bloqueada · Verificar permisos","En ejecución · Leer ajustes","Planificada · Leer pruebas",
-  "Planificada · Combinar lecturas","Terminada · Confirmar referencia",
+  "Bloqueada · Verificar permisos","En ejecución · Leer ajustes","Siguiente · Leer pruebas",
+  "En espera · Combinar lecturas",
  ]);
+ assert.deepEqual(closed?.rows.map(r=>r.label),["Terminada · Confirmar referencia"]);
+ assert.match(plan.summary,/Siguiente: Leer pruebas/u);
  const details=plan.rows[3]!.lines.join("\n");
  for(const cue of ["dependencias pendientes","Leer ajustes","Leer pruebas","Dependencia sin estado observado"])
   assert.ok(details.includes(cue),cue);
  assert.doesNotMatch(JSON.stringify(plan),/TAREA AJENA|autorizada|lista para ejecutar/u);
  const completed=[row("a","Lectura ejecutada","succeeded"),row("b","Lectura terminada","done"),
   row("c","Combinar lecturas","planned",["a","b","no-observada"])];
- const ready=projectNocturnoPlan({...snapshot,todos:completed},scope).groups[0]!.rows.find(r=>r.label.includes("Combinar"))!.lines;
- assert.match(ready[1]!,/estado parcial/u);
- assert.doesNotMatch(ready[1]!,/dependencias pendientes/u);
- assert.ok(ready.some(line=>line.includes("Pendiente de revisión")),"succeeded cumple la dependencia sin declarar revisión");
+ const next=projectNocturnoPlan({...snapshot,todos:completed},scope).groups[0]!;
+ const waiting=next.rows.find(r=>r.label.includes("Combinar"))!;
+ assert.match(waiting.label,/Por verificar/u);
+ assert.match(waiting.lines[1]!,/estado parcial/u);
+ assert.doesNotMatch(waiting.lines[1]!,/dependencias pendientes/u);
+ assert.ok(waiting.lines.some(line=>line.includes("Pendiente de revisión")),"succeeded cumple la dependencia sin declarar revisión");
+ assert.doesNotMatch(next.summary,/Siguiente:/u);
 
+ const available=projectNocturnoPlan({...snapshot,todos:[...completed,row("d","Siguiente real","planned",["a","b"])]},scope);
+ assert.match(available.groups[0].summary,/Siguiente: Siguiente real/u);
+ assert.equal(available.groups[0].rows.filter(r=>r.label.startsWith("Siguiente ·")).length,1);
  assert.equal(projectNocturnoPlan({...snapshot,activityUnavailable:true},scope).groups[0]!.rows.length,0);
  assert.match(projectNocturnoPlan({...snapshot,todosObserved:false},scope).groups[0]!.summary,/no disponible/u);
  assert.deepEqual(snapshot,before);
 });
 
+test("El detalle de Plan distingue el motivo y mantiene las cerradas en otra pestaña",()=>{
+ const plan=projectNocturnoPlan(snapshot,scope);
+ const page=createNocturnoInspectionPage(plan,{...options,rows:()=>15});
+ for(const width of [160,105,58,42]){
+  let frame=page.render(width);
+  assert.ok(frame.every(line=>visibleWidth(line)===width));
+  assert.doesNotMatch(frame.join("\n"),/Confirmar referencia/u);
+  page.handleInput("\t");frame=page.render(width);
+  assert.match(frame.join("\n"),/Confirmar referencia/u);
+  page.handleInput("\t");
+ }
+});
+
 test("Actividad no mezcla ámbitos ni filtra resultados o comandos; distingue espera e interrupción",()=>{
  const [agents,jobs]=projectNocturnoActivity(snapshot,scope,"agents",true).groups;
- assert.deepEqual(agents.rows.map(r=>r.label),["En ejecución · Explorador · lector-a","En espera · Explorador · lector-b","Interrumpido · Explorador · lector-c"]);
+ assert.deepEqual(agents.rows.map(r=>r.label),["Interrumpido · Explorador · lector-c","En ejecución · Explorador · lector-a","En espera · Explorador · lector-b"]);
  assert.match(agents.summary,/Hijos enlazados: sin observación/u);
  const serialized=JSON.stringify([agents,jobs]);
  assert.doesNotMatch(serialized,/AJENA|AJENO|NO MOSTRAR|retenida 0/u);
@@ -71,7 +92,7 @@ test("La página conserva selección al estrechar y cambiar pestaña, sin ejecut
   assert.ok(lines.every(line=>visibleWidth(line)===width));
   return lines;
  };
- fit(160);page.handleInput("\x1b[B");
+ fit(160);page.handleInput("\x1b[B");page.handleInput("\x1b[B");
  const wide=fit(105),y=wide.findIndex(line=>line.includes("En espera")&&line.includes("lector-b"));
  assert.ok(y>0);
  const mouse={x:4,y,screenX:4,screenY:y,width:105,height,button:"left",shift:false,alt:false,ctrl:false} as const;
@@ -82,7 +103,10 @@ test("La página conserva selección al estrechar y cambiar pestaña, sin ejecut
  page.handleMouse({...mouse,type:"click"});
  assert.match(fit(105).join("\n"),/Registro: lector-b/u);
  page.handleInput("\t");
- assert.match(fit(105).join("\n"),/proceso-1/u);
+ assert.match(fit(105).join("\n"),/retenida 10/u);
+ assert.doesNotMatch(fit(58).join("\n"),/retenida/u);
+ page.handleInput("\r");assert.match(fit(58).join("\n"),/retenida/u);
+ page.handleInput("\x1b");
  page.handleInput("\t");
  height=15;fit(58);
  assert.match(fit(42).join("\n"),/Registro: lector-b/u);
@@ -102,4 +126,27 @@ test("Clic sobre Abrir Plan y teclado en Jobs sólo piden navegación al host",(
  p.handleMouse({...mouse,type:"press"});p.handleMouse({...mouse,type:"drag"});assert.deepEqual(sections,[]);
  p.handleMouse({...mouse,type:"click"});p.handleMouse({...mouse,type:"click"});assert.deepEqual(sections,["TODOS"]);
  const keys=panel();keys.handleInput("\t");keys.handleInput("\r");assert.deepEqual(sections,["TODOS","JOBS"]);
+});
+
+test("Fuzz reproducible de Plan: Unicode, controles, dependencias parciales y redimensionado",()=>{
+ let seed=18042;
+ const rnd=(n:number)=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};
+ const states=["blocked","planned","running","succeeded","done","cancelled"] as const;
+ const pieces=["Verificar 👩‍💻", "東京", "cafe\u0301", "\x1b[31m", "\u202e", "\u009b31m"," "];
+ for(let i=0;i<120;i++){
+  const todos=Array.from({length:12},(_,j)=>row("t"+j,Array.from({length:1+rnd(10)},()=>pieces[rnd(pieces.length)]).join(""),
+   states[rnd(states.length)]!,rnd(2)?["t"+rnd(14)]:[]));
+  const result=projectNocturnoPlan({...snapshot,todos},scope);
+  const knownOpen=result.groups[0].rows.map(r=>r.label).filter(l=>l.startsWith("Siguiente ·"));
+  assert.ok(knownOpen.length<=1);
+  let rows=10+rnd(16);
+  const pane=createNocturnoInspectionPage(result,{...options,rows:()=>rows});
+  for(const width of [160,105,58,42]){
+   const lines=pane.render(width);
+   assert.equal(lines.length,rows);
+   assert.ok(lines.every(line=>visibleWidth(line)===width&&!/[\x1b\u009b\u202e]/u.test(line)));
+   pane.handleInput(i%2?"\t":"\x1b[B");
+   rows=10+rnd(16);
+  }
+ }
 });

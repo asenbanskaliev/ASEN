@@ -62,6 +62,10 @@ function usage(facts:NocturnoDataFacts):InspectionGroup{
    observed("Tokens de entrada",session?.input),observed("Tokens de salida",session?.output),
    observed("Tokens de caché leídos",session?.cacheRead),observed("Tokens de caché escritos",session?.cacheWrite),
    validCost?"Coste informado: "+cost+" USD; no es una factura.":"Coste informado: no observado.",
+  ]},
+  {label:"Cuenta del proveedor · sin verificar",tone:"muted",lines:[
+   "Ámbito: cuenta del proveedor, no la sesión.",
+   "Cuota: no observada.",
    "Facturación: no verificada.",
   ]},
   {label:"Contadores locales ASEN",lines:[

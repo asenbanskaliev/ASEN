@@ -10,7 +10,7 @@ const same=(record:Scope,scope:Scope)=>record.sessionId===scope.sessionId&&sameW
 const text=(value:string,limit=220)=>sanitizeTerminalText(stripTerminalSequences(value
  .replace(/[\u0090\u0098\u009b-\u009f]/gu,c=>"\u001b"+String.fromCharCode(c.charCodeAt(0)-0x40)))).replace(/\s+/gu," ").trim().slice(0,limit);
 const taskNames={blocked:"Bloqueada",running:"En ejecución",planned:"Planificada",succeeded:"Pendiente de revisión",done:"Terminada",cancelled:"Cancelada"};
-const taskPriority={blocked:0,running:1,planned:3,succeeded:2,done:4,cancelled:5};
+const isClosed=(state:keyof typeof taskNames)=>state==="done"||state==="cancelled";
 const roleNames:Readonly<Record<string,string>>={primary:"Principal",explorer:"Explorador",worker:"Writer",reviewer:"Revisor",verifier:"Verificador",clarifier:"Aclaración"};
 const roleText=(role:string)=>Object.hasOwn(roleNames,role)?roleNames[role]!:text(role,60);
 const logLimit=10,limit=40;
@@ -24,22 +24,33 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
  const known=!snapshot.activityUnavailable&&snapshot.todosObserved===true;
  const items=known?snapshot.todos.filter(row=>same(row.current,scope)):[];
  const owned=new Map(items.map(row=>[row.taskId,row]));
- const ordered=[...items].sort((a,b)=>taskPriority[a.current.state]-taskPriority[b.current.state]);
- const rows=ordered.slice(0,limit).map((row):InspectionRow=>{
-  const state=row.current.state,deps=row.dependsOn??[],depRows=deps.slice(0,16).map(id=>{
-   const dependency=owned.get(id);
-   return dependency?"  · "+text(dependency.title)+" · "+taskNames[dependency.current.state]:"  · Dependencia sin estado observado";
-  });
-  const surfaces=row.plan?.writeSurfaces??[],title=text(row.title)||"Tarea sin título",status=taskNames[state];
+ const entries=items.map(row=>{
+  const deps=row.dependsOn??[],state=row.current.state;
   const missing=deps.some(id=>!owned.has(id));
   const pending=deps.some(id=>{
    const dependency=owned.get(id);
    return dependency&&dependency.current.state!=="done"&&dependency.current.state!=="succeeded";
   });
+  const title=text(row.title)||"Tarea sin título";
+  const priority=state==="blocked"?0:state==="running"?1:state==="succeeded"?2:
+   state==="planned"?(pending?4:missing?5:3):6;
+  return {row,deps,state,missing,pending,title,priority};
+ });
+ const next=entries.find(entry=>entry.priority===3);
+ const renderRow=(entry:typeof entries[number]):InspectionRow=>{
+  const {row,deps,state,missing,pending,title}=entry;
+  const depRows=deps.slice(0,16).map(id=>{
+   const dependency=owned.get(id);
+   return dependency?"  · "+text(dependency.title)+" · "+taskNames[dependency.current.state]:"  · Dependencia sin estado observado";
+  });
+  const status=taskNames[state],surfaces=row.plan?.writeSurfaces??[];
+  const label=state!=="planned"?status:pending?"En espera":missing?"Por verificar":entry===next?"Siguiente":status;
   const dependencySummary=state!=="planned"?"":(pending?" · dependencias pendientes":"")+(missing?" · estado parcial":"");
   const blockedReason=state==="blocked"?row.current.reason:undefined;
   const lines=[
-   title,status+dependencySummary,"",
+   title,status+dependencySummary,
+   ...(entry===next?["Sugerencia según el orden del plan; no concede permiso."]:[]),
+   "",
    ...(blockedReason?["Motivo registrado: "+text(blockedReason,360),""]:[]),
    deps.length?"Dependencias registradas · "+deps.length:"No hay dependencias registradas",
    ...depRows,...(deps.length>depRows.length?["  · "+(deps.length-depRows.length)+" adicionales omitidas"]:[]),
@@ -50,21 +61,27 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
     ...(surfaces.length>8?["  · "+(surfaces.length-8)+" rutas adicionales omitidas"]:[])]:[]),
    "La consulta no despacha ni autoriza.",
   ];
-  return {label:status+" · "+title,lines,tone:tone(state)??"text"};
- });
- const blocked=items.filter(row=>row.current.state==="blocked").length,running=items.filter(row=>row.current.state==="running").length;
- const closed=items.filter(row=>row.current.state==="done"||row.current.state==="cancelled").length;
- const summary=known?[countLabel(blocked,"bloqueada"),countLabel(running,"activa"),
-  countLabel(items.length-blocked-running-closed,"pendiente"),countLabel(closed,"cerrada")].join(" · ")+listed(rows.length,items.length):
-  "Tareas locales: observación no disponible";
- return {title:"Plan",groups:[{name:"Tareas locales",summary,rows,empty:known?"No se observaron tareas de esta sesión.":"No se pudo observar la fuente de tareas."}]};
+  return {label:label+" · "+title,lines,tone:entry===next?"accent":tone(state)??"text"};
+ };
+ const open=entries.filter(entry=>!isClosed(entry.state)).sort((a,b)=>a.priority-b.priority);
+ const closed=entries.filter(entry=>isClosed(entry.state));
+ const rows=open.slice(0,limit).map(renderRow),closedRows=closed.slice(0,limit).map(renderRow);
+ const blocked=entries.filter(entry=>entry.state==="blocked").length,running=entries.filter(entry=>entry.state==="running").length;
+ const counts=[countLabel(blocked,"bloqueada"),countLabel(running,"activa"),
+  countLabel(open.length-blocked-running,"pendiente")].join(" · ")+listed(rows.length,open.length);
+ const summary=known?(next?"Siguiente: "+next.title+" · ":"")+counts:"Tareas locales: observación no disponible";
+ return {title:"Plan",groups:[
+  {name:"Tareas locales",summary,rows,empty:known?"No hay tareas abiertas en esta sesión.":"No se pudo observar la fuente de tareas."},
+  {name:"Cerradas",summary:known?countLabel(closed.length,"tarea cerrada","tareas cerradas")+listed(closedRows.length,closed.length):
+   "Tareas cerradas: observación no disponible",rows:closedRows,empty:known?"No hay tareas cerradas en esta sesión.":"No se pudo observar la fuente de tareas."},
+ ]};
 }
 
 const activityNames:Readonly<Record<string,string>>={running:"En ejecución",queued:"En espera",completed:"Terminado",failed:"Fallido",
  interrupted:"Interrumpido",cancelled:"Cancelado",stopped:"Detenido",timed_out:"Tiempo agotado",flooded:"Límite excedido",unknown:"Sin verificar"};
 const activityName=(state:string)=>Object.hasOwn(activityNames,state)?activityNames[state]!:"Sin verificar";
-const activityPriority=(state:string)=>state==="running"?0:state==="queued"?1:
- ["failed","interrupted","timed_out","flooded"].includes(state)?2:3;
+const needsAttention=(state:string)=>["failed","interrupted","timed_out","flooded"].includes(state);
+const activityPriority=(state:string)=>needsAttention(state)?0:state==="running"?1:state==="queued"?2:3;
 
 export function projectNocturnoActivity(snapshot:AsenPanelSnapshot,scope:Scope,initial:"agents"|"jobs",agentsObserved:boolean):InspectionPage{
  // El panel del host siempre usa su registro local de trabajos (también sin
@@ -93,12 +110,13 @@ export function projectNocturnoActivity(snapshot:AsenPanelSnapshot,scope:Scope,i
    ...(logs.length?["Salida retenida · últimas "+logs.length+" de "+job.retainedLineCount+" líneas",...logs]:["No se observaron líneas retenidas."])],
    tone:tone(job.state)??"text"};
  });
- const agentSummary=agentsKnown?countLabel(agents.length,"local","locales")+" · "+agents.filter(row=>row.state==="running").length+" en ejecución"+listed(agentRows.length,agents.length):
+ const agentSummary=agentsKnown?agents.filter(row=>needsAttention(row.state)).length+" con incidencias · "+
+  agents.filter(row=>row.state==="running").length+" en ejecución · "+agents.length+" locales"+listed(agentRows.length,agents.length):
   "Agentes locales: observación no disponible";
  const jobsSummary=jobsKnown?countLabel(jobs.length,"local","locales")+" · "+countLabel(jobs.filter(isObservedActiveJob).length,"activo","activos")+" o en espera"+listed(jobRows.length,jobs.length):
   "Trabajos locales: observación no disponible";
  return {title:"Actividad",initial:initial==="jobs"?1:0,groups:[
   {name:"Agentes",summary:agentSummary+" · "+childInfo,rows:agentRows,empty:(agentsKnown?"No se observaron agentes locales. ":"No se pudo observar el registro de agentes. ")+childInfo+"."},
-  {name:"Trabajos",summary:jobsSummary,rows:jobRows,empty:jobsKnown?"No se observaron trabajos de esta sesión.":"No se pudo observar la fuente de trabajos."},
+  {name:"Trabajos",summary:jobsSummary,previewSelected:true,rows:jobRows,empty:jobsKnown?"No se observaron trabajos de esta sesión.":"No se pudo observar la fuente de trabajos."},
  ]};
 }

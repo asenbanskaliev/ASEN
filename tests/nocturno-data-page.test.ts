@@ -12,7 +12,7 @@ test("Datos distingue fuentes no observadas de valores cero",()=>{
  assert.equal(zero.initial,2);
  assert.deepEqual(zero.groups.map(group=>group.summary),["Proyecto · 0 entradas","Proyecto · 0 recuerdos","ASEN local · contadores observados"]);
  assert.ok(zero.groups[0].rows[0]?.lines.includes("Captura: deshabilitada"));
- assert.ok(zero.groups[2]?.rows[1]?.lines.includes("Ejecuciones de agentes: 0"));
+ assert.ok(zero.groups[2]?.rows.find(row=>row.label==="Contadores locales ASEN")?.lines.includes("Ejecuciones de agentes: 0"));
  assert.ok(zero.groups[2]?.rows[0]?.lines.includes("Tokens de entrada: no observado"));
 });
 

@@ -89,3 +89,18 @@ test("en ancho amplio se navega junto al detalle y el pie queda fijo al estrecha
  assert.doesNotMatch(narrow.join("\n"),/EXPLORAR|│/u);
  assert.match(narrow[11]!,/Cambiar sección/u);
 });
+
+test("Buscar herramientas filtra sólo el inventario observado y no abre un comando",()=>{
+ const f=fixture(),{page}=f;
+ page.render(58);page.handleInput("\x1b[B");page.handleInput("\r");page.render(58);
+ page.handleInput("/");
+ for(const key of "tool-23")page.handleInput(key);
+ const filtered=page.render(58).join("\n");
+ assert.match(filtered,/Buscar › tool-23/u);
+ assert.match(filtered,/• tool-23/u);
+ assert.doesNotMatch(filtered,/• tool-0/u);
+ page.handleInput("\r");
+ assert.match(page.render(58).join("\n"),/Conexión: sin verificar/u);
+ page.handleInput("\x1b");
+ assert.match(page.render(58).join("\n"),/• tool-0/u);
+});

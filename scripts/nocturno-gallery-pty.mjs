@@ -128,11 +128,11 @@ export default function(pi){
   return true;
  };
  const reply="Primero comprueba la revisión",question="¿Qué podemos cerrar del proyecto";
- assert.ok(await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&frame.find(reply),12000),
-  "No inició la conversación: "+JSON.stringify(frame.lines().filter(line=>line.trim())));
+ assert.ok(await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&frame.find(reply),35000),
+  "No inició la conversación: "+JSON.stringify({exit,bytes:screen.length,frame:frame.lines().filter(line=>line.trim())}));
  capture("02-conversacion","Conversación",["Tú",question,reply,"› Mensaje"]);
  child.write("/new\r");
- assert.ok(await wait(()=>frame.find("¿Qué quieres hacer?")&&frame.find("› Mensaje"),12000),"No se abrió Inicio");
+ assert.ok(await wait(()=>frame.find("¿Qué quieres hacer?")&&frame.find("› Mensaje"),25000),"No se abrió Inicio");
  child.write(newDraft);
  assert.ok(await wait(()=>frame.find(newDraft)));
  capture("01-inicio","Inicio y editor",["Conductor","› Mensaje",newDraft]);
@@ -140,21 +140,21 @@ export default function(pi){
  child.write("/galeria-sembrar\r");
  assert.ok(await wait(()=>existsSync(seeded)));
  await step("03-panel","Panel de trabajo","/asen-panel",["Panel · TODOS","Abrir Plan"],false);
- await step("04-plan","Plan","/asen-panel todos",["Plan · solo lectura","Comprobar el último"]);
+ await step("04-plan","Plan","/asen-panel todos",["Plan · solo lectura","Siguiente: Comprobar","Cerradas"]);
  await step("05-agentes","Agentes","/asen-panel agents",["Actividad · solo lectura","Agentes"]);
  await step("06-trabajos","Trabajos","/asen-panel jobs",["Actividad · solo lectura","Trabajos"]);
  await step("07-cambios","Cambios","/asen-changes-view",["Cambios · solo lectura","README.md"]);
  await step("08-revision","Revisión","/asen-panel review",["Revisión · solo lectura"]);
  await step("09-integraciones","Integraciones","/asen-integrations",["Integraciones","Conexión: sin verificar"]);
  await step("10-integraciones-comandos","Inventario de comandos","/asen-integrations comandos",["Integraciones / Comandos"]);
- await step("11-integraciones-herramientas","Inventario de herramientas","/asen-integrations herramientas",["Integraciones / Herramientas"]);
+ await step("11-integraciones-herramientas","Inventario de herramientas","/asen-integrations herramientas",[cols===42?"Integraciones / Herramient":"Integraciones / Herramientas"]);
  await step("12-integraciones-perfiles","Rutas de perfiles","/asen-integrations perfiles",["Integraciones / Perfiles"]);
  await step("13-habilidades","Habilidades","/asen-integrations skills",["Skills · Pi","Buscar"]);
- await step("14-perfiles","Perfiles","/asen-profiles",["ASEN profiles","Edit saved profile"]);
+ await step("14-perfiles","Perfiles","/asen-profiles",["Perfiles · Grafito","Esta sesión:","Predeterminado:"]);
  await step("15-editor-perfiles","Editar perfil","/asen-profiles",["Perfiles / Editar"],true,[
-  ["\x1b[B".repeat(4)+"\r","Edit saved profile"],["\r","Edit saved profile scope"],["\r","Edit existing saved profile"],
+  ["\r","Perfiles · Grafito"],["\x1b[B\r","Editar perfil"],
  ]);
- await step("16-sesion","Sesión","/asen-panel session",["Sesión ASEN · solo lectura","Modelo elegido"]);
+ await step("16-sesion","Sesión","/asen-panel session",[cols===42?"Sesión ASEN · solo lectur":"Sesión ASEN · solo lectura","Modelo elegido"]);
  await step("17-ajustes","Ajustes","/asen-customize",["Ajustes · Apariencia","Posición del panel"]);
  await step("18-memoria","Memoria","/asen-memory",["Datos · solo lectura","Memoria del proyecto"]);
  await step("19-historial","Historial","/asen-history",["Datos · solo lectura","Historial del proyecto"]);

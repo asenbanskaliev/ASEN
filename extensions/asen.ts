@@ -114,6 +114,7 @@ import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {projectNocturnoFooterAttention,renderNocturnoFooterSignals,renderNocturnoSessionDetail,type NocturnoSessionFacts} from "../src/runtime/ui/nocturno-session-panel.js";
 import {NOCTURNO_FULL_PAGE_OVERLAY,createNocturnoFullPageChoice,renderNocturnoFullPage} from "../src/runtime/ui/nocturno-full-page.js";
 import {createNocturnoProfileEditor,profileEditorModelLabel} from "../src/runtime/ui/nocturno-profile-editor.js";
+import {createNocturnoProfileSelector,type ProfileSelectorChoice} from "../src/runtime/ui/nocturno-profile-selector.js";
 import {layoutNocturnoEditorialBar,paintNocturnoEditorialBar,renderNocturnoCommandBar,type NocturnoCommandBarFacts,type NocturnoEditorialLayout,type NocturnoEditorialAction} from "../src/runtime/ui/nocturno-command-bar.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
 import {createT11GitObservationCache} from "../src/runtime/ui/t11-git-observation.js";
@@ -2405,7 +2406,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
          openWorkPage:(section:WorkPageSection)=>done(section)}:{}),
         ...(profileScope?{openProfiles:()=>done("ASEN_INSPECT_PROFILES"),
          openSession:()=>done("ASEN_INSPECT_SESSION"),
-         ...(canEditProfilesInNocturno(ctx)?{editProfiles:()=>done("ASEN_EDIT_PROFILES")}:{}),
+         ...(canEditProfilesInNocturno(ctx,modalFullscreen)?{editProfiles:()=>done("ASEN_EDIT_PROFILES")}:{}),
         }:{}),
         pointer:tui.mode==="fullscreen",surface:t11Surface,
         // Los hijos Pi pueden vivir en otro proceso. Sus registros se vuelven
@@ -2479,9 +2480,9 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        return ["ASEN panel context changed or Git inspection failed. No further action performed."];
       }
      }
-     if(action==="ASEN_EDIT_PROFILES"&&profileScope&&canEditProfilesInNocturno(ctx)){
+     if(action==="ASEN_EDIT_PROFILES"&&profileScope&&canEditProfilesInNocturno(ctx,modalFullscreen)){
       profileScope();bindPublicationGuard(profileScope);
-      return editSavedProfile(ctx,profileScope);
+      return editSavedProfile(ctx,profileScope,undefined,modalFullscreen);
      }
      if(action==="ASEN_INSPECT_SESSION"&&profileScope){
       try{
@@ -3182,11 +3183,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   // Parsed valid profiles only: own roles sorted; absent fields differ from absent roles.
   const savedProfileSignature=(profile:RuntimeProfile)=>JSON.stringify([profile.name,profile.mode??"organic",
    Object.keys(profile.routes).sort().map(role=>[role,profile.routes[role]!.model??null,profile.routes[role]!.thinking??null])]);
-  const canEditProfilesInNocturno=(ctx:CommandContext)=>
-   VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO&&t11CommandHeader?.matches(ctx)===true&&
+  const canEditProfilesInNocturno=(ctx:CommandContext,fromFullscreenPanel=false)=>
+   VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO&&
+   // El panel acaba de observar el modo del TUI; su ctx puede venir de un widget distinto al de cabecera.
+   (fromFullscreenPanel||t11CommandHeader?.matches(ctx)===true)&&
    typeof ctx.ui.custom==="function"&&typeof ctx.ui.select==="function";
-  const profileChoice=async(ctx:CommandContext,title:string,choices:string[],guard:()=>void)=>{
-   if(!canEditProfilesInNocturno(ctx))return nativeChoice(ctx,title,choices,guard);
+  const profileChoice=async(ctx:CommandContext,title:string,choices:string[],guard:()=>void,fromFullscreenPanel=false)=>{
+   if(!canEditProfilesInNocturno(ctx,fromFullscreenPanel))return nativeChoice(ctx,title,choices,guard);
    guard();
    const selected=await ctx.ui.custom!((tui:Parameters<Parameters<ExtensionContext["ui"]["custom"]>[0]>[0],theme:Theme,keys:KeybindingsManager,complete:(value:string|undefined)=>void)=>
     createNocturnoFullPageChoice({
@@ -3198,18 +3201,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(selected!==undefined&&!choices.includes(selected))throw new Error("ASEN access returned an unknown choice");
    return selected as string|undefined;
   };
-  const editSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
+  const editSavedProfile=async(ctx:CommandContext,guard:()=>void,knownGlobal?:string,fromFullscreenPanel=false)=>{
    const projectId=nativeAccessProject(ctx.cwd);guard();
-   const scope=await profileChoice(ctx,"Edit saved profile scope (does not activate)",["Global","Project","Back"],guard);
+   const scope=knownGlobal!==undefined?"Global":await profileChoice(ctx,"Edit saved profile scope (does not activate)",["Global","Project","Back"],guard,fromFullscreenPanel);
    if(scope===undefined||scope==="Back")return {cancelled:true};
    const file=scope==="Global"?profilesFile:path.join(projectId,".asen","profiles.json");
    const inventory=await readProfilesFile(file);guard();
-   const selected=await profileChoice(ctx,"Edit existing saved profile",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard);
+   const selected=knownGlobal!==undefined?"Profile: "+knownGlobal:
+    await profileChoice(ctx,"Edit existing saved profile",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard,fromFullscreenPanel);
    if(selected===undefined||selected==="Back")return {cancelled:true};
-   const name=selected.slice("Profile: ".length),original=structuredClone(inventory.profiles.find(profile=>profile.name===name)!);
+   const name=selected.slice("Profile: ".length),savedProfile=inventory.profiles.find(profile=>profile.name===name);
+   if(!savedProfile)return {available:false,reason:"El perfil ya no está disponible; no se hicieron cambios."};
+   const original=structuredClone(savedProfile);
    const signature=savedProfileSignature(original);
    const roles=[...AGENT_PROFILE_TARGETS].filter(role=>isAgentProfileTarget(role));
-   if(canEditProfilesInNocturno(ctx)){
+   if(canEditProfilesInNocturno(ctx,fromFullscreenPanel)){
     const catalog=profileCatalog(ctx,name,guard);
     if(!catalog)return {available:false,reason:"Catálogo de modelos no disponible; no se guardó el perfil"};
     const identifiers=new Set(catalog.map(entry=>entry.value)),effective=new Map<string,string>();
@@ -3372,11 +3378,37 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const profileVisualSettings=Object.freeze({
    "Panel density":"density","Panel position":"position","Visual preset":"appearance","Header position":"header","Surface":"surface","Footer":"footer",
   } as const);
+  const openNocturnoProfileSelector=async(ctx:CommandContext,guard:()=>void)=>{
+   guard();const info=await profileAction("show",ctx);guard();
+   if(typeof info==="string"||!("available" in info))return undefined;
+   const captured="sessionProfile" in info&&info.sessionProfile&&"active" in info.sessionProfile?info.sessionProfile.active:undefined;
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   const selection=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoProfileSelector({
+    names:info.profiles,available:info.available,
+    ...("savedGlobalProfile" in info&&info.active&&info.profiles.includes(info.active)?{defaultName:info.active}:{}),
+    ...(captured?{session:captured}:{}),theme,keys,rows:()=>tui.terminal.rows,
+    current:()=>{try{guard();return true;}catch{return false;}},
+    redraw:()=>tui.requestRender(),complete,
+   }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY}) as ProfileSelectorChoice|undefined;
+   guard();
+   if(selection===undefined||selection?.kind==="options")return selection;
+   if(!info.available||!selection||!["session","default","edit"].includes(selection.kind)||!info.profiles.includes(selection.name))
+    throw new Error("La selección de perfil no pertenece al inventario mostrado.");
+   return selection;
+  };
   registerData("asen-profiles",{description:"Open native profile access, or inspect/apply: show | session <profile> | session --inherit | global <profile>",handler:async(args:string|undefined,ctx:CommandContext|undefined,publication:(guard:()=>void)=>void)=>{
    if((args??"").trim()||ctx?.mode!=="tui"||ctx?.hasUI!==true||typeof ctx.ui.select!=="function")return profileAction(args,ctx);
    const guard=nativeAccessScope(ctx);publication(guard);
+   const nocturno=canEditProfilesInNocturno(ctx);
+   if(nocturno){
+    const selected=await openNocturnoProfileSelector(ctx,guard);
+    if(!selected)return {cancelled:true};
+    if(selected.kind==="edit")return editSavedProfile(ctx,guard,selected.name);
+    if(selected.kind!=="options")return profileAction((selected.kind==="session"?"session ":"global ")+selected.name,ctx,guard);
+   }
    for(;;){
-    const action=await profileChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
+    const action=await profileChoice(ctx,nocturno?"Perfiles · otras opciones":"ASEN profiles",[
+     ...(nocturno?[]:["Use this session","Make default"]),"Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
     if(action===undefined||action==="Back")return {cancelled:true};
     if(action==="Visual settings"){
      if(canOpenNocturnoSettings(ctx))return openNocturnoSettings(ctx,guard);

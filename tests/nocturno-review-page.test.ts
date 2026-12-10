@@ -87,3 +87,42 @@ test("El panel abre la página sólo con Intro sobre Revisión o un clic complet
  keys.handleInput("\r");
  assert.equal(opened,2);
 });
+
+test("Desacuerdo visible sólo entre dictámenes vinculados al mismo SHA; no equivale a aceptación",()=>{
+ const make=(key:string,revision:string,role:"reviewer"|"verifier")=>({
+  ...todo,taskId:key, title:"Resultado "+key,
+  plan:{...todo.plan!,role,candidateRevision:revision},current:{...todo.current,taskId:key},
+ });
+ const sha="a".repeat(40),other="b".repeat(40);
+ const tasks=[todo,make("t2",sha,"verifier"),make("t3",sha,"reviewer"),make("t4",other,"reviewer")];
+ const pass={...agent,id:"a2",role:"verifier" as const,summary:JSON.stringify({verdict:"pass",evidence:["Recibo localizado"]})};
+ const independent={...agent,id:"a4",summary:pass.summary};
+ const links=[link,{...link,taskId:"t2",agentId:"a2"},{...link,taskId:"t4",agentId:"a4"}];
+ const extended={...snapshot,todos:tasks,agents:[agent,pass,independent]};
+ const view=projectNocturnoReview(extended,identity,links);
+ assert.deepEqual(view.candidates.get(sha),{pass:1,fail:1,missing:1});
+ assert.deepEqual(view.candidates.get(other),{pass:1,fail:0,missing:0});
+ assert.deepEqual(projectNocturnoReview({...extended,agents:[agent,pass,pass,independent]},identity,links).candidates.get(sha),{pass:0,fail:1,missing:2});
+ assert.deepEqual(projectNocturnoReview(extended,identity,[...links,{...link,taskId:"t3"}]).candidates.get(sha),{pass:1,fail:0,missing:2});
+
+ const page=createNocturnoReviewPage(view,{
+  rows:()=>18,current:()=>true,redraw(){},close(){},
+  theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},keys:{matches:(data,key)=>data==="\r"&&key==="tui.select.confirm"},
+ });
+ const frame=(width:number)=>page.render(width).join("\n");
+ for(const width of [160,105]){
+  const overview=frame(width);
+  assert.match(overview,/Desacuerdo declarado/u);
+  assert.match(overview,/1 resultado sin evidencia vinculada/u);
+  assert.ok(overview.indexOf("Desacuerdo declarado")<overview.indexOf(sha));
+ }
+ for(const width of [58,42]){
+  assert.match(frame(width),/Desacuerdo declarado/u);
+  page.handleInput("\r");
+  assert.match(frame(width),/Recibo y aceptación: no verificados/u);
+  page.handleInput("\x1b");
+ }
+ for(let i=0;i<3;i++)page.handleInput("\x1b[B");
+ assert.match(frame(105),/Dictamen favorable declarado/u);
+ assert.doesNotMatch(frame(105),/Desacuerdo declarado/u);
+});

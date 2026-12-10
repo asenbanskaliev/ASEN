@@ -69,3 +69,22 @@ test("Ajustes respeta las flechas deshabilitadas y la confirmación reasignada",
  panel.handleInput("\r");assert.match(render(),/› Posición del panel/u);
  panel.handleInput("\x1b[B");assert.match(render(),/Coloca el panel lateral/u);
 });
+
+test("Buscar ajustes realza densidad y no guarda hasta aplicar",()=>{
+ let saves=0;
+ const panel=createNocturnoSettingsPage({...visual,facts,rows:()=>15,current:()=>true,close(){},
+  keys:new KeybindingsManager(TUI_KEYBINDINGS),
+  async save(){saves++;return facts;},
+ });
+ panel.handleInput("/");
+ for(const key of "densidad")panel.handleInput(key);
+ const text=panel.render(42).join("\n");
+ assert.match(text,/Buscar › densidad/u);
+ assert.match(text,/› Densidad del panel/u);
+ assert.doesNotMatch(text,/Posición del panel/u);
+ panel.handleInput("\r");
+ assert.match(panel.render(42).join("\n"),/Compacta/u);
+ panel.handleInput("\x1b");panel.handleInput("\x1b");
+ assert.match(panel.render(42).join("\n"),/Posición del panel/u);
+ assert.equal(saves,0);
+});

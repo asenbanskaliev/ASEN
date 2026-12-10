@@ -23,20 +23,34 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
  const result=integrationSummaries(inspection);
  const detailBySection=Object.fromEntries(SECTIONS.map(section=>[section,integrationDetail(inspection,section)])) as Record<IntegrationDestination,string[]>;
  let section=options.initial,selection=section===undefined?0:SECTIONS.indexOf(section);
- let scroll=0,limit=0,bodyRows=1,closed=false;
+ let scroll=0,limit=0,bodyRows=1,closed=false,searching=false,query="";
+ const canSearch=()=>section==="comandos"||section==="herramientas";
+ const normalized=(value:string)=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+ const sectionRows=(rows:string[])=>{
+  const detail=rows.filter(Boolean);
+  if(!searching&&!query)return detail;
+  const term=normalized(query.trim());
+  const source=detail.slice(1),selected:string[]=[];
+  for(let i=0;i<source.length;i+=2){
+   const label=source[i]??"",metadata=source[i+1]??"";
+   if(normalized(label+" "+metadata).includes(term))selected.push(label,metadata);
+  }
+  return ["Buscar › "+query,...(selected.length?selected:["Sin coincidencias en el inventario observado."])];
+ };
  let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
  const close=()=>{if(!closed){closed=true;options.close();}};
  const open=(destination:IntegrationDestination)=>{
-  section=destination;selection=SECTIONS.indexOf(destination);scroll=0;options.redraw();
+  section=destination;selection=SECTIONS.indexOf(destination);scroll=0;searching=false;query="";hits=[];options.redraw();
  };
  const back=()=>{
   if(section===undefined)close();
-  else{section=undefined;scroll=0;options.redraw();}
+  else if(searching||query){searching=false;query="";scroll=0;hits=[];options.redraw();}
+  else{section=undefined;scroll=0;hits=[];options.redraw();}
  };
  const move=(delta:number)=>{
   if(section)scroll=Math.max(0,Math.min(limit,scroll+delta));
   else selection=Math.max(0,Math.min(SECTIONS.length-1,selection+delta));
-  options.redraw();
+  hits=[];options.redraw();
  };
  const render=(columns:number)=>{
   hits=[];
@@ -60,7 +74,7 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    if(!showGuide)return body;
    return [...body,...Array.from({length:Math.max(0,height-1-body.length)},()=>""),paint(footer,"muted")];
   };
-  const help=section?" ↑↓ Desplazar · Tab Cambiar sección · Esc Atrás":" ↑↓ Elegir · Intro Abrir · Esc Volver";
+  const help=section?(canSearch()?" / Buscar · ":" ")+"↑↓ Desplazar · Tab Cambiar sección · Esc Atrás":" ↑↓ Elegir · Intro Abrir · Esc Volver";
   if(width>=SPLIT_MIN_WIDTH&&height>=12){
    bodyRows=height-2;
    const contentWidth=width-NAV_WIDTH-1;
@@ -68,7 +82,7 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    const pane:string[]=[];
    if(section){
     const [disclaimer,...rest]=detailBySection[section];
-    const detail=rest.filter(Boolean),available=Math.max(1,bodyRows-3);
+    const detail=sectionRows(rest),available=Math.max(1,bodyRows-3);
     limit=Math.max(0,detail.length-available);scroll=Math.min(limit,scroll);
     pane.push(main(INTEGRATION_DESTINATIONS[section],"accent",true),main(disclaimer??"","muted"),main(""));
     pane.push(...detail.slice(scroll,scroll+available).map(row=>main(" "+row,row.startsWith("  ")?"muted":"text")));
@@ -104,7 +118,7 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    return pinned(top,help);
   }
   const [disclaimer,...rest]=detailBySection[section];
-  const detail=rest.filter(Boolean);
+  const detail=sectionRows(rest);
   bodyRows=Math.max(1,height-(showGuide?3:2));
   limit=Math.max(0,detail.length-bodyRows);scroll=Math.min(limit,scroll);
   return pinned([heading,paint(" "+disclaimer,"muted"),
@@ -116,6 +130,13 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
   if(!options.current()){close();return;}
   const matches=(key:Parameters<KeybindingsManager["matches"]>[1])=>options.keys.matches(data,key);
   if(data==="\u001b"||matches("tui.select.cancel")){back();return;}
+  if(canSearch()&&data==="/"&&!searching){searching=true;scroll=0;hits=[];options.redraw();return;}
+  if(searching&&canSearch()){
+   let next=query;
+   if(matches("tui.editor.deleteCharBackward")||data==="\x7f")next=[...query].slice(0,-1).join("");
+   else if(query.length+data.length<=60&&data.length<=2&&[...data].length===1&&!/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(data))next+=data;
+   if(next!==query){query=next;scroll=0;hits=[];options.redraw();return;}
+  }
   if(section&&(data==="\t"||data==="\u001b[Z")){
    const step=data==="\t"?1:-1;open(SECTIONS[(selection+step+SECTIONS.length)%SECTIONS.length]!);return;
   }

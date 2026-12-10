@@ -116,3 +116,12 @@ test("expired scope cancels once without command authority, including custom/def
   assert.deepEqual(f.results,[undefined]);assert.equal(f.renders(),0);
  }
 });
+
+test("En ancho la paleta previsualiza la selección sin ejecutar ni consumir el espacio estrecho",()=>{
+ const f=fixture([entry("/inspeccionar","Trabajo","inspeccionar","Consultar el resumen"),entry("/ayuda","Trabajo","ayuda","Ver ejemplos")]);
+ assert.match(f.text(105).join("\n"),/Vista previa · Consultar el resumen · no ejecuta/u);
+ f.input("\x1b[B");
+ assert.match(f.text(105).join("\n"),/Vista previa · Ver ejemplos/u);
+ assert.doesNotMatch(f.text(42).join("\n"),/Vista previa/u);
+ assert.deepEqual(f.results,[]);
+});

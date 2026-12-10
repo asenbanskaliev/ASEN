@@ -126,12 +126,12 @@ export default function(pi){
   events.push("lateral-chat-y-cabecera-visibles");
   child.write("\x1b[D");await delay(140);
   click({x:1,y:top.y});await delay(160);
-  assert.ok(!frame.lines().some(line=>line.includes("ASEN profiles")));
+  assert.ok(!frame.lines().some(line=>line.includes("Perfiles · Grafito")));
   mouse(top,"M");await delay(120);
-  assert.ok(!frame.lines().some(line=>line.includes("ASEN profiles")),"No se abre al presionar sin soltar");
+  assert.ok(!frame.lines().some(line=>line.includes("Perfiles · Grafito")),"No se abre al presionar sin soltar");
   mouse(top,"m");
-  await wait(()=>frame.lines().some(line=>line.includes("ASEN profiles")),"Conductor no abrió perfiles al soltar");
-  child.write("\x1b");await wait(()=>!frame.lines().some(line=>line.includes("ASEN profiles")),"Esc no cerró Perfiles");
+  await wait(()=>frame.lines().some(line=>line.includes("Perfiles · Grafito")),"Conductor no abrió perfiles al soltar");
+  child.write("\x1b");await wait(()=>!frame.lines().some(line=>line.includes("Perfiles · Grafito")),"Esc no cerró Perfiles");
   await draft(draftText);
   events.push("raton-conductor-sin-activar-perfil");
   for(const width of [105,58,42]){

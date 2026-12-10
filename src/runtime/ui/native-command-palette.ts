@@ -97,7 +97,8 @@ export function createNativeCommandPalette(entries:readonly Entry[],controls:Nat
    frame={width:cols,height:cache.lines.length,budget:height,model:items,selected,hits:cache.hits};
    return [...cache.lines];
   }
-  const budget=height-3;
+  const preview=height>=7&&cols>=80?items[selected]:undefined;
+  const budget=height-3-(preview?1:0);
   const selectedRow=rows.findIndex(row=>"entry" in row&&row.index===selected);
   // Reserve both indicators only when they leave at least one actual row.
   const scrolling=rows.length>budget,indicators=scrolling&&budget>=3;
@@ -125,7 +126,7 @@ export function createNativeCommandPalette(entries:readonly Entry[],controls:Nat
   const host=!!controls.keybindings;
   const hint=host?"host keys · Ctrl K/J move · manual selection":"↑/↓ move · Enter select · Esc close";
   const more=scrolling&&!indicators?`${top>0?"↑ ":""}${end<rows.length?"↓ ":""}more · `:"";
-  const lines=[paint(controls.notice?`Commands · ${controls.notice}`:"Commands","accent",true),paint(query?`› ${query}`:"› Search","muted"),...body,paint(more+hint,"muted")];
+  const lines=[paint(controls.notice?`Commands · ${controls.notice}`:"Commands","accent",true),paint(query?`› ${query}`:"› Search","muted"),...body,...(preview?[paint("Vista previa · "+(preview.description||"/"+preview.name)+" · no ejecuta","muted")]:[]),paint(more+hint,"muted")];
   cache={width:cols,height,theme:controls.theme,lines,hits};
   frame={width:cols,height:lines.length,budget:height,model:items,selected,hits};
   return [...lines];

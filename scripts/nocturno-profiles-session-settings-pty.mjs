@@ -95,10 +95,18 @@ try{
   try{canonicalization=JSON.parse(readFileSync(ready,"utf8"));return true;}catch{return false;}
  },"Pi no llegó a session_start",20_000);
  await delay(500);
- await key("/asen-profiles\r","ASEN profiles","Use this session");
- await key("\r","Select saved profile","Profile: Temporal");
- await down(1);
- await key("\r",'"active": "Temporal"','"source": "explicit-session"');
+ if(frame){
+  await key("/asen-profiles\r","Perfiles · Grafito","Esta sesión:","Predeterminado: Inicial");
+  await down(1);
+  await key("\r","Perfil global · Temporal","Usar en esta sesión","Hacer predeterminado");
+  assert.equal(readFileSync(profiles,"utf8"),bytes);
+  await key("\r",'"active": "Temporal"','"source": "explicit-session"');
+ }else{
+  await key("/asen-profiles\r","ASEN profiles","Use this session");
+  await key("\r","Select saved profile","Profile: Temporal");
+  await down(1);
+  await key("\r",'"active": "Temporal"','"source": "explicit-session"');
+ }
  assert.equal(readFileSync(profiles,"utf8"),bytes);
  events.push("perfil-aplicado-solo-a-la-sesion");
 
@@ -107,12 +115,10 @@ try{
   const leaked=()=>["ASEN · Nocturno","▾ TODOS","› Mensaje","[Panel]","128k (auto)","/asen-panel","borrador-perfiles$","explicit-session"].filter(marker=>frame.find(marker));
   const assertFullPage=async label=>wait(()=>leaked().length===0,"Se dibujó chat por detrás de "+label);
   const openEditor=async()=>{
-   await key("/asen-profiles\r","ASEN profiles");
-   await assertFullPage("el menú");
-   await down(4);await key("\r","Edit saved profile scope");
-   await assertFullPage("el ámbito");
-   await key("\r","Edit existing saved profile","Profile: Temporal");
-   await assertFullPage("el selector de perfil");
+   await key("/asen-profiles\r","Perfiles · Grafito","Esta sesión: Temporal","Predeterminado: Inicial");
+   await assertFullPage("el selector");
+   await key("\r","Perfil global · Temporal","Editar perfil");
+   await assertFullPage("las acciones del perfil");
    await down(1);child.write("\r");
    await wait(()=>has("Perfiles / Editar","Global · Temporal","[Guardar]","[Cancelar]"),"No abrió la ficha Perfiles");
   };
@@ -125,7 +131,7 @@ try{
    await openModel();child.write("openai/gpt-4.1-mini");
    await wait(()=>has("openai/gpt-4.1-mini"),"No se encontró el modelo en el catálogo local");
    child.write("\r");
-   await wait(()=>has("Cambios sin guardar"),"No se vio la diferencia local antes de guardar");
+   await wait(()=>has("Cambios sin guardar","Explorador: openai/gpt-4o → openai/gpt-4.1-mini"),"No se vio la diferencia local antes de guardar");
   };
   const resized=async(cols,rows)=>{
    const previous=frame.mark();frame.resize(cols,rows);child.resize(cols,rows);
@@ -183,9 +189,13 @@ try{
   },"No se restauró el borrador esperado");
   child.write("borrador-perfiles$");await draft("borrador-perfiles$");
   child.write("\x1b[D");await delay(100);
+  const beforeResize=frame.mark();
   frame.resize(105,42);child.resize(105,42);
-  await wait(()=>has("[Panel]"),"No se mostró el control Panel junto al texto del chat");
-  const opener=frame.find("[Panel]");
+  // El emulador conserva celdas viejas al cambiar el tamaño. Usar sólo las
+  // nuevas coordenadas del control tras el repintado (especialmente en ConPTY).
+  await wait(()=>frame.find("[Panel]",beforeResize)&&frame.find("borrador-perfiles$",beforeResize),
+   "No se repintó el control Panel junto al borrador después del cambio de tamaño");
+  const opener=frame.find("[Panel]",beforeResize);
   child.write(sgr(0,opener.x+2,opener.y,"M"));await delay(80);
   child.write(sgr(0,opener.x+2,opener.y,"m"));
   await wait(()=>has("[p Perfiles]","[e Editar perfiles]"),"No se mostró la entrada independiente en el panel");
@@ -203,6 +213,21 @@ try{
   child.write("!");await draft("borrador-perfiles!$");
   assert.equal(readFileSync(profiles,"utf8"),competing);
   events.push("clic-editar-desde-panel-devuelve-borrador-y-cursor-sin-escribir");
+
+  // Hacer predeterminado exige un clic en su acción específica. Navegar,
+  // abrir una ficha y pulsar (sin release) no escribe; usar en sesión no es lo mismo.
+  child.write("\x05");child.write("\x15");await draft("");
+  await key("/asen-profiles\r","Perfiles · Grafito","Esta sesión: Temporal","Predeterminado: Inicial");
+  await key("\r","Perfil global · Temporal","Hacer predeterminado");
+  const defaultAction=frame.find("Hacer predeterminado");
+  assert.ok(defaultAction);
+  child.write(sgr(0,defaultAction.x+1,defaultAction.y,"M"));await delay(80);
+  assert.equal(readFileSync(profiles,"utf8"),competing);
+  child.write(sgr(0,defaultAction.x+1,defaultAction.y,"m"));
+  await wait(()=>JSON.parse(readFileSync(profiles,"utf8")).active==="Temporal","El clic explícito no ajustó el predeterminado");
+  await key("/asen-profiles show\r",'"active": "Temporal"','"source": "explicit-session"');
+  events.push("predeterminado-exige-accion-separada-y-no-recaptura-sesion");
+
 
  }else{
   await openSettings();

@@ -79,3 +79,18 @@ test("Inspector ancho no recibe clics de edición; la ficha fija las acciones y 
  click("press");assert.deepEqual(f.output,[]);
  click("click");assert.deepEqual(f.output,[undefined]);
 });
+test("Ficha por roles contrasta el antes y después y conserva cambios al estrechar",()=>{
+ const f=fixture();
+ const wide=f.resize(105,22);
+ assert.match(wide.join("\n"),/RUTAS POR ROL.*ANTES → DESPUÉS/u);
+ assert.match(wide.join("\n"),/Explorador · openai\/gpt-4o/u);
+ assert.doesNotMatch(wide.join("\n"),/local\/private/u);
+ f.key("\t","\r","gpt-4.1","\r");
+ for(const [w,h] of [[160,32],[105,32],[58,15],[42,14]] as const){
+  const lines=f.resize(w,h).join("\n");
+  assert.match(lines,/Explorador: openai\/gpt-4o →/u);
+  assert.match(lines,/Cambios sin guardar/u);
+  assert.deepEqual(f.output,[]);
+ }
+ f.key("\u001b");assert.deepEqual(f.output,[undefined]);
+});

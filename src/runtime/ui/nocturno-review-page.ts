@@ -8,7 +8,8 @@ import {derivePanelReview,type AsenPanelSnapshot} from "./ide-panel.js";
 import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 type Result=Readonly<{title:string;id:string;candidate?:string;role?:string;verdict?:"pass"|"fail";evidence?:readonly string[]}>;
-type Review=Readonly<{items:readonly Result[];partial:boolean;pending?:number;childPending?:number;childPartial:boolean}>;
+type CandidateSummary=Readonly<{pass:number;fail:number;missing:number}>;
+type Review=Readonly<{items:readonly Result[];candidates:ReadonlyMap<string,CandidateSummary>;partial:boolean;pending?:number;childPending?:number;childPartial:boolean}>;
 type Scope=Readonly<Pick<TaskAgentLink,"sessionId"|"projectId">>;
 const clean=(value:string)=>sanitizeTerminalText(stripTerminalSequences(value.replace(/[\x00-\x1f\x7f-\x9f\p{Cf}]/gu," "))).replace(/\s+/gu," ").trim();
 const same=(record:Scope,scope:Scope)=>record.sessionId===scope.sessionId&&sameWorkspaceIdentityPath(record.projectId,scope.projectId);
@@ -21,20 +22,31 @@ export function projectNocturnoReview(snapshot:AsenPanelSnapshot,scope:Scope,lin
  const review=derivePanelReview(snapshot),observed=review.known&&!snapshot.activityUnavailable;
  const flow=snapshot.agentFlowUnavailable||snapshot.activityUnavailable?undefined:snapshot.agentFlow;
  const pending=observed?snapshot.todos.filter(row=>same(row.current,scope)&&pendingTodo(row)):[];
- const byTask=new Map<string,TaskAgentLink|null>();
- for(const link of links??[])if(same(link,scope))byTask.set(link.taskId,byTask.has(link.taskId)?null:link);
- const agents=new Map(snapshot.agents.filter(agent=>same(agent,scope)).map(agent=>[agent.id,agent]));
+ const byTask=new Map<string,TaskAgentLink|null>(),linkedAgents=new Set<string>(),ambiguousAgents=new Set<string>();
+ for(const link of links??[])if(same(link,scope)){
+  byTask.set(link.taskId,byTask.has(link.taskId)?null:link);
+  if(linkedAgents.has(link.agentId))ambiguousAgents.add(link.agentId);
+  linkedAgents.add(link.agentId);
+ }
+ const agents=new Map<string,AsenPanelSnapshot["agents"][number]|null>();
+ for(const agent of snapshot.agents)if(same(agent,scope))agents.set(agent.id,agents.has(agent.id)?null:agent);
+ const candidates=new Map<string,{pass:number;fail:number;missing:number}>();
  const items=pending.slice(0,40).map((row):Result=>{
   const role=row.plan?.role,revision=row.plan?.candidateRevision;
   const candidate=revision&&/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(revision)?revision:undefined;
-  const link=byTask.get(row.taskId),agent=link?agents.get(link.agentId):undefined;
+  const link=byTask.get(row.taskId),agent=link&&!ambiguousAgents.has(link.agentId)?agents.get(link.agentId):undefined;
   const report=(role==="reviewer"||role==="verifier")&&candidate&&agent?.state==="completed"&&agent.role===role
    ?parseReviewVerdict(agent.summary):undefined;
+  if(candidate){
+   const summary=candidates.get(candidate)??{pass:0,fail:0,missing:0};
+   summary[report?.verdict??"missing"]++;
+   candidates.set(candidate,summary);
+  }
   return {title:clean(row.title)||"Resultado",id:clean(row.taskId),
    ...(role?{role}:{}),...(candidate?{candidate}:{}),
    ...(report?{verdict:report.verdict,evidence:report.evidence.map(clean)}:{})};
  });
- return {items,partial:pending.length>items.length||observed&&review.pending>pending.length,
+ return {items,candidates,partial:pending.length>items.length||observed&&review.pending>pending.length,
   ...(observed?{pending:review.pending}:{}),
   ...(flow?{childPending:flow.overview.stages["manual-review-required"]}:{}),
   childPartial:flow?.limited===true};
@@ -48,6 +60,14 @@ const clamp=(value:number,max:number)=>Math.min(Math.max(0,value),Math.max(0,max
 const size=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
 const role=(name:string|undefined)=>name==="reviewer"?"Revisor":name==="verifier"?"Verificador":name==="worker"?"Writer":"No observado";
 const verdict=(value:Result["verdict"])=>value==="pass"?"favorable":value==="fail"?"desfavorable":"no observado";
+
+function summaryFor(candidate:CandidateSummary|undefined):string{
+ if(!candidate)return "Candidato no observado";
+ if(candidate.pass&&candidate.fail)return "Desacuerdo declarado";
+ if(candidate.missing)return "Falta evidencia vinculada";
+ if(candidate.fail)return "Dictamen desfavorable declarado";
+ return "Dictamen favorable declarado";
+}
 
 export function createNocturnoReviewPage(review:Review,opt:Options){
  let cursor=0,first=0,scroll=0,maxScroll=0,detail=false,closed=false,body=0,split=0,width=0,height=0;
@@ -69,7 +89,7 @@ export function createNocturnoReviewPage(review:Review,opt:Options){
  };
  const render=(columns:number)=>{
   hits=[];width=size(columns);height=size(opt.rows());body=Math.max(0,height-3);
-  split=width>=100&&height>=9?Math.min(37,Math.floor(width*.34)):0;
+  split=width>=100&&height>=9?Math.min(46,Math.floor(width*.34)):0;
   const cell=(value:string,extent:number,tone:"text"|"accent"|"muted"|"warning"="text",active=false)=>{
    const fit=truncateForTerminal(value,extent);
    return opt.theme.bg(active?"selectedBg":"customMessageBg",opt.theme.fg(tone,active?opt.theme.bold(fit):fit)+
@@ -84,20 +104,30 @@ export function createNocturnoReviewPage(review:Review,opt:Options){
   if(cursor<first)first=cursor;
   else if(cursor>=first+body)first=cursor-body+1;
   first=clamp(first,review.items.length-body);
-  const item=detail?review.items[cursor]:undefined,local=review.pending===undefined?"sin verificar":String(review.pending);
-  const subtitle=review.partial?" Pendientes locales: "+local+" · lista parcial":" Pendientes locales: "+local;
+  const selected=review.items[cursor],item=detail?selected:undefined;
+  const local=review.pending===undefined?"sin verificar":String(review.pending);
+  const candidate=selected?.candidate?review.candidates.get(selected.candidate):undefined;
+  const headline=selected?summaryFor(candidate):"Pendientes locales: "+local;
+  const subtitle=" "+headline+(review.partial?" · lista parcial":"");
   const child=review.childPending===undefined?"sin observar":(review.childPartial?"≥":"")+review.childPending;
   const detailWidth=split?width-split-1:width;
+  const shaLines=selected?.candidate?["Candidato registrado:",selected.candidate]:["Candidato no observado."];
+  const cohort=candidate?[
+   candidate.pass+(candidate.pass===1?" favorable":" favorables")+" · "+
+    candidate.fail+(candidate.fail===1?" desfavorable":" desfavorables"),
+   candidate.missing+(candidate.missing===1?" resultado":" resultados")+" sin evidencia vinculada",
+  ]:[];
   const info=item?[
-   ...(split?[item.title]:[]),
    "Dictamen declarado: "+verdict(item.verdict),
-   "Recibo y aceptación: no verificados aquí.",
-   "",
-   ...(item.evidence?["Hallazgos declarados (no comprobados):",...item.evidence.map((line,i)=>"  "+(i+1)+". "+line)]
+   ...(!split?[item.title]:[]),
+   ...shaLines,...cohort,
+   ...(item.evidence?["Hallazgos declarados:",...item.evidence.map((line,i)=>"  "+(i+1)+". "+line)]
     :["No se observó evidencia vinculada válida."]),
    "",
-   "Todo: "+item.id,"Rol: "+role(item.role),"Candidato: "+(item.candidate??"no observado"),
+   "Recibo y aceptación: no verificados aquí.",
+   "Todo: "+item.id,"Rol: "+role(item.role),
   ]:[
+   ...(selected?[...shaLines,...cohort,"","Los dictámenes no autentican recibos.",""]:[]),
    "Pendientes locales: "+local,
    "Resultados hijos por revisar: "+child,
    ...(review.childPartial?["Observación parcial de los hijos."]:[]),
@@ -118,8 +148,10 @@ export function createNocturnoReviewPage(review:Review,opt:Options){
    return cell((selected?" › ":"   ")+row.title,extent,selected?"accent":"text",selected);
   };
   const main=(i:number)=>cell(detailLines[scroll+i]??"",detailWidth,
-   detailLines[scroll+i]?.startsWith(" Dictamen declarado: desfavorable")?"warning":"text");
-  const content=[header,cell(item&&!split?" "+item.title:subtitle,width,"muted")];
+   detailLines[scroll+i]?.startsWith(" Dictamen declarado: desfavorable")?"warning":
+   detailLines[scroll+i]?.startsWith(" Hallazgos declarados:")?"accent":"text");
+  const content=[header,cell(subtitle,width,
+   candidate?.fail||candidate?.missing?"warning":"muted")];
   for(let i=0;i<body;i++){
    if(split)content.push(drawIndex(i,split)+cell("│",1,"muted")+main(i));
    else content.push(item||!review.items.length?main(i):drawIndex(i,width));
