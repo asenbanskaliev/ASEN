@@ -76,10 +76,10 @@ async function createJourney(t:TestContext,sessionId:string){
   return {execute,command,turnSections,fire,shutdown};
  }
  const readTodos=async()=>(await SessionTodoStore.open(todoStoreFile)).list(identity);
- const assertNoWork=async(expectedTodos:Awaited<ReturnType<typeof readTodos>>=[])=>{
+ const assertNoWork=async(expectedTodos:Awaited<ReturnType<typeof readTodos>>=[],expectedConfirmations=0)=>{
   assert.equal(launches,0);
   assert.equal(modelChanges,0);
-  assert.equal(confirmations,0);
+  assert.equal(confirmations,expectedConfirmations);
   assert.deepEqual(await readTodos(),expectedTodos);
   assert.deepEqual(await (await PersistentAgentStore.open(agentStoreFile)).store.list(sessionId,project),[]);
   assert.equal(await readFile(join(project,file),"utf8"),original);
@@ -229,5 +229,55 @@ test("Aceptación 02: el perfil de sesión cambia guía y control juntos en el t
  assert.equal((await host.turnSections()).asen_delegation_mode,undefined);
  assert.equal(await action(),false);
  await assertNoWork();
+ await host.shutdown();
+});
+
+
+test("Aceptación 11: la entrada natural escala sólo el riesgo nombrado y no confunde el plan con permiso",async t=>{
+ const {file,open,assertNoWork,readTodos}=await createJourney(t,"riesgo-proporcional");
+ const host=await open("new",true);
+ const facts={...readingRequest(file,"Propón cambiar el horario de prueba de README.md."),
+  intent:"implementation",writes:[{path:file,changeKind:"behavior"}],testing:{kind:"required"},
+  review:{kind:"ordinary",estimatedMinutes:5}};
+ const plan=(extra:object={})=>host.execute("asen_plan_request",{...facts,...extra});
+ const ordinary=(await plan()).details;
+ assert.equal(ordinary.route,"direct");
+ assert.equal(ordinary.risk,"medium");
+ assert.equal(ordinary.verification,"tests");
+ assert.equal(ordinary.inlineContinuation,true);
+ assert.deepEqual(ordinary.requiredAgentRoles,[]);
+ assert.deepEqual(ordinary.execution,{started:false,authorized:false});
+ await assertNoWork();
+
+ const high=(await plan({riskOperations:["security_boundary"]})).details;
+ assert.equal(high.route,"plan");
+ assert.equal(high.risk,"high");
+ assert.equal(high.inlineClarification,true);
+ assert.equal(high.persistence.status,"not-needed");
+ assert.deepEqual(high.execution,{started:false,authorized:false});
+ await assertNoWork();
+
+ const escalated=(await plan({namedRisks:[{item:3,reason:"El horario es una regla pública que consume otro módulo del ejemplo."}]})).details;
+ assert.equal(escalated.route,"orchestrate");
+ assert.equal(escalated.risk,"medium");
+ assert.equal(escalated.verification,"independent");
+ assert.equal(escalated.persistence.status,"saved");
+ assert.equal(escalated.execution.started,false);
+ assert.equal(escalated.execution.authorized,false);
+ assert.match(escalated.execution.reason,/declined the exact scoped write authorization/u);
+
+ const saved=await readTodos();
+ assert.deepEqual(saved.map(item=>item.plan?.role),["worker","reviewer","verifier"]);
+ assert.ok(saved.every(item=>item.current.state==="planned"));
+ const [worker,reviewer,verifier]=saved;
+ assert.ok(worker&&reviewer&&verifier&&worker.plan?.candidate);
+ assert.deepEqual(worker.plan.writeSurfaces,[file]);
+ assert.equal(reviewer.plan?.candidateRevision,worker.plan.candidate.revision);
+ assert.equal(verifier.plan?.candidateRevision,worker.plan.candidate.revision);
+ assert.deepEqual(reviewer.dependsOn,[worker.taskId]);
+ assert.deepEqual(new Set(verifier.dependsOn),new Set([worker.taskId,reviewer.taskId]));
+ // Única confirmación del ensayo: el host plantea el permiso del Writer,
+ // se rechaza; ningún lector reemplaza esa negativa ni se adelanta.
+ await assertNoWork(saved,1);
  await host.shutdown();
 });

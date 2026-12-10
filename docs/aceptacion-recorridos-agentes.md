@@ -50,6 +50,12 @@ El cuarto caso de `tests/asen-flow-acceptance-journeys.test.ts` activa un perfil
 
 La prueba llama a la guarda con una propuesta de edición, nunca ejecuta esa herramienta. No acredita un Writer, llamadas a modelos ni pruebas visuales en Pi interactivo.
 
+## Verificación proporcional desde la entrada natural (objetivo 11)
+
+Un caso de `tests/asen-flow-acceptance-journeys.test.ts` compara tres entradas del mismo cambio benigno en Git efímero a través de `asen_plan_request`. Con riesgo medio ordinario se indica probar el cambio en la sesión principal sin inventar un Verifier ni despachar agentes. Al declarar un límite de alto riesgo, la entrada queda en aclaración sin tarea guardada. Si sólo se declara un riesgo concreto de contrato, el nivel sigue siendo medio, pero se guarda Worker → Reviewer → Verifier; los dos lectores quedan ligados al mismo candidato y el Verifier depende del Worker y del Reviewer.
+
+El avance automático está activo, pero el anfitrión de prueba rechaza la única solicitud de escritura. No se inicia ningún agente ni se concede permiso de ejecución; el grafo sigue pendiente y Git no cambia. Los hechos de riesgo son entradas fijas de prueba: no se valida la clasificación libre de un modelo ni un dictamen independiente. El caso complementa la ejecución por comando estructurado de `tests/e3-verificacion-proporcional-runtime.test.ts`.
+
 ## Regresión de coordinación y reapertura
 
 `tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.
