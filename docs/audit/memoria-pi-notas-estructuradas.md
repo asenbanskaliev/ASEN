@@ -32,3 +32,29 @@ entre títulos/temas distintos ni criterio del modelo para decidir qué merece
 guardarse. Las latencias locales son variables y comparar una escritura ciega
 con leer y revisar no prueba ventaja de velocidad. No se añadió índice ni
 migración: el beneficio demostrado es evitar pérdida y escritura innecesaria.
+
+## Versiones anteriores y sugerencias de revisión
+
+`/asen-memory versions <id>` lista las últimas cinco versiones anteriores
+con fecha de sustitución. Añade el número de versión para abrirla. En Nocturno
+la lista permite seleccionar; en la herramienta de lectura, `versions:true`
+lista metadatos y `version:<n>` abre la versión solicitada. Siguen el límite
+de 2.048 bytes por página, se distinguen de la versión vigente y no emiten
+recibos de edición. Sólo se crean al cambiar una nota mediante el flujo
+estructurado: no se inventa historial previo ni se guarda otro snapshot
+cuando no cambia el contenido.
+
+Las versiones quedan fuera de búsqueda, contexto automático, exportación y
+sincronización. Al ocultar o borrar la nota se eliminan sus versiones de las
+tablas activas. Un cambio de alcance, propietario o sesión de origen invalida
+las versiones anteriores. Esto no es borrado forense de archivos o copias
+previas. Las copias portables conservan la nota vigente, no sus versiones
+locales. Migración SQLite 11: una tabla acotada con purga transaccional.
+
+`/asen-memory review` consulta una lista de hasta diez candidatos del proyecto
+por antigüedad (90 días observaciones, 180 decisiones). Son sugerencias, no
+caducidad, dictamen ni permiso. No hay un proceso automático que oculte, edite,
+reclasifique ni dé por revisada una nota. `/asen-memory review mark <id>`
+registra la comprobación sólo tras confirmación humana en Pi, y sólo si la
+nota sigue exactamente igual. Reinicia el plazo de sugerencia sin modificar
+el cuerpo. Un cambio material elimina esa comprobación local.

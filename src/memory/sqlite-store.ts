@@ -7,11 +7,13 @@ import {existsSync,rmSync} from "node:fs";
 import {withExclusiveFileLockSync} from "../io/exclusive-file-lock.js";
 import {likelyMemoryCredential} from "./privacy.js";
 import {readActiveMemoryRelations,readOlderMemoryPage,type MemoryIndexCursor} from "./read-index.js";
+import {CURATED_VERSION_LIMIT,type CuratedVersion,type CuratedVersionLabel} from "./curated-versions.js";
+import {readMemoryReviewCandidates} from "./review-queue.js";
 import {curatedRevision,parseCuratedNote} from "./curated-note.js";
 import {validateMemoryImport} from "./export-validation.js";
 import type { MemoryItem, MemoryObservationInput, MemoryObservationStore, MemoryObservationUpdate, MemoryContextOptions, MemoryExport, MemoryRelation, MemoryRelationInput, MemorySessionState, MemorySessionSummary, MemorySearchOptions, MemorySearchPreview, MemorySearchPreviewOptions, MemorySessionRegistry, MemoryStore } from "./types.js";
 
-const CURRENT_SCHEMA_VERSION=10;
+const CURRENT_SCHEMA_VERSION=11;
 const SQLITE_STARTUP_LOCK_TIMEOUT_MS=30_000;
 const MAX_OBSERVATION_LENGTH_BYTES=50_000;
 const DEFAULT_DEDUPE_WINDOW_MS=15*60_000;
@@ -91,6 +93,35 @@ const migrations:readonly Migration[]=[
    CREATE TRIGGER memory_summary_source_delete AFTER DELETE ON memory BEGIN
      DELETE FROM memory_session_summaries WHERE (project_id,session_id) IN
       (SELECT project_id,session_id FROM memory_summary_sources WHERE observation_id=old.id AND project_id=old.project_id);
+    END;
+  `);}},
+ {version:11,apply(db){db.exec(`
+   CREATE TABLE memory_review_receipts(
+    observation_id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, checked_at TEXT NOT NULL,
+    FOREIGN KEY(observation_id) REFERENCES memory(id) ON DELETE CASCADE
+   );
+   CREATE TRIGGER memory_review_receipt_invalidate AFTER UPDATE OF project_id,scope,session_id,deleted_at,content,title,kind ON memory
+    WHEN old.project_id IS NOT new.project_id OR old.scope IS NOT new.scope OR old.session_id IS NOT new.session_id
+      OR old.deleted_at IS NOT new.deleted_at OR old.content IS NOT new.content OR old.title IS NOT new.title OR old.kind IS NOT new.kind
+    BEGIN
+     DELETE FROM memory_review_receipts WHERE observation_id=old.id;
+    END;
+   CREATE TABLE memory_curated_versions(
+    project_id TEXT NOT NULL, observation_id TEXT NOT NULL, number INTEGER NOT NULL CHECK(number>0),
+    title TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL, superseded_at TEXT NOT NULL,
+    PRIMARY KEY(project_id,observation_id,number),
+    FOREIGN KEY(observation_id) REFERENCES memory(id) ON DELETE CASCADE
+   );
+   CREATE INDEX memory_curated_versions_observation ON memory_curated_versions(observation_id);
+   CREATE TRIGGER memory_curated_versions_delete BEFORE DELETE ON memory BEGIN
+     DELETE FROM memory_curated_versions WHERE observation_id=old.id;
+     DELETE FROM memory_review_receipts WHERE observation_id=old.id;
+   END;
+   CREATE TRIGGER memory_curated_versions_invalidate AFTER UPDATE OF project_id,scope,session_id,tool_name,deleted_at ON memory
+    WHEN old.project_id IS NOT new.project_id OR old.scope IS NOT new.scope OR old.session_id IS NOT new.session_id
+      OR old.tool_name IS NOT new.tool_name OR old.deleted_at IS NOT new.deleted_at
+    BEGIN
+     DELETE FROM memory_curated_versions WHERE observation_id=old.id;
     END;
   `);}}
 
@@ -338,10 +369,48 @@ export class SqliteMemoryStore implements MemoryStore,MemoryObservationStore,Mem
    if(!actor||!item||item.projectId!==projectId||item.scope!=="project"||item.toolName!=="asen_memory_save"||
     !parseCuratedNote(item.content)||curatedRevision(item)!==expected)throw new Error("La revisión exige una lectura vigente de la nota.");
    if(item.content===next)return false;
+   const now=new Date().toISOString(),title=item.title??"Recuerdo",previous=`${title}\n${item.content}`;
+   if(item.revisionCount!==undefined&&!likelyMemoryCredential(previous)&&redactSecrets(stripPrivateTags(previous))===previous&&!/<\/?private>/iu.test(previous)){
+    this.#db.prepare(`INSERT INTO memory_curated_versions(project_id,observation_id,number,title,kind,content,superseded_at) VALUES(?,?,?,?,?,?,?)`)
+     .run(projectId,id,item.revisionCount,title,item.kind,item.content,now);
+    this.#db.prepare(`DELETE FROM memory_curated_versions WHERE project_id=? AND observation_id=? AND number NOT IN
+     (SELECT number FROM memory_curated_versions WHERE project_id=? AND observation_id=? ORDER BY number DESC LIMIT ?)`)
+     .run(projectId,id,projectId,id,CURATED_VERSION_LIMIT);
+   }
    this.#db.prepare("UPDATE memory SET content=?,normalized_hash=?,revision_count=revision_count+1,updated_at=? WHERE id=?")
-    .run(next,hashNormalizedContent(next),new Date().toISOString(),id);
+    .run(next,hashNormalizedContent(next),now,id);
    return true;
   });
+ }
+ markMemoryReviewed(projectId:string,sessionId:string,id:string,expected:string):void{
+  this.#requireIdentity(projectId,sessionId);
+  this.#transaction(()=>{
+   const actor=this.#db.prepare("SELECT 1 FROM memory_sessions WHERE project_id=? AND session_id=? AND status='live'").get(projectId,sessionId);
+   const item=this.get(id);
+   if(!actor||!item||item.projectId!==projectId||item.scope!=="project"||
+    (item.kind!=="decision"&&item.kind!=="observation")||curatedRevision(item)!==expected)
+    throw new Error("La nota cambió o ya no pertenece al proyecto; vuelve a abrirla.");
+   this.#db.prepare(`INSERT INTO memory_review_receipts(observation_id,project_id,checked_at) VALUES(?,?,?)
+    ON CONFLICT(observation_id) DO UPDATE SET checked_at=excluded.checked_at WHERE project_id=excluded.project_id`)
+    .run(id,projectId,new Date().toISOString());
+  });
+ }
+ reviewCandidates(projectId:string){return readMemoryReviewCandidates(this.#db,projectId);}
+ listCuratedVersions(projectId:string,id:string):readonly CuratedVersionLabel[]|undefined{
+  const rows=this.#db.prepare(`SELECT v.number AS number,v.superseded_at AS superseded_at FROM memory m
+   LEFT JOIN memory_curated_versions v ON v.observation_id=m.id AND v.project_id=m.project_id
+   WHERE m.project_id=? AND m.id=? AND m.scope='project' AND m.tool_name='asen_memory_save' AND m.deleted_at IS NULL
+   ORDER BY v.number DESC LIMIT ?`).all(projectId,id,CURATED_VERSION_LIMIT) as Array<{number:number|null;superseded_at:string|null}>;
+  if(!rows.length)return undefined;
+  return rows.flatMap(r=>r.number===null||r.superseded_at===null?[]:[{number:r.number,supersededAt:r.superseded_at}]);
+ }
+ readCuratedVersion(projectId:string,id:string,number:number):CuratedVersion|undefined{
+  if(!Number.isSafeInteger(number)||number<1)throw new Error("Número de versión de memoria no válido.");
+  const found=this.#db.prepare(`SELECT v.number,v.title,v.kind,v.content,v.superseded_at FROM memory_curated_versions v
+   JOIN memory m ON m.id=v.observation_id AND m.project_id=v.project_id
+   WHERE m.project_id=? AND m.id=? AND m.scope='project' AND m.tool_name='asen_memory_save' AND m.deleted_at IS NULL AND v.number=?`)
+   .get(projectId,id,number) as {number:number;title:string;kind:string;content:string;superseded_at:string}|undefined;
+  return found?{number:found.number,title:found.title,kind:found.kind,content:found.content,supersededAt:found.superseded_at}:undefined;
  }
  updateObservation(input:MemoryObservationUpdate):MemoryItem{
   if(!input.expectedProject.trim())throw new Error("Expected memory project must be nonblank");

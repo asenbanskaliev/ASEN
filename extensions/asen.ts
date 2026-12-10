@@ -16,6 +16,7 @@ import {createNativeRddControl,type NativeRddOptions} from "../src/review/native
 import {deriveOddExecutionContract,type OddExecutionContract} from "../src/flow/odd-execution-contract.js";
 import {trackOddTask,resumeOddTask,appendOddTaskEvent,type OddProgress} from "../src/flow/odd-task-tracking.js";
 import type {MemoryContext} from "../src/memory/context.js";import type {MemoryStore} from "../src/memory/types.js";
+import {curatedRevision} from "../src/memory/curated-note.js";
 import {MemoryLibrary} from "../src/memory/library.js";
 import {MEMORY_CURSOR_PATTERN,MEMORY_ID_PATTERN,readLocalMemoryPage,type LocalMemoryPage} from "../src/memory/read-page.js";
 import {SqliteMemoryStore} from "../src/memory/sqlite-store.js";
@@ -2045,14 +2046,31 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    while(page&&current()){
     const reading:LocalMemoryPage=page;
     const advance=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
-     title:"Memoria",groups:[{name:"Recuerdo local",summary:reading.title,empty:"Recuerdo no disponible",rows:[
-      {label:reading.title,lines:[...(reading.relations?.map(describeMemoryRelation)??[]),...(reading.relations?.length?[""]:[]),...reading.content.split("\n")]},
+     title:reading.historicalVersion===undefined?"Memoria":"Memoria · Versión anterior",groups:[{name:"Recuerdo local",summary:reading.title,empty:"Recuerdo no disponible",rows:[
+      {label:reading.title,lines:[...(reading.historicalVersion===undefined?[]:[`Versión ${reading.historicalVersion} · Sustituida el ${reading.supersededAt?.slice(0,10)} · Sólo consulta`,""]),...(reading.relations?.map(describeMemoryRelation)??[]),...(reading.relations?.length?[""]:[]),...reading.content.split("\n")]},
      ]}],
     },{theme,keys,rows:()=>tui.terminal.rows,current,startInDetail:true,...(reading.nextCursor?{nextAction:"next"}:{}),redraw:()=>tui.requestRender(),
      close:()=>complete(undefined),activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
     if(advance!=="next"||!reading.nextCursor||!current())break;
     if(await currentMemoryBinding(ctx)!==binding||!current())break;
-    page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),reading.id,reading.nextCursor);
+    page=readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),reading.id,reading.nextCursor,reading.historicalVersion);
+   }
+   return noTranscript;
+  };
+  const openNocturnoMemoryIndex=async(ctx:CommandContext,binding:PiMemoryBinding,guard:()=>void,title:string,summary:string,
+   options:()=>readonly {key:string;label:string}[],read:(key:string)=>LocalMemoryPage|undefined)=>{
+   const current=()=>{try{guard();return activeMemory===binding&&!binding.closed&&!ctx.signal?.aborted;}catch{return false;}};
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   while(current()){
+    const rows=options(),keysAllowed=new Set(rows.map(row=>row.key));
+    const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage({
+     title,groups:[{name:"Seleccionar",summary,empty:"No hay entradas disponibles.",rows:rows.map(row=>({label:row.label,lines:[],action:row.key}))}],
+    },{theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+     activate:action=>complete(action)}),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+    if(typeof selected!=="string"||!keysAllowed.has(selected)||!current()||await currentMemoryBinding(ctx)!==binding||!current())break;
+    const memory=read(selected);
+    if(memory)await openNocturnoMemoryDetail(ctx,binding,memory,guard);
+    else {ctx.ui.notify("El recuerdo ya no está disponible en este proyecto.","info");break;}
    }
    return noTranscript;
   };
@@ -2765,6 +2783,46 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return page?.entries.length?[...page.entries.map(item=>`${item.createdAt.slice(0,10)} | ${item.id} | ${item.title}`),
       ...(page.next?[`Siguiente: /asen-memory history ${before} ${page.next.createdAt} ${page.next.id}`]:[])]:["No hay títulos anteriores disponibles en este proyecto."];
     }catch{return ["No se pudo consultar el historial. Comprueba la fecha y el cursor."];}
+   }
+   if(operation==="versions"){
+    const id=parts[1],number=parts[2]===undefined?undefined:Number(parts[2]),cursor=parts[3];
+    if(!id||!MEMORY_ID_PATTERN.test(id)||parts.length>4||(number!==undefined&&(!/^[1-9][0-9]*$/u.test(parts[2]!)||!Number.isSafeInteger(number)))||
+     (cursor!==undefined&&!MEMORY_CURSOR_PATTERN.test(cursor)))return ["Uso: /asen-memory versions <id> [número] [cursor]"];
+    const library=new MemoryLibrary(binding.store,binding.projectId);
+    if(number!==undefined){
+     const page=readLocalMemoryPage(library,id,cursor,number);
+     if(!page)return ["No hay una versión disponible con ese número en este proyecto."];
+     if(canOpenNocturnoSettings(ctx))return openNocturnoMemoryDetail(ctx,binding,page,guard);
+     return [`Versión anterior ${number} · ${page.title} · ${page.supersededAt}`,page.content,
+      ...(page.nextCursor?[`Siguiente: /asen-memory versions ${id} ${number} ${page.nextCursor}`]:[])];
+    }
+    const rows=()=>library.versions(id)?.map(v=>({key:String(v.number),label:`Versión ${v.number} · sustituida el ${v.supersededAt.slice(0,10)}`}))??[];
+    if(canOpenNocturnoSettings(ctx))return openNocturnoMemoryIndex(ctx,binding,guard,"Memoria · Versiones","Historial local · selecciona para leer",rows,
+     key=>readLocalMemoryPage(library,id,undefined,Number(key)));
+    const versions=rows();
+    return versions.length?versions.map(v=>`${v.label} | /asen-memory versions ${id} ${v.key}`):["No hay versiones anteriores disponibles para este recuerdo."];
+   }
+   if(operation==="review"){
+    if(parts.length===3&&parts[1]==="mark"&&MEMORY_ID_PATTERN.test(parts[2]!)){
+     if(ctx.hasUI!==true||typeof ctx.ui.confirm!=="function")return ["Marcar una nota como comprobada requiere tu confirmación en Pi."];
+     const id=parts[2]!,library=new MemoryLibrary(binding.store,binding.projectId),item=library.get(id);
+     if(!item||item.scope!=="project"||!["decision","observation"].includes(item.kind)||!readLocalMemoryPage(library,id)||!binding.store.markMemoryReviewed)
+      return ["No hay una nota disponible para comprobar con ese ID en este proyecto."];
+     const expected=curatedRevision(item);
+     if(!await ctx.ui.confirm("Registrar una revisión",`¿Has comprobado que ${sanitizeTerminalText(item.title??"este recuerdo")} sigue vigente? No se modificará su contenido.`))
+      return ["No se registró la revisión."];
+     guard();
+     if(await currentMemoryBinding(ctx)!==binding)return ["No se registró la revisión."];
+     guard();
+     binding.store.markMemoryReviewed(binding.projectId,binding.memorySessionId,id,expected);
+     return ["Comprobación registrada. No se modificó el contenido."];
+    }
+    if(parts.length!==1)return ["Uso: /asen-memory review [mark <id>]"];
+    const rows=()=>binding.store.reviewCandidates?.(binding.projectId).map(v=>({key:v.id,label:`${v.reviewAfter.slice(0,10)} | ${v.title}`}))??[];
+    if(canOpenNocturnoSettings(ctx))return openNocturnoMemoryIndex(ctx,binding,guard,"Memoria · Conviene revisar","Antigüedad orientativa; no indica caducidad",rows,
+     key=>readLocalMemoryPage(new MemoryLibrary(binding.store,binding.projectId),key));
+    const pending=rows();
+    return pending.length?["Sugerencias por antigüedad (no indican caducidad).",...pending.map(v=>`${v.key} | ${v.label}`)]:["No hay recuerdos sugeridos para revisar en este proyecto."];
    }
    if(operation==="read"){
     const id=parts[1],cursor=parts[2];

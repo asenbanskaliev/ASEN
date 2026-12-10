@@ -45,7 +45,7 @@ function memory(facts:NocturnoDataFacts["memory"],canSearch:boolean):InspectionG
    "No se muestran títulos ni contenido.",
   ]},
   ...(canSearch?[{label:"Buscar recuerdos",lines:[],tone:"accent" as const,action:"search-memory"}]:[]),
-  controls(["Buscar: /asen-memory search <texto>","Abrir por ID: /asen-memory read <id>","Historial: /asen-memory history <AAAA-MM-DD>","Borrar con confirmación: /asen-memory forget <id>"]),
+  controls(["Buscar: /asen-memory search <texto>","Abrir por ID: /asen-memory read <id>","Versiones de una nota: /asen-memory versions <id>","Sugerencias de revisión: /asen-memory review","Registrar comprobación: /asen-memory review mark <id>","Historial: /asen-memory history <AAAA-MM-DD>","Borrar con confirmación: /asen-memory forget <id>"]),
  ]};
 }
 function usage(facts:NocturnoDataFacts):InspectionGroup{

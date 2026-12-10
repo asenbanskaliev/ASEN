@@ -68,6 +68,10 @@ test("Pi startup retrieves project memory and exposes bounded save/search tools"
  assert.match(resumed.asen_project_memory_context!,/Latest Session Summary/);assert.match(resumed.asen_project_memory_context!,/deployed candidate/);
  const resumedSearch=await state.commands.get("asen-memory")!.handler("search deployment candidate",context("session-b")) as string[],savedId=resumedSearch[0]!.split(" | ")[0]!;
  assert.deepEqual(await state.commands.get("asen-memory")!.handler(`forget ${savedId}`,context("session-b")),["Recuerdo borrado de la memoria activa del proyecto."]);
+ const note=await invoke(state.tools.get("asen_memory_save"),{kind:"decision",title:"Nota revisable",content:"La nota de laboratorio sigue vigente.",topic:"nota-revisable"},context("session-b"));
+ assert.deepEqual(await memoryCommand.handler(`review mark ${note.details.id}`,{...context("session-b"),ui:{notify:()=>{},confirm:async()=>false}}),["No se registró la revisión."]);
+ assert.deepEqual(await memoryCommand.handler(`review mark ${note.details.id}`,context("session-b")),["Comprobación registrada. No se modificó el contenido."]);
+ assert.deepEqual(await memoryCommand.handler(`forget ${note.details.id}`,context("session-b")),["Recuerdo borrado de la memoria activa del proyecto."]);
  const afterForget=await state.commands.get("asen-memory")!.handler("search deployment candidate",context("session-b")) as string[];assert.deepEqual(afterForget,["No hay recuerdos relacionados en este proyecto."]);
  const late=await invoke(state.tools.get("asen_memory_save"),{kind:"decision",title:"Horario de guardia",content:"Parte anterior sin coincidencias. ".repeat(20)+"Granate: horario de guardia a las 08:15 [DATO-TARDIO]."},context("session-b"));
  assert.equal(late.details.saved,true);

@@ -198,6 +198,13 @@ test("SDK 1.2 session lifecycle composes ASEN memory, skills, reload, isolation,
  const changed=await executeThroughSdk(first.session,"asen_memory_read",{id:noteId},"read-revised-memory");
  assert.match(JSON.stringify(changed.result.details),/lifecycle fixture denies an unapproved write/u);
  assert.match(JSON.stringify(changed.result.details),/Avoid carrying approval across sessions/u);
+ const versions=await invokeCommand(first.session,first.notices,`/asen-memory versions ${noteId}`);
+ assert.match(versions,/Versión 1/u);
+ const earlier=await invokeCommand(first.session,first.notices,`/asen-memory versions ${noteId} 1`);
+ assert.match(earlier,/No verificado/u);
+ assert.doesNotMatch(earlier,/fixture denies an unapproved write/u);
+ const review=await invokeCommand(first.session,first.notices,"/asen-memory review");
+ assert.match(review,/No hay recuerdos sugeridos/u);
  const firstSearch=await invokeCommand(first.session,first.notices,"/asen-memory search writer admission lifecycle");
  assert.match(firstSearch,/Fresh writer admission remains mandatory/);
  assert.match(await memoryContext(first.session,canonicalA,"How is writer admission recovered?"),/every scoped writer still needs fresh admission/);
