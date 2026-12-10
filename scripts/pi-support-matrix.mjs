@@ -263,7 +263,8 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
      ["nocturno-chat-panel-cambios","nocturno-chat-panel-changes",version],
      ["nocturno-profiles-session-settings","nocturno-profiles-session-settings",version],
      ["nocturno-panel-raton","nocturno-panel-profiles","mouse","mouse"],
-     ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"]
+     ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"],
+     ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"]
     ]){
      const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
      const receiptPath=join(out,name+".json");

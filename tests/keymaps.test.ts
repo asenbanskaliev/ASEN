@@ -215,12 +215,12 @@ function isolateKeymapEnv(t:TestContext){
 }
 function keymapHostPi(refuse?:string){
 	const shortcuts:{key:string;description?:string;handler:(ctx:unknown)=>unknown}[]=[];
-	const events:Function[]=[];
+	const events=new Map<string,Function[]>();
 	const notices:string[]=[];
 	const pi={
 		registerCommand(_name:string,_command:{description:string;handler:(...args:unknown[])=>unknown}){},
 		registerTool(){},
-		on(_name:string,fn:Function){events.push(fn);},
+		on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},
 		getCommands:()=>[],
 		getAllTools:()=>[],
 		getFlag:()=>false,
@@ -229,8 +229,11 @@ function keymapHostPi(refuse?:string){
 			shortcuts.push({key,...options});
 		},
 	};
-	return {pi,shortcuts,notices,emitSessionStart(){
-		for(const fn of events){try{void fn({},{cwd:process.cwd(),mode:"print",hasUI:true,sessionManager:{getSessionId:()=>"keymaps-wiring"},ui:{notify(m:string){notices.push(String(m));},setStatus(){}}});}catch{/* unrelated startup listeners are not the subject */}}
+	return {pi,shortcuts,notices,async emitSession(cwd:string){
+		const ctx={cwd,mode:"print",hasUI:true,sessionManager:{getSessionId:()=>"keymaps-wiring"},
+			ui:{notify(m:string){notices.push(String(m));},setStatus(){}}};
+		try{for(const fn of events.get("session_start")??[])await fn({reason:"startup"},ctx);}
+		finally{for(const fn of events.get("session_shutdown")??[])await fn({},ctx);}
 	}};
 }
 function wiringExtensions(home:string){
@@ -290,14 +293,14 @@ test("UFC-M1-04 env-locked, disabled and saved bindings drive registration witho
 	assert.ok(!keys.includes("alt+w"),"a user can independently disable the Panel key");
 });
 
-test("UFC-M1-04 a refused registration surfaces visibly and never silently drops",t=>{
+test("UFC-M1-04 a refused registration surfaces visibly and never silently drops",async t=>{
 	isolateKeymapEnv(t);
 	const {home,dispose}=fixtureHome();
 	t.after(dispose);
 	const host=keymapHostPi("alt+k");
 	wiringExtensions(home)(host.pi as never); // startup must not throw on a host refusal
 	assert.ok(host.shortcuts.some(row=>row.key==="alt+g"),"other actions keep registering after a refusal");
-	host.emitSessionStart();
+	await host.emitSession(home);
 	assert.ok(host.notices.some(row=>row.includes("alt+k")),`the refusal becomes a visible notice: ${JSON.stringify(host.notices)}`);
 });
 

@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {stripTerminalSequences,visibleWidth} from "@earendil-works/pi-tui";
+import {renderNocturnoCommandBar,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
+import {projectHostStatus} from "../src/runtime/ui/host-status-projection.js";
+
+const host=projectHostStatus({
+ model:{provider:"pi",id:"mini"},thinkingLevel:"low",
+ getContextUsage:()=>({tokens:12000,contextWindow:64000,percent:18.75}),
+},{role:"assistant",provider:"nvidia",responseModel:"nano"},()=>({compaction:{reserveTokens:16000}}));
+const facts:NocturnoCommandBarFacts={project:"/tmp/Prueba",changes:{branch:"dev",files:2},hostStatus:host};
+
+test("La barra ordena proyecto, rama, modelo elegido, respuesta observada y contexto",()=>{
+ const line=renderNocturnoCommandBar(facts,140);
+ const sections=["Prueba","rama dev","Modelo pi/mini","nvi","Contexto 19%","12000/64000"];
+ let offset=-1;
+ for(const section of sections){
+  const next=line.indexOf(section,offset+1);
+  assert.ok(next>offset,`Falta o está desordenado «${section}»: ${line}`);
+  offset=next;
+ }
+ assert.match(line,/Respuesta nvidia\/nano|Resp\. nvi…\/nano/u);
+ assert.doesNotMatch(line,/Coste/u);
+ assert.doesNotMatch(line,/\/tmp\/|Trabajando|Pensando|Esperando/u);
+ assert.ok(visibleWidth(line)<=140);
+});
+
+test("Al estrechar no desaparecen el modelo, contexto o proyecto por un modelo largo",()=>{
+ const long=projectHostStatus({
+  model:{provider:"proveedor-oficial-extraordinariamente-largo",id:"familia-🤖-optimización-"+"A".repeat(90)},
+  getContextUsage:()=>({tokens:51000,contextWindow:63000,percent:81}),
+ },{role:"assistant",provider:"alterno",responseModel:"distinto"});
+ for(const width of [140,105,58]){
+  const line=renderNocturnoCommandBar({...facts,hostStatus:long},width);
+  assert.ok(visibleWidth(line)<=width);
+  assert.match(line,/Prueba/u);
+  assert.match(line,/Modelo [^ ]+\/[^ ]+/u);
+  assert.match(line,/! (Ctx|Contexto) 81%/u);
+  assert.doesNotMatch(line,/A{25}/u);
+  assert.doesNotMatch(line,/[\r\n]/u);
+ }
+ for(const width of [1,2,6,12,23]){
+  const line=renderNocturnoCommandBar({...facts,hostStatus:long},width);
+  assert.ok(visibleWidth(line)>0&&visibleWidth(line)<=width);
+  assert.match(line,/!/u);
+ }
+});
+
+test("Desconocido no es cero, no equivale a normal y no inventa la ejecución",()=>{
+ const line=renderNocturnoCommandBar({hostStatus:projectHostStatus()},140);
+ for(const label of ["Modelo ?","Respuesta ?","Contexto ?"])assert.ok(line.includes(label),line);
+ assert.doesNotMatch(line,/0|Rama|Perfil|Esfuerzo|Ventana|Coste|Auto|YOLO|Normal|compact\. desact\./iu);
+ const same=projectHostStatus({model:{provider:"pi",id:"m"}},{role:"assistant",provider:"pi",responseModel:"m"});
+ assert.doesNotMatch(renderNocturnoCommandBar({hostStatus:same},105),/Resp/u);
+ const noChoice=projectHostStatus({}, {role:"assistant",provider:"pi",responseModel:"m"});
+ const observed=renderNocturnoCommandBar({hostStatus:noChoice},105);
+ assert.match(observed,/Modelo \?.*Respuesta pi\/m/u);
+ const zero=renderNocturnoCommandBar({changes:{branch:"dev",files:0,lastInspected:true},
+  hostStatus:projectHostStatus({getContextUsage:()=>({tokens:0,contextWindow:100,percent:0})})},140);
+ assert.match(zero,/Últ\. rama dev ±0/u);
+ assert.match(zero,/Contexto 0%/u);
+});
+
+test("El modo de riesgo y la presión real siguen visibles, con o sin color",()=>{
+ const danger=projectHostStatus({
+  model:{provider:"pi",id:"m"},getContextUsage:()=>({tokens:99000,contextWindow:100000,percent:99}),
+ },undefined,()=>({}));
+ const raw=renderNocturnoCommandBar({hostStatus:danger,permission:"super-yolo"},58);
+ assert.match(raw,/^! SUPER-YOLO/u);
+ assert.match(raw,/!! (Ctx|Contexto) 99%/u);
+ assert.match(raw,/! (Comp\.|Compact\.) 100%/u);
+ assert.match(renderNocturnoCommandBar({hostStatus:danger,permission:"super-yolo"},1),/^!$/u);
+ const roles:string[]=[];
+ const theme={
+  fg(role:string,value:string){roles.push(role);return "\x1b[38;5;160m"+value+"\x1b[0m";},
+  bold:(value:string)=>"\x1b[1m"+value+"\x1b[0m",
+  bg:(_role:string,value:string)=>"\x1b[48;5;235m"+value+"\x1b[0m",
+ };
+ const styled=renderNocturnoCommandBar({hostStatus:danger,permission:"super-yolo"},58,{theme,surface:"tinted"});
+ assert.equal(stripTerminalSequences(styled).trimEnd(),raw);
+ assert.equal(visibleWidth(styled),58);
+ assert.ok(roles.includes("error")&&roles.includes("warning")&&roles.includes("muted"));
+});
+
+test("Sanitiza secuencias ANSI/C1 y controles bidi preservando grafemas útiles",()=>{
+ const dirty:NocturnoCommandBarFacts={project:"C:\\Equipo\\e\u0301👩‍💻",
+  changes:{branch:"\x1b[31mfix\u009b0m\u202edemo\x1b]8;;https://example.invalid\x07",
+   files:Number.NaN},
+  hostStatus:{...host,selectedModel:{provider:"pi\x1b[0m",model:"界\u2066x\r\ny"}}};
+ const rendered=renderNocturnoCommandBar(dirty,140);
+ assert.match(rendered,/e\u0301👩‍💻/u);
+ assert.match(rendered,/rama fix demo/u);
+ assert.match(rendered,/Modelo pi\/界 x y/u);
+ assert.doesNotMatch(rendered,/\x1b|\x07|\u202e|\u2066|\u009b|[\r\n]|example\.invalid|Equipo|NaN/u);
+ assert.ok(visibleWidth(rendered)<=140);
+});
+
+test("Las abreviaturas de modelos distintos no se muestran como la misma identidad",()=>{
+ const sameEnds="modelo-muy-largo-",suffix="-con-mismo-sufijo";
+ const route=projectHostStatus({model:{provider:"pi",id:sameEnds+"A"+suffix}},
+  {role:"assistant",provider:"pi",responseModel:sameEnds+"B"+suffix});
+ const line=renderNocturnoCommandBar({project:"/tmp/ASEN",hostStatus:route,changes:{branch:"dev"}},58);
+ assert.match(line,/Resp\. distinta/u);
+ assert.equal(line.match(/ASEN/gu)?.length,1,"Proyecto ASEN no repite la marca");
+ const branchOnly=renderNocturnoCommandBar({changes:{branch:"dev"}},105);
+ assert.match(branchOnly,/rama dev/u);
+ assert.doesNotMatch(branchOnly,/±/u,"La rama observada no implica un número de cambios");
+});

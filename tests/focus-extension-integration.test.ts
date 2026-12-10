@@ -124,3 +124,38 @@ test("T11: Pi sin lateral nativo no dibuja falsa columna encima del editor",asyn
   }
  }
 });
+
+test("fullscreen top separa identidad, contexto y alertas del pie; recolocar es reversible",async t=>{
+ const f=await fixture(t),host={mode:"fullscreen",requestRender(){redraws++;}};
+ let redraws=0,header:any;
+ f.ctx.ui.setHeader=(factory:any)=>{header=factory(host,f.theme());};
+ await f.emit("session_start");
+ const headerText=()=>header.render(105).map(stripTerminalSequences).join("\n");
+ const status=()=>stripTerminalSequences(f.statuses.get("asen:host")??"");
+ assert.match(headerText(),/project.*Modelo p\/m.*Contexto 20%/u);
+ assert.doesNotMatch(headerText(),/Coste|Listo para empezar/u);
+ assert.match(status(),/hijos no disponibles.*\/asen-panel/u);
+ assert.doesNotMatch(status(),/p\/m|ctx 20%|coste\/uso/u);
+ const before=redraws;
+ await f.emit("model_select");
+ assert.equal(redraws,before,"un evento sin cambios no solicita redibujar el encabezado");
+ f.ctx.model.id="m-nuevo";
+ await f.emit("model_select");
+ assert.equal(redraws,before+1,"un cambio visible solicita sólo un redibujado");
+ assert.match(headerText(),/Modelo p\/m-nuevo/u);
+ await f.commands.get("asen-mode").handler("yolo",f.ctx);
+ assert.match(status(),/modo YOLO/u,"el aviso del modo permanece en el pie");
+ assert.doesNotMatch(headerText(),/YOLO/u);
+ for(const placement of ["split","below-input"]){
+  const customize=f.commands.get("asen-customize");
+  await customize.handler("header "+placement,f.ctx);
+  assert.equal(headerText(),placement==="split"?"π ASEN":"");
+  assert.match(status(),/modelo p\/m-nuevo/u);
+  const moved=f.widgets.get("asen:t11-chrome")?.map(stripTerminalSequences).join("\n");
+  assert.match(moved??"",/Pi /u);
+ }
+ await f.commands.get("asen-customize").handler("header top",f.ctx);
+ assert.match(headerText(),/Modelo p\/m-nuevo/u);
+ assert.doesNotMatch(status(),/p\/m-nuevo/u);
+ assert.equal(f.widgets.get("asen:t11-chrome"),undefined);
+});

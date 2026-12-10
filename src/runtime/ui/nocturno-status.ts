@@ -9,6 +9,8 @@ type Access=(typeof ACCESS)[number];
 interface NocturnoStatusOptions extends Omit<T11StatusOptions,"panelCommand">{
  /** Panel registrado por esta extensión, no depende del inventario de terceros. */
  readonly ownPanel?:boolean;
+ /** La cabecera fullscreen ya muestra los hechos de proyecto y modelo. */
+ readonly commandBarAtTop?:boolean;
  readonly readCommands?:()=>unknown;
 }
 
@@ -31,6 +33,13 @@ export function renderNocturnoStatus(
  snapshot:AsenPanelSnapshot,columns:number,options:NocturnoStatusOptions={}
 ):string{
  const width=Number.isSafeInteger(columns)?Math.min(1000,Math.max(1,columns)):80;
+ if(options.commandBarAtTop){
+  const {hostStatus:_,changes:__,model:___,effort:____,contextPercent:_____,cost:______,subscription:_______,...attention}=snapshot;
+  // Conservar avisos de actividad y el modo en la ranura de ASEN, no los
+  // hechos ya dibujados arriba. No tocar el pie nativo ni estados de terceros.
+  return renderAsenT11CompactStatus(attention,width,{...options,headerAtTop:true,
+   panelCommand:options.ownPanel===true||availableAccess(options.readCommands).has("asen-panel")});
+ }
  const available=width<140&&options.ownPanel===true?undefined:availableAccess(options.readCommands);
  const panel=options.ownPanel===true||available?.has("asen-panel")===true;
  // El render compacto conserva la prioridad de alertas y su límite inferior.

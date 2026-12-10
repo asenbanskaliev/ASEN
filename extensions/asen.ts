@@ -105,6 +105,7 @@ import {applyAsenNocturnoDefault,prepareAsenNocturnoRebindRepair} from "../src/r
 import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
 import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
+import {renderNocturnoCommandBar,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
 import {createT11GitObservationCache} from "../src/runtime/ui/t11-git-observation.js";
 import {readT11Chrome,writeT11Chrome,validT11Header,validT11Surface,type T11HeaderPlacement,type T11Surface} from "../src/runtime/ui/t11-chrome-settings.js";
@@ -486,6 +487,29 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   let hostStatusUI:CommandContext["ui"]|undefined;
   let hostStatusText:string|undefined;
   let hostStatusSnapshot:AsenPanelSnapshot|undefined;
+  let t11CommandHeader:Readonly<{matches:(ctx:CommandContext)=>boolean;refresh:()=>void}>|undefined;
+  const commandBarFacts=(project:string):NocturnoCommandBarFacts=>({
+   project,...(hostStatusSnapshot?.changes?{changes:hostStatusSnapshot.changes}:{}),
+   ...(hostStatusSnapshot?.hostStatus?{hostStatus:hostStatusSnapshot.hostStatus}:{}),
+   ...(hostStatusSnapshot?.profile?{profile:hostStatusSnapshot.profile}:{}),
+  });
+  const presentHostStatus=(ctx:CommandContext,info:AsenPanelSnapshot):void=>{
+   const header=t11CommandHeader;
+   const commandBarAtTop=t11Header==="top"&&header?.matches(ctx)===true;
+   const line=renderNocturnoStatus(info,terminalColumns(),{
+    headerAtTop:t11Header!=="below-input",commandBarAtTop,activityUnavailable:t11ActivityUnavailable,
+    agentFlowUnavailable:t11ChildFlowUnavailable,ownPanel:keymapCommandHandlers.has("asen-panel"),
+    readCommands:()=>pi.getCommands?.()
+   });
+   const tone=commandBarAtTop?undefined:info.hostStatus?.context.state;
+   const text=(tone==="warning"||tone==="error")&&typeof ctx.ui.theme?.fg==="function"?ctx.ui.theme.fg(tone,line):line;
+   // setStatus ya solicita redibujar el TUI: sólo invalidar el encabezado
+   // aparte si cambió el texto mostrado arriba, pero no la ranura inferior.
+   if(text!==hostStatusText){
+    ctx.ui.setStatus?.("asen:host",text);
+    hostStatusText=text;
+   }else if(commandBarAtTop)header.refresh();
+  };
   let hostRefreshGeneration=0,hostPressureGeneration=0,hostObservationGeneration=0,hostSampleGeneration=0,hostPublishedSample=0;
   let hostStatusSettingsFingerprint:string|undefined;
   let hostCompactionObserver:ReturnType<typeof createCompactionPressureObserver>|undefined;
@@ -518,7 +542,6 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const newest=sample>=hostPublishedSample;
     const publishedHostStatus=newest?hostStatus:hostStatusSnapshot?.hostStatus??hostStatus;
     const publishedSettingsFingerprint=newest?settingsSnapshot:hostStatusSettingsFingerprint??settingsSnapshot;
-    const tone=publishedHostStatus.context.state;
     const permission=permissionSession.mode(ctx);
     const live=t11ActivityCache.get(identity.sessionId,identity.projectId);
     const review=live&&todoStorePromise?derivePanelReview({
@@ -527,21 +550,9 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const info:AsenPanelSnapshot={todos:live?.todos??[],agents:live?.agents??[],jobs:live?.jobs??[],hostStatus:publishedHostStatus,
      ...(review?.known&&review.pending?{review:{pending:review.pending}}:{}),
      ...(changes?{changes}:{}),...(permission==="normal"?{}:{permission:permission.toUpperCase()})};
-    // Se reutiliza la misma ranura sin reemplazar el pie de Pi.
-    // El panel se conoce por su registro local; los demás accesos, por el inventario público.
-    const line=renderNocturnoStatus(info,terminalColumns(),{
-     headerAtTop:t11Header!=="below-input",activityUnavailable:t11ActivityUnavailable,
-     agentFlowUnavailable:t11ChildFlowUnavailable,ownPanel:keymapCommandHandlers.has("asen-panel"),
-     readCommands:()=>pi.getCommands?.()
-    });
     if(newest){hostStatusSettingsFingerprint=settingsSnapshot;hostPublishedSample=sample;}
     hostStatusSnapshot=info;
-    const text=(tone==="warning"||tone==="error")&&typeof ctx.ui.theme?.fg==="function"?ctx.ui.theme.fg(tone,line):line;
-    // Pi solicita redibujar el pie incluso si el contenido no ha cambiado.
-    if(text!==hostStatusText){
-     ctx.ui.setStatus("asen:host",text);
-     hostStatusText=text;
-    }
+    presentHostStatus(ctx,info);
     ensureHostCompactionObserver(ctx,publishedSettingsFingerprint);
    }catch{if(refreshEpoch===panelEpoch&&observation===hostObservationGeneration&&(pressureOnly?pressureGeneration===hostPressureGeneration:generation===hostRefreshGeneration)&&!hostStatusClosed)clearHostStatus();}
   };
@@ -909,7 +920,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    t11Observer?.stop();t11Observer=undefined;
    t11ChildExpiry?.stop();t11ChildExpiry=undefined;
    t11Rail?.dispose();t11Rail=undefined;t11Snapshot=undefined;t11ActivityCache.clear();t11GitObservation.clear();++workRowGeneration;++todoWidgetGeneration;t11ActivityUnavailable=false;t11ChildFlowUnavailable=false;t11ChildObservedAt=0;
-   t11ChromeInfo=undefined;t11ChromeTheme=undefined;
+   t11ChromeInfo=undefined;t11ChromeTheme=undefined;t11CommandHeader=undefined;
    fallbackSessionReady=false;fallbackConsentPending?.controller.abort();
     const parentGeneration=++parentBindingGeneration;parentFallback.activate(undefined);panelEpoch++;hostStatusClosed=false;clearHostStatus();
    const startupCurrent=()=>parentGeneration===parentBindingGeneration&&!hostStatusClosed&&!ctx.signal?.aborted;
@@ -938,13 +949,25 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      try{const metadata=JSON.parse(await readFile(path.join(productionPackageRoot,"package.json"),"utf8"));if(typeof metadata.version==="string"&&metadata.version.trim())asenVersion=metadata.version;}catch{/* Metadatos no disponibles. */}
      if(startupCurrent()){
       ctx.ui.setHeader((tui,theme)=>{
-       let headerActive=true;
+       let headerActive=true,lastWidth:number|undefined,lastCommandLine:string|undefined;
+       const headerCurrent=()=>headerActive&&startupCurrent()&&ctx.sessionManager===captureManager&&
+        captureManager?.getSessionId?.()===captureId&&ctx.cwd===captureCwd;
+       const fullscreen=()=>tui.mode==="fullscreen"&&headerCurrent();
+       const commandHeader=Object.freeze({
+        matches:(context:CommandContext)=>fullscreen()&&context.ui===ctx.ui&&context.cwd===captureCwd&&
+         context.sessionManager?.getSessionId?.()===captureId,
+        refresh:()=>{
+         if(lastWidth!==undefined&&fullscreen()&&t11Header==="top"&&
+          renderNocturnoCommandBar(commandBarFacts(captureCwd),lastWidth)!==lastCommandLine)
+          tui.requestRender();
+        },
+       });
+       t11CommandHeader=commandHeader;
        const setTheme=ctx.ui.setTheme?.bind(ctx.ui);
        const repairTheme=setTheme?prepareAsenNocturnoRebindRepair({
         reason:event?.reason,version:VERSION,argv:process.argv.slice(2),readSettings:hostSettings,
         readTheme:()=>ctx.ui.theme,setTheme,
-        isCurrent:()=>headerActive&&startupCurrent()&&ctx.sessionManager===captureManager&&
-         captureManager?.getSessionId?.()===captureId&&ctx.cwd===captureCwd,
+        isCurrent:headerCurrent,
        }):undefined;
        t11ChromeInfo={asenVersion,piVersion:VERSION};t11ChromeTheme=theme;
        t11Rail?.dispose();
@@ -952,8 +975,18 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        return {
         render(width:number){
          t11Rail?.sync();
+         // Cuando el lateral está abierto, Pi entrega el ancho de la
+         // conversación; nunca intentar abarcarlo sobre el árbol del host.
+         if(t11Header==="top"&&fullscreen()){
+          lastWidth=width;const facts=commandBarFacts(captureCwd);
+          lastCommandLine=renderNocturnoCommandBar(facts,width);
+          return [renderNocturnoCommandBar(facts,width,{theme,surface:t11Surface})];
+         }
+         lastWidth=undefined;lastCommandLine=undefined;
          return renderAsenFocusHeader({asenVersion,piVersion:VERSION},width,theme,{part:t11ChromeParts(t11Header).top,surface:t11Surface});
-        },invalidate(){repairTheme?.();},dispose(){headerActive=false;},
+        },invalidate(){repairTheme?.();},dispose(){
+         headerActive=false;if(t11CommandHeader===commandHeader)t11CommandHeader=undefined;
+        },
        };
       });
      }
@@ -1428,7 +1461,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    t11Observer?.stop();t11Observer=undefined;
    t11ChildExpiry?.stop();t11ChildExpiry=undefined;
    t11Rail?.dispose();t11Rail=undefined;t11Snapshot=undefined;t11ActivityCache.clear();t11GitObservation.clear();++workRowGeneration;++todoWidgetGeneration;t11ActivityUnavailable=false;t11ChildFlowUnavailable=false;t11ChildObservedAt=0;
-   t11ChromeInfo=undefined;t11ChromeTheme=undefined;
+   t11ChromeInfo=undefined;t11ChromeTheme=undefined;t11CommandHeader=undefined;
    fallbackSessionReady=false;fallbackConsentPending?.controller.abort();parentBindingGeneration++;parentFallback.activate(undefined);panelEpoch++;hostStatusClosed=true;clearHostStatus();
    // Pi 1.2–1.6 espera session_shutdown antes de invalidar la sesión anterior.
    // No dejar un setModel autenticando mientras se instala el nuevo host.
@@ -1672,6 +1705,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      surface:setting==="surface"?selected as T11Surface:stored.surface};
     navigationGuard();writeT11Chrome(home(),next);t11Header=next.header;t11Surface=next.surface;
     publishT11Chrome(ctx);t11Rail?.refresh();
+    if(ctx?.mode==="tui"&&ctx.hasUI===true&&hostStatusUI===ctx.ui&&hostStatusSnapshot)presentHostStatus(ctx,hostStatusSnapshot);
     return {...next,source:"saved",scope:"user",note:"Solo presentación; permisos, agentes y modelos sin cambios."};
    }
    if(visualParts[0]==="position"||visualParts[0]==="density"){
