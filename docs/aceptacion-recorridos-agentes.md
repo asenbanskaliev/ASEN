@@ -40,6 +40,10 @@ El segundo caso de `tests/asen-flow-acceptance-journeys.test.ts` usa el registro
 
 La respuesta es una entrada fija del banco, no texto reconocido por un modelo real. No prueba que Pi emita una sola pregunta, interprete la respuesta en lenguaje natural o entregue el resultado lector. Tampoco equivale a reanudar un plan guardado: la aclaración está diseñada para permanecer en la conversación, no en la cola de ejecución. El objetivo sigue parcial.
 
+## Plan de aclaración persistido (objetivo 01)
+
+La entrada estructurada `/asen-plan`, a diferencia de la entrada conversacional, guarda un Todo de aclaración con la decisión aún pendiente. Con el avance automático activo, la extensión no despacha ningún agente al guardar ni al reabrir dos veces la misma sesión. El turno posterior de prueba «Continúa con la consulta» recupera el resumen de la aclaración pendiente, sin revelar el identificador del plan ni conceder autoridad. Se conserva el mismo Todo con sus eventos y revisión; no se piden permisos ni cambian los archivos o Git. El caso usa los comandos y eventos públicos de la extensión con una fachada del anfitrión, no Pi interactivo con un modelo.
+
 ## Regresión de coordinación y reapertura
 
 `tests/asen-flow-resume-journey.test.ts` conecta el registro público de la extensión, los almacenes durables y los avisos en un escenario efímero. Dos lecturas se solapan y la sucesora queda bloqueada hasta que ambas terminan, incluso tras el primer resultado. Al reabrir de RPC a TUI se encolan los avisos pendientes una vez; una segunda reapertura no vuelve a lanzar tareas ni a encolar avisos. Comprueba los datos leídos y que no cambian los archivos base. Se trata de una fachada del anfitrión, con un plan presembrado, sin Writer ni modelos. Un aviso encolado no equivale a una entrega confirmada al usuario. No sustituye una interrupción entre escritura real y entrega.

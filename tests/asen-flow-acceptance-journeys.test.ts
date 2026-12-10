@@ -35,18 +35,20 @@ async function createJourney(t:TestContext,sessionId:string){
   try{for(const shutdown of closed.reverse())await shutdown();}
   finally{await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
  });
- async function open(reason:"new"|"resume"){
+ async function open(reason:"new"|"resume",autoAdvance=false){
+  const notifications:string[]=[];
+  const commands=new Map<string,{handler:(args:string,ctx:unknown)=>unknown}>();
   const tools=new Map<string,any>(),hooks=new Map<string,Array<(event:any,ctx:any)=>unknown>>();
   const pi={
    registerTool(tool:any){tools.set(tool.name,tool);},
-   registerCommand(){},getCommands(){return [];},getAllTools(){return [];},
+   registerCommand(name:string,value:{handler:(args:string,ctx:unknown)=>unknown}){commands.set(name,value);},getCommands(){return [];},getAllTools(){return [];},
    on(name:string,handler:(event:any,ctx:any)=>unknown){hooks.set(name,[...(hooks.get(name)??[]),handler]);}
   };
   const ctx={cwd:project,mode:"rpc",hasUI:true,
    sessionManager:{getSessionId:()=>identity.sessionId,getEntries:()=>[]},
-   ui:{notify(){},setStatus(){},setWidget(){},confirm:async()=>{confirmations++;return false;}}};
+   ui:{notify(message:string){notifications.push(message);},setStatus(){},setWidget(){},confirm:async()=>{confirmations++;return false;}}};
   createPiExtension({homeDir:()=>home,profilesFile:profileFile,todoStoreFile,agentStoreFile,
-   enableMemoryRuntime:false,enableWorkspaceRuntime:false,autoAdvancePlans:false,
+   enableMemoryRuntime:false,enableWorkspaceRuntime:false,autoAdvancePlans:autoAdvance,
    agentRunner:{run:async request=>{launches++;return {id:request.id,ok:false,output:"No se esperaba delegación"};}}
   })(pi as any);
   let live=true;
@@ -57,18 +59,31 @@ async function createJourney(t:TestContext,sessionId:string){
    const tool=tools.get(name);assert.ok(tool,name);
    return tool.execute(name,params,new AbortController().signal,()=>{},ctx);
   };
-  return {execute,shutdown};
+  const command=async(name:string,args:string)=>{
+   const handler=commands.get(name)?.handler;assert.ok(handler,name);
+   const initialCount=notifications.length;
+   await handler(args,ctx);
+   return notifications.slice(initialCount).at(-1);
+  };
+  const continuationContext=async()=>{
+   const sections:Record<string,string>={};
+   for(const hook of hooks.get("before_agent_start")??[])
+    await hook({prompt:"Continúa con la consulta",systemPromptOptions:{sections,selectedTools:[...tools.keys()]}},ctx);
+   return sections.asen_active_plan;
+  };
+  return {execute,command,continuationContext,shutdown};
  }
- const assertNoWork=async()=>{
+ const readTodos=async()=>(await SessionTodoStore.open(todoStoreFile)).list(identity);
+ const assertNoWork=async(expectedTodos:Awaited<ReturnType<typeof readTodos>>=[])=>{
   assert.equal(launches,0);
   assert.equal(confirmations,0);
-  assert.deepEqual(await (await SessionTodoStore.open(todoStoreFile)).list(identity),[]);
+  assert.deepEqual(await readTodos(),expectedTodos);
   assert.deepEqual(await (await PersistentAgentStore.open(agentStoreFile)).store.list(sessionId,project),[]);
   assert.equal(await readFile(join(project,file),"utf8"),original);
   assert.equal(git("rev-parse","HEAD"),head);
   assert.equal(git("status","--porcelain","--untracked-files=all"),"");
  };
- return {file,open,assertNoWork};
+ return {file,open,assertNoWork,readTodos};
 }
 
 function readingRequest(file:string,instruction:string,options:{continuation?:boolean;unresolvedDecisions?:string[]}={}){
@@ -131,4 +146,44 @@ test("Aceptación 14: la aclaración no se despacha al reabrir; la respuesta se 
  assert.equal((await again.execute("asen_plan_dispatch_next",{})).details.status,"blocked");
  await assertNoWork();
  await again.shutdown();
+});
+
+
+test("Aceptación 01: se recupera una aclaración guardada sin iniciar agentes con el avance automático activo",async t=>{
+ const {file,open,assertNoWork,readTodos}=await createJourney(t,"plan-guardado");
+ const first=await open("new",true);
+ const taskIdentity="consulta-interna-guardada";
+ // La entrada estructurada conserva la ruta de aclaración. La entrada
+ // conversacional, cubierta arriba, intencionadamente no guarda un Todo.
+ const facts={...readingRequest(file,"Precisar qué hora consultar en README.md",{
+  unresolvedDecisions:["¿Quieres la hora de apertura o la de cierre?"],
+ }),taskIdentity};
+ const output=await first.command("asen-plan",JSON.stringify(facts));
+ assert.ok(output);
+ const plan=JSON.parse(output);
+ assert.equal(plan.route,"plan");
+ assert.equal(plan.persistence.status,"saved");
+ assert.equal(plan.execution.started,false);
+ assert.equal(plan.execution.authorized,false);
+ assert.match(plan.execution.reason,/Material clarification is required/u);
+ const before=await readTodos();
+ assert.equal(before.length,1);
+ assert.equal(before[0]?.requestId,`asen-plan:${taskIdentity}:clarifier`);
+ assert.equal(before[0]?.taskId,plan.persistedTasks[0]?.todoId);
+ assert.equal(before[0]?.current.state,"planned");
+ assert.equal(before[0]?.plan?.role,"clarifier");
+ await assertNoWork(before);
+ await first.shutdown();
+
+ for(let reopen=0;reopen<2;reopen++){
+  const host=await open("resume",true);
+  await assertNoWork(before);
+  const context=await host.continuationContext();
+  assert.ok(context);
+  assert.match(context,/aclaración: pendiente/u);
+  assert.match(context,/No concede permisos ni autoriza reanudar/u);
+  assert.doesNotMatch(context,new RegExp(taskIdentity,"u"));
+  await assertNoWork(before);
+  await host.shutdown();
+ }
 });
