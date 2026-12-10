@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {visibleWidth} from "@earendil-works/pi-tui";
 import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
 import type {AsenPanelSnapshot} from "../src/runtime/ui/ide-panel.js";
+import {createNativeWorkPanel} from "../src/runtime/ui/native-work-panel.js";
 
 const at="2026-12-10T12:05:00.000Z",identity={sessionId:"prueba",projectId:"/proyecto"};
 const todo:AsenPanelSnapshot["todos"][number]={taskId:"t1",title:"Revisar el candidato",events:[],
@@ -62,4 +63,27 @@ test("Página completa y fluida: clic, teclado, retorno y rechazo de contexto ob
  assert.doesNotMatch(fit(42).join("\n"),/Falta validar|Revisar el candidato/u);
  page.handleInput("\r");
  assert.equal(closed,1);
+});
+
+test("El panel abre la página sólo con Intro sobre Revisión o un clic completo",()=>{
+ let opened=0;
+ const newPanel=()=>createNativeWorkPanel(snapshot,{
+  requestRender(){},close(){},openReview(){opened++;},terminalRows:()=>40,pointer:true,
+ });
+ const panel=newPanel();
+ const y=panel.render(105).findIndex(line=>line.includes("Abrir Revisión"));
+ assert.ok(y>0);
+ const mouse={x:4,y,screenX:4,screenY:y,width:105,height:36,button:"left",shift:false,alt:false,ctrl:false} as const;
+ assert.equal(panel.handleMouse({...mouse,type:"press"})?.handled,true);
+ assert.equal(opened,0);
+ assert.equal(panel.handleMouse({...mouse,type:"drag"}),undefined);
+ assert.equal(opened,0);
+ panel.handleMouse({...mouse,type:"click"});
+ panel.handleMouse({...mouse,type:"click"});
+ assert.equal(opened,1);
+ const keys=newPanel();
+ for(let i=0;i<4;i++)keys.handleInput("\t");
+ assert.match(keys.render(105)[0]!,/REVIEW/u);
+ keys.handleInput("\r");
+ assert.equal(opened,2);
 });
