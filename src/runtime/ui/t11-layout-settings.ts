@@ -1,6 +1,6 @@
 /** T11: preferencias de distribución y densidad; nunca permisos ni modelos. */
-import {closeSync,existsSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,writeFileSync} from "node:fs";
-import {randomUUID} from "node:crypto";
+import {existsSync,lstatSync,readFileSync} from "node:fs";
+import {changeT11VisualFile} from "./t11-visual-file.js";
 import {join} from "node:path";
 export type T11Position="auto"|"right"|"bottom"|"hidden";
 export type T11Density="comfortable"|"compact"|"minimal";
@@ -35,19 +35,13 @@ export function readT11Layout(home:string):T11LayoutState{
   return prefs?{...prefs,source:"saved"}:{...DEFAULT,source:"invalid"};
  }catch{return {...DEFAULT,source:"invalid"};}
 }
-/** Solo se escriben dos propiedades visuales y un número de versión fijo. */
-export function writeT11Layout(home:string,prefs:T11Layout):void{
- if(!validT11Position(prefs.position)||!validT11Density(prefs.density))throw Error("Invalid T11 visual preference");
- const dir=join(home,".asen"),file=location(home);
- if(existsSync(dir)){const stat=lstatSync(dir);if(stat.isSymbolicLink()||!stat.isDirectory())throw Error("Unsafe T11 layout directory");}
- else mkdirSync(dir,{recursive:true,mode:0o700});
- if(existsSync(file)){const stat=lstatSync(file);if(stat.isSymbolicLink()||!stat.isFile())throw Error("Unsafe T11 layout file");}
- const temp=join(dir,".t11-layout-"+randomUUID()+".tmp");
- let fd:number|undefined;
- try{
-  fd=openSync(temp,"wx",0o600);
-  writeFileSync(fd,JSON.stringify({schema:1,position:prefs.position,density:prefs.density})+"\n","utf8");
-  closeSync(fd);fd=undefined;
-  renameSync(temp,file);
- }finally{if(fd!==undefined)closeSync(fd);rmSync(temp,{force:true});}
+type T11LayoutChange=Readonly<{field:"position";value:T11Position}>|Readonly<{field:"density";value:T11Density}>;
+/** Actualiza sólo la propiedad solicitada, conservando la otra bajo el mismo candado. */
+export async function updateT11Layout(home:string,change:T11LayoutChange,options?:Parameters<typeof changeT11VisualFile>[3]):Promise<T11Layout>{
+ if(!(change.field==="position"&&validT11Position(change.value)||change.field==="density"&&validT11Density(change.value)))
+  throw Error("Preferencia visual T11 no válida");
+ return changeT11VisualFile<T11Layout>(location(home),()=>readT11Layout(home),stored=>({
+  position:change.field==="position"?change.value:stored.position,
+  density:change.field==="density"?change.value:stored.density,
+ }),options);
 }

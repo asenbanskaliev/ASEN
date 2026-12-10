@@ -104,7 +104,7 @@ import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palet
 import {installNocturnoChatAuthor} from "../src/runtime/ui/nocturno-chat-author.js";
 import {installNocturnoComposer} from "../src/runtime/ui/nocturno-composer.js";
 import {ASEN_NOCTURNO,applyAsenNocturnoDefault,prepareAsenNocturnoRebindRepair} from "../src/runtime/ui/nocturno-theme.js";
-import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
+import {NOCTURNO_WELCOME_WIDGET,canShowNocturnoWelcome,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
 import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {projectNocturnoFooterAttention,renderNocturnoFooterSignals,renderNocturnoSessionDetail,type NocturnoSessionFacts} from "../src/runtime/ui/nocturno-session-panel.js";
@@ -113,10 +113,10 @@ import {createNocturnoProfileEditor,profileEditorModelLabel} from "../src/runtim
 import {renderNocturnoCommandBar,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
 import {createT11GitObservationCache} from "../src/runtime/ui/t11-git-observation.js";
-import {readT11Chrome,writeT11Chrome,validT11Footer,validT11Header,validT11Surface,type T11FooterPlacement,type T11HeaderPlacement,type T11Surface} from "../src/runtime/ui/t11-chrome-settings.js";
+import {readT11Chrome,updateT11Chrome,validT11Footer,validT11Header,validT11Surface,type T11FooterPlacement,type T11HeaderPlacement,type T11Surface} from "../src/runtime/ui/t11-chrome-settings.js";
 import {installAsenNativeRail,type AsenRailHandle} from "../src/runtime/ui/t11-native-rail.js";
 import {readAsenAppearance,saveAsenAppearance,isAsenAppearancePreset,type AsenAppearancePreset} from "../src/runtime/ui/t11-appearance.js";
-import {readT11Layout,writeT11Layout,validT11Position,validT11Density,type T11Position,type T11Density} from "../src/runtime/ui/t11-layout-settings.js";
+import {readT11Layout,updateT11Layout,validT11Position,validT11Density,type T11Position,type T11Density} from "../src/runtime/ui/t11-layout-settings.js";
 import {combineT11LocalWithChild,createT11ChildExpiryController,createT11RailObserver,isCurrentT11TodoWidgetRead,observeT11ChildAvailability,shouldObserveT11Surface,unavailableT11RailSnapshot,type T11RailObserver} from "../src/runtime/ui/t11-rail-observer.js";
 import {createNativeM2Navigator,type M2AgentHierarchyBinding,type M2AgentStopTarget,type M2NavigatorSource} from "../src/runtime/ui/native-m2-navigator.js";
 import {createPanelEntry,renderT11CompactFallback} from "../src/runtime/ui/m1-readonly-rail.js";
@@ -949,27 +949,39 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     renderAsenFocusHeader(t11ChromeInfo,terminalColumns(),t11ChromeTheme,{part,surface:t11Surface}):undefined;
    ctx.ui.setWidget("asen:t11-chrome",lines?.length?lines:undefined,{placement:"belowEditor"});
   };
+  let welcomeGeneration=0;
   const clearNocturnoWelcome=(ctx:CommandContext|undefined)=>{
+   ++welcomeGeneration;
    try{if(ctx?.mode==="tui"&&ctx.hasUI===true)ctx.ui?.setWidget?.(NOCTURNO_WELCOME_WIDGET,undefined,{placement:"aboveEditor"});}
    catch{/* La bienvenida no participa en el ciclo de ejecución. */}
   };
   const publishNocturnoWelcome=(ctx:CommandContext,event?:{reason?:unknown})=>{
    if(ctx.mode!=="tui"||ctx.hasUI!==true||typeof ctx.ui?.setWidget!=="function")return;
    try{
-    const sessionId=ctx.sessionManager?.getSessionId?.();
-    const startupFile=event?.reason==="startup"?ctx.sessionManager?.getSessionFile?.():undefined;
+    const manager=ctx.sessionManager,sessionId=manager?.getSessionId?.(),cwd=ctx.cwd,generation=welcomeGeneration;
+    const startupFile=event?.reason==="startup"?manager?.getSessionFile?.():undefined;
     // Pi asigna un nombre antes de persistir una sesión nueva. Un archivo
     // presente, una ruta desconocida o un arranque no verificable no habilitan la marca.
     const freshStartup=!!startupFile&&!!sessionId&&
      path.basename(startupFile).endsWith("_"+sessionId+".jsonl")&&
      statSync(startupFile,{throwIfNoEntry:false})===undefined;
-    const theme=ctx.ui.theme as ExtensionContext["ui"]["theme"]|undefined;
-    const rows=renderNocturnoWelcome({mode:ctx.mode,hasUI:ctx.hasUI,isChild:!!process.env.ASEN_PI_AUTHORITY,
-     reason:event?.reason,sessionId,freshStartup,readEntries:()=>ctx.sessionManager?.getEntries?.()},
-    {columns:terminalColumns(),maxRows:Math.min(6,Math.max(0,Number(process.stdout.rows??24)-12)),
-     availableCommands:(pi.getCommands?.()??[]).flatMap(command=>typeof command.name==="string"?[command.name]:[]),
-     ...(theme&&typeof theme.fg==="function"?{paintMark:(line:string)=>theme.fg("accent",typeof theme.bold==="function"?theme.bold(line):line)}:{})});
-    if(rows.length)ctx.ui.setWidget(NOCTURNO_WELCOME_WIDGET,rows,{placement:"aboveEditor"});
+    const session={mode:ctx.mode,hasUI:ctx.hasUI,isChild:!!process.env.ASEN_PI_AUTHORITY,
+     reason:event?.reason,sessionId,freshStartup,readEntries:()=>manager?.getEntries?.()};
+    if(!canShowNocturnoWelcome(session))return;
+    const availableCommands=(pi.getCommands?.()??[]).flatMap(command=>typeof command.name==="string"?[command.name]:[]);
+    const setWidget=ctx.ui.setWidget.bind(ctx.ui) as ExtensionContext["ui"]["setWidget"];
+    setWidget(NOCTURNO_WELCOME_WIDGET,(tui,theme)=>({
+     invalidate(){},
+     render(columns:number){
+      if(generation!==welcomeGeneration||ctx.sessionManager!==manager||ctx.cwd!==cwd||
+         manager?.getSessionId?.()!==sessionId||ctx.signal?.aborted)return [];
+      const terminalRows=tui.terminal.rows;
+      return renderNocturnoWelcome(session,{
+       columns,maxRows:Number.isFinite(terminalRows)?Math.min(6,Math.max(0,Math.floor(terminalRows)-12)):0,
+       availableCommands,paintMark:(line:string)=>theme.fg("accent",theme.bold(line)),
+      });
+     },
+    }),{placement:"aboveEditor"});
    }catch{/* La navegación inicial no debe bloquear el anfitrión. */}
   };
   const startSession=async(ctx:CommandContext,event?:{reason?:unknown})=>{
@@ -1808,13 +1820,14 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      selected=picked;
     }
     if(!selected||selected==="status")return {...stored,note:"Use /asen-customize "+setting+" "+choices.join("|")};
-    if(setting==="header"&&!validT11Header(selected)||setting==="surface"&&!validT11Surface(selected)||
-      setting==="footer"&&selected!=="auto"&&!validT11Footer(selected))
-     return {error:"Opción visual no válida; use "+choices.join("|")};
-    const footer=setting==="footer"?(validT11Footer(selected)?selected:undefined):stored.footer;
-    const next={header:setting==="header"?selected as T11HeaderPlacement:stored.header,
-     surface:setting==="surface"?selected as T11Surface:stored.surface,...(footer?{footer}:{})};
-    navigationGuard();writeT11Chrome(home(),next);t11Header=next.header;t11Surface=next.surface;t11FooterPreference=footer;
+    const change=setting==="header"&&validT11Header(selected)?{field:setting,value:selected} as const:
+     setting==="surface"&&validT11Surface(selected)?{field:setting,value:selected} as const:
+     setting==="footer"&&(selected==="auto"||validT11Footer(selected))?{field:setting,value:selected} as const:undefined;
+    if(!change)return {error:"Opción visual no válida; use "+choices.join("|")};
+    const guard=panelScope(ctx);
+    const validate=()=>{navigationGuard();guard();};
+    const next=await updateT11Chrome(home(),change,{guard:validate,signal:ctx.signal});
+    validate();t11Header=next.header;t11Surface=next.surface;t11FooterPreference=next.footer;
     publishT11Chrome(ctx);t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true&&hostStatusUI===ctx.ui&&hostStatusSnapshot)presentHostStatus(ctx,hostStatusSnapshot);
     return {...next,source:"saved",scope:"user",note:"Solo presentación; permisos, agentes y modelos sin cambios."};
@@ -1835,12 +1848,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      selected=picked;
     }
     if(!selected||selected==="status")return {...stored,note:"Use /asen-customize "+setting+" "+choices.join("|")};
-    if(setting==="position"&&!validT11Position(selected)||setting==="density"&&!validT11Density(selected))
-     return {error:"Invalid ASEN "+setting+"; expected "+choices.join("|")};
-    const next={position:setting==="position"?selected as T11Position:stored.position,
-     density:setting==="density"?selected as T11Density:stored.density};
-    navigationGuard();writeT11Layout(home(),next);
-    t11Position=next.position;t11Density=next.density;t11Rail?.refresh();
+    const change=setting==="position"&&validT11Position(selected)?{field:setting,value:selected} as const:
+     setting==="density"&&validT11Density(selected)?{field:setting,value:selected} as const:undefined;
+    if(!change)return {error:"Invalid ASEN "+setting+"; expected "+choices.join("|")};
+    const guard=panelScope(ctx);
+    const validate=()=>{navigationGuard();guard();};
+    const next=await updateT11Layout(home(),change,{guard:validate,signal:ctx.signal});
+    validate();t11Position=next.position;t11Density=next.density;t11Rail?.refresh();
     if(ctx?.mode==="tui"&&ctx.hasUI===true)await refreshWorkRow(ctx);
     return {...next,source:"saved",scope:"user",note:"Only visual preferences changed. No permission or model changes."};
    }

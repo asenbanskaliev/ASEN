@@ -1,6 +1,6 @@
 /** T11: cabecera y superficie, solo preferencias visuales del usuario. */
-import {closeSync,existsSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,writeFileSync} from "node:fs";
-import {randomUUID} from "node:crypto";
+import {existsSync,lstatSync,readFileSync} from "node:fs";
+import {changeT11VisualFile} from "./t11-visual-file.js";
 import {join} from "node:path";
 
 export type T11HeaderPlacement="top"|"below-input"|"split";
@@ -42,26 +42,17 @@ export function readT11Chrome(home:string):T11ChromeState{
   return result?{...result,source:"saved"}:{...DEFAULT,source:"invalid"};
  }catch{return {...DEFAULT,source:"invalid"};}
 }
-export function writeT11Chrome(home:string,prefs:T11Chrome):void{
- if(!validT11Header(prefs.header)||!validT11Surface(prefs.surface)||(prefs.footer!==undefined&&!validT11Footer(prefs.footer)))throw Error("Preferencias visuales T11 no válidas");
- const dir=join(home,".asen"),target=file(home);
- if(existsSync(dir)){
-  const stat=lstatSync(dir);
-  if(stat.isSymbolicLink()||!stat.isDirectory())throw Error("Carpeta visual T11 no segura");
- }else mkdirSync(dir,{recursive:true,mode:0o700});
- if(existsSync(target)){
-  const stat=lstatSync(target);
-  if(stat.isSymbolicLink()||!stat.isFile())throw Error("Archivo visual T11 no seguro");
- }
- const temporary=join(dir,".t11-chrome-"+randomUUID()+".tmp");
- let handle:number|undefined;
- try{
-  handle=openSync(temporary,"wx",0o600);
-  writeFileSync(handle,JSON.stringify({schema:1,header:prefs.header,surface:prefs.surface,...(prefs.footer?{footer:prefs.footer}:{})})+"\n","utf8");
-  closeSync(handle);handle=undefined;
-  renameSync(temporary,target);
- }finally{
-  if(handle!==undefined)closeSync(handle);
-  rmSync(temporary,{force:true});
- }
+type T11ChromeChange=
+ |Readonly<{field:"header";value:T11HeaderPlacement}>
+ |Readonly<{field:"surface";value:T11Surface}>
+ |Readonly<{field:"footer";value:T11FooterPlacement|"auto"}>;
+
+export async function updateT11Chrome(home:string,change:T11ChromeChange,options?:Parameters<typeof changeT11VisualFile>[3]):Promise<T11Chrome>{
+ if(!(change.field==="header"&&validT11Header(change.value)||change.field==="surface"&&validT11Surface(change.value)||
+  change.field==="footer"&&(change.value==="auto"||validT11Footer(change.value))))throw Error("Preferencias visuales T11 no válidas");
+ return changeT11VisualFile<T11Chrome>(file(home),()=>readT11Chrome(home),stored=>{
+  const footer=change.field==="footer"?(change.value==="auto"?undefined:change.value):stored.footer;
+  return {header:change.field==="header"?change.value:stored.header,
+   surface:change.field==="surface"?change.value:stored.surface,...(footer?{footer}:{})};
+ },options);
 }

@@ -129,6 +129,17 @@ export default function(pi){
   await visible("startup");
   child.write("/new\r");
   await wait(()=>strip(screen).includes("✓ New session started"),"Pi no completó /new");
+  if(scenario.name==="implícito"){
+   await wait(()=>frame.find("¿Qué quieres hacer?"),"No apareció la bienvenida de sesión nueva");
+   const shrink=frame.mark();
+   frame.resize(84,12);child.resize(84,12);
+   await wait(()=>frame.find("› Mensaje",shrink)&&!frame.find("¿Qué quieres hacer?")&&!frame.find("/asen-commands"),
+    "La bienvenida conservó filas al reducir la altura");
+   const expand=frame.mark();
+   frame.resize(130,30);child.resize(130,30);
+   await wait(()=>frame.find("¿Qué quieres hacer?",expand)&&frame.find("/asen-commands"),
+    "La bienvenida elegible no se reajustó al restaurar la altura");
+  }
   await visible("new");
   child.write("/nocturno-prueba-reabrir\r");
   await wait(()=>strip(screen).includes("Resumed session"),"Pi no completó la reapertura");
@@ -207,7 +218,7 @@ export default function(pi){
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
    observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
    draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",
-   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true}:{}),modelCalls:0,result:"PASS"});
+   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true,welcomeHeightReflows:true}:{}),modelCalls:0,result:"PASS"});
  }catch(error){
   exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
  }finally{
