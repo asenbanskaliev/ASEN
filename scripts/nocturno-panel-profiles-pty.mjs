@@ -186,6 +186,29 @@ try{
   await wait(()=>!frame.find(returnLabel),"Escape no cerró la hoja mínima");
   child.write("4");await draft("borrador-ASEN234$");
   events.push("hoja-42x14-sin-iconos-y-escape-devuelve-editor");
+
+  const readyForPage=frame.mark();resize(105,30);
+  await wait(()=>frame.find("[Panel]",readyForPage)&&frame.find("borrador-ASEN234$",readyForPage),
+   "El botón del panel y el borrador deben verse antes de abrir la página");
+  const panelButton=frame.find("[Panel]",readyForPage);
+  assert.ok(panelButton);
+  await click(panelButton.x+2,panelButton.y);
+  await wait(()=>frame.find(returnLabel)?.y===1&&frame.find("Abrir Integraciones"),"No apareció el acceso a Integraciones");
+  const integrationLink=frame.find("Abrir Integraciones");
+  assert.ok(integrationLink);
+  await click(integrationLink.x+3,integrationLink.y);
+  await wait(()=>frame.find("Integraciones")?.y===1&&frame.find("Intro Abrir")&&!frame.find("borrador-ASEN234$"),
+   "La portada no ocultó el borrador del chat");
+  assert.ok(!frame.find("› Mensaje")&&!frame.find("ASEN · Nocturno"),"No pueden verse editor ni logo detrás");
+  const tools=frame.find("Herramientas");assert.ok(tools);
+  await click(tools.x+2,tools.y);
+  await wait(()=>frame.find("Integraciones / Herramientas"),"La opción de ratón no abrió Herramientas");
+  child.write("\x1b");
+  await wait(()=>frame.find("Intro Abrir"),"Esc no recuperó la portada");
+  child.write("\x1b");
+  await wait(()=>frame.find("borrador-ASEN234$"),"El chat no reapareció");
+  child.write("5");await draft("borrador-ASEN2345$");
+  events.push("página-integraciones-opaca-cliqueable-sin-perder-cursor");
  }
  assert.equal(readFileSync(profiles,"utf8"),bytes);
  events.push("perfil-global-intacto");

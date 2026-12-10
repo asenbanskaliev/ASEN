@@ -108,6 +108,7 @@ import {NOCTURNO_WELCOME_WIDGET,renderNocturnoWelcome} from "../src/runtime/ui/n
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
 import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {projectNocturnoFooterAttention,renderNocturnoFooterSignals,renderNocturnoSessionDetail,type NocturnoSessionFacts} from "../src/runtime/ui/nocturno-session-panel.js";
+import {NOCTURNO_FULL_PAGE_OVERLAY,createNocturnoFullPageChoice,renderNocturnoFullPage} from "../src/runtime/ui/nocturno-full-page.js";
 import {createNocturnoProfileEditor,profileEditorModelLabel} from "../src/runtime/ui/nocturno-profile-editor.js";
 import {renderNocturnoCommandBar,type NocturnoCommandBarFacts} from "../src/runtime/ui/nocturno-command-bar.js";
 import {createT11ActivityCache} from "../src/runtime/ui/t11-activity-cache.js";
@@ -124,6 +125,7 @@ import {createCompactionPressureObserver} from "../src/runtime/ui/compaction-pre
 import {ASEN_KEYMAP_ACTIONS,effectiveKey,readKeymaps,prepareKeymapChange,writeKeymaps,keymapSavedNotice,resetKeymap,KEYMAP_RELOAD_NOTICE} from "../src/runtime/ui/keymaps.js";
 import {inspectIntegrationProfiles,type LoadedProfileInspection,type PublicInventoryRow} from "../src/runtime/ui/integration-profile-inspection.js";
 import {integrationPage,integrationPanel} from "../src/runtime/ui/integrations-panel.js";
+import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integration-page.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
 import {renderAgentConversation} from "../src/runtime/agents/agent-conversation.js";
@@ -218,11 +220,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   // command the registry records; the public registration contract itself is unchanged.
   const keymapCommandHandlers=new Map<string,(...args:any[])=>unknown>();
   const register=(name:string,command:{description:string;handler:(...args:any[])=>unknown}):void=>{keymapCommandHandlers.set(name,command.handler);registerRaw(name,command);};
+  const noTranscript=Symbol("ASEN page owns presentation");
   const registerData=(name:string,command:{description:string;handler:(...args:any[])=>unknown},scopedPublication=false)=>register(name,{
    ...command,handler:(...args:any[])=>{
     // Opt-in, invocation-local continuity check; other commands keep their contract.
     let assertPublication:(()=>void)|undefined;
     const publish=(result:unknown)=>{
+     if(result===noTranscript)return result;
      const ctx=args[1] as CommandContext|undefined;
      if(ctx?.ui?.notify){
       const message=typeof result==="string"?result:Array.isArray(result)&&result.every(row=>typeof row==="string")?result.join("\n"):JSON.stringify(result,null,2);
@@ -2090,6 +2094,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        nativePanel=createNativeWorkPanel(snapshot,{
         requestRender:()=>tui.requestRender(),close,
         openChanges:()=>done("ASEN_OPEN_CHANGES_VIEW"),
+        ...(VERSION==="1.8.0"&&tui.mode==="fullscreen"?{openIntegrations:()=>done("ASEN_OPEN_INTEGRATIONS")}:{}),
         ...(profileScope?{openProfiles:()=>done("ASEN_INSPECT_PROFILES"),
          openSession:()=>done("ASEN_INSPECT_SESSION"),
          ...(canEditProfilesInNocturno(ctx)?{editProfiles:()=>done("ASEN_EDIT_PROFILES")}:{}),
@@ -2133,6 +2138,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        return nativePanel;
       },{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:bottomRows}}});
      }finally{nativePanel?.dispose();}
+     if(action==="ASEN_OPEN_INTEGRATIONS"){
+      assertCurrent();
+      const current=await sessionIdentity(ctx);assertCurrent();
+      if(ctx.signal?.aborted||current.sessionId!==identity.sessionId||current.projectId!==identity.projectId)return noTranscript;
+      return handleIntegrations("",ctx,bindPublicationGuard,true);
+     }
      if(action==="ASEN_OPEN_CHANGES_VIEW"){
       // The modal only returns a selection. Recheck scope before invoking the
       // existing guarded, read-only viewer, including its own root identity guard.
@@ -2444,7 +2455,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return [`Archivo corregido con autorización de un uso: ${applied.path}. Cambios pendientes de revisión independiente; no se ha hecho commit.`,...warning];
   }
   const width=terminalColumns(),mode=layoutMode(width);if(workspaceStorePromise){const identity=await sessionIdentity(ctx),rows=await (await workspaceStorePromise).list(identity),changes=rows.map(row=>row.change),conflicts=findPotentialWorkspaceConflicts(changes),roots=[...new Set([identity.projectId,...rows.map(row=>row.change.worktree),...discoverWorkspaceWorktrees(identity.projectId)])],snapshots=snapshotWorkspaceRoots(roots),gitRows:string[]=["Current Git state (read-only; separate from session attribution):"];for(const snapshot of snapshots){if(snapshot.error){gitRows.push(truncateForTerminal(`unavailable: ${snapshot.root}`,width));continue;}gitRows.push(truncateForTerminal(`Git ${snapshot.branch} ${snapshot.head.slice(0,12)} — ${snapshot.files.length} changed — ${snapshot.root}`,width));if(mode!=="minimum")for(const file of snapshot.files.slice(0,50))gitRows.push(truncateForTerminal(`  ${file.status} ${sanitizeTerminalText(file.path)}${file.previousPath?` (from ${sanitizeTerminalText(file.previousPath)})`:""}`,width));if(snapshot.files.length>50)gitRows.push(truncateForTerminal(`  … ${snapshot.files.length-50} additional paths`,width));}return [...gitRows,"Session-attributed changes:",...(conflicts.length?["Potential conflicts require review; no content comparison, winner selection, or automatic resolution is performed.",...visibleWorkspaceConflictRows(conflicts,width)]:[]),...visibleWorkspaceRows(changes,width)];}return dependencies.changes?visibleWorkspaceRows(dependencies.changes(),width):[truncateForTerminal("ASEN workspace changes unavailable: no local change provider configured.",width)];}});
-  registerData("asen-integrations",{description:"Inspect public integration inventory and effective profile routes without claiming connectivity",handler:async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void)=>{
+  const handleIntegrations=async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void,fromFullscreenPanel=false)=>{
    const ui=ctx.mode==="tui"&&ctx.hasUI===true;
    const section=String(args??"").trim().toLowerCase();
    if(ui&&section&&section!=="comandos"&&section!=="herramientas"&&section!=="perfiles"){
@@ -2461,14 +2472,28 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     current();
     const width=terminalColumns();
     if(!ui)return integrationPanel(inspection,width);
-    bindPublicationGuard(current);
     const destination=section==="comandos"||section==="herramientas"||section==="perfiles"?section:undefined;
+    if(VERSION==="1.8.0"&&(fromFullscreenPanel||t11CommandHeader?.matches(ctx))&&typeof ctx.ui.custom==="function"){
+     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+     await custom.call(ctx.ui,(tui,theme,keys,complete)=>{
+      const page=createNocturnoIntegrationPage(inspection,{
+       theme,keys,rows:()=>tui.terminal.rows,
+       current:()=>{try{current();return true;}catch{return false;}},
+       redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+       ...(destination?{initial:destination}:{}),
+      });
+      return {...page,render:columns=>renderNocturnoFullPage(page.render(columns),columns,tui.terminal.rows,theme)};
+     },{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+     return noTranscript;
+    }
+    bindPublicationGuard(current);
     return integrationPage(inspection,width,destination);
    }catch(error){
     if(!ui)throw error;
     return [truncateForTerminal("Integraciones: consulta cancelada o no disponible.",terminalColumns())];
    }
-  }},true);
+  };
+  registerData("asen-integrations",{description:"Inspect public integration inventory and effective profile routes without claiming connectivity",handler:handleIntegrations},true);
   registerData("asen-todos",{description:"Show active Todo tasks, or archived completed task history for the current Pi session and project",handler:async(args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise)return ["ASEN no tiene un almacén local de tareas configurado."];const store=await todoStorePromise,identity=await sessionIdentity(ctx),history=args?.trim()==="history",rows=history?await store.archived(identity):await store.list(identity);return rows.length?todoStatusRows(rows):[history?"No hay tareas archivadas para este proyecto y sesión.":"No hay tareas activas para este proyecto y sesión."];}});
   registerData("asen-memory",{description:"Consultar o borrar recuerdos locales del proyecto actual",handler:async(args:string|undefined,ctx:CommandContext)=>{
    if(!memoryStorePromise)return ["La memoria local de ASEN está desactivada."];
@@ -2679,13 +2704,26 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const canEditProfilesInNocturno=(ctx:CommandContext)=>
    VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO&&t11CommandHeader?.matches(ctx)===true&&
    typeof ctx.ui.custom==="function"&&typeof ctx.ui.select==="function";
+  const profileChoice=async(ctx:CommandContext,title:string,choices:string[],guard:()=>void)=>{
+   if(!canEditProfilesInNocturno(ctx))return nativeChoice(ctx,title,choices,guard);
+   guard();
+   const selected=await ctx.ui.custom!((tui:Parameters<Parameters<ExtensionContext["ui"]["custom"]>[0]>[0],theme:Theme,keys:KeybindingsManager,complete:(value:string|undefined)=>void)=>
+    createNocturnoFullPageChoice({
+     title,choices,theme,keys,complete,rows:()=>tui.terminal.rows,
+     current:()=>{try{guard();return true;}catch{return false;}},
+     requestRender:()=>tui.requestRender(),
+    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   guard();
+   if(selected!==undefined&&!choices.includes(selected))throw new Error("ASEN access returned an unknown choice");
+   return selected as string|undefined;
+  };
   const editSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
    const projectId=nativeAccessProject(ctx.cwd);guard();
-   const scope=await nativeChoice(ctx,"Edit saved profile scope (does not activate)",["Global","Project","Back"],guard);
+   const scope=await profileChoice(ctx,"Edit saved profile scope (does not activate)",["Global","Project","Back"],guard);
    if(scope===undefined||scope==="Back")return {cancelled:true};
    const file=scope==="Global"?profilesFile:path.join(projectId,".asen","profiles.json");
    const inventory=await readProfilesFile(file);guard();
-   const selected=await nativeChoice(ctx,"Edit existing saved profile",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard);
+   const selected=await profileChoice(ctx,"Edit existing saved profile",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard);
    if(selected===undefined||selected==="Back")return {cancelled:true};
    const name=selected.slice("Profile: ".length),original=structuredClone(inventory.profiles.find(profile=>profile.name===name)!);
    const signature=savedProfileSignature(original);
@@ -2707,12 +2745,14 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      }
     }
     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
-    const draft:RuntimeProfile|undefined=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoProfileEditor({
+    const draft:RuntimeProfile|undefined=await custom.call(ctx.ui,(tui,theme,keys,complete)=>{const editor=createNocturnoProfileEditor({
      scope,profile:original,roles,catalog,effective,pointer:true,theme,keys,
-     availableRows:()=>Math.max(1,Math.floor(tui.terminal.rows*.85)),
+     availableRows:()=>tui.terminal.rows,
      current:()=>{try{guard();return true;}catch{return false;}},
      render:()=>tui.requestRender(),complete,
-    }),{overlay:true,overlayOptions:{width:"100%",maxHeight:"85%",anchor:"top-left"}}) as RuntimeProfile|undefined;
+    });
+     return {...editor,render:(width:number)=>renderNocturnoFullPage(editor.render(width),width,tui.terminal.rows,theme)};
+    },{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY}) as RuntimeProfile|undefined;
     guard();
     if(!draft)return {cancelled:true};
     await mutateProfilesFile(file,current=>{
@@ -2853,7 +2893,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if((args??"").trim()||ctx?.mode!=="tui"||ctx?.hasUI!==true||typeof ctx.ui.select!=="function")return profileAction(args,ctx);
    const guard=nativeAccessScope(ctx);publication(guard);
    for(;;){
-    const action=await nativeChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
+    const action=await profileChoice(ctx,"ASEN profiles",["Use this session","Make default","Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
     if(action===undefined||action==="Back")return {cancelled:true};
     if(action==="Visual settings"){
      const setting=await nativeChoice(ctx,"ASEN visual settings · presentation only",[...Object.keys(profileVisualSettings),"Back"],guard);

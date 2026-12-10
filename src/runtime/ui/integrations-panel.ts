@@ -40,8 +40,8 @@ export function integrationPanel(inspection: IntegrationProfileInspection, width
  return rows;
 }
 
-const destinations = {comandos:"Comandos",herramientas:"Herramientas",perfiles:"Perfiles"} as const;
-export type IntegrationDestination = keyof typeof destinations;
+export const INTEGRATION_DESTINATIONS = {comandos:"Comandos",herramientas:"Herramientas",perfiles:"Perfiles"} as const;
+export type IntegrationDestination = keyof typeof INTEGRATION_DESTINATIONS;
 
 function inventoryState(view: InventoryInspection): string {
  if (view.state === "unavailable") return "sin lectura";
@@ -54,18 +54,15 @@ function inventoryState(view: InventoryInspection): string {
  * Página de consulta: lo observado arriba; registros y procedencia por separado.
  * La salida histórica de entornos no interactivos permanece en integrationPanel.
  */
-export function integrationPage(
- inspection: IntegrationProfileInspection, width: number, destination?: IntegrationDestination,
-): string[] {
- const rows = [destination ? `Integraciones / ${destinations[destination]}` : "Integraciones"];
- if (!destination) {
-  const {commands,tools,profiles}=inspection;
-  rows.push("Conexión: sin verificar", "",
-   `Comandos       ${inventoryState(commands)}`,
-   `Herramientas   ${inventoryState(tools)}`,
-   `Perfiles       ${profiles.state === "unavailable" ? "sin lectura" : profiles.limited ? "lectura parcial" : "configuración visible"}`,
-   "", "Detalle: /asen-integrations <sección>", "comandos · herramientas · perfiles");
- } else if (destination === "perfiles") {
+export function integrationSummaries(inspection:IntegrationProfileInspection):Record<IntegrationDestination,string>{
+ const {commands,tools,profiles}=inspection;
+ return {comandos:inventoryState(commands),herramientas:inventoryState(tools),
+  perfiles:profiles.state==="unavailable"?"sin lectura":profiles.limited?"lectura parcial":"configuración visible"};
+}
+
+export function integrationDetail(inspection:IntegrationProfileInspection,destination:IntegrationDestination):string[]{
+ const rows:string[]=[];
+ if (destination === "perfiles") {
   const profile=inspection.profiles;
   rows.push("Ejecución real: sin verificar", "");
   if (profile.state === "unavailable") rows.push("Configuración no disponible.");
@@ -87,6 +84,19 @@ export function integrationPage(
    rows.push(`  ${entry.status === "configured" ? "Configurado" : "Registrado"} · ${origin}`);
   }
  }
- if (destination) rows.push("", "Volver: /asen-integrations");
+ return rows;
+}
+
+export function integrationPage(
+ inspection: IntegrationProfileInspection, width: number, destination?: IntegrationDestination,
+): string[] {
+ const rows = [destination ? `Integraciones / ${INTEGRATION_DESTINATIONS[destination]}` : "Integraciones"];
+ if(destination)rows.push(...integrationDetail(inspection,destination),"","Volver: /asen-integrations");
+ else {
+  const summaries=integrationSummaries(inspection);
+  rows.push("Conexión: sin verificar","",
+   `Comandos       ${summaries.comandos}`,`Herramientas   ${summaries.herramientas}`,`Perfiles       ${summaries.perfiles}`,
+   "","Detalle: /asen-integrations <sección>","comandos · herramientas · perfiles");
+ }
  return rows.map(row=>truncateForTerminal(sanitizeTerminalText(row),width));
 }

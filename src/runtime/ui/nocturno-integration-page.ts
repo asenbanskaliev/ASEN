@@ -1,0 +1,102 @@
+import type {Theme} from "@earendil-works/pi-coding-agent";
+import {visibleWidth,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
+import {truncateForTerminal} from "../responsive-layout.js";
+import type {IntegrationProfileInspection} from "./integration-profile-inspection.js";
+import {INTEGRATION_DESTINATIONS,integrationDetail,integrationSummaries,type IntegrationDestination} from "./integrations-panel.js";
+
+type IntegrationPageOptions={
+ theme:Pick<Theme,"fg"|"bg"|"bold">;
+ keys:Pick<KeybindingsManager,"matches">;
+ rows:()=>number;
+ current:()=>boolean;
+ redraw:()=>void;
+ close:()=>void;
+ initial?:IntegrationDestination;
+};
+const SECTIONS=["comandos","herramientas","perfiles"] as const;
+
+/** Navigation over a detached inventory; no reads, writes or provider calls from the page. */
+export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspection,options:IntegrationPageOptions){
+ const result=integrationSummaries(inspection);
+ let section=options.initial,selection=section===undefined?0:SECTIONS.indexOf(section);
+ let scroll=0,limit=0,bodyRows=1,closed=false;
+ let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
+ const close=()=>{if(!closed){closed=true;options.close();}};
+ const open=(destination:IntegrationDestination)=>{
+  section=destination;selection=SECTIONS.indexOf(destination);scroll=0;options.redraw();
+ };
+ const back=()=>{
+  if(section===undefined)close();
+  else{section=undefined;scroll=0;options.redraw();}
+ };
+ const move=(delta:number)=>{
+  if(section)scroll=Math.max(0,Math.min(limit,scroll+delta));
+  else selection=Math.max(0,Math.min(SECTIONS.length-1,selection+delta));
+  options.redraw();
+ };
+ const render=(columns:number)=>{
+  hits=[];
+  const width=Math.max(1,Math.floor(columns)),height=Math.max(1,Math.floor(options.rows()));
+  const fit=(s:string)=>truncateForTerminal(s,width);
+  const paint=(s:string,tone:"text"|"accent"|"muted"="text",strong=false,active=false)=>{
+   const line=fit(s),text=options.theme.fg(tone,strong?options.theme.bold(line):line);
+   return options.theme.bg(active?"selectedBg":"customMessageBg",text+" ".repeat(Math.max(0,width-visibleWidth(line))));
+  };
+  if(!options.current())return [paint(" Integraciones · contexto cambiado","muted")];
+  const backLabel=width>=19?"[Esc · Volver]":width>=7?"Volver":"Esc";
+  const bindingLine=(title:string)=>{
+   const len=visibleWidth(backLabel);
+   if(len>width)return paint(backLabel,"accent",true);
+   const lead=width>=len+16?truncateForTerminal(title,width-len-2):"";
+   hits.push({x:width-len,end:width,y:0,click:back});
+   return paint(lead+" ".repeat(Math.max(0,width-visibleWidth(lead)-len))+backLabel,"accent",true);
+  };
+  const heading=bindingLine(section?` Integraciones / ${INTEGRATION_DESTINATIONS[section]}`:" Integraciones");
+  if(height<4||width<14)return [heading];
+  if(!section){
+   bodyRows=Math.max(1,height-(height>=7?5:3));
+   const start=Math.min(Math.max(0,selection-bodyRows+1),Math.max(0,SECTIONS.length-bodyRows));
+   const top=[heading,paint(" Inventario local · Conexión: sin verificar","muted")];
+   if(height>=7)top.push("");
+   for(const [index,destination] of SECTIONS.entries()){
+    if(index<start||index>=start+bodyRows)continue;
+    const active=index===selection,label=INTEGRATION_DESTINATIONS[destination];
+    hits.push({x:0,end:width,y:top.length,click:()=>open(destination)});
+    const spaced=width>=48?" ".repeat(18-label.length):"  ";
+    top.push(paint((active?"  › ":"    ")+label+spaced+result[destination],
+     active?"accent":"text",active,active));
+   }
+   if(height>=7)top.push("",paint(" ↑↓ Elegir · Intro Abrir","muted"));
+   return top;
+  }
+  const [disclaimer,...rest]=integrationDetail(inspection,section);
+  const detail=rest.filter(Boolean);
+  bodyRows=Math.max(1,height-4);
+  limit=Math.max(0,detail.length-bodyRows);scroll=Math.min(limit,scroll);
+  return [heading,paint(" "+disclaimer,"muted"),"",
+   ...detail.slice(scroll,scroll+bodyRows).map(row=>paint("  "+row,row.startsWith("  ")?"muted":"text")),
+   paint(limit?` ↑↓ Desplazar · ${scroll+1}–${Math.min(detail.length,scroll+bodyRows)} de ${detail.length}`:" Consulta de solo lectura","muted")];
+ };
+ const handleInput=(data:string)=>{
+  if(closed)return;
+  if(!options.current()){close();return;}
+  const matches=(key:Parameters<KeybindingsManager["matches"]>[1])=>options.keys.matches(data,key);
+  if(data==="\u001b"||matches("tui.select.cancel")){back();return;}
+  if(matches("tui.select.up")||data==="\u001b[Z"){move(-1);return;}
+  if(matches("tui.select.down")||data==="\t"){move(1);return;}
+  if(section&&data==="\u001b[5~"){move(-bodyRows);return;}
+  if(section&&data==="\u001b[6~"){move(bodyRows);return;}
+  if(!section&&matches("tui.select.confirm"))open(SECTIONS[selection]!);
+ };
+ const handleMouse=(event:TuiMouseEvent):TuiMouseEventResult|undefined=>{
+  if(closed)return;
+  if(!options.current()){close();return {handled:true};}
+  if(event.type==="wheel"&&Number.isFinite(event.wheelDelta)&&event.wheelDelta){move(Math.sign(event.wheelDelta));return {handled:true};}
+  if(event.button!=="left"||(event.type!=="click"&&event.type!=="press"))return;
+  const hit=hits.find(item=>item.y===event.y&&event.x>=item.x&&event.x<item.end);
+  if(!hit)return;
+  if(event.type==="click")hit.click();
+  return {handled:true,render:false};
+ };
+ return {render,handleInput,handleMouse,invalidate(){hits=[];}};
+}

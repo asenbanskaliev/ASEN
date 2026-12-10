@@ -2,6 +2,8 @@
 
 Cada pantalla tiene una pregunta principal. La barra, el chat y el lateral comparten paleta y espaciado, pero no repiten información. En ancho suficiente, la conversación conserva el centro y el lateral queda a la derecha; en estrecho, el detalle se abre bajo demanda. El color y los iconos ayudan a mirar, pero los nombres, estados y acciones se entienden sin ellos.
 
+El panel lateral es un acceso rápido, no una página. Al abrir una página dedicada en Pi 1.8 de pantalla completa, una capa opaca ocupa todas las filas y columnas, también las vacías: no se ve el logotipo, la conversación, el editor, la barra ni el lateral detrás. La página identifica la sección y ofrece una salida visible; cambiar el tamaño no debe destapar el chat. Al salir, Pi restaura el foco y el borrador sin reescribirlos. Este patrón ya se aplica a Integraciones y a la ficha de Perfiles con sus pasos de selección principales. Los diálogos especializados de Perfiles y las demás pantallas tienen que migrarse y probarse por separado. El terminal en modo normal y los usos sin interfaz conservan las entradas compatibles.
+
 | Vista | Qué debe entenderse de un vistazo | Decisión de diseño | Tres refinamientos que se comprueban en Pi |
 |---|---|---|---|
 | Bienvenida y ayuda | ¿Dónde empiezo? | Marca original sólo en chat nuevo; accesos reales antes que ejemplos. | Logo compacto; acciones intactas al estrechar; ninguna bienvenida al reanudar. |
@@ -19,6 +21,6 @@ Para cerrar una vista, comparar tres composiciones con el mismo escenario: la ac
 
 ## Comparación concreta: Integraciones
 
-Se descartó el volcado completo como portada: obliga a buscar entre decenas de filas y repite que la conexión se desconoce. También se descartó una tabla con columnas fijas de estado y procedencia: al reducir el ancho, se perderían los nombres o el contexto. La portada con tres secciones conserva el resumen y abre sólo el grupo pedido. Desde el panel, `/asen-integrations` abre la portada; admite `comandos`, `herramientas` y `perfiles`. Aún no incorpora un destino de ratón en esta página.
+Se descartó el volcado completo como portada: obliga a buscar entre decenas de filas y repite que la conexión se desconoce. También se descartó una tabla con columnas fijas de estado y procedencia: al reducir el ancho, se perderían los nombres o el contexto. La portada con tres secciones conserva el resumen y abre sólo el grupo pedido. Desde el panel, **Abrir Integraciones** abre la página con ratón o con Intro sobre la sección. `/asen-integrations` sigue admitiendo `comandos`, `herramientas` y `perfiles` para entrar directamente. En la página, Esc vuelve del detalle a la portada y de la portada al chat. El detalle se desplaza sin mover el título.
 
 La pantalla nunca comprueba conectividad. «Sin lectura» no significa vacío, «0 reportados» no significa desconectado y «parcial» no significa total. La salida de los modos no interactivos se mantiene.

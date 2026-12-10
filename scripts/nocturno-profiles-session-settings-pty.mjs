@@ -38,7 +38,7 @@ try{
  mkdirSync(project);mkdirSync(state,{recursive:true,mode:0o700});
  writeFileSync(profiles,bytes);
  const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,
-  PI_CODING_AGENT_DIR:join(home,"pi"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
+  PI_CODING_AGENT_DIR:join(home,"pi"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color",COLORTERM:"truecolor"};
  writeFileSync(probe,`import {existsSync,realpathSync,writeFileSync} from "node:fs";
  import {realpath} from "node:fs/promises";
  import path from "node:path";
@@ -103,16 +103,22 @@ try{
 
  if(frame){
   const has=(...text)=>text.every(marker=>frame.find(marker));
+  const leaked=()=>["ASEN · Nocturno","▾ TODOS","› Mensaje","[Panel]","128k (auto)","/asen-panel","borrador-perfiles$","explicit-session"].filter(marker=>frame.find(marker));
+  const assertFullPage=async label=>wait(()=>leaked().length===0,"Se dibujó chat por detrás de "+label);
   const openEditor=async()=>{
    await key("/asen-profiles\r","ASEN profiles");
+   await assertFullPage("el menú");
    await down(4);await key("\r","Edit saved profile scope");
+   await assertFullPage("el ámbito");
    await key("\r","Edit existing saved profile","Profile: Temporal");
+   await assertFullPage("el selector de perfil");
    await down(1);child.write("\r");
    await wait(()=>has("Perfiles / Editar","Global · Temporal","[Guardar]","[Cancelar]"),"No abrió la ficha Perfiles");
   };
   const openModel=async()=>{
    child.write("\t");await delay(120);child.write("\r");
    await wait(()=>has("Modelo del catálogo","Buscar:"),"No abrió el catálogo en la ficha");
+   await assertFullPage("el catálogo");
   };
   const changeModel=async()=>{
    await openModel();child.write("openai/gpt-4.1-mini");
@@ -123,12 +129,13 @@ try{
   const resized=async(cols,rows)=>{
    const previous=frame.mark();frame.resize(cols,rows);child.resize(cols,rows);
    await wait(()=>frame.find("Perfiles / Editar",previous)&&has("[Guardar]","[Cancelar]"),"No se recompuso la ficha a "+cols+" columnas");
+   await assertFullPage("la ficha a "+cols+" columnas");
   };
   assert.ok(screen.includes("\x1b[?1006h"),"Pi no negoció el ratón SGR");
   await openEditor();
   assert.ok(has("Ruta en sesión: openai/gpt-4o"),"La ruta efectiva de sesión no se mostró");
   for(const [cols,rows] of [[105,32],[58,18],[42,14],[160,42]])await resized(cols,rows);
-  events.push("ficha-responsive-160-105-58-42-con-contexto-y-botones");
+  events.push("pagina-opaca-sin-chat-logo-editor-lateral-ni-pie-a-160-105-58-42");
   await changeModel();
   const cancel=frame.find("[Cancelar]");
   assert.ok(cancel);
@@ -175,6 +182,7 @@ try{
   await key("\r","Edit existing saved profile","Profile: Temporal");
   await down(1);child.write("\r");
   await wait(()=>has("Perfiles / Editar","Global · Temporal"),"El panel no alcanzó la ficha");
+  await assertFullPage("la ficha con borrador conservado");
   child.write("\x1b");await wait(()=>!frame.find("Perfiles / Editar"),"Escape no cerró la ficha");
   await draft("borrador-perfiles$");
   child.write("!");await draft("borrador-perfiles!$");
