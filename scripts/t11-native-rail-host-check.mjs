@@ -8,6 +8,8 @@ import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
+// Contrato visual independiente del valor que devuelve ASEN.
+const expectedRail=45,expectedGap=3;
 const repo=dirname(dirname(fileURLToPath(import.meta.url)));
 const expected=process.env.ASEN_EXPECTED_SHA;
 assert.match(expected??"",/^[a-f0-9]{40}$/u);
@@ -173,8 +175,13 @@ async function run(label,withAsen,resize,interaction=false){
      row.kind==="render"&&row.columns===columns&&
      (!Number.isSafeInteger(row.rows)||row.rows===rows)).at(-1);
     assert.ok(actual,label+": medición ausente en "+stage);
-    if(columns===140)assert.equal(actual.rail,50,"El lateral debe existir a exactamente 140 columnas");
-    else assert.notEqual(actual.rail,50,"Lateral derecho no permitido bajo 140 columnas");
+    if(columns===140){
+     assert.equal(actual.type,"hstack","El lateral debe existir a exactamente 140 columnas");
+     assert.equal(actual.rail,expectedRail);
+    }else{
+     assert.notEqual(actual.type,"hstack","Lateral derecho no permitido bajo 140 columnas");
+     assert.notEqual(actual.rail,expectedRail);
+    }
     assert.ok(Number.isSafeInteger(actual.width)&&actual.width>0&&actual.width<=columns,
      "Anchura nativa de conversación inválida a "+stage);
     // Si el host declara filas fiables también deben coincidir; null no se inventa.
@@ -240,11 +247,11 @@ try{
  Object.assign(report,{baselineWidth:base.width,withRailWidth:wide.width,realReservation:base.width-wide.width,
   wideTree:{mode:wide.mode,type:wide.type,gap:wide.gap,count:wide.count,rail:wide.rail,rootHookName:wide.rootHookName,hasRootHook:wide.hasRootHook,themeName:wide.themeName,themeConstructor:wide.themeConstructor},
   narrowTree:{mode:narrow.mode,type:narrow.type,gap:narrow.gap,count:narrow.count,rail:narrow.rail,rootHookName:narrow.rootHookName,hasRootHook:narrow.hasRootHook},
-  restored:restored.type==="hstack"&&restored.rail===50,narrowMatrix:actual.narrowMatrix});
+  restored:restored.type==="hstack"&&restored.rail===expectedRail,narrowMatrix:actual.narrowMatrix});
  assert.equal(wide.type,"hstack","El host debe dividir el ancho");
- assert.equal(wide.gap,3);assert.equal(wide.count,2);assert.equal(wide.rail,50);
- assert.ok(base.width-wide.width>=51&&base.width-wide.width<=55,"Debe reservar cerca de 53 columnas reales");
- assert.notEqual(narrow.rail,50,"El panel fijo debe desaparecer bajo 140 columnas");
+ assert.equal(wide.gap,expectedGap);assert.equal(wide.count,2);assert.equal(wide.rail,expectedRail);
+ assert.ok(Math.abs(report.realReservation-(expectedRail+expectedGap))<=2,"La reserva real debe corresponder al panel más su separación");
+ assert.notEqual(narrow.type,"hstack","El panel fijo debe desaparecer bajo 140 columnas");
  assert.equal(report.restored,true,"El lateral debe reaparecer al ampliar");
  const interaction=await run("asen-interaction",true,false,true);
  assert.equal(interaction.interaction?.source,"native-pty-sgr");

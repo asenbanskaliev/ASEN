@@ -185,7 +185,13 @@ try{
   child.write("\r");await wait(()=>has("Cambios sin guardar"),"Sin borrador para probar CAS");
   const competing=JSON.stringify({...persisted,profiles:persisted.profiles.map(row=>row.name==="Temporal"?{...row,mode:"full-delegation"}:row)});
   writeFileSync(profiles,competing);
-  await down(3);await key("\r","el borrador");
+  await down(3);
+  const beforeConflict=screen.length;
+  child.write("\r");
+  // Pi puede partir el aviso entre dos líneas físicas de terminal. Exigir
+  // el rechazo, no un fragmento cuyo espacio depende del ancho del mensaje.
+  await wait(()=>/El perfil guardado cambió\.\s+Vuelve a abrir la ficha;\s+no se guardó el\s+borrador\./u
+   .test(strip(screen.slice(beforeConflict))),"No se informó de que el borrador no se guardó");
   assert.equal(readFileSync(profiles,"utf8"),competing);
   events.push("cas-rechaza-cambio-concurrente-sin-sobrescribir");
   const draft=async expected=>wait(()=>{

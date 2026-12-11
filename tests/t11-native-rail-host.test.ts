@@ -58,8 +58,10 @@ test("T11: Pi real verifica 140 y seis tamaños, sin invadir el editor",{
  for(const row of report.narrowMatrix){
   assert.ok(row.width>0&&row.width<=row.columns,row.columns+" columnas: el editor sigue dentro");
   assert.equal(row.source,"fresh-pi-render","la geometría procede de un dibujo Pi posterior al cambio");
-  if(row.columns===140)assert.equal(row.rail,50,"exactamente 140 mantiene lateral");
-  else assert.notEqual(row.rail,50,"ningún lateral fijo debajo de 140 columnas");
+  if(row.columns===140){
+   assert.equal(row.type,"hstack","exactamente 140 mantiene lateral");
+   assert.equal(row.rail,45,"el panel compacto mide 45 columnas");
+  }else assert.notEqual(row.type,"hstack","ningún lateral fijo debajo de 140 columnas");
   if(Number.isSafeInteger(row.observedRows))assert.equal(row.observedRows,row.rows);
 
  }

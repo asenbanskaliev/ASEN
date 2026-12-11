@@ -280,3 +280,26 @@ test("El recibo de Ajustes exige el diagnóstico de sólo lectura con ratón y d
  assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
  assert.throws(()=>bindPackagedPtyReceipt({...receipt,events:events.filter((_,index)=>index!==2)},options));
 });
+
+test("fuzz reproducible: RPC de Pi sólo admite una respuesta completa de la petición activa",()=>{
+ const valid={type:"response",id:"matrix-state",command:"get_state",success:true,
+  data:{sessionId:"sesión 🧭",isStreaming:false,isCompacting:false,pendingMessageCount:0}};
+ const cases=[
+  {name:"respuesta única",records:[valid],tail:"",expected:true},
+  {name:"ACK no equivale a estado",records:[{...valid,command:"prompt"}],tail:"",expected:false},
+  {name:"ID obsoleto",records:[{...valid,id:"intento-anterior"}],tail:"",expected:false},
+  {name:"duplicada",records:[valid,valid],tail:"",expected:false},
+  {name:"estado ocupado",records:[{...valid,data:{...valid.data,isStreaming:true}}],tail:"",expected:false},
+  {name:"bytes sin cerrar",records:[valid],tail:'{"tipo":"incompleto"',expected:false},
+ ] as const;
+ let seed=0x6d7218aa;
+ const next=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;};
+ const noise=[null,0,"fin",[],{}, {type:"event",id:"matrix-state"},
+  {type:"response",id:"otra-sesión",command:"get_state",success:true,data:valid.data}];
+ for(let i=0;i<60;i++)for(const row of cases){
+  const stream:unknown[]=[...row.records];
+  for(let n=next()%12;n>0;n--)stream.splice(next()%(stream.length+1),0,noise[next()%noise.length]);
+  const result=observeMatrixRpcReply(stream,"matrix-state",row.tail);
+  assert.equal(result.correlated,row.expected,`semilla 0x6d7218aa, iteración ${i}: ${row.name}`);
+ }
+});
