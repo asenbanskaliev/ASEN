@@ -208,3 +208,41 @@ test("Actividad no presenta una parada solicitada como terminación observada",(
  assert.match(job.label,/Parada solicitada/u);
  assert.doesNotMatch(job.label,/Detenido|Terminado/u);
 });
+
+test("Plan indica sólo la espera observada de lecturas ya delegadas",()=>{
+ const read=(id:string,title:string)=>({
+  ...row(id,title,"running"),requestId:"asen-plan:"+id,plan:{role:"explorer" as const,skillPaths:[],skillSelection:{phase:"explore" as const}},
+ });
+ const local=read("lectura","Explorar cambios de configuración");
+ const other=read("fondo","Buscar referencia");
+ const dep=row("espera","Aplicar decisión", "planned",["lectura","no-observada"]);
+ const snapshotBefore={...snapshot,todos:[local,other,dep,
+  row("cerrada","Sin espera real","done",["fondo"]),
+  {...row("ajena","AJENA","planned",["fondo"]),current:{...scope,taskId:"ajena",state:"planned" as const,at,revision:1,projectId:"/ajeno"}},
+  {...row("simil", "Referencia manual","running"),plan:{role:"explorer" as const,skillPaths:[]}},
+ ]};
+ const plan=projectNocturnoPlan(snapshotBefore,scope);
+ const items=plan.groups[0].rows;
+ const detailed=(name:string)=>items.find(r=>r.label.includes(name))!.lines.join("\n");
+ assert.match(detailed("Explorar"),/1 tarea planificada espera esta lectura/u);
+ assert.match(detailed("Explorar"),/Plazo sin confirmar/u);
+ assert.match(detailed("Buscar"),/Ninguna tarea planificada espera esta lectura/u);
+ assert.doesNotMatch(detailed("Buscar"),/independiente|AJENA/u);
+ assert.match(detailed("Aplicar"),/Espera 1 lectura en ejecución/u);
+ assert.match(detailed("Aplicar"),/estado parcial/u);
+ assert.doesNotMatch(detailed("Referencia manual"),/Plazo sin confirmar|espera esta lectura/u);
+ const reviewed={...local,current:{...local.current,state:"succeeded" as const}};
+ const after=projectNocturnoPlan({...snapshotBefore,todos:[reviewed,dep]},scope);
+ assert.match(after.groups[0].rows[0]!.label,/Pendiente de revisión/u);
+ assert.doesNotMatch(after.groups[0].rows[0]!.lines.join("\n"),/Plazo sin confirmar|espera esta lectura/u);
+ assert.doesNotMatch(after.groups[0].rows[1]!.lines.join("\n"),/Espera 1 lectura/u);
+ assert.equal(after.groups[1]!.rows.length,0,"succeeded no se incluye en Terminadas");
+ for(const width of [42,58]){
+  const page=createNocturnoInspectionPage(plan,{...options,rows:()=>12});
+  page.render(width);page.handleInput("\r");
+  const frame=page.render(width);
+  assert.match(frame.join("\n"),/1 tarea planificada espera esta lectura/u);
+  assert.match(frame.join("\n"),/Plazo sin confirmar/u);
+  assert.ok(frame.every(line=>visibleWidth(line)===width));
+ }
+});

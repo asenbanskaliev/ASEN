@@ -24,6 +24,11 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
  const known=!snapshot.activityUnavailable&&snapshot.todosObserved===true;
  const items=known?snapshot.todos.filter(row=>same(row.current,scope)):[];
  const owned=new Map(items.map(row=>[row.taskId,row]));
+ // Sólo una lectura ODD observada en marcha puede identificarse como espera.
+ // La ausencia de una arista no demuestra independencia semántica.
+ const activeRead=(row:typeof items[number]|undefined)=>row?.current.state==="running"&&
+  row.requestId?.startsWith("asen-plan:")===true&&
+  (row.plan?.role==="explorer"||row.plan?.role==="reviewer"||row.plan?.role==="verifier");
  const entries=items.map(row=>{
   const deps=row.dependsOn??[],state=row.current.state;
   const missing=deps.some(id=>!owned.has(id));
@@ -39,11 +44,12 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
  // El almacén registra prerrequisitos, no parentesco. Este índice inverso
  // sólo enlaza filas observadas de la misma sesión y proyecto.
  type Entry=typeof entries[number];
- const successors=new Map<string,{count:number;sample:Entry[]}>();
+ const successors=new Map<string,{count:number;waiting:number;sample:Entry[]}>();
  for(const entry of entries)for(const id of entry.deps){
   if(id===entry.row.taskId||!owned.has(id))continue;
-  const observed=successors.get(id)??{count:0,sample:[]};
+  const observed=successors.get(id)??{count:0,waiting:0,sample:[]};
   observed.count++;
+  if(entry.state==="planned")observed.waiting++;
   if(observed.sample.length<8)observed.sample.push(entry);
   successors.set(id,observed);
  }
@@ -59,8 +65,17 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
   const dependencySummary=state!=="planned"?"":(pending?" · dependencias pendientes":"")+(missing?" · estado parcial":"");
   const reason=state==="blocked"||state==="cancelled"?text(row.current.reason??"",360):"";
   const dependents=successors.get(row.taskId);
+  const waiting=dependents?.waiting??0;
+  const activeReads=state==="planned"?deps.filter(id=>id!==row.taskId&&activeRead(owned.get(id))).length:0;
+  const readerStatus=activeRead(row)?[
+   waiting===0?"Ninguna tarea planificada espera esta lectura.":
+    waiting===1?"1 tarea planificada espera esta lectura.":waiting+" tareas planificadas esperan esta lectura.",
+   // El corredor Pi renueva los límites por fase; no se publica un ETA integral.
+   "Plazo sin confirmar.",
+  ]:[];
   const lines=[
-   title,status+dependencySummary,
+   title,status+dependencySummary,...readerStatus,
+   ...(activeReads?[activeReads===1?"Espera 1 lectura en ejecución.":"Espera "+activeReads+" lecturas en ejecución."]:[]),
    ...(entry===next?["Sugerencia según el orden del plan; no concede permiso."]:[]),
    "",
    ...(reason?["Motivo registrado: "+reason,""]:state==="blocked"?["Motivo no registrado.",""]:[]),
