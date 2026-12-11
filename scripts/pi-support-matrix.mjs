@@ -152,6 +152,7 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
  if(slug==="nocturno-settings-page")assert.deepEqual(receipt.events,[
   "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
   "diagnostico-local-solo-lectura-raton-58-y-42",
+  "estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras",
   "datos-privados-no-salen-del-almacen",
   "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
  ]);
@@ -173,8 +174,9 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
    "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry",
    "/asen","/asen-mode status","/asen-language show","/asen-yolo status","/asen-usage telemetry preview",
    "/asen-stats --by-day","/asen-flow-metrics","/asen-worktrees","/asen-worktrees review","/asen-changes","/asen-agent-inspect agente-que-no-existe",
-   "/asen-agent-follow","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
+   "/asen-agent-follow diario-prueba","/asen-agent-follow diario-prueba","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
   ]);
+  assert.equal(receipt.diaryVisits,2);
   assert.equal(receipt.paletteDispatches,0);
   assert.equal(receipt.gitUnchanged,true);
   assert.equal(receipt.persistenceUnchanged,true);

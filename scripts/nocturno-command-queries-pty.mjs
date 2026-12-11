@@ -53,10 +53,14 @@ try{
  git("add","README.md");git("-c","user.name=ASEN Demo","-c","user.email=demo@example.invalid","commit","-qm","Proyecto de ejemplo");
  const head=git("rev-parse","HEAD");
  const storeUrl=pathToFileURL(join(asen,"src","runtime","lifecycle","todo-store.ts")).href;
+ const agentStoreUrl=pathToFileURL(join(asen,"src","runtime","agents","agent-store.ts")).href;
+ const agentJournalUrl=pathToFileURL(join(asen,"src","runtime","agents","agent-notification-journal.ts")).href;
  writeFileSync(probe,`import {existsSync,writeFileSync} from "node:fs";
 import {realpath} from "node:fs/promises";
 import {join} from "node:path";
 import {SessionTodoStore} from ${JSON.stringify(storeUrl)};
+import {PersistentAgentStore} from ${JSON.stringify(agentStoreUrl)};
+import {AgentNotificationJournal} from ${JSON.stringify(agentJournalUrl)};
 export default function(pi){
  let calls=0,unintended=0,timer;
  const deny=()=>{calls++;throw Error("La prueba de consultas no admite modelos");};
@@ -78,6 +82,14 @@ export default function(pi){
    const cancelled=await store.add("No incluir esta tarea cancelada",identity);
    await store.update(cancelled.taskId,identity,1,"cancelled");
    await store.add("No divulgar tarea de otra sesión",{...identity,sessionId:"sesion-ajena"});
+   const {store:agents}=await PersistentAgentStore.open(join(state,"agents.json"));
+   const id="diario-prueba",agent={id,role:"explorer",prompt:"fixture terminal, no ejecutar",repository:identity.projectId,isolationKey:identity.sessionId};
+   await agents.enqueue(agent,{kind:"user",id:"prueba"});
+   await agents.failed(id,"agente efímero ya finalizado");
+   const journal=new AgentNotificationJournal(join(state,"agent-notices.json"),()=>"2026-12-10T12:00:00.000Z");
+   const own=await journal.record({...identity,id,state:"failed"});
+   if(!await journal.claim(own.eventId,identity))throw Error("No se pudo preparar el aviso incierto");
+   await journal.record({...identity,id,sessionId:"sesion-ajena",state:"completed"});
    writeFileSync(${JSON.stringify(seeded)},"sembrado");
   }
  });
@@ -129,9 +141,10 @@ export default function(pi){
  await query("/asen-language show",['"language":','/asen-language show']);
  await query("/asen-yolo status",['"session": "normal"','"boundary": "Primary-only mode']);
  await query("/asen-usage telemetry preview",["Local-only telemetry preview (nothing sent):"]);
- const page=async(command,title,markers)=>{
+ const page=async(command,title,markers,excluded=[])=>{
   child.write(command+"\r");
   await wait(()=>frame.find(title)&&markers.every(value=>frame.find(value))&&!frame.find("› Mensaje"),"No abrió la página de "+command);
+  for(const label of excluded)assert.equal(frame.find(label),undefined,"Se mostró un aviso de otra sesión");
   child.write("\x1b");
   await wait(()=>!frame.find(title)&&frame.find("› Mensaje"),"La página no devolvió el editor: "+command);
   commands.push(command);
@@ -142,7 +155,12 @@ export default function(pi){
  await page("/asen-worktrees review","Carpetas Git aisladas",["Vista previa de revisión","Cómo preparar un lote"]);
  await query("/asen-changes",["Current Git state (read-only; separate from session attribution):","— 0 changed"]);
  await query("/asen-agent-inspect agente-que-no-existe",["ASEN agent does not belong to this Pi session/project."]);
- await query("/asen-agent-follow",["Usage: /asen-agent-follow <agent-id>. No agent selected."]);
+ for(let visit=0;visit<2;visit++){
+  await page("/asen-agent-follow diario-prueba","Agentes · Diario",[
+   "Últimos avisos","Estado del aviso: failed","Registro de entrega: attempted","En cola no significa recibido ni procesado.",
+  ],["completed","Registro de entrega: pending"]);
+  assert.deepEqual(snapshot(),before,"Reabrir un aviso incierto no cambia el diario ni relanza el trabajo");
+ }
  await query("/asen-job-inspect trabajo-que-no-existe",["ASEN job unavailable for this session/project."]);
  await query("/asen-research-probe",["Research probe is disabled by default;"]);
 
@@ -178,6 +196,6 @@ finally{
  }catch(error){exitCode=1;console.error("Falló la limpieza",error);}
 }
 if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,
- commands,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true}));
+ commands,diaryVisits:2,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true}));
 await Promise.race([Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve)))),delay(1000)]);
 process.exit(exitCode);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,writeFileSync} from "node:fs";
-import {rm} from "node:fs/promises";
+import {readdir,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -133,6 +133,46 @@ export default function(pi){
  await wait(()=>frame.find("› Mensaje")&&!frame.find("Ajustes · Apariencia"),"Esc no devolvió el editor");
  child.write("Vuelve el foco");await draft("Vuelve el foco");
  child.write("\x01");child.write("\x0b");await draft("");
+ const preferences=async()=>await Promise.all((await readdir(state,{withFileTypes:true}))
+  .filter(entry=>entry.isFile()).sort((a,b)=>a.name.localeCompare(b.name))
+  .map(entry=>[entry.name,readFileSync(join(state,entry.name),"utf8")]));
+ const beforeChoices=await preferences();
+ const enterSettings=async()=>{
+  child.write("/asen-customize\r");
+  await wait(()=>frame.find("Ajustes · Apariencia")&&!frame.find("› Mensaje"),"No se pudo reabrir Ajustes");
+ };
+ await enterSettings();
+ await wait(()=>frame.find("Estilo de respuesta"),"Ajustes no muestra Estilo de respuesta");
+ await click(frame.find("Estilo de respuesta"));
+ await wait(()=>frame.find("Sencillo · Lo esencial sin jerga")&&frame.find("Intro Revisar"),"La selección no explica el estilo antes de elegir");
+ await click(frame.find("Sencillo · Lo esencial sin jerga"));
+ await wait(()=>frame.find("Guardar cambio"),"El estilo no solicitó confirmación antes de guardar");
+ child.write("\x1b");await wait(()=>frame.find("Intro Revisar"),"No se canceló el cambio de estilo");
+ child.write("\x1b");await wait(()=>frame.find("Ajustes · Apariencia"),"El estilo no volvió a Ajustes");
+ await wait(()=>frame.find("Permisos de la sesión"),"Ajustes no muestra el acceso a Permisos");
+ await click(frame.find("Permisos de la sesión"));
+ await wait(()=>frame.find("Permisos · Sesión")&&frame.find("Actual: Normal"),"No abrió Permisos desde Ajustes");
+ const beforePermissionResize=frame.mark();
+ frame.resize(42,18);child.resize(42,18);
+ await wait(()=>frame.find("Super YOLO",beforePermissionResize)&&!frame.find("› Mensaje"),"No se adaptó Permisos a 42 columnas");
+ for(let i=0;i<2;i++){child.write("\x1b[B");await delay(90);}
+ child.write("\r");
+ await wait(()=>frame.find("Normal → YOLO")&&frame.find("› Cancelar")&&frame.find("Aplicar a esta sesión"),
+  "Permisos no mostró alcance y cancelación predeterminada");
+ child.write("\x1b");
+ // Esc en la confirmación puede volver al selector, nunca aplicar el cambio.
+ await wait(()=>!frame.find("Aplicar a esta sesión")&&(frame.find("Permisos · Sesión")||frame.find("› Mensaje")),"Esc no cerró la confirmación");
+ if(frame.find("Permisos · Sesión"))child.write("\x1b");
+ await wait(()=>frame.find("› Mensaje")&&!frame.find("Permisos · Sesión"),"Permisos no devolvió el editor");
+ frame.resize(58,26);child.resize(58,26);
+ child.write("/asen-mode status\r");
+ await wait(()=>frame.find('"session": "normal"')&&frame.find('"savedDefault": "normal"'),"Cancelar alteró los permisos");
+ child.write("borrador!$");await draft("borrador!$");
+ child.write("\x1b[D");child.write("?");await draft("borrador!?$");
+ child.write("\x01");child.write("\x0b");await draft("");
+ assert.deepEqual(await preferences(),beforeChoices);
+ assert.equal(readFileSync(settings,"utf8"),settingsBefore);
+ events.push("estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras");
  const history=join(state,"history.json");
  const entry={id:"propio",sessionId:"prueba",projectId:realpathSync.native(project),text:"PRIVADO-FIXTURE-NO-MOSTRAR",
   createdAt:"2026-12-10T12:00:00.000Z",redacted:true};

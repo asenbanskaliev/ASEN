@@ -239,11 +239,11 @@ test("El recibo de consultas exige recorrido completo y ninguna mutación o acti
   "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry",
   "/asen","/asen-mode status","/asen-language show","/asen-yolo status","/asen-usage telemetry preview",
   "/asen-stats --by-day","/asen-flow-metrics","/asen-worktrees","/asen-worktrees review","/asen-changes","/asen-agent-inspect agente-que-no-existe",
-  "/asen-agent-follow","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
+  "/asen-agent-follow diario-prueba","/asen-agent-follow diario-prueba","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
  ];
- const receipt={head:candidate,pi:version,platform,result:"PASS",commands,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true};
+ const receipt={head:candidate,pi:version,platform,result:"PASS",commands,diaryVisits:2,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true};
  assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
- for(const partial of [{commands:commands.slice(1)},{commands:[...commands.slice(0,-2),commands.at(-1),commands.at(-1)]},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
+ for(const partial of [{commands:commands.slice(1)},{commands:[...commands.slice(0,-2),commands.at(-1),commands.at(-1)]},{diaryVisits:1},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
   assert.throws(()=>bindPackagedPtyReceipt({...receipt,...partial},options));
  }
 });
@@ -273,12 +273,14 @@ test("El recibo de Ajustes exige el diagnóstico de sólo lectura con ratón y d
  const options={candidate,version,platform,artifactSha256,slug:"nocturno-settings-page"};
  const events=[
   "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
-  "diagnostico-local-solo-lectura-raton-58-y-42","datos-privados-no-salen-del-almacen",
+  "diagnostico-local-solo-lectura-raton-58-y-42",
+  "estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras","datos-privados-no-salen-del-almacen",
   "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
  ];
  const receipt={head:candidate,pi:version,platform,result:"PASS",modelCalls:0,events};
  assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
- assert.throws(()=>bindPackagedPtyReceipt({...receipt,events:events.filter((_,index)=>index!==2)},options));
+ for(let i=0;i<events.length;i++)
+  assert.throws(()=>bindPackagedPtyReceipt({...receipt,events:events.filter((_,index)=>index!==i)},options),events[i]);
 });
 
 test("fuzz reproducible: RPC de Pi sólo admite una respuesta completa de la petición activa",()=>{

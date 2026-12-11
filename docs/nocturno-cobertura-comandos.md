@@ -1,6 +1,12 @@
 # Nocturno: cobertura de los 39 comandos ASEN
 
-Fuente: src/runtime/ui/command-catalog.ts y tests/command-catalog.test.ts. Inventario del PR #201. No es un cierre de pruebas. 38 estándar + 1 de la extensión opcional de autoridad. Los tests referenciados son trazas del contrato, no resultados del comando ni garantía de un caso positivo. C = consulta real sin efecto; F = fixture efímero con sesión/proyecto/home propios y red apagada; A = confirmaciones simuladas con dobles, nunca elevación/autoridad/modelos/Writer real; K = sólo contrato o dependencia interceptada. Paths de pruebas abajo relativos a tests/.
+Fuente: src/runtime/ui/command-catalog.ts y tests/command-catalog.test.ts. Inventario del PR #201, **38 comandos estándar + 1 de la extensión opcional**. El inventario no demuestra que todos se ejecuten en Pi.
+
+- **Contrato:** K = unidad o dependencia interceptada; F = fixture efímero; A = confirmación con dobles, sin ejercer autoridad real. Las referencias de la tabla son el punto de partida, no recibos de Pi.
+- **Consulta de terminal:** C = operación consultiva; sólo tiene evidencia del paquete interactivo si figura en un recorrido con recibo.
+- **Recorrido con estado:** verifica una selección, cancelación, restauración del foco o lectura de datos concretos; el recibo diferencia esos efectos de la mera apertura. No acredita ejecución con modelos ni aceptación integral.
+
+Las rutas de pruebas de la tabla son relativas a tests/.
 
 | Pantalla y comando | Ensayo y oráculo | Prueba de partida / hueco |
 |---|---|---|
@@ -46,7 +52,7 @@ Fuente: src/runtime/ui/command-catalog.ts y tests/command-catalog.test.ts. Inven
 
 ## Recorridos de pantalla comprobados
 
-En el candidato `7265aab`, la [matriz exacta de Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48546015321) comprobó los recorridos de terminal que ejecuta su script. Las entradas públicas reutilizan estas páginas:
+La [última matriz verde anterior a esta ampliación](https://github.com/asenbanskaliev/ASEN/actions/runs/48744892479) corresponde a `27073a3d` en Linux, macOS y Windows. Para atribuir los recorridos añadidos a un candidato posterior, comprobar sus recibos en el SHA de su ejecución. Las entradas públicas reutilizan estas páginas:
 
 | Página en Pi 1.8 a pantalla completa | Entradas de consulta | Qué falta |
 |---|---|---|
@@ -57,7 +63,7 @@ En el candidato `7265aab`, la [matriz exacta de Pi 1.8.0](https://github.com/ase
 | Integraciones | `/asen-integrations` y Panel → Integraciones | La vista de inventario no verifica conectividad. |
 | Perfiles | `/asen-profiles` y Panel → Editar perfiles | Faltan los diálogos especializados y su prueba en todos los tamaños. |
 
-La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitrión Pi 1.8 exacto y exige salida visible para **26 invocaciones de 23 comandos públicos**:
+La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitrión Pi 1.8 exacto y exige salida visible para **27 invocaciones de 23 comandos públicos**:
 
 - Ayuda e inventario: `/asen-help asen-status`, `/asen-help zz-no-existe` y `/asen-commands asen-help`.
 - Diagnóstico y preferencias en consulta: `/asen-status`, `/asen-doctor`, `/asen-banner`, `/asen-presentation status` y `/asen-telemetry`.
@@ -66,7 +72,13 @@ La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitr
 - Estado sin cambios: `/asen`, `/asen-mode status`, `/asen-yolo status` y `/asen-language show`. Consultar el propio estado no activa un modo ni altera el valor guardado.
 - Datos y métricas observadas: `/asen-usage telemetry preview`, `/asen-stats --by-day` y `/asen-flow-metrics`. La vista previa no envía telemetría y los datos ausentes no se presentan como una factura.
 - Carpetas Git aisladas: `/asen-worktrees` y `/asen-worktrees review` abren la consulta y la vista previa sin preparar lotes. La matriz exige ambos recorridos y verifica que volver no escribe.
-- Límites de consulta: `/asen-changes` muestra Git limpio; `/asen-agent-inspect` y `/asen-job-inspect` rechazan un ID inexistente; `/asen-agent-follow` sin agente muestra uso; `/asen-research-probe` sin URL muestra que no se ejecutó. No se prueba una petición externa.
+- Límites de consulta: `/asen-changes` muestra Git limpio; `/asen-agent-inspect` y `/asen-job-inspect` rechazan un ID inexistente; `/asen-research-probe` sin URL muestra que no se ejecutó. No se prueba una petición externa.
+
+### Recorridos con estado, no sólo apertura
+
+- **Ajustes → Estilo de respuesta:** la explicación «Lo esencial sin jerga» se ve junto a «Sencillo» antes de elegir. Se llega a confirmación y se cancela sin guardar.
+- **Ajustes → Permisos (42 columnas):** la vista distingue el alcance de sesión y marca Cancelar por defecto. Esc no aplica YOLO ni cambia el permiso predeterminado; se verifica que vuelve el editor, que acepta texto en la posición del cursor y que las preferencias conservan sus bytes.
+- **Diario:** se abre, cierra y vuelve a abrir un aviso de transporte incierto de un agente terminal sembrado. No debe mostrar el aviso de otra sesión ni cambiar el diario. No es una prueba de salida del agente, entrega del aviso ni reinicio del proceso.
 
 El oráculo usa Git y diarios efímeros y verifica bytes persistidos y estado Git intactos, cero ejecuciones del centinela y cero solicitudes de modelo. No prueba otros argumentos mutantes, diálogos especializados, consentimientos reales, ni los comandos ajenos a esta lista y a las páginas de la tabla. El resto de entradas sigue en la tabla superior como contrato o caso programado, no como prueba de Pi interactivo completada. Una página puede servir a más de un comando; una confirmación mutante no se elimina por abrir una ficha de consulta.
 
