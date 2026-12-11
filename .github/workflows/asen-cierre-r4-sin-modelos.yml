@@ -30,7 +30,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
       - name: Verificar el proveedor sintético local
-        run: node --test tests/r4-loopback-provider.test.mjs tests/r4-ci-receipt.test.mjs tests/r4-writer-gateway.test.mjs
+        run: >-
+          node --test tests/r4-loopback-provider.test.mjs tests/r4-ci-receipt.test.mjs
+          tests/r4-writer-gateway.test.mjs tests/r4-nvidia-request.test.mjs tests/r4-nvidia-response.test.mjs
       - name: Ejecutar Pi con alternativa sintética y sin secretos
         run: |
           umask 077
