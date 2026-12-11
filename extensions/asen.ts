@@ -108,6 +108,7 @@ import {ASEN_PANEL_SECTIONS,renderAsenPanel,renderAsenPanelSection,renderAsenSta
 import {createNativeWorkPanel,isWorkPageSection,type WorkPageSection} from "../src/runtime/ui/native-work-panel.js";
 import {createNativeCommandPalette} from "../src/runtime/ui/native-command-palette.js";
 import {installNocturnoChatAuthor} from "../src/runtime/ui/nocturno-chat-author.js";
+import {installNocturnoAssistantTables} from "../src/runtime/ui/nocturno-assistant-tables.js";
 import {installNocturnoComposer} from "../src/runtime/ui/nocturno-composer.js";
 import {ASEN_NOCTURNO,applyAsenNocturnoDefault,prepareAsenNocturnoRebindRepair} from "../src/runtime/ui/nocturno-theme.js";
 import {NOCTURNO_WELCOME_WIDGET,canShowNocturnoWelcome,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
@@ -4267,7 +4268,9 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
  return (pi:ExtensionAPI):void=>{
  validatePiHost(pi,VERSION);
  if(activatedPiHosts.has(pi))return;
- installNocturnoChatAuthor(pi);
+ let transcriptTheme:(()=>string|undefined)|undefined;
+ if(VERSION==="1.8.0")installNocturnoAssistantTables(pi,()=>transcriptTheme?.());
+ else installNocturnoChatAuthor(pi);
  // CTX-6: fijar la variante al cargar este host, incluso si su primera sesión se retrasa.
  const contextGuidanceVariant=(dependencies.contextGuidanceVariant??process.env.ASEN_CONTEXT_GUIDANCE_VARIANT)==="nueva"?"nueva":"anterior";
  const backgroundExecutor:BackgroundJobExecutor=(command,cwd,options)=>{
@@ -4312,6 +4315,7 @@ export function createPiExtension(dependencies:AsenExtensionDependencies={}){
  const toolNames=[...ALL_INTERACTION_TOOL_NAMES,ASEN_CODEGRAPH_TOOL_NAME,ASEN_PLAN_REQUEST_TOOL,...ASEN_SESSION_TOOL_NAMES,...((dependencies.enableAgentRuntime===false&&!dependencies.agentRuntimeFactory)||(dependencies.enableTodoRuntime===false&&!dependencies.todoStoreFactory)?[]:["asen_plan_resume_batch"]),...(dependencies.enableAgentRuntime===false?[]:ASEN_AGENT_TOOL_NAMES),...(dependencies.enableTodoRuntime===false?[]:ASEN_TODO_TOOL_NAMES),...(dependencies.enableMemoryRuntime===false&&!dependencies.memoryStoreFactory?[]:ASEN_MEMORY_TOOL_NAMES)];
  let attempted=false,registrationsReady=false,generation=0,sessionStart:((context:CommandContext,event?:{reason?:unknown})=>Promise<void>)|undefined;
  pi.on("session_start",async(event,ctx)=>{
+  transcriptTheme=()=>ctx.hasUI?ctx.ui.theme?.name:undefined;
   delegationTurn.nextTurn();
   autoPermission.revoke();
   if(attempted){if(registrationsReady){validatePiExecutionContext(ctx);await sessionStart?.(ctx,event);}return;}

@@ -60,7 +60,12 @@ for(const scenario of [
   writeFileSync(settings,JSON.stringify(preference)+"\n");
   const seed=SessionManager.create(project,join(root,"sessions"));
   const userText="Conversación de ejemplo.\n\n- Primera línea: café.\n- Segunda línea: revisión.";
-  const resultText="Resultado de la revisión.\n\nNo se han modificado archivos.";
+  const resultText=[
+   "**Resultado de la revisión.**","",
+   "| Acción | Estado | Pruebas | Motivo |","|---|---|---:|---|",
+   "| Instalación Windows | Bloqueada | — | Falta una verificación de la ruta anterior |",
+   "","No se han modificado archivos.",
+  ].join("\n");
   const now=Date.now();
   const usage={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,
    cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
@@ -124,7 +129,8 @@ export default function(pi){
    assert.equal(row.composer,scenario.expected==="ASEN-Nocturno",`Editor inesperado tras ${reason}`);
    if(scenario.expected==="ASEN-Nocturno")assert.ok(row.accent.includes(accentAnsi),row.accent);
   };
-  await wait(()=>rows().some(row=>row.phase==="inicio"&&row.reason==="startup"),"No inició Pi");
+  try{await wait(()=>rows().some(row=>row.phase==="inicio"&&row.reason==="startup"),"No inició Pi");}
+  catch(error){console.error("Pantalla del anfitrión al arrancar:",strip(screen).slice(-1800));throw error;}
   await delay(350);
   await visible("startup");
   child.write("/new\r");
@@ -155,9 +161,24 @@ export default function(pi){
    assert.ok(!visibleRows.some(line=>line.trim()==="ASEN"),"La respuesta no necesita etiqueta de autor");
   };
   await checkChat();
+  assert.ok(frame.find("┌")&&frame.find("Instalación Windows"),"En ancho se conserva la tabla nativa");
   const beforeNarrowChat=frame.mark();
-  frame.resize(58,26);child.resize(58,26);
+  // El tema externo mantiene una rejilla más alta; reservar filas para ver también el mensaje humano.
+  const narrowRows=scenario.expected==="ASEN-Nocturno"?26:34;
+  frame.resize(58,narrowRows);child.resize(58,narrowRows);
   await checkChat(beforeNarrowChat);
+  if(scenario.expected==="ASEN-Nocturno"){
+   await wait(()=>frame.find("Acción: Instalación Windows")&&frame.find("Estado: Bloqueada")&&frame.find("Pruebas: —"),
+    "No se adaptó la tabla a la ficha estrecha");
+   const short=frame.mark();frame.resize(42,26);child.resize(42,26);
+   await wait(()=>frame.find("Acción: Instalación Windows",short)&&frame.find("ruta anterior"),
+    "La ficha de 42 columnas no conservó la acción y su motivo");
+   const again=frame.mark();frame.resize(130,30);child.resize(130,30);
+   await wait(()=>frame.find("┌",again)&&frame.find("Instalación Windows")&&!frame.find("Acción: Instalación Windows"),
+    "Al ampliar no volvió la tabla nativa");
+   frame.resize(58,26);child.resize(58,26);
+  }else assert.ok(!frame.find("Acción: Instalación Windows"),"El tema explícito conserva la tabla");
+
   child.write("\x1b[200~Borrador café 👩‍💻\nSegunda A B\x1b[201~");
   await wait(()=>strip(screen).includes("Segunda A B"),"No se dibujó el borrador multilínea");
   child.write("\x1b[D%");
@@ -238,9 +259,9 @@ export default function(pi){
   receipts.push({scen:scenario.name,head,pi:"1.8.0",tui:"fullscreen",
    observed:rows().filter(row=>row.phase==="visible").map(({reason,theme})=>[reason,theme]),
    draftWithUnicodeAndCursor:true,userAuthorLabelOnly:true,historyUnchanged:true,composerObserved:scenario.expected==="ASEN-Nocturno",
-   ...(scenario.name==="implícito"?{integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true,welcomeHeightReflows:true,planAndActivityFullscreen:true}:{}),modelCalls:0,result:"PASS"});
+   ...(scenario.name==="implícito"?{assistantTableAdaptsToWidth:true,integrationCoverAt58AndProfileDetailAt105:true,noChatBehindIntegrationPage:true,reviewFullscreenAndFocusRestored:true,welcomeHeightReflows:true,planAndActivityFullscreen:true}:{}),modelCalls:0,result:"PASS"});
  }catch(error){
-  exitCode=1;console.error(strip(screen).split("\n").at(-1)?.slice(-500));console.error(error);
+  exitCode=1;console.error(frame.lines().join("\n"));console.error(error);
  }finally{
   if(child&&!exit)stopOwnedChild();
   try{
