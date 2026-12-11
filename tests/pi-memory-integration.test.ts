@@ -238,3 +238,31 @@ test("Al finalizar sin notas vigentes, Pi cierra la sesión sin publicar un resu
   assert.equal(store.exportProject(foreign.projectId).sessions?.[0]?.status,"live");
  }finally{store.close();}
 });
+
+test("Pi rechaza el duplicado de otra sesión con tema distinto sin perder procedencia",()=>{
+ const store=new SqliteMemoryStore(":memory:");
+ try{
+  const owner=createPiMemoryBinding(store,"proyecto-prueba","pi-propietaria");
+  const other=createPiMemoryBinding(store,"proyecto-prueba","pi-secundaria");
+  const note={kind:"decision" as const,title:"Nota de prueba",content:"Texto sintético que comprueba la deduplicación del proyecto.",topic:"tema-uno"};
+  const first=saveProjectMemory(owner,note);
+  assert.equal(first.created,true);
+  assert.throws(()=>saveProjectMemory(other,{...note,topic:"tema-dos"}),/nota equivalente/);
+  assert.deepEqual(saveProjectMemory(other,note),{id:first.id,created:false,title:note.title});
+  assert.equal(other.saved.length,0);
+  const own=saveProjectMemory(other,{kind:"decision",title:"Regla independiente",topic:"tema-tres",content:"MARCA-SECUNDARIA: decisión nueva guardada por esta sesión."});
+  assert.equal(own.created,true);
+  assert.notEqual(own.id,first.id);
+  finishPiMemorySession(other);finishPiMemorySession(owner);
+  const ownerSummary=store.getSessionSummary(owner.projectId,owner.memorySessionId);
+  const otherSummary=store.getSessionSummary(other.projectId,other.memorySessionId);
+  assert.ok(ownerSummary);
+  assert.ok(otherSummary);
+  assert.match(ownerSummary.content,/Nota de prueba/u);
+  assert.doesNotMatch(ownerSummary.content,/Regla independiente/u);
+  assert.match(otherSummary.content,/Regla independiente/u);
+  assert.doesNotMatch(otherSummary.content,/Nota de prueba/u);
+  assert.equal(store.get(first.id)?.sessionId,owner.memorySessionId);
+  assert.equal(store.get(own.id)?.sessionId,other.memorySessionId);
+ }finally{store.close();}
+});

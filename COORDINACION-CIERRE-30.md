@@ -81,3 +81,17 @@ La comparación externa de esta tanda está en el [estudio de compatibilidad y a
 | Instalación Windows | [Paquete T09](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958249/job/150226580919) pasó instalación firmada, actualización y vuelta atrás, copia SQLite, recuperación y desinstalación. El [shard Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958678/job/150226864686) ejecutó los casos de actualización, instalación y exclusión mutua observados; el alias físico 8.3 quedó omitido por el entorno. | El trabajo dedicado G08 se omitió; no repetir los casos cubiertos sólo para cambiar el nombre del trabajo. El alias 8.3 necesita un entorno que lo exponga. |
 
 El intento previo `7115a53` quedó rojo por la instalación del entorno (versiones transitivas distintas de las fijadas); no llegó a ejecutar R4. La corrección reutilizó las versiones fijadas del repositorio. Estos resultados no se trasladan a otro SHA. Sin fusión ni aceptación integral: `globalFull:false`.
+
+### Memoria Pi: deduplicación y resumen de sesión
+
+El reporte de revisión señalaba que una nota duplicada podía incorporar al resumen de una sesión el identificador de otra. El productor actual usa escritura curada: con tema distinto rechaza el duplicado; con el mismo tema devuelve el identificador existente con `created:false`, sin incorporarlo a las notas guardadas de la segunda sesión. La regresión reproduce ambos casos y comprueba que una nota nueva de la segunda sesión sí entra en su resumen, sin mezclar notas ni perder procedencia. Es una prueba local con SQLite, no una revisión humana ni un cambio de almacenamiento.
+
+### Controles del corte `3dac2c3c` (evidencia histórica del PR #201)
+
+- [Paquete Windows T09](https://github.com/asenbanskaliev/ASEN/actions/runs/48858303780/job/150241998701): instalación firmada, actualización HTTPS y vuelta atrás, copia de SQLite con WAL activo, restauración, recuperación y desinstalación. El ensayo compara byte a byte los archivos sintéticos de datos, configuración y base SQLite antes y después de la vista previa y de la desinstalación parcial y completa. El trabajo G08 dedicado se omitió; no cubre el alias físico 8.3.
+- Pi [1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48858303900/job/150246279967) y [1.6.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48858303747/job/150248509697): 12/12 celdas del anfitrión por versión, sin proveedores. Los dos informes dejan el objetivo 18 listo para auditoría independiente, no aceptado, y los objetivos 16 y 17 bloqueados.
+- [R4 simulado](https://github.com/asenbanskaliev/ASEN/actions/runs/48858303756): 47 comprobaciones y una escritura nativa correlacionada en Pi 1.8.0. No acredita NVIDIA real. No se repiten estos ensayos sólo para renombrar controles ni se da por terminada la aceptación: `globalFull:false`.
+
+### R3: conservar el ensayo inicial y separar la nueva revisión
+
+El [recibo histórico R22](https://github.com/asenbanskaliev/ASEN/commit/6e8f9788ec043bae4aa088678f8fe4c1cd67138b) registra un desacuerdo de dos jueces en el candidato original, una autorización de evidencia consumida una sola vez y `manual-triage-required`. No hubo corrector, escritura ni aceptación. No se repite esa primera ronda ni se traslada su veredicto al candidato actual. Para acreditar el ciclo completo, son necesarios el hallazgo original con linaje comprobado, el plan y consentimiento Writer vigentes de la corrección, y dos juicios nuevos e independientes sobre el árbol resultante.
