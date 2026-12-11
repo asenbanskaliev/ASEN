@@ -42,10 +42,4 @@ Corte técnico local: 161 pruebas focales, tipado, pin de autoridad, ciclos y re
 
 La simulación E3 sobre el árbol base observó dos fallos y dos aprobaciones después de una corrección simulada, sin un Writer de modelo. El [E3 histórico](https://github.com/asenbanskaliev/ASEN/actions/runs/45491178357/job/138789597796) sí probó dos modelos y una escritura en un caso controlado e informó coste no verificado; no se atribuye al candidato ni convierte una autorización de fixture en autorización real. Quedan el linaje por hallazgo en la ruta Todo, la pasarela R4 real y la admisión de la cuenta gratuita exacta, y los ensayos R5/R6 (60 ejecuciones comparativas como máximo y 12 celdas con modelo) y E4/F. Precios, máximos de solicitudes y tokens no acreditados quedan como desconocidos. `globalFull:false`.
 
-## Contraste con Gentle Shell 5.3.0
-
-Referencia fija: [notas de la versión y procedencia](https://github.com/Gentleman-Programming/gentle-shell/releases/tag/v5.3.0), commit `60adce7084e6226b548570e258f5ed75db3668f6`. ASEN adopta distribución como paquete versionado de Pi y prueba el recorrido con registro npm local y tarball exacto. No añade postinstalación, sincronizador ni permisos para publicar. La primera publicación queda separada de GitHub Releases y requiere un nombre y una cuenta npm verificados, revisión del contenido público y un candidato aprobado.
-
-- Cancelación: distinguir la petición de parar del cierre observado del ejecutor. Un trabajo conserva su cupo mientras el ejecutor no confirme el fin; un estado histórico no acredita cierre ni ausencia de descendientes.
-- Sesiones: se añadieron regresiones del inventario acotado y de rechazo ante corrupción; no se amplió la cota ni se permite saltarse la comprobación consultando por ID. Linux comprobó 69/151/256 registros, no se proclama un resultado nativo en Windows.
-- No se migra una preferencia explícita de segundo plano, no se relajan los permisos Auto, no se lanzan servidores desde el verificador y no se importan componentes de Desktop/Tower. El arreglo de `nan/*` no corresponde a un proveedor de ASEN. El chat conserva el formateador de herramientas nativo de Pi.
+La comparación externa de esta tanda está en el [estudio de compatibilidad y adaptación](docs/estudio-comparativo-y-propuesta-optima-sistemica.md).
