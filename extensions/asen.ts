@@ -141,6 +141,7 @@ import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspectio
 import {projectNocturnoData,type NocturnoDataTab} from "../src/runtime/ui/nocturno-data-page.js";
 import {observeNocturnoData} from "../src/runtime/ui/nocturno-data-observation.js";
 import {createNocturnoSettingsPage,isNocturnoSettingChoice,type NocturnoSettingsFacts} from "../src/runtime/ui/nocturno-settings-page.js";
+import {createNocturnoPermissionsPage} from "../src/runtime/ui/nocturno-permissions-page.js";
 import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/nocturno-plan-activity.js";
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
@@ -1828,6 +1829,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    };
    await scoped();
    const status=permissionStatus(ctx);
+   if(canOpenNocturnoSettings(ctx)){
+    const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+    const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoPermissionsPage({
+     active:status.session,saved:status.savedDefault,malformedDefault:status.malformedDefault,auto:status.autoReviewerAvailable,
+     theme,keys,rows:()=>tui.terminal.rows,
+     current:()=>{try{guard();return !ctx.signal?.aborted&&permissionSession.mode(ctx)===status.session;}catch{return false;}},
+     redraw:()=>tui.requestRender(),complete,
+    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+    if(selected===undefined||ctx.signal?.aborted)return {cancelled:true};
+    await scoped();
+    if(permissionSession.mode(ctx)!==status.session)return {cancelled:true};
+    if(!isAsenPermissionMode(selected))throw Error("ASEN: opción de permisos no reconocida");
+    if(selected===status.session)return permissionStatus(ctx);
+    return applyPermissionMode(selected,ctx);
+   }
    const rows=[
     ["normal","Normal · Confirma acciones protegidas","Pide confirmación para las acciones protegidas."],
     ["auto",status.autoReviewerAvailable?"Auto · Revisión independiente":"Auto · No disponible sin revisor","Un revisor independiente evalúa cada caso permitido y puede hacer llamadas adicionales a modelos."],

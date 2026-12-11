@@ -74,15 +74,19 @@ export default function(pi){
  writeFileSync(join(destination,"agentes.ansi"),stream,{mode:0o600});
  child.write("\x1b");await wait(()=>has("› Mensaje")&&!has("SELECCIONADO"),"Agentes no devolvió el editor");
  child.write("/asen-mode menu\r");
- await wait(()=>has("Permisos de esta sesión · actual: NORMAL","Super YOLO","Auto ·"),"No abrió el menú de permisos");
+ await wait(()=>has("Permisos · Sesión","Actual: Normal","Super YOLO","Auto ·")&&!has("› Mensaje"),"No abrió Permisos a pantalla completa");
  writeFileSync(join(destination,"permisos.ansi"),stream,{mode:0o600});
+ const resized=frame.mark();
+ frame.resize(42,18);child.resize(42,18);
+ await wait(()=>frame.find("Super YOLO",resized)&&!has("› Mensaje"),"No ajustó Permisos a 42 columnas");
  child.write("\x1b[B");await delay(90);child.write("\x1b[B");await delay(90);child.write("\r");
- await wait(()=>has("Cambiar sólo esta sesión"),"La selección no pidió confirmación");
- child.write("\x1b");await wait(()=>has("› Mensaje")&&!has("Cambiar sólo esta sesión"),"No regresó al editor al cancelar");
- child.write("/asen-mode menu\r");await wait(()=>has("Permisos de esta sesión · actual: NORMAL"),"Cancelar alteró el modo de sesión");
- child.write("\x1b");await wait(()=>has("› Mensaje")&&!has("Permisos de esta sesión"),"Esc no cerró el menú");
+ await wait(()=>has("Normal → YOLO","Cambiar sólo esta sesión","› Cancelar","Aplicar a esta sesión")&&!has("› Mensaje"),"La selección no pidió confirmación aparte");
+ writeFileSync(join(destination,"permisos-confirmar-42x18.ansi"),stream,{mode:0o600});
+ child.write("\r");await wait(()=>has("› Mensaje")&&!has("Cambiar sólo esta sesión"),"La confirmación predeterminada no canceló");
+ child.write("/asen-yolo menu\r");await wait(()=>has("Actual: Normal"),"Cancelar alteró el modo de sesión");
+ child.write("\x1b");await wait(()=>has("› Mensaje")&&!has("Permisos · Sesión"),"Esc no cerró Permisos");
  await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill},shutdownFile:stop});
  assert.equal(readFileSync(receipt,"utf8"),"0");
  console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,modelCalls:0,
-  agentsSplit:true,permissionCancelPreservesNormal:true,captures:["agentes.ansi","permisos.ansi"]}));
+  agentsSplit:true,permissionCancelPreservesNormal:true,captures:["agentes.ansi","permisos.ansi","permisos-confirmar-42x18.ansi"]}));
 }finally{kill();await rm(lab,{recursive:true,force:true,maxRetries:4,retryDelay:120});}
