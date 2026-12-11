@@ -2,24 +2,27 @@ import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
 
 export const NOCTURNO_WELCOME_WIDGET="asen:nocturno-welcome";
 
-// Marca propia en cinco píxeles de alto; los medios bloques la reducen a tres filas.
+// Letras propias de seis medias filas, con una inclinación suave. Un terminal
+// estrecho conserva ambos nombres sin dibujar ni recortar el logotipo.
 const wordmarkPixels=[
- ["01110","10001","11111","10001","10001"],
- ["11111","10000","11111","00001","11111"],
- ["11111","10000","11110","10000","11111"],
- ["10001","11001","10101","10011","10001"],
+ [".###.","#...#","#...#","#####","#...#","#...#"],
+ [".####","#....","#....",".###.","....#","####."],
+ ["#####","#....","#....","####.","#....","#####"],
+ ["#...#","##..#","#.#.#","#..##","#...#","#...#"],
 ] as const;
 const pixel=" ▄▀█";
-const wordmark=Array.from({length:3},(_,row)=>wordmarkPixels.map(letter=>
- Array.from({length:5},(_,col)=>pixel[2*Number(letter[row*2]?.[col]??0)+Number(letter[row*2+1]?.[col]??0)]).join("")
-).join("  ").trimEnd());
-const startupMark="ASEN · Nocturno";
+const bitmap=Array.from({length:6},(_,row)=>((row<3?" ":"")+wordmarkPixels.map(letter=>letter[row]).join("  ")).padEnd(27));
+const wordmark=Array.from({length:3},(_,row)=>Array.from({length:27},(_,col)=>
+ pixel[2*Number(bitmap[row*2]?.[col]==="#")+Number(bitmap[row*2+1]?.[col]==="#")]
+).join("").trimEnd());
+const startupMark="PI Shell";
+const compactMark="ASEN · PI Shell";
 export function renderNocturnoMark(columns:number,maxRows:number):readonly string[]{
  if(!Number.isSafeInteger(columns)||columns<24||columns>1000||
     !Number.isSafeInteger(maxRows)||maxRows<1)return [];
  return columns>=52&&maxRows>=3
-  ?wordmark.map((line,index)=>index===1?line+"   "+startupMark:line)
-  :[startupMark];
+  ?wordmark.map((line,index)=>index===1?line.padEnd(29)+startupMark:line)
+  :[compactMark];
 }
 
 export interface NocturnoWelcomeSession{

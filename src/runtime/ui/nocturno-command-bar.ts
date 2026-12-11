@@ -235,8 +235,8 @@ export function layoutNocturnoEditorialBar(facts:NocturnoEditorialFacts,columns:
  const status=cell((facts.activity==="approval"?"! ":facts.activity==="ready"||compact?"":"◐ ")+activity,
   facts.activity==="approval"?"warning":facts.activity==="ready"?"muted":"accent");
  const panel=facts.panelAvailable?cell(compact?" Panel ":" Panel › ","accent","panel"):undefined;
- const profiles=facts.profilesAvailable?facts.profileBusy?cell("Conductor","muted"):
-  cell(compact?" Conductor ":" Conductor ▾ ","accent","profiles",true):undefined;
+ const profiles=facts.profilesAvailable?facts.profileBusy?cell("Orquestador","muted"):
+  cell(compact?" Orquestador ":" Orquestador ▾ ","accent","profiles",true):undefined;
  const activeAlerts:EditorialCell[]=[];
  if(dangerous)activeAlerts.push(cell("! "+facts.permission!.toUpperCase(),"error",undefined,true));
  if(facts.activity==="approval")activeAlerts.push(status);
@@ -260,7 +260,7 @@ export function layoutNocturnoEditorialBar(facts:NocturnoEditorialFacts,columns:
  const right:EditorialCell[]=[...(pressure?activeAlerts:[status])];
  if(!compact&&!contextAlert&&percent!=="?")right.push(cell(percent+" ctx","muted"));
  if(panel)right.push(panel);
- const gap=2;
+ const gap=compact&&width<=46?1:2;
  const size=()=>[left,middle,right].filter(g=>g.length).reduce((n,g,i)=>n+(i?gap:0)+span(groupOf(...g)),0);
  // Primero pierde sitio el contexto rutinario, luego rama/modelo y adornos;
  // ningún aviso pasa a indicar «Listo» al estrechar la terminal.

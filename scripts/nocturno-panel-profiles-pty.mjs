@@ -199,7 +199,7 @@ try{
   await click(integrationLink.x+3,integrationLink.y);
   await wait(()=>frame.find("Integraciones")?.y===1&&frame.find("Intro Abrir")&&!frame.find("borrador-ASEN234$"),
    "La portada no ocultó el borrador del chat");
-  assert.ok(!frame.find("› Mensaje")&&!frame.find("ASEN · Nocturno"),"No pueden verse editor ni logo detrás");
+  assert.ok(!frame.find("› Mensaje")&&!frame.find("PI Shell"),"No pueden verse editor ni logo detrás");
   const tools=frame.find("Herramientas");assert.ok(tools);
   await click(tools.x+2,tools.y);
   await wait(()=>frame.find("Integraciones / Herramientas"),"La opción de ratón no abrió Herramientas");

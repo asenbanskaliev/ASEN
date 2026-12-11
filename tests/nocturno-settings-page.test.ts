@@ -150,3 +150,16 @@ test("Preferencias de comunicación y presentación sólo guardan tras confirmar
  assert.match(draw().join("\n"),/Presentación: Completa/u);
  click("Atajos de teclado");assert.equal(opened,1);
 });
+
+test("Ajustes sólo abre Permisos con selección explícita sin llamar a guardar",()=>{
+ let opened=0;
+ const panel=createNocturnoSettingsPage({...visual,facts,rows:()=>24,current:()=>true,close(){},
+  openPermissions:()=>opened++,async save(){return assert.fail("abrir permisos no modifica una preferencia");}});
+ const y=panel.render(105).findIndex(row=>row.includes("Permisos de la sesión"));
+ assert.ok(y>=0);
+ const point={x:4,y,screenX:4,screenY:y,height:24,width:105,button:"left",shift:false,alt:false,ctrl:false} as const;
+ panel.handleMouse({...point,type:"press"});
+ assert.equal(opened,0);
+ panel.handleMouse({...point,type:"click"});
+ assert.equal(opened,1);
+});

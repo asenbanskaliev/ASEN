@@ -2202,6 +2202,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     redraw:()=>tui.requestRender(),close:()=>complete(undefined),
     diagnose:async()=>{guard();const {checks}=await readAsenDoctor(ctx);guard();return checks;},
     openKeymaps:()=>complete("keymaps"),
+    ...(typeof ctx.ui.select==="function"&&typeof ctx.ui.confirm==="function"?{openPermissions:()=>complete("permissions")} as const:{}),
     save:async(setting,value)=>{
      guard();
      if(!isNocturnoSettingChoice(setting,value))throw Error("Preferencia no reconocida");
@@ -2227,6 +2228,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const result=await customize("keymaps",ctx,guard);
     guard();
     return typeof result==="object"&&result!==null&&"cancelled" in result&&result.cancelled===true?noTranscript:result;
+   }
+   if(selection==="permissions"){
+    guard();
+    const result=await openSessionPermissionMenu(ctx);
+    guard();
+    return "cancelled" in result&&result.cancelled===true?noTranscript:result;
    }
    return noTranscript;
   };

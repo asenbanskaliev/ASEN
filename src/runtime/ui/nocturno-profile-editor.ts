@@ -1,17 +1,23 @@
 import {paintNocturnoPageChrome} from "./nocturno-full-page.js";
-import {visibleWidth} from "@earendil-works/pi-tui";
+import {parseColor,visibleWidth} from "@earendil-works/pi-tui";
 import type {KeybindingsManager,TuiMouseEvent,TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import type {RuntimeProfile,Thinking} from "../lifecycle/profiles.js";
 import {sanitizeTerminalText,truncateForTerminal} from "../responsive-layout.js";
 
+// Superficies locales de la ficha: no alteran la paleta del chat ni del resto de Pi.
+const profileSurfaces={
+ editableHeader:parseColor("#263245"),editableBody:parseColor("#222C3D"),
+ sessionHeader:parseColor("#242F3E"),sessionBody:parseColor("#1A2230"),
+} as const;
+type ProfileSurface=keyof typeof profileSurfaces;
 const roleNames:Readonly<Record<string,string>>={orchestrator:"Orquestador",explorer:"Explorador",worker:"Writer",reviewer:"Revisor",verifier:"Verificador"};
 
 export interface ProfileCatalogEntry {value:string;efforts:readonly Thinking[]}
 export interface ProfileEditorOptions {
  scope:string;profile:RuntimeProfile;roles:readonly string[];catalog:readonly ProfileCatalogEntry[];
  effective:ReadonlyMap<string,string>;orchestratorModel?:string;sessionProfile?:string;defaultProfile?:string;availableRows:()=>number;pointer:boolean;
- theme:Pick<Theme,"fg"|"bg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
+ theme:Pick<Theme,"fg"|"bg"|"bold">&Partial<Pick<Theme,"style">>;keys:Pick<KeybindingsManager,"matches">;
  current:()=>boolean;render:()=>void;complete:(value:RuntimeProfile|undefined)=>void;
 }
 
@@ -101,8 +107,10 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   hits=[];shownActions=new Set();
   const width=Math.max(1,Math.floor(columns));
   const height=Math.max(1,Math.floor(options.availableRows()));
-  const paint=(text:string,tone:"accent"|"text"|"muted"|"warning"|"borderMuted"="text",strong=false,selected=false,span=width)=>{
+  const paint=(text:string,tone:"accent"|"text"|"muted"|"warning"|"borderMuted"="text",strong=false,selected=false,span=width,surface?:ProfileSurface)=>{
    const fit=truncateForTerminal(text,span),padding=" ".repeat(Math.max(0,span-visibleWidth(fit)));
+   if(surface&&!selected&&typeof theme.style==="function")
+    return theme.style(fit+padding,{fg:tone,bg:profileSurfaces[surface],bold:strong});
    return theme.bg(selected?"selectedBg":"customMessageBg",theme.fg(tone,strong?theme.bold(fit):fit)+padding);
   };
   if(!options.current())return [paint("Perfiles · contexto cambiado","warning")];
@@ -146,8 +154,10 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   if(roomy)result.push(separator);
   const left=wide?Math.floor(width*.49):width;
   const right=width-left-3;
+  const gutter=paint(" │ ","borderMuted",false,false,3);
   const caption=(leftText:string,rightText:string,strong=false)=>
-   paint(leftText,strong?"accent":"muted",strong,false,left)+paint(" │ ","borderMuted",false,false,3)+paint(rightText,strong?"accent":"muted",strong,false,right);
+   paint(leftText,strong?"accent":"muted",strong,false,left,strong?"editableHeader":"editableBody")+gutter+
+   paint(rightText,strong?"accent":"muted",strong,false,right,strong?"sessionHeader":"sessionBody");
   if(wide)result.push(caption("  PERFIL GUARDADO  ·  "+location," SESIÓN ACTUAL  ·  SOLO LECTURA",true));
   else{
    result.push(paint(" "+location,"accent",true));
@@ -164,9 +174,9 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
    const selectOrchestrator=(action:"modelo"|"esfuerzo")=>{editOrchestrator=true;focus=action==="modelo"?1:2;activate(action);};
    hits.push({y,from:0,to:modelSpan,select:()=>selectOrchestrator("modelo")});
    hits.push({y,from:modelSpan,to:left,select:()=>selectOrchestrator("esfuerzo")});
-   result.push(paint("  "+(editOrchestrator?"› ":"  ")+"Orquestador · "+configuredModel,editOrchestrator?"accent":"text",false,editOrchestrator,modelSpan)+
-    paint("Esfuerzo: "+(choice?.thinking??"Sin fijar"),"muted",false,false,20)+paint(" │ ","borderMuted",false,false,3)+
-    paint(" Orquestador en uso: "+live,"muted",false,false,right));
+   result.push(paint("  "+(editOrchestrator?"› ":"  ")+"Orquestador · "+configuredModel,editOrchestrator?"accent":"text",false,editOrchestrator,modelSpan,"editableBody")+
+    paint("Esfuerzo: "+(choice?.thinking??"Sin fijar"),"muted",false,false,20,"editableBody")+gutter+
+    paint(" Orquestador en uso: "+live,"muted",false,false,right,"sessionBody"));
    result.push(caption("  "+fields.modo," Perfil activo: "+(options.sessionProfile??"No observado")+
     (scope==="Global"?" · Predeterminado: "+(options.defaultProfile??"Sin selección"):"")));
    let tools="",at=0;
@@ -176,7 +186,7 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
     shownActions.add(action);hits.push({y:result.length,from:at,to:at+span,select:()=>{focus=i;activate(action);}});
     tools+=paint(button,focus===i?"accent":"muted",false,focus===i,span);at+=span;
    }
-   result.push(tools+paint("", "text",false,false,left-at)+paint(" │ ","borderMuted",false,false,3)+paint(" Ruta en sesión: "+effective,"muted",false,false,right));
+   result.push(tools+paint("", "text",false,false,left-at)+gutter+paint(" Ruta en sesión: "+effective,"muted",false,false,right,"sessionBody"));
    if(height>=20)result.push(paint("  Modelo: motor de IA  ·  Esfuerzo: razonamiento  ·  Delegación: quién ejecuta  ·  Fast: ASEN no cambia la prioridad","muted"));
   }else for(let i=start;i<start+maxFields;i++){
    const action=actions[i] as keyof typeof fields;
@@ -192,7 +202,7 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
     paint(model,title?"accent":"text",title,selected,modelWidth)+
     paint(effort,title?"accent":"text",title,selected,effortWidth)+
     paint(delta,title?"accent":"muted",title,false,deltaWidth);
-   result.push(paint(""));
+   result.push(separator);
    result.push(table("  RUTAS POR ROL","MODELO","ESFUERZO","ANTES → DESPUÉS",false,true));
    const first=Math.min(roleIndex,Math.max(0,roles.length-(height-footerRows-result.length)));
    for(let index=first;index<roles.length&&result.length<height-footerRows;index++){

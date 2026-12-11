@@ -62,7 +62,7 @@ test("respeta el ancho y la altura sin cortar nombres de comandos",()=>{
 test("muestra ejemplos pasivos y sólo los comandos registrados de la lista permitida",()=>{
  const lines=renderNocturnoWelcome(own,{columns:96,availableCommands:["asen-commands","externo","asen-commands"]});
  assert.ok(lines.some(line=>line.includes("Explora el proyecto")));
- assert.ok(lines.some(line=>line.includes("ASEN · Nocturno")));
+ assert.ok(lines.some(line=>line.includes("PI Shell")));
  assert.equal(lines.filter(line=>line.includes("/asen-commands")).length,1);
  assert.ok(lines.every(line=>!line.includes("externo")&&!line.includes("/asen-panel")));
  assert.ok(renderNocturnoWelcome(own,{columns:96}).every(line=>!line.includes("/asen-")));
@@ -90,10 +90,10 @@ test("prioriza accesos completos al redimensionar y no arrastra filas de la vist
 test("firma propia vertical en terminal ancha y compacta si falta espacio",()=>{
  const wide=renderNocturnoMark(100,6);
  assert.equal(wide.length,3);
- assert.match(wide.join("\n"),/ASEN · Nocturno/u);
+ assert.match(wide.join("\n"),/PI Shell/u);
  assert.ok(wide.every(line=>visibleWidth(line)<=100));
- assert.deepEqual(renderNocturnoMark(40,6),["ASEN · Nocturno"]);
- assert.deepEqual(renderNocturnoMark(100,2),["ASEN · Nocturno"]);
+ assert.deepEqual(renderNocturnoMark(40,6),["ASEN · PI Shell"]);
+ assert.deepEqual(renderNocturnoMark(100,2),["ASEN · PI Shell"]);
  assert.deepEqual(renderNocturnoMark(23,6),[]);
  const startup=renderNocturnoWelcome({...own,reason:"startup",freshStartup:true},{columns:96});
  assert.deepEqual(startup,wide,"el inicio fresco sólo se identifica; no abre una segunda bienvenida");

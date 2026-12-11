@@ -156,7 +156,7 @@ test("Un perfil que cabe tiene prioridad sobre los iconos de la barra",()=>{
 const editorial:NocturnoEditorialFacts={...facts,activity:"editing",profilesAvailable:true,panelAvailable:true};
 test("Mando editorial: controles reales entre proyecto y estado; hace visible una ruta distinta",()=>{
  const layout=layoutNocturnoEditorialBar(editorial,110),line=paintNocturnoEditorialBar(layout);
- assert.match(line,/◆ Prueba ↳ dev +Conductor ▾ +↪ nvidia\/nano +◐ Editando 19% ctx +Panel ›/u);
+ assert.match(line,/◆ Prueba ↳ dev +Orquestador ▾ +↪ nvidia\/nano +◐ Editando 19% ctx +Panel ›/u);
  assert.doesNotMatch(line,/Esfuerzo|Ventana|Coste|\/tmp\//u);
  assert.deepEqual(layout.hits.map(hit=>hit.action),["profiles","panel"]);
  assert.equal(layout.hits.at(-1)?.to,110);
@@ -164,14 +164,19 @@ test("Mando editorial: controles reales entre proyecto y estado; hace visible un
 test("Mando editorial: al compactar sólo deja identidad, estado y navegación; no inventa contexto",()=>{
  for(const cols of [58,42]){
   const layout=layoutNocturnoEditorialBar({...editorial,activity:"ready"},cols),line=paintNocturnoEditorialBar(layout);
-  assert.match(line,/^Prueba +Conductor +Listo +Panel\s*$/u);
+  assert.match(line,/^Prueba +Orquestador +Listo +Panel\s*$/u);
   assert.doesNotMatch(line,/dev|ctx|nano|◆|↳|▾|›/u);
   assert.equal(visibleWidth(line),cols);
  }
  const noData=paintNocturnoEditorialBar(layoutNocturnoEditorialBar({
   activity:"ready",profilesAvailable:false,panelAvailable:false,
  },105));
- assert.doesNotMatch(noData,/Conductor|Panel|ctx|\?/u);
+ assert.doesNotMatch(noData,/Orquestador|Panel|ctx|\?/u);
+});
+test("El rótulo Orquestador no obliga a cortar proyecto-demo a 42 columnas",()=>{
+ const layout=layoutNocturnoEditorialBar({...editorial,project:"proyecto-demo",activity:"ready"},42);
+ assert.match(paintNocturnoEditorialBar(layout),/^proyecto-demo +Orquestador +Listo +Panel\s*$/u);
+ assert.deepEqual(layout.hits.map(hit=>hit.action),["profiles","panel"]);
 });
 test("Mando editorial: observaciones y seguridad tienen prioridad, incluso en terminales mínimas",()=>{
  const approval={...editorial,activity:"approval"} as const;
@@ -192,7 +197,7 @@ test("Mando editorial: los límites de clic coinciden con celdas, incluso con CJ
   let previous=0;
   for(const hit of layout.hits){
    assert.ok(hit.from>=previous&&hit.to>hit.from&&hit.to<=width);
-   const name=hit.action==="panel"?"Panel":"Conductor";
+   const name=hit.action==="panel"?"Panel":"Orquestador";
    const x=line.indexOf(name);
    assert.ok(x>=0);
    assert.equal(visibleWidth(line.slice(0,x)),hit.from+1);
@@ -203,9 +208,9 @@ test("Mando editorial: los límites de clic coinciden con celdas, incluso con CJ
  assert.equal(runs,960);
 });
 
-test("Mando editorial: mientras el padre trabaja, el nombre del conductor no ofrece cambiar el perfil",()=>{
+test("Mando editorial: mientras el padre trabaja, el nombre del orquestador no ofrece cambiar el perfil",()=>{
  const layout=layoutNocturnoEditorialBar({...editorial,profileBusy:true},105);
- assert.match(paintNocturnoEditorialBar(layout),/Conductor /u);
- assert.doesNotMatch(paintNocturnoEditorialBar(layout),/Conductor ▾/u);
+ assert.match(paintNocturnoEditorialBar(layout),/Orquestador /u);
+ assert.doesNotMatch(paintNocturnoEditorialBar(layout),/Orquestador ▾/u);
  assert.deepEqual(layout.hits.map(hit=>hit.action),["panel"]);
 });

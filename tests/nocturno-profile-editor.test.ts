@@ -128,3 +128,22 @@ test("El Orquestador se edita por separado sin activar ni cambiar prioridad",()=
  assert.deepEqual(f.output[0]?.routes.orchestrator,{model:"openai/gpt-4.1",thinking:"high"});
  assert.deepEqual(f.output[0]?.routes.explorer,f.profile.routes.explorer);
 });
+
+test("Perfiles distingue la sesión de la edición y separa las rutas sin mover el pie",()=>{
+ const f=fixture();
+ for(const [w,h] of [[160,42],[105,32]] as const){
+  const grid=f.resize(w,h);
+  assert.match(grid[2]!,/PERFIL GUARDADO.*SESIÓN ACTUAL.*SOLO LECTURA/u);
+  const y=grid.findIndex(row=>row.includes("RUTAS POR ROL"));
+  assert.equal(y,8);
+  assert.match(grid[y-1]!,/─{80,}/u);
+  assert.match(grid[h-2]!,/\[Guardar\] +\[Cancelar\]/u);
+ }
+ for(const [w,h] of [[58,15],[42,14]] as const){
+  const grid=f.resize(w,h);
+  assert.ok(grid.some(line=>line.includes("Ruta en sesión:")));
+  assert.ok(!grid.some(line=>line.includes(" │ ")));
+  assert.match(grid[h-2]!,/\[Guardar\] +\[Cancelar\]/u);
+ }
+ assert.equal(f.output.length,0);
+});

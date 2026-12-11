@@ -112,7 +112,7 @@ try{
 
  if(frame){
   const has=(...text)=>text.every(marker=>frame.find(marker));
-  const leaked=()=>["ASEN · Nocturno","▾ TODOS","› Mensaje","[Panel]","128k (auto)","/asen-panel","borrador-perfiles$","explicit-session"].filter(marker=>frame.find(marker));
+  const leaked=()=>["PI Shell","▾ TODOS","› Mensaje","[Panel]","128k (auto)","/asen-panel","borrador-perfiles$","explicit-session"].filter(marker=>frame.find(marker));
   const assertFullPage=async label=>wait(()=>leaked().length===0,"Se dibujó chat por detrás de "+label);
   const openEditor=async()=>{
    await key("/asen-profiles\r","Perfiles · Grafito","Esta sesión: Temporal","Predeterminado: Inicial");

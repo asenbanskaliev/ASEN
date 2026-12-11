@@ -143,7 +143,7 @@ export default function(pi){
  assert.ok(await wait(()=>frame.find("¿Qué quieres hacer?")&&frame.find("› Mensaje"),25000),"No se abrió Inicio");
  child.write(newDraft);
  assert.ok(await wait(()=>frame.find(newDraft)));
- capture("01-inicio","Inicio y editor",["Conductor","› Mensaje",newDraft]);
+ capture("01-inicio","Inicio y editor",["Orquestador","› Mensaje",newDraft]);
  child.write("\x15");await delay(160);
  child.write("/galeria-sembrar\r");
  assert.ok(await wait(()=>existsSync(seeded)));

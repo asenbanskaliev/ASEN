@@ -18,15 +18,15 @@ const host=(cols=180,mode="fullscreen",withNode=true)=>{
  const ui={mode,terminal:{columns:cols},layoutRoot:root,requestRender(){}} as unknown as TUI;
  return {ui,node,root,original};
 };
-test("T11 reserva físicamente 50+3 columnas solo cuando el host tiene layout y pantalla >=140",()=>{
- assert.equal(ASEN_RAIL_BREAKPOINT,140);assert.equal(ASEN_RAIL_WIDTH,50);assert.equal(ASEN_RAIL_GAP,3);
+test("T11 reserva físicamente 45+3 columnas solo cuando el host tiene layout y pantalla >=140",()=>{
+ assert.equal(ASEN_RAIL_BREAKPOINT,140);assert.equal(ASEN_RAIL_WIDTH,45);assert.equal(ASEN_RAIL_GAP,3);
  const f=host();const rail=installAsenNativeRail(f.ui,fakeTheme,()=>snapshot);
  assert.equal(rail.hostSupported(),true);assert.equal(rail.active(),true);
  const wide=(f.root[NODE] as ()=>any)();
  assert.equal(wide.type,"hstack");assert.equal(wide.gap,3);
  assert.equal(wide.entries.length,2);
- assert.equal(wide.entries[0].grow,1);assert.equal(wide.entries[1].basis,50);
- assert.equal(wide.entries[1].minSize,50);
+ assert.equal(wide.entries[0].grow,1);assert.equal(wide.entries[1].basis,45);
+ assert.equal(wide.entries[1].minSize,45);
  assert.equal(wide.entries[0].component[NODE](),f.node,"Pi conserva su contenido nativo");
  (f.ui.terminal as {columns:number}).columns=139;
  assert.equal(rail.active(),false);
@@ -90,7 +90,7 @@ test("T11 Light retira el lateral y Power mantiene la reserva real",()=>{
  preset="light";h.refresh();assert.equal(h.active(),false);
  assert.equal((f.root[NODE] as ()=>any)().type,"vstack");
  preset="power";h.refresh();assert.equal(h.active(),true);
- assert.equal((f.root[NODE] as ()=>any)().entries[1].basis,50);
+ assert.equal((f.root[NODE] as ()=>any)().entries[1].basis,45);
  h.dispose();assert.equal(f.root[NODE],f.original);
 });
 

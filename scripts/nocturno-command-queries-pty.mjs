@@ -151,7 +151,7 @@ export default function(pi){
   child.write("/asen-palette\r");
   await wait(()=>frame.find("› Search",mark),"No se abrió la paleta consultiva");
   // Este selector es un diálogo acotado, no una página opaca de toda la pantalla.
-  assert.ok(frame.find("› Search").y>1&&frame.find("Conductor"),
+  assert.ok(frame.find("› Search").y>1&&frame.find("Orquestador"),
    "La paleta debe convivir con una cabecera visible");
  };
  await openPalette();

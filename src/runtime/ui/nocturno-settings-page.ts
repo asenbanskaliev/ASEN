@@ -28,11 +28,13 @@ type Options=Readonly<{
  save:(setting:NocturnoSetting,value:string)=>Promise<NocturnoSettingsFacts>;
  diagnose?:()=>Promise<readonly DoctorCheck[]>;
  openKeymaps?:()=>void;
+ openPermissions?:()=>void;
 }>;
 const extent=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
 type Stage="settings"|"values"|"confirm"|"saving"|"diagnostic";
 const actionLabel="Diagnosticar",actionIndex=fields.length,keymapsLabel="Atajos de teclado",keymapsIndex=actionIndex+1;
+const permissionsLabel="Permisos de la sesión",permissionsIndex=keymapsIndex+1;
 const diagnosticFields=[
  ["pi-version","Identificación de Pi"],["home","Carpeta de ASEN"],["skill-registry","Registro de skills observado"],
  ["profiles","Perfiles"],["history-privacy","Archivo de historial"],["telemetry-consent","Formato de consentimiento"],
@@ -48,6 +50,7 @@ export function createNocturnoSettingsPage(options:Options){
  const all=fields.flatMap((entry,i)=>facts[entry.id]?[i]:[]);
  if(options.diagnose)all.push(actionIndex);
  if(options.openKeymaps)all.push(keymapsIndex);
+ if(options.openPermissions)all.push(permissionsIndex);
  let searching=false,query="",shown=all;
  let diagnostic:readonly DoctorCheck[]|undefined,diagnosticError=false,diagnosticGeneration=0,diagnosticOffset=0;
  const comparable=(value:string)=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
@@ -104,7 +107,7 @@ export function createNocturnoSettingsPage(options:Options){
   reset();
  };
  const activate=(i:number)=>{
-  if(stage==="settings"&&shown[i]!==undefined){searching=false;if(shown[i]===actionIndex)diagnose();else if(shown[i]===keymapsIndex){if(options.current())options.openKeymaps?.();}else open(shown[i]);}
+  if(stage==="settings"&&shown[i]!==undefined){searching=false;if(shown[i]===actionIndex)diagnose();else if(shown[i]===keymapsIndex){if(options.current())options.openKeymaps?.();}else if(shown[i]===permissionsIndex){if(options.current())options.openPermissions?.();}else open(shown[i]);}
   else if(stage==="values")choose(i);
   else if(stage==="confirm"){if(i===0)save();else back();}
  };
@@ -151,7 +154,7 @@ export function createNocturnoSettingsPage(options:Options){
   const sub=stage==="settings"?(searching||query?" Buscar › "+query:" Preferencias de ASEN · / Buscar"):stage==="values"?" "+label+" · valor actual: "+saved:
    stage==="confirm"?" "+label+" · "+saved+" → "+selected:" Guardando…";
   const source=setting.source==="invalid"?"Archivo no válido · se muestra el valor seguro":setting.source==="default"?"Predeterminado":setting.source==="observed"?"Actual":"Guardado";
-  const lines=stage==="settings"?shown.map(index=>{const item=fields[index];return item?item.label+": "+fieldValue(item,facts[item.id]?.value??""):(index===keymapsIndex?keymapsLabel:actionLabel);}):
+  const lines=stage==="settings"?shown.map(index=>{const item=fields[index];return item?item.label+": "+fieldValue(item,facts[item.id]?.value??""):(index===keymapsIndex?keymapsLabel:index===permissionsIndex?permissionsLabel:actionLabel);}):
    stage==="values"?values.map(row=>row[1]+(settingId==="persona"?row[0]==="professional"?" · Claro y respetuoso":row[0]==="neutral"?" · Directo y breve":" · Lo esencial sin jerga":"")+(row[0]===setting.value?" · actual":"")):
    stage==="confirm"?["Guardar cambio","Cancelar"]:["Espera a que termine el guardado."];
   const body=height-4,idx=active();
@@ -159,7 +162,7 @@ export function createNocturnoSettingsPage(options:Options){
   else if(idx>=first+body)first=idx-body+1;
   first=clamp(first,lines.length-body);
   visible=Math.min(body,lines.length-first);
-  const details=stage==="settings"&&fieldIndex===keymapsIndex&&shown.length?[keymapsLabel,"","Consulta o modifica una combinación.","Algunos cambios requieren recargar Pi."]:stage==="settings"&&fieldIndex===actionIndex&&shown.length?[actionLabel,"","Comprueba el estado local sin corregir ni cambiar nada."]:stage==="settings"&&!shown.length?["No hay ajustes que coincidan."]:stage==="settings"||stage==="values"?[
+  const details=stage==="settings"&&fieldIndex===permissionsIndex&&shown.length?[permissionsLabel,"","Abre el selector para ver el modo activo.","No cambia nada al abrirlo."]:stage==="settings"&&fieldIndex===keymapsIndex&&shown.length?[keymapsLabel,"","Consulta o modifica una combinación.","Algunos cambios requieren recargar Pi."]:stage==="settings"&&fieldIndex===actionIndex&&shown.length?[actionLabel,"","Comprueba el estado local sin corregir ni cambiar nada."]:stage==="settings"&&!shown.length?["No hay ajustes que coincidan."]:stage==="settings"||stage==="values"?[
    label,source+": "+saved,"",help,"",setting.locked??"No cambia permisos, agentes ni modelos.",
   ]:stage==="confirm"?["Confirmar preferencia",saved+" → "+selected,"","Sólo cambia "+label.toLowerCase()+"."]:
    ["Guardando la preferencia…"];
@@ -198,7 +201,7 @@ export function createNocturnoSettingsPage(options:Options){
    if(matches("tui.editor.deleteCharBackward","\x7f","\b"))next=[...query].slice(0,-1).join("");
    else if(query.length+data.length<=48&&data.length<=2&&[...data].length===1&&!/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(data))next+=data;
    if(next!==query){
-    query=next;shown=all.filter(i=>{const f=fields[i];return comparable(f?f.label+" "+f.help:i===keymapsIndex?keymapsLabel:actionLabel).includes(comparable(query.trim()));});
+    query=next;shown=all.filter(i=>{const f=fields[i];return comparable(f?f.label+" "+f.help:i===keymapsIndex?keymapsLabel:i===permissionsIndex?permissionsLabel:actionLabel).includes(comparable(query.trim()));});
     if(!shown.includes(fieldIndex))fieldIndex=shown[0]??0;
     reset();return;
    }

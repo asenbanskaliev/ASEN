@@ -91,11 +91,11 @@ export default function(pi){
   const assertBar=async(cols,after=0)=>{
    const wide=cols>=65;
    const hit=await wait(()=>{
-    const control=frame.find("Conductor",after);
+    const control=frame.find("Orquestador",after);
     if(!control||control.y>2)return false;
     const visible=frame.lines(),line=visible[control.y-1],footer=visible.slice(-3);
     return /proyecto-demo/u.test(line)&&/Listo(?: 0% ctx)? +Panel/u.test(line)&&
-     (wide?/↳ demo.*Conductor ▾.*openai\/gpt-4o.*0% ctx/u.test(line):!/(↳ demo|gpt-4o|0% ctx|▾)/u.test(line))&&
+     (wide?/↳ demo.*Orquestador ▾.*openai\/gpt-4o.*0% ctx/u.test(line):!/(↳ demo|gpt-4o|0% ctx|▾)/u.test(line))&&
      footer.some(row=>row.includes("gpt-4o"))&&!/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso|\/asen-panel/iu.test(footer.join("\n"))&&
      control;
    },"No apareció Mando editorial coherente a "+cols+" columnas");
@@ -103,7 +103,7 @@ export default function(pi){
    return hit;
   };
   const topTarget=word=>{
-   const line=frame.lines().findIndex((value,i)=>i<2&&value.includes("Conductor")&&value.includes(word));
+   const line=frame.lines().findIndex((value,i)=>i<2&&value.includes("Orquestador")&&value.includes(word));
    assert.ok(line>=0,"No se encontró el control "+word);
    return {x:frame.lines()[line].indexOf(word),y:line+1};
   };
@@ -120,7 +120,7 @@ export default function(pi){
   child.write(draftText);
   await draft(draftText);
   await wait(()=>frame.find(draftText),"No se dibujó el borrador a 160 columnas");
-  const top=topTarget("Conductor");
+  const top=topTarget("Orquestador");
   assert.ok(top.y<frame.find(draftText).y);
   wideCapture=screen;
   events.push("lateral-chat-y-cabecera-visibles");
@@ -130,7 +130,7 @@ export default function(pi){
   mouse(top,"M");await delay(120);
   assert.ok(!frame.lines().some(line=>line.includes("Perfiles · Grafito")),"No se abre al presionar sin soltar");
   mouse(top,"m");
-  await wait(()=>frame.lines().some(line=>line.includes("Perfiles · Grafito")),"Conductor no abrió perfiles al soltar");
+  await wait(()=>frame.lines().some(line=>line.includes("Perfiles · Grafito")),"Orquestador no abrió perfiles al soltar");
   child.write("\x1b");await wait(()=>!frame.lines().some(line=>line.includes("Perfiles · Grafito")),"Esc no cerró Perfiles");
   await draft(draftText);
   events.push("raton-conductor-sin-activar-perfil");
@@ -155,7 +155,7 @@ export default function(pi){
    settings(kind);
    await wait(()=>preference()?.header===kind&&frame.lines().slice(-8).some(line=>line.includes("Pi 1.8.0")),
     "No se recolocaron los detalles bajo el editor: "+kind);
-   assert.ok(!frame.lines().slice(0,2).some(line=>/\bConductor\b/u.test(line)));
+   assert.ok(!frame.lines().slice(0,2).some(line=>/\bOrquestador\b/u.test(line)));
    assert.equal(frame.lines().slice(0,2).some(line=>line.includes("π ASEN")),kind==="split");
    await wait(()=>frame.lines().slice(-3).some(line=>line.includes("modelo openai/gpt-4o")),
     "El estado anterior no se recuperó al recolocar: "+kind);

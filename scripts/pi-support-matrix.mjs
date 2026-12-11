@@ -214,7 +214,7 @@ async function runCell(cell,cli,packageRoot,root){
    child.onData(data=>{
     log=(log+data).slice(-1_000_000);
     if(checkWelcome&&!newRequested&&log.includes("¿Qué quieres hacer?"))welcomeBeforeNew=true;
-    if(checkWelcome&&!newRequested&&log.includes("ASEN · Nocturno"))startupMarkObserved=true;
+    if(checkWelcome&&!newRequested&&log.includes("PI Shell"))startupMarkObserved=true;
     if(checkWelcome&&newRequested&&!welcomeBeforeNew&&!welcomeObserved&&log.includes("¿Qué quieres hacer?")){
      welcomeObserved=true;
      setTimeout(()=>{try{child.write("/asen-changes\r");}catch{/* La salida natural y el comando siguen siendo obligatorios. */}},100);

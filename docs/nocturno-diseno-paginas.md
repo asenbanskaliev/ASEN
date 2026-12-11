@@ -76,3 +76,9 @@ Historial, Memoria y Uso comparten una página de consulta. Frente a un inventar
 - **Perfiles**: crear, renombrar, borrar y editar alternativas abren una página con su alcance y efecto. Borrar no confirma por omisión. Guardar un perfil sigue siendo distinto de activarlo. Las entradas de nombre y modelo reutilizan las validaciones anteriores.
 - **Ajustes**: Idioma, Presentación y Estilo de respuesta comparten la página y muestran qué se cambiará antes de guardar. El índice de atajos es opaco; escribir una nueva combinación o confirmar su restauración sigue usando los controles nativos. Los comandos explícitos conservan sus nombres y parámetros.
 - **Consultas**: el diario del agente lee sólo los últimos avisos persistidos de la sesión y proyecto; no es una transmisión en vivo. Las estadísticas y las métricas de flujo no convierten un coste desconocido en cero. Las carpetas Git aisladas tienen una ficha de estado y una guía de preparación; los pasos que crean o recuperan carpetas conservan los diálogos de autorización.
+
+## Ajuste visual: más espacio sin eliminar controles
+
+El lateral derecho reserva 45 columnas en lugar de 50 cuando Pi admite esta distribución; el umbral de apertura no cambia. La barra dice «Orquestador» y, en estrecho, reduce antes la separación entre grupos que el nombre del proyecto. La marca conserva ASEN en letras de bloques y muestra «PI Shell» en pequeño; el tema sigue llamándose Nocturno.
+
+Para «Tú» se descartó el azul pizarra más claro de la primera maqueta: no respetaba el contraste de superficies ya probado. Se conserva un azul tinta suficientemente oscuro, sin repintar la respuesta del asistente. En Perfiles, guardado y sesión tienen superficies separadas y un divisor antes de las rutas. Ajustes da acceso a la página de Permisos reutilizando las confirmaciones existentes.

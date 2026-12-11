@@ -14,7 +14,7 @@ import type {AsenAppearancePreset} from "./t11-appearance.js";
 import type {T11Position,T11Density} from "./t11-layout-settings.js";
 
 export const ASEN_RAIL_BREAKPOINT=140;
-export const ASEN_RAIL_WIDTH=50;
+export const ASEN_RAIL_WIDTH=45;
 export const ASEN_RAIL_GAP=3;
 const INSPECTOR_SECTIONS=["TODOS","AGENTS","JOBS","CHANGES","REVIEW","INTEGRATIONS"] as const;
 const INSPECTOR_LABELS={TODOS:"Plan",AGENTS:"Agentes",JOBS:"Trabajos",CHANGES:"Cambios",REVIEW:"Revisión",INTEGRATIONS:"Integraciones"} as const;

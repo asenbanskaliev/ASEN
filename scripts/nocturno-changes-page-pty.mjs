@@ -80,7 +80,7 @@ export default function(pi){
  await key("\x1bw","Panel · TODOS");
  for(const section of ["JOBS","AGENTS","CHANGES"])await key("\t","Panel · "+section);
  await key("\r","Cambios · solo lectura");
- await wait(()=>frame.find("Tab cambiar foco")?.y===36&&!frame.find("borrador-ASEN$")&&!frame.find("› Mensaje")&&!frame.find("ASEN · Nocturno"),
+ await wait(()=>frame.find("Tab cambiar foco")?.y===36&&!frame.find("borrador-ASEN$")&&!frame.find("› Mensaje")&&!frame.find("PI Shell"),
   "La capa completa debe cubrir el editor y la marca sin tocar el borrador");
  const point=await wait(()=>frame.find("seguimiento.txt [repo]"),"No se dibujó el archivo observado y su raíz");
  assert.ok(point.y>=3);
