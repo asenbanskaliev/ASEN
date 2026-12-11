@@ -115,6 +115,7 @@ import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chro
 import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {projectNocturnoFooterAttention,renderNocturnoFooterSignals,renderNocturnoSessionDetail,type NocturnoSessionFacts} from "../src/runtime/ui/nocturno-session-panel.js";
 import {NOCTURNO_FULL_PAGE_OVERLAY,createNocturnoFullPageChoice,renderNocturnoFullPage} from "../src/runtime/ui/nocturno-full-page.js";
+import {createNocturnoProfileOperation} from "../src/runtime/ui/nocturno-profile-operation.js";
 import {createNocturnoProfileEditor,profileEditorModelLabel} from "../src/runtime/ui/nocturno-profile-editor.js";
 import {createNocturnoProfileSelector,type ProfileSelectorChoice} from "../src/runtime/ui/nocturno-profile-selector.js";
 import {layoutNocturnoEditorialBar,paintNocturnoEditorialBar,renderNocturnoCommandBar,type NocturnoCommandBarFacts,type NocturnoEditorialLayout,type NocturnoEditorialAction} from "../src/runtime/ui/nocturno-command-bar.js";
@@ -138,6 +139,7 @@ import {createNocturnoIntegrationPage} from "../src/runtime/ui/nocturno-integrat
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
 import {createNocturnoReviewPage,projectNocturnoReview} from "../src/runtime/ui/nocturno-review-page.js";
 import {createNocturnoInspectionPage} from "../src/runtime/ui/nocturno-inspection-page.js";
+import {formatContextTokens} from "../src/runtime/ui/context-window-label.js";
 import {projectNocturnoData,type NocturnoDataTab} from "../src/runtime/ui/nocturno-data-page.js";
 import {observeNocturnoData} from "../src/runtime/ui/nocturno-data-observation.js";
 import {createNocturnoSettingsPage,isNocturnoSettingChoice,type NocturnoSettingsFacts} from "../src/runtime/ui/nocturno-settings-page.js";
@@ -146,7 +148,7 @@ import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/noc
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
 import {renderAgentConversation} from "../src/runtime/agents/agent-conversation.js";
-import {projectAgentHierarchy,renderAgentFollowTail,type AgentHierarchyRecord} from "../src/runtime/ui/agents-panel.js";
+import {projectAgentHierarchy,renderAgentFollowTail,selectAgentFollowTail,type AgentHierarchyRecord} from "../src/runtime/ui/agents-panel.js";
 import {createJobMetadataBindings,inspectOwnedJob,type JobMetadata} from "../src/runtime/agents/job-inspect.js";
 import {previewWorkspaceFileDiff,renderGitDiffPreview,gitChangesIndex} from "../src/runtime/ui/git-diff-preview.js";
 import {AsenPermissionSession} from "../src/security/permission-session.js";
@@ -1958,6 +1960,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    assertCurrent();ctx.ui?.notify?.(details,"info");
   }});
   registerData("asen-continue",{description:"Summarize pending work without starting or resuming tasks",handler:async(_args:string|undefined,ctx:CommandContext)=>{if(!todoStorePromise)return ["Continue unavailable: no local task store."];let identity:any;try{identity=await sessionIdentity(ctx);}catch{return ["Continue unavailable: no active Pi session/project."];}try{const rows=await (await todoStorePromise).list(identity),unfinished=rows.filter(({current})=>current.state!=="done"&&current.state!=="cancelled");if(!unfinished.length)return ["Continue: no active tasks. You can start a new request."];const out=["Pending work (no task was started):","- unfinished tasks: "+unfinished.length];for(const row of unfinished.slice(0,5))out.push(`  ${row.taskId}: ${row.title ?? row.current?.state ?? "pending"} (${String(row.current?.state??"pending")})`);if(unfinished.length>5)out.push(`  ... plus ${unfinished.length-5} more`);return out;}catch{return ["Continue unavailable: could not load local task data."]}}});
+  const readPresentationMode=async(prefFile:string):Promise<"compact"|"complete">=>{
+   try{const value=JSON.parse(await readFile(prefFile,"utf8"));return value.mode==="complete"?"complete":"compact";}catch{return "compact";}
+  };
+  const writePresentationMode=async(prefFile:string,mode:"compact"|"complete",guard:()=>void=()=>{})=>{
+   guard();await mkdir(path.dirname(prefFile),{recursive:true});guard();
+   await writeFile(prefFile,JSON.stringify({mode},null,2)+"\n","utf8");guard();
+  };
   registerData("asen-presentation",{description:"Show/switch short vs rich ASEN presentation mode: [status | compact | complete]",handler:async(args?:string,_ctx?:CommandContext)=>{
    const homePath=dependencies.homeDir?.() ?? home();
    const parts=String(args??"").trim().toLowerCase().split(/\s+/u).filter(Boolean);
@@ -1965,11 +1974,9 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(parts.length>1)return usageError;
    const requested=parts.length>0?parts[0]:"status";
    const prefFile=path.join(homePath,".asen","presentation.json");
-   async function read():Promise<"compact"|"complete">{try{const raw=await readFile(prefFile,"utf8");const value=JSON.parse(raw);return value.mode==="complete"?"complete":"compact";}catch{return "compact";}}
-   async function save(next:"compact"|"complete"){await mkdir(path.dirname(prefFile),{recursive:true});await writeFile(prefFile,JSON.stringify({mode:next},null,2)+"\n","utf8");}
-   const current=await read();
+   const current=await readPresentationMode(prefFile);
    if(requested==="status"||requested==="show"||!parts.length) return {mode:current,note:"Use /asen-presentation compact or /asen-presentation complete"};
-   if(requested==="compact"||requested==="complete"){if(requested!==current)await save(requested);return {mode:requested};}
+   if(requested==="compact"||requested==="complete"){if(requested!==current)await writePresentationMode(prefFile,requested);return {mode:requested};}
    return usageError;
   }});
 
@@ -2057,7 +2064,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(appearanceArgs.join(" ")==="keymaps"){
     if(ctx?.mode!=="tui"||ctx?.hasUI!==true||typeof ctx.ui.select!=="function")return "Keymap editing requires interactive TUI.";
     const configHome=home(),guard=panelScope(ctx);
-    const assertCurrent=()=>{guard();if(ctx.signal?.aborted)throw Error("La edición de atajos se canceló");};
+    const assertCurrent=()=>{navigationGuard();guard();if(ctx.signal?.aborted)throw Error("La edición de atajos se canceló");};
     const saveKeys=(before:ReturnType<typeof readKeymaps>,bindings:Parameters<typeof writeKeymaps>[1])=>{
      assertCurrent();
      if(JSON.stringify(readKeymaps(configHome))!==JSON.stringify(before))throw Error("Los atajos cambiaron; vuelve a abrir el editor");
@@ -2065,20 +2072,30 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     };
     for(;;){
      const file=readKeymaps(configHome);
+     const grafito=canOpenNocturnoSettings(ctx);
+     const labels:Readonly<Record<string,string>>={commands:"Paleta de comandos",panel:"Panel de trabajo",changes:"Cambios",usage:"Uso","agents.view":"Agentes",history:"Historial"};
      const rows=ASEN_KEYMAP_ACTIONS.map(action=>{
       const current=effectiveKey(action.id,process.env,file.bindings);
-      return `${action.label}: ${current??"disabled"} (default: ${action.defaultKey??"none"})`;
+      return grafito?`${labels[action.id]??action.label} · ${current??"Sin atajo"}`:
+       `${action.label}: ${current??"disabled"} (default: ${action.defaultKey??"none"})`;
      });
-     const chosen=await ctx.ui.select("Edit keybindings",[...rows,"Reset all to defaults","Back"],ctx.signal?{signal:ctx.signal}:undefined);
-     if(ctx.signal?.aborted||chosen===undefined||chosen==="Back")return {cancelled:true};
+     const reset=grafito?"Restaurar atajos predeterminados":"Reset all to defaults",back=grafito?"Volver sin cambios":"Back";
+     const choices=[...rows,reset,back];
+     const chosen=grafito?await (ctx.ui.custom as ExtensionContext["ui"]["custom"]).call(ctx.ui,(tui,theme,keys,complete)=>
+      createNocturnoFullPageChoice({title:"Ajustes · Atajos de teclado",choices,theme,keys,rows:()=>tui.terminal.rows,
+       current:()=>{try{assertCurrent();return true;}catch{return false;}},
+       requestRender:()=>tui.requestRender(),complete}),
+      {overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY}):
+      await ctx.ui.select("Edit keybindings",choices,ctx.signal?{signal:ctx.signal}:undefined);
+     if(ctx.signal?.aborted||chosen===undefined||chosen===back)return {cancelled:true};
      assertCurrent();
-     if(chosen==="Reset all to defaults"){
+     if(chosen===reset){
       if(typeof ctx.ui.confirm!=="function")return "Resetting keymaps requires confirmation.";
       if(await ctx.ui.confirm("Reset keymaps","Restore all shortcuts to their defaults?")!==true)return {cancelled:true};
       let bindings=file.bindings;for(const action of ASEN_KEYMAP_ACTIONS)bindings=resetKeymap(bindings,action.id);
       saveKeys(file,bindings);return `All keymaps reset to defaults. ${KEYMAP_RELOAD_NOTICE}`;
      }
-     const index=rows.indexOf(chosen);
+     const index=typeof chosen==="string"?rows.indexOf(chosen):-1;
      if(index<0)return {error:"Unknown keymap selection."};
      const action=ASEN_KEYMAP_ACTIONS[index]!;
      if(typeof ctx.ui.input!=="function")return "Keymap editing requires interactive input.";
@@ -2146,26 +2163,58 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   const canOpenNocturnoSettings=(ctx:CommandContext|undefined)=>ctx?.mode==="tui"&&ctx.hasUI===true&&
    VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO&&t11CommandHeader?.matches(ctx)&&typeof ctx.ui.custom==="function";
+  const openNocturnoReadOnly=async(ctx:CommandContext,page:Parameters<typeof createNocturnoInspectionPage>[0],guard:()=>void)=>{
+   const current=()=>{try{guard();return !ctx.signal?.aborted;}catch{return false;}};
+   if(!current())return noTranscript;
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoInspectionPage(page,{
+    theme,keys,rows:()=>tui.terminal.rows,current,redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+   }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   return noTranscript;
+  };
+  const cleanInspectionLabel=(value:string)=>sanitizeTerminalText(value).replace(/[\p{Cc}\p{Cf}]/gu," ").replace(/\s+/gu," ").trim();
+  const observedNumber=(value:number|null)=>value===null?"Sin observar":value.toLocaleString("es-ES",{maximumSignificantDigits:12});
   const openNocturnoSettings=async(ctx:CommandContext,guard=nativeAccessScope(ctx))=>{
-   const readFacts=():NocturnoSettingsFacts=>{
+   const uiHome=home(),prefFile=path.join(uiHome,".asen","presentation.json");
+   const persona=await personaFiles(ctx);guard();
+   const readFacts=async():Promise<NocturnoSettingsFacts>=>{
     guard();
-    const uiHome=home(),appearance=readAsenAppearance(uiHome),layout=readT11Layout(uiHome),chrome=readT11Chrome(uiHome);
+    const [language,presentation,style]=await Promise.all([
+     readAsenLanguage(uiHome),readPresentationMode(prefFile),
+     resolvePersonaStyle(persona.globalFile,persona.projectFile).catch(()=>undefined),
+    ]);guard();
+    const appearance=readAsenAppearance(uiHome),layout=readT11Layout(uiHome),chrome=readT11Chrome(uiHome);
     return {
      appearance:{value:appearance.preset,source:appearance.source},
      position:{value:layout.position,source:layout.source},density:{value:layout.density,source:layout.source},
      header:{value:chrome.header,source:chrome.source},surface:{value:chrome.surface,source:chrome.source},
      footer:{value:chrome.footer??"auto",source:chrome.footer===undefined&&chrome.source==="saved"?"default":chrome.source},
+     language:{value:language,source:"observed",...(process.env.ASEN_LANG?{locked:"El idioma está fijado por ASEN_LANG."}:{})},
+     presentation:{value:presentation,source:"observed"},
+     persona:style?{value:style.style,source:style.source==="default"?"default":"saved"}:
+      {value:"professional",source:"invalid",locked:"No se pudo leer el estilo guardado."},
     };
    };
-   const facts=readFacts(),custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
-   await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoSettingsPage({
+   const facts=await readFacts(),custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   const selection=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoSettingsPage({
     facts,theme,keys,rows:()=>tui.terminal.rows,
     current:()=>{try{guard();return true;}catch{return false;}},
     redraw:()=>tui.requestRender(),close:()=>complete(undefined),
     diagnose:async()=>{guard();const {checks}=await readAsenDoctor(ctx);guard();return checks;},
+    openKeymaps:()=>complete("keymaps"),
     save:async(setting,value)=>{
      guard();
-     if(!isNocturnoSettingChoice(setting,value))throw Error("Preferencia visual no reconocida");
+     if(!isNocturnoSettingChoice(setting,value))throw Error("Preferencia no reconocida");
+     if(setting==="language"&&(value==="es"||value==="en")){
+      if(process.env.ASEN_LANG)throw Error("El idioma está fijado externamente");
+      await writeAsenLanguage(uiHome,value,guard);return readFacts();
+     }
+     if(setting==="presentation"&&(value==="compact"||value==="complete")){
+      await writePresentationMode(prefFile,value,guard);return readFacts();
+     }
+     if(setting==="persona"&&isPersonaStyle(value)){
+      await selectPersonaStyle(persona.globalFile,persona.projectFile,value,guard);return readFacts();
+     }
      const result=await customize(setting+" "+value,ctx,guard);
      guard();
      if(typeof result!=="object"||result===null||!("source" in result)||result.source!=="saved")
@@ -2173,6 +2222,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return readFacts();
     },
    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   if(selection==="keymaps"){
+    guard();
+    const result=await customize("keymaps",ctx,guard);
+    guard();
+    return typeof result==="object"&&result!==null&&"cancelled" in result&&result.cancelled===true?noTranscript:result;
+   }
    return noTranscript;
   };
   const openNocturnoData=async(ctx:CommandContext,tab:NocturnoDataTab)=>{
@@ -2828,8 +2883,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       if(current.sessionId!==identity.sessionId||current.projectId!==identity.projectId||ctx.cwd!==before)throw Error("Agent scope changed");};
      let id=String(args??"").trim();
      if(!id&&ctx.mode==="tui"&&ctx.hasUI===true&&ctx.ui.select&&entries.length){
-      const labels=entries.slice(0,100).map(row=>row.role+" · "+row.state+" · "+row.id);
-      const chosen=await ctx.ui.select("Follow which owned ASEN agent? (read-only journal tail)",labels,ctx.signal?{signal:ctx.signal}:undefined);
+      const full=canOpenNocturnoSettings(ctx),back="Volver sin cambios";
+      const guard=()=>{assertScope();if(ctx.signal?.aborted)throw Error("Agent scope changed");};
+      const labels=entries.slice(0,100).map((row,index)=>full
+       ?(index+1)+". "+cleanInspectionLabel(row.role+" · "+row.state+" · "+row.id)
+       :row.role+" · "+row.state+" · "+row.id);
+      const chosen=full?await profileChoice(ctx,"Agentes · Elegir diario",[...labels,back],guard):
+       await ctx.ui.select("Follow which owned ASEN agent? (read-only journal tail)",labels,ctx.signal?{signal:ctx.signal}:undefined);
       const at=labels.findIndex(row=>row===chosen);
       if(at<0)return ["ASEN agent follow closed."];
       id=entries[at]!.id;
@@ -2842,7 +2902,21 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      try{
       const journalRows=await agentNoticeJournal.list(identity);
       await validate();
-      return [...renderAgentFollowTail(journalRows,{agentId:id,sessionId:identity.sessionId,projectId:identity.projectId},Math.max(12,terminalColumns()))];
+      const query={agentId:id,sessionId:identity.sessionId,projectId:identity.projectId};
+      if(canOpenNocturnoSettings(ctx)){
+       const guard=()=>{assertScope();if(ctx.ui!==ui)throw Error("Agent scope changed");};
+       const ui=ctx.ui;
+       const rows=selectAgentFollowTail(journalRows,query).slice().reverse().map(row=>({
+        label:cleanInspectionLabel(row.updatedAt)+" · "+cleanInspectionLabel(row.state),
+        lines:["Estado del aviso: "+cleanInspectionLabel(row.state),"Registro de entrega: "+cleanInspectionLabel(row.delivery),
+         "En cola no significa recibido ni procesado."],
+       }));
+       return await openNocturnoReadOnly(ctx,{title:"Agentes · Diario",groups:[{
+        name:"Últimos avisos",summary:"Registros más recientes primero · Sin seguimiento en vivo",
+        empty:"No hay avisos para este agente en esta sesión y proyecto.",rows,previewSelected:true,
+       }]},guard);
+      }
+      return [...renderAgentFollowTail(journalRows,query,Math.max(12,terminalColumns()))];
      }catch(error){if(error instanceof Error&&error.message==="Agent scope changed")return ["ASEN agent scope changed. No follow performed."];throw error;}
     }});
    const inspectReadOnlyChanges=async(args:string|undefined,ctx:CommandContext,bindPublicationGuard:(guard:()=>void)=>void,fromFullscreenPanel=false)=>{
@@ -3289,15 +3363,69 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     return {value,efforts:declaredEfforts(model)};
    });
   };
-  const pickSavedRoute=async(ctx:CommandContext,name:string,guard:()=>void)=>{
+  const profileOperationLabels:Readonly<Record<string,string>>=Object.freeze({
+   Global:"Global · todos los proyectos",Project:"Proyecto · sólo este proyecto",Back:"Volver sin cambios",
+   "Unspecified defaults":"Sin ruta específica · usar los valores del perfil",
+   "Default (unspecified)":"Sin fijar", "Save profile":"Guardar perfil",
+   "Add model":"Añadir modelo", "Save chain":"Guardar orden",Discard:"Descartar borrador",
+   "Replace model":"Sustituir modelo","Move up":"Subir un puesto","Move down":"Bajar un puesto",
+   "Remove entry":"Quitar de la lista","Delete confirmed":"Borrar perfil definitivamente",
+   "Restore captured inheritance":"Restaurar perfil heredado de la sesión","Create saved profile":"Crear perfil",
+   "Edit saved profile":"Editar perfil", "Rename saved profile":"Renombrar perfil",
+   "Delete saved profile":"Borrar perfil","Edit fallback chain (ASEN parent)":"Modelos alternativos",
+   "Visual settings":"Ajustes de apariencia",
+  });
+  const profileOperationRoles:Readonly<Record<string,string>>=Object.freeze({
+   orchestrator:"Orquestador",explorer:"Explorador",worker:"Agente de edición",reviewer:"Revisor",verifier:"Verificador","*":"Todos los roles",
+  });
+  const profileOperationRole=(role:string)=>Object.hasOwn(profileOperationRoles,role)?profileOperationRoles[role]!:role;
+  const profileOperationLabel=(value:string)=>{
+   if(Object.hasOwn(profileOperationLabels,value))return profileOperationLabels[value]!;
+   if(value.startsWith("Role: "))return profileOperationRole(value.slice("Role: ".length));
+   return value.replace(/^Catalog model: /u,"").replace(/^Profile: /u,"")
+    .replace(/^Entry /u,"").replace("Default effort (unspecified)","Sin esfuerzo fijado")
+    .replace("effort: ","esfuerzo: ");
+  };
+  const openProfileOperation=async(ctx:CommandContext,title:string,description:string,
+   content:({choices:readonly {id:string;label:string}[]}|{input:{placeholder:string}})&{descriptionRequired?:boolean},guard:()=>void)=>{
+   guard();
+   const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
+   const result:unknown=await custom.call(ctx.ui,(tui,theme,keys,complete)=>
+    createNocturnoProfileOperation({title,description,...content,theme,keys,
+     rows:()=>tui.terminal.rows,current:()=>{try{guard();return true;}catch{return false;}},
+     redraw:()=>tui.requestRender(),complete,
+    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   guard();
+   if(result!==undefined&&(typeof result!=="string"||("choices" in content&&!content.choices.some(item=>item.id===result))))
+    throw new Error("ASEN access returned an unknown choice");
+   return result as string|undefined;
+  };
+  const profileOperationChoice=(ctx:CommandContext,legacy:string,title:string,description:string,choices:string[],guard:()=>void,descriptionRequired=false)=>
+   canEditProfilesInNocturno(ctx)?openProfileOperation(ctx,title,description,
+    {choices:choices.map(id=>({id,label:profileOperationLabel(id)})),descriptionRequired},guard):
+    nativeChoice(ctx,legacy,choices,guard);
+  const profileOperationInput=async(ctx:CommandContext,legacy:string,legacyPlaceholder:string,
+   title:string,description:string,placeholder:string,guard:()=>void)=>{
+   if(canEditProfilesInNocturno(ctx))return openProfileOperation(ctx,title,description,{input:{placeholder}},guard);
+   guard();
+   const value=await ctx.ui.input!(legacy,legacyPlaceholder,ctx.signal?{signal:ctx.signal}:undefined);
+   guard();return value;
+  };
+  const pickSavedRoute=async(ctx:CommandContext,name:string,guard:()=>void,operationTitle?:string)=>{
    const models=profileCatalog(ctx,name,guard);
    if(!models)return {available:false,reason:"Model catalog is unavailable; no profile saved"};
-   const selected=await nativeChoice(ctx,"Catalog models (not authenticated availability)",[...new Set(models.map(model=>"Catalog model: "+model.value)),"Back"],guard);
+   const choices=[...new Set(models.map(model=>"Catalog model: "+model.value)),"Back"];
+   const selected=operationTitle?await profileOperationChoice(ctx,"Catalog models (not authenticated availability)",
+    operationTitle+" / Modelo","Selecciona del catálogo de Pi. Aparecer aquí no confirma acceso al proveedor.",choices,guard):
+    await nativeChoice(ctx,"Catalog models (not authenticated availability)",choices,guard);
    if(selected===undefined||selected==="Back")return {cancelled:true};
    const model=selected.slice("Catalog model: ".length),efforts=models.find(entry=>entry.value===model)!.efforts;
    let thinking:Thinking|undefined;
    if(efforts.length){
-    const effort=await nativeChoice(ctx,"Declared catalog effort (not provider-used)",["Default (unspecified)",...efforts,"Back"],guard);
+    const choices=["Default (unspecified)",...efforts,"Back"];
+    const effort=operationTitle?await profileOperationChoice(ctx,"Declared catalog effort (not provider-used)",
+     operationTitle+" / Esfuerzo",model+" · Son opciones declaradas por el catálogo, no por una ejecución.",choices,guard):
+     await nativeChoice(ctx,"Declared catalog effort (not provider-used)",choices,guard);
     if(effort===undefined||effort==="Back")throw new Error("ASEN effort selection cancelled");
     thinking=efforts.find(level=>level===effort);
    }
@@ -3306,22 +3434,25 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const createSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
    if(typeof ctx.ui.input!=="function")return {available:false,reason:"Native input is unavailable"};
    const projectId=nativeAccessProject(ctx.cwd);guard();
-   const scope=await nativeChoice(ctx,"Save profile scope (does not activate)",["Global","Project","Back"],guard);
+   const scope=await profileOperationChoice(ctx,"Save profile scope (does not activate)","Perfiles / Crear","Elige dónde se guardará. Crear un perfil no lo activa.",["Global","Project","Back"],guard);
    if(scope===undefined||scope==="Back")return {cancelled:true};
-   guard();const name=await ctx.ui.input("Profile name — Back cancels","Letters, digits, dot, underscore, hyphen",ctx.signal?{signal:ctx.signal}:undefined);guard();
+   const name=await profileOperationInput(ctx,"Profile name — Back cancels","Letters, digits, dot, underscore, hyphen",
+    "Perfiles / Crear / Nombre","Usa letras, números, punto, guion o guion bajo.","Nombre del perfil",guard);
    if(name===undefined||name==="Back")return {cancelled:true};
    const profile:RuntimeProfile={name,routes:{}};
    // Validate identifiers with the existing schema, without reading a stale destination snapshot.
    upsertProfile({schema:"asen.runtime-profiles/v1",profiles:[]},profile);
-   const target=await nativeChoice(ctx,"Route target — parent/orchestrator routing is separate",["Unspecified defaults",...AGENT_PROFILE_TARGETS.map(role=>"Role: "+role),"Back"],guard);
+   const target=await profileOperationChoice(ctx,"Route target — parent/orchestrator routing is separate","Perfiles / Crear / Ruta","Configura un rol inicial o deja sus valores sin fijar. El Orquestador se configura por separado.",["Unspecified defaults",...AGENT_PROFILE_TARGETS.map(role=>"Role: "+role),"Back"],guard);
    if(target===undefined||target==="Back")return {cancelled:true};
    if(target!=="Unspecified defaults"){
-    const picked=await pickSavedRoute(ctx,name,guard);
+    const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Crear");
     if(!picked.route)return picked;
     profile.routes[target.slice("Role: ".length)]=picked.route;
    }
    const thinking=Object.values(profile.routes)[0]?.thinking;
-   const save=await nativeChoice(ctx,`Save ${scope} profile ${name} — ${thinking===undefined?"Default effort (unspecified)":"effort: "+thinking}; no activation`,["Save profile","Back"],guard);
+   const save=await profileOperationChoice(ctx,`Save ${scope} profile ${name} — ${thinking===undefined?"Default effort (unspecified)":"effort: "+thinking}; no activation`,
+    "Perfiles / Crear / Guardar",name+" · "+profileOperationLabel(scope)+". No se activa ni cambia la sesión.",
+    canEditProfilesInNocturno(ctx)?["Back","Save profile"]:["Save profile","Back"],guard);
    if(save===undefined||save==="Back")return {cancelled:true};
    const file=scope==="Global"?profilesFile:path.join(projectId,".asen","profiles.json");
    guard();await mutateProfilesFile(file,current=>{
@@ -3437,16 +3568,16 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   };
   const editSavedFallbackChain=async(ctx:CommandContext,guard:()=>void)=>{
    const projectId=nativeAccessProject(ctx.cwd);guard();
-   const scope=await nativeChoice(ctx,"Edit fallback chain scope",["Global","Project","Back"],guard);
+   const scope=await profileOperationChoice(ctx,"Edit fallback chain scope","Perfiles / Modelos alternativos","Elige dónde guardar el orden de los modelos alternativos.",["Global","Project","Back"],guard);
    if(scope===undefined||scope==="Back")return {cancelled:true};
    const fallbackFile=scope==="Global"?profileFallbacksFile:path.join(projectId,".asen","profile-fallbacks.json");
    const profilesSource=scope==="Global"?profilesFile:path.join(projectId,".asen","profiles.json");
    const inventory=await readProfilesFile(profilesSource);guard();
-   const selected=await nativeChoice(ctx,`Edit fallback chain — ${scope} profile`,[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard);
+   const selected=await profileOperationChoice(ctx,`Edit fallback chain — ${scope} profile`,"Perfiles / Alternativas / Perfil",profileOperationLabel(scope)+". Selecciona el perfil que quieras configurar.",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard);
    if(selected===undefined||selected==="Back")return {cancelled:true};
    const name=selected.slice("Profile: ".length);
    const availableRoles=["orchestrator","explorer","worker","reviewer","verifier","*"];
-   const roleChoice=await nativeChoice(ctx,`Select role for ${name} fallback chain`,[...availableRoles.map(r=>"Role: "+r),"Back"],guard);
+   const roleChoice=await profileOperationChoice(ctx,`Select role for ${name} fallback chain`,"Perfiles / Alternativas / Rol","Perfil "+name+". «*» indica una lista común para roles sin lista propia.",[...availableRoles.map(r=>"Role: "+r),"Back"],guard);
    if(roleChoice===undefined||roleChoice==="Back")return {cancelled:true};
    const role=roleChoice.slice("Role: ".length);
    const original=await readProfileFallbacksFile(fallbackFile);guard();
@@ -3456,8 +3587,9 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    let steps=structuredClone(ownChain(original)??[]);
    for(;;){
     const entries=steps.map((step,index)=>"Entry "+(index+1)+": "+step.model+" — "+(step.thinking===undefined?"Default effort (unspecified)":"effort: "+step.thinking));
-    const action=await nativeChoice(ctx,
+    const action=await profileOperationChoice(ctx,
      scope+" "+name+" — "+role+" fallback order; empty override may inherit *; no live model change",
+     "Perfiles / Alternativas / Orden",name+" · "+profileOperationRole(role)+" · "+steps.length+" alternativas. Se prueban de arriba abajo. Una lista vacía puede heredar «*». No cambia el modelo en uso.",
      [...entries,...(steps.length<MAX_PROFILE_FALLBACK_CHAIN_LENGTH?["Add model"]:[]),"Save chain","Discard","Back"],guard);
     if(action===undefined||action==="Discard"||action==="Back")return {cancelled:true};
     if(action==="Save chain"){
@@ -3469,19 +3601,19 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return {saved:true,scope,name,role,active:"unchanged",sessionProfile:"unchanged",parentModel:"unchanged"};
     }
     if(action==="Add model"){
-     const picked=await pickSavedRoute(ctx,name,guard);
+     const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Alternativas");
      if(!picked.route)return picked;
      const next=[...steps,picked.route];
      setProfileFallbackChain(original,name,role,next);steps=next;
      continue;
     }
     const index=entries.indexOf(action);
-    const change=await nativeChoice(ctx,action,["Replace model",...(index>0?["Move up"]:[]),...(index<steps.length-1?["Move down"]:[]),"Remove entry","Back"],guard);
+    const change=await profileOperationChoice(ctx,action,"Perfiles / Alternativas / Modificar",profileOperationLabel(action),["Replace model",...(index>0?["Move up"]:[]),...(index<steps.length-1?["Move down"]:[]),"Remove entry","Back"],guard);
     if(change===undefined)return {cancelled:true};
     if(change==="Back")continue;
     const next=steps.map(step=>({...step}));
     if(change==="Replace model"){
-     const picked=await pickSavedRoute(ctx,name,guard);
+     const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Alternativas");
      if(!picked.route)return picked;
      next[index]=picked.route;
     }else if(change==="Remove entry")next.splice(index,1);
@@ -3495,11 +3627,12 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const renameSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
    const inventory=await readProfilesFile(profilesFile);guard();
    const choices=inventory.profiles.map(p=>"Profile: "+p.name);
-   const selected=await nativeChoice(ctx,"Rename saved profile",[...choices,"Back"],guard);
+   const selected=await profileOperationChoice(ctx,"Rename saved profile","Perfiles / Renombrar","Elige el perfil global al que quieres cambiarle el nombre.",[...choices,"Back"],guard);
    if(selected===undefined||selected==="Back")return {cancelled:true};
    const from=selected.slice("Profile: ".length);
    if(typeof ctx.ui.input!=="function")return "Profile rename requires interactive input";
-   const to=(await ctx.ui.input("New profile name","",ctx.signal?{signal:ctx.signal}:undefined))?.trim();
+   const to=(await profileOperationInput(ctx,"New profile name","","Perfiles / Renombrar / Nombre",
+    "Perfil actual: "+from+". Intro guarda el nuevo nombre.", "Nuevo nombre",guard))?.trim();
    guard();if(!to)return {cancelled:true};
    if(to===from)return {renamed:false,reason:"unchanged"};
    await mutateProfilesFile(profilesFile,current=>{
@@ -3514,12 +3647,16 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const deleteSavedProfile=async(ctx:CommandContext,guard:()=>void)=>{
    const inventory=await readProfilesFile(profilesFile);guard();
    const choices=inventory.profiles.map(p=>"Profile: "+p.name);
-   const selected=await nativeChoice(ctx,"Delete saved profile",[...choices,"Back"],guard);
+   const selected=await profileOperationChoice(ctx,"Delete saved profile","Perfiles / Borrar","Sólo perfiles globales. El perfil activo no se puede borrar.",[...choices,"Back"],guard);
    if(selected===undefined||selected==="Back")return {cancelled:true};
    const name=selected.slice("Profile: ".length);
    if(inventory.active===name)return "Cannot delete the active profile. Switch to another profile first.";
    if(typeof ctx.ui.confirm!=='function')return "Profile deletion requires interactive confirmation";
-   const approved=await ctx.ui.confirm("Delete profile",`Delete "${name}"? This cannot be undone.`);
+   const approved=canEditProfilesInNocturno(ctx)?
+    (await profileOperationChoice(ctx,"Delete profile","Perfiles / Borrar / Confirmar",
+     "Se borrará el perfil «"+name+"». Esta acción no se puede deshacer.",
+     ["Back","Delete confirmed"],guard,true))==="Delete confirmed":
+    await ctx.ui.confirm("Delete profile",`Delete "${name}"? This cannot be undone.`);
    guard();if(approved!==true)return {cancelled:true};
    await mutateProfilesFile(profilesFile,current=>{
     guard();return removeProfile(current,name);
@@ -3562,7 +3699,8 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(selected.kind!=="options")return profileAction((selected.kind==="session"?"session ":"global ")+selected.name,ctx,guard);
    }
    for(;;){
-    const action=await profileChoice(ctx,nocturno?"Perfiles · otras opciones":"ASEN profiles",[
+    const action=await profileOperationChoice(ctx,"ASEN profiles","Perfiles / Otras acciones",
+     "Crea o edita una configuración guardada. No se convierte en el perfil activo automáticamente.",[
      ...(nocturno?[]:["Use this session","Make default"]),"Restore captured inheritance","Create saved profile","Edit saved profile","Rename saved profile","Delete saved profile","Edit fallback chain (ASEN parent)","Visual settings","Back"],guard);
     if(action===undefined||action==="Back")return {cancelled:true};
     if(action==="Visual settings"){
@@ -3707,7 +3845,29 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   registerData("asen-stats",{description:"Show read-only Pi history for the active project: use a local date range, --by-day, or --by-model (alone, UTC day and active model)",handler:async(args:string|undefined,ctx:CommandContext)=>{
    const manager=ctx.sessionManager,sessionId=manager?.getSessionId?.();if(!sessionId)return runPiHistoryStatsCommand(args??"");
    const activeModel=args?.trim()==="--by-model"?snapshotPiHistoryModel(ctx.model):null;
-   return runPiHistoryStatsCommand(args??"",manager?.getSessionDir?.(),await canonical(ctx.cwd),activeModel);
+   const full=canOpenNocturnoSettings(ctx);
+   const guard=full?panelScope(ctx):undefined,ui=ctx.ui,cwd=ctx.cwd;
+   const project=await canonical(cwd);guard?.();
+   const result=await runPiHistoryStatsCommand(args??"",manager?.getSessionDir?.(),project,activeModel);
+   if(!guard)return result;
+   guard();
+   if(ctx.signal?.aborted||ctx.ui!==ui||await canonical(cwd)!==project)throw Error("Cambió el proyecto de las estadísticas");
+   guard();
+   type Usage={inputTokens:number|null;outputTokens:number|null;totalTokens:number|null;costUsd:number|null};
+   type Daily=Usage&{day:string;model?:{provider:string;id:string}|null};
+   const data=JSON.parse(result) as Usage&{state:string;sessions:number;truncated:boolean;
+    byDay?:{days:Daily[];truncated:boolean};byModel?:{rows:Daily[];truncated:boolean}};
+   const detail=(t:Usage)=>["Entrada: "+observedNumber(t.inputTokens),"Salida: "+observedNumber(t.outputTokens),
+    "Tokens totales: "+observedNumber(t.totalTokens),"Coste informado (USD, no factura): "+observedNumber(t.costUsd)];
+   const breakdown=data.byModel?.rows??data.byDay?.days;
+   const partial=data.truncated||data.byDay?.truncated||data.byModel?.truncated;
+   const rows=data.state==="unavailable"?[]:[{label:"Totales observados",lines:detail(data)},...(breakdown??[]).map(row=>({
+    label:cleanInspectionLabel(row.day)+(data.byModel?" · "+(row.model?cleanInspectionLabel(row.model.provider+"/"+row.model.id):"Modelo no observado"):""),
+    lines:detail(row),
+   }))];
+   return openNocturnoReadOnly(ctx,{title:"Uso · Estadísticas del proyecto",groups:[{name:"Historial local",
+    summary:data.state==="unavailable"?"Historial no disponible":`${data.sessions} sesiones · ${partial?"Lectura parcial":"Lectura completa"}${breakdown?" · Días UTC":""}`,
+    empty:"No hay estadísticas disponibles.",rows,previewSelected:true}]},()=>{guard();if(ctx.ui!==ui)throw Error("Cambió la vista de estadísticas");});
   }});
   let projectSkillAuditCache:{project:string;session:string;run:ReturnType<typeof createIncrementalSkillAudit>}|undefined;
   pi.registerCommand?.("asen-skill-registry",{description:"Consulta skills de Pi, audita documentos del proyecto o refresca catálogo (browse | audit | refresh)",handler:async(args:string|undefined,ctx:CommandContext)=>{
@@ -3857,6 +4017,30 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    },
   } satisfies NonNullable<Parameters<typeof registerParallelWorktreeCommand>[1]>;
   const worktreeCommands=registerParallelWorktreeCommand(register,{
+   canShowAudit:context=>Boolean(canOpenNocturnoSettings(context as CommandContext)),
+   showAudit:async(context,audit)=>{
+    const ctx=context as CommandContext;
+    audit.validate();
+    const guard=panelScope(ctx);
+    const rows=audit.batches.map(batch=>({
+     label:cleanInspectionLabel(batch.id)+" · "+cleanInspectionLabel(batch.state),
+     lines:["Base Git: "+cleanInspectionLabel(batch.sourceHead),"Carpetas observadas: "+batch.present+" de "+batch.folders,
+      "Carpetas que se pudieron inspeccionar: "+batch.inspected+" de "+batch.folders,
+      "Rutas observadas con cambios: "+(batch.inspected?batch.withChanges:"Sin observar"),
+      "Rutas observadas fuera del ámbito: "+(batch.inspected?batch.outOfScope:"Sin observar"),
+      "Consultar no crea carpetas, no ejecuta agentes y no autoriza escrituras."],
+    }));
+    await openNocturnoReadOnly(ctx,{title:"Carpetas Git aisladas",groups:[{
+     name:audit.preview?"Vista previa de revisión":"Estado de los lotes",
+     summary:"Solo consulta · No prepara carpetas ni concede permisos",
+     empty:"Todavía no constan lotes en esta sesión.",
+     rows:[{label:"Cómo preparar un lote",lines:[
+      "Las carpetas aisladas separan los cambios de cada tarea del proyecto principal.",
+      "Usa /asen-worktrees prepare-todos para elegir tareas planificadas. Pi pedirá confirmación antes de crear carpetas.",
+      "Esta pantalla sólo consulta los lotes que ya existen.",
+     ]},...rows],previewSelected:true,
+    }]},guard);
+   },
    ...integrationOperations,
    integrationFlowLockDirectory:path.join(home(),".asen","native-flow-locks"),
    advanceIntegratedCandidate:async(candidate,context,validate,reviewMode,signal)=>{
@@ -3964,6 +4148,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    return {content:[{type:"text",text:JSON.stringify(result)}],details:result};
   }} as any);
   registerData("asen-flow-metrics",{description:"Mostrar métricas observadas de la sesión y sus hijos, sin estimar facturas",handler:async(_args:string|undefined,ctx:CommandContext)=>{
+   const guard=panelScope(ctx),ui=ctx.ui;
    const identity=await sessionIdentity(ctx),parent=summarizeParentFlow(ctx.sessionManager?.getEntries?.()??[]);
    const children=[];if(agentRuntimePromise){
     const runtime=await agentRuntimePromise,sourceJournal=new ParallelTodoWorktreeJournal(path.join(home(),".asen","parallel-todo-worktrees.json"));
@@ -3975,7 +4160,25 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }
    const judges=await readNativeReviewMetrics(path.join(home(),".asen","receipts"),identity);
    const live=await sessionIdentity(ctx);if(live.sessionId!==identity.sessionId||live.projectId!==identity.projectId)throw Error("Cambió la sesión de métricas");
-   return {parent,children,judges,billingVerified:false,note:"Un coste nulo significa desconocido, no cero. Los costes informados por Pi no son facturas."};
+   const result={parent,children,judges,billingVerified:false,note:"Un coste nulo significa desconocido, no cero. Los costes informados por Pi no son facturas."};
+   if(!canOpenNocturnoSettings(ctx))return result;
+   const tokens=(value:number|null)=>value===null?"Sin observar":formatContextTokens(value);
+   const usage=(t:Pick<typeof parent,"inputTokens"|"outputTokens"|"totalTokens"|"reportedCostUsd">)=>[
+    "Entrada: "+tokens(t.inputTokens),"Salida: "+tokens(t.outputTokens),"Tokens totales: "+tokens(t.totalTokens),
+    "Coste informado (USD, no factura): "+observedNumber(t.reportedCostUsd),
+   ];
+   return openNocturnoReadOnly(ctx,{title:"Uso · Flujo de agentes",groups:[
+    {name:"Sesión",summary:"Conversación principal · Sin estimar consumo no observado",empty:"Sin observaciones.",previewSelected:true,rows:[
+     {label:"Conversación principal",lines:[...usage(parent),"Turnos con consumo observado: "+parent.observedUsageTurns+" de "+parent.assistantTurns,
+      "Intervalo observado (ms): "+observedNumber(parent.observedElapsedMs)]},
+    ]},
+    {name:"Agentes",summary:"Agentes vinculados observados · No incluye conversaciones ajenas",empty:"No hay agentes observados en el ámbito.",previewSelected:true,
+     rows:children.slice(0,200).map(child=>({label:cleanInspectionLabel(child.role+" · "+child.id),
+      lines:["Estado: "+cleanInspectionLabel(child.state),...usage(child),"Duración observada (ms): "+observedNumber(child.elapsedMs)]}))},
+    {name:"Revisión",summary:"Dictámenes observados · No equivale a aceptación",empty:"No hay revisiones observables en la sesión.",previewSelected:true,
+     rows:judges.reviews.slice(0,200).map((review,index)=>({label:"Revisión "+(index+1)+" · "+review.commit.slice(0,8),
+      lines:[...usage(review.usage),"Jueces registrados: "+review.judges.length,"Dictamen completo: "+(review.completeJudgment?"Sí":"No")]}))},
+   ]},()=>{guard();if(ctx.ui!==ui)throw Error("Cambió la vista del flujo");});
   }});
   const fixJournal=new JudgmentFixProposalJournal(path.join(home(),".asen","judgment-fix-proposals.json"));
   const review=registerOrdinaryReviewCommand(register,createNativeRddControl(dependencies.nativeRdd),async(context,lens)=>{

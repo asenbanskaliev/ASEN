@@ -73,6 +73,10 @@ export default function(pi){
  await wait(()=>has("SELECCIONADO","exploracion-demo","Modelo solicitado: nvidia/modelo-demo","Tokens y coste: no observados"),"No abrió el inspector dividido");
  writeFileSync(join(destination,"agentes.ansi"),stream,{mode:0o600});
  child.write("\x1b");await wait(()=>has("› Mensaje")&&!has("SELECCIONADO"),"Agentes no devolvió el editor");
+ child.write("/asen-agent-follow exploracion-demo\r");
+ await wait(()=>has("Agentes · Diario","No hay avisos para este agente")&&!has("› Mensaje"),"No abrió el diario vacío del agente");
+ writeFileSync(join(destination,"agentes-diario.ansi"),stream,{mode:0o600});
+ child.write("\x1b");await wait(()=>has("› Mensaje")&&!has("Agentes · Diario"),"Diario no devolvió el editor");
  child.write("/asen-mode menu\r");
  await wait(()=>has("Permisos · Sesión","Actual: Normal","Super YOLO","Auto ·")&&!has("› Mensaje"),"No abrió Permisos a pantalla completa");
  writeFileSync(join(destination,"permisos.ansi"),stream,{mode:0o600});
@@ -88,5 +92,5 @@ export default function(pi){
  await requestGracefulPtyExit({child:{onExit:fn=>child.onExit(fn),kill},shutdownFile:stop});
  assert.equal(readFileSync(receipt,"utf8"),"0");
  console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,modelCalls:0,
-  agentsSplit:true,permissionCancelPreservesNormal:true,captures:["agentes.ansi","permisos.ansi","permisos-confirmar-42x18.ansi"]}));
+  agentsSplit:true,permissionCancelPreservesNormal:true,captures:["agentes.ansi","agentes-diario.ansi","permisos.ansi","permisos-confirmar-42x18.ansi"]}));
 }finally{kill();await rm(lab,{recursive:true,force:true,maxRetries:4,retryDelay:120});}

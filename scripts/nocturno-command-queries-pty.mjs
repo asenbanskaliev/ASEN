@@ -129,8 +129,17 @@ export default function(pi){
  await query("/asen-language show",['"language":','/asen-language show']);
  await query("/asen-yolo status",['"session": "normal"','"boundary": "Primary-only mode']);
  await query("/asen-usage telemetry preview",["Local-only telemetry preview (nothing sent):"]);
- await query("/asen-stats --by-day",["asen.pi-history-stats/v2",'"totalTokens": null']);
- await query("/asen-flow-metrics",['"billingVerified": false','Un coste nulo significa desconocido']);
+ const page=async(command,title,markers)=>{
+  child.write(command+"\r");
+  await wait(()=>frame.find(title)&&markers.every(value=>frame.find(value))&&!frame.find("› Mensaje"),"No abrió la página de "+command);
+  child.write("\x1b");
+  await wait(()=>!frame.find(title)&&frame.find("› Mensaje"),"La página no devolvió el editor: "+command);
+  commands.push(command);
+ };
+ await page("/asen-stats --by-day","Uso · Estadísticas del proyecto",["Historial no disponible","No hay estadísticas disponibles"]);
+ await page("/asen-flow-metrics","Uso · Flujo de agentes",["Conversación principal","Sin observar"]);
+ await page("/asen-worktrees","Carpetas Git aisladas",["Cómo preparar un lote","No prepara carpetas"]);
+ await page("/asen-worktrees review","Carpetas Git aisladas",["Vista previa de revisión","Cómo preparar un lote"]);
  await query("/asen-changes",["Current Git state (read-only; separate from session attribution):","— 0 changed"]);
  await query("/asen-agent-inspect agente-que-no-existe",["ASEN agent does not belong to this Pi session/project."]);
  await query("/asen-agent-follow",["Usage: /asen-agent-follow <agent-id>. No agent selected."]);

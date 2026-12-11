@@ -123,3 +123,30 @@ test("Diagnosticar sólo lee al abrir y descarta resultados tardíos o ajenos",a
  current=false;deliver?.([]);await tick();assert.equal(closed,1);
  assert.doesNotMatch(draw(58),/Comprobaciones locales/u);
 });
+
+test("Preferencias de comunicación y presentación sólo guardan tras confirmar; Atajos es un acceso",async()=>{
+ let opened=0;
+ const settings={...facts,language:{value:"en",source:"observed",locked:"El idioma está fijado por ASEN_LANG."},
+  presentation:{value:"compact",source:"observed"},persona:{value:"professional",source:"default"}} satisfies NocturnoSettingsFacts;
+ const saved:[string,string][]=[];
+ const panel=createNocturnoSettingsPage({...visual,facts:settings,rows:()=>24,current:()=>true,close(){},
+  openKeymaps:()=>opened++,async save(setting,value){saved.push([setting,value]);return {...settings,[setting]:{value,source:"saved"}};}});
+ const draw=()=>panel.render(105);
+ const click=(needle:string)=>{
+  const y=draw().findIndex(row=>row.includes(needle));assert.ok(y>=0,needle);
+  panel.handleMouse({type:"click",x:4,y,screenX:4,screenY:y,height:24,width:105,button:"left",shift:false,alt:false,ctrl:false});
+ };
+ click("Idioma: Inglés");
+ assert.match(draw().join("\n"),/fijado por ASEN_LANG/u);
+ assert.equal(saved.length,0);
+ click("Estilo de respuesta: Profesional");
+ click("Sencillo");
+ assert.match(draw().join("\n"),/Profesional → Sencillo/u);
+ assert.equal(saved.length,0);
+ click("Cancelar");panel.handleInput("\u001b");draw();
+ assert.equal(saved.length,0);
+ click("Presentación: Compacta");click("Completa");click("Guardar cambio");await tick();
+ assert.deepEqual(saved,[["presentation","complete"]]);
+ assert.match(draw().join("\n"),/Presentación: Completa/u);
+ click("Atajos de teclado");assert.equal(opened,1);
+});
