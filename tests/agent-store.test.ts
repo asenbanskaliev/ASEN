@@ -30,6 +30,36 @@ test("opening a second runtime in a live process does not mark its queued or run
  assert.equal(rows.find(row=>row.id===queued.id)?.state,"queued");assert.equal(rows.find(row=>row.id===running.id)?.state,"running");
 });
 
+test("una reapertura sin cambios conserva los bytes y la revisión del diario activo",async t=>{
+ const file=await fixture(t),{store}=await PersistentAgentStore.open(file),request=req("no-recovery-write");
+ await store.enqueue(request,owner);await store.running(request.id);
+ const before=await readFile(file);
+ const reopened=await Promise.all([PersistentAgentStore.open(file),PersistentAgentStore.open(file)]);
+ for(const attempt of reopened)assert.equal(attempt.store.snapshot()[0]?.state,"running");
+ assert.deepEqual(await readFile(file),before,"abrir no debe publicar otra revisión si el dueño sigue vivo");
+});
+
+test("si el reloj retrocede tras la caída, se marca interrumpido una sola vez sin fabricar un resultado",async t=>{
+ const file=await fixture(t),child=spawnSync(process.execPath,["--import","tsx",resolve("tests/fixtures/agent-crash-process.ts"),file,"pair-with-waiting"],{encoding:"utf8",timeout:30000});
+ assert.equal(child.status,0,child.stderr);
+ const now=()=>"2026-10-10T09:00:00.000Z";
+ const before=JSON.parse(await readFile(file,"utf8")) as {entries:{record:{id:string;updatedAt:string}}[]};
+ assert.equal(before.entries.length,3);
+ const first=await PersistentAgentStore.open(file,now);
+ for(const old of before.entries){
+  const found=await first.store.get(old.record.id,"session-crash","/repo");
+  assert.equal(found?.record.state,"interrupted");
+  assert.equal(found?.record.updatedAt,old.record.updatedAt); // No retrocede ni inventa la hora de la caída.
+  assert.equal(found?.events.filter(x=>x.state==="interrupted").length,1);
+  assert.equal(found?.result,undefined);
+  assert.ok(found?.record&&!Object.hasOwn(found.record,"pendingQuestion"));
+ }
+ const repaired=await readFile(file);
+ const second=await PersistentAgentStore.open(file,now);
+ assert.equal(second.store.snapshot().length,before.entries.length);
+ assert.deepEqual(await readFile(file),repaired);
+});
+
 test("agent recovery lookup accepts Windows case aliases for the same project root",async t=>{
  const file=await fixture(t),{store}=await PersistentAgentStore.open(file),request=req("case-alias","session-case","C:\\Work\\ASEN");
  await store.enqueue(request,owner);
@@ -135,7 +165,7 @@ test("a completed task missing its receipt is interrupted without losing verifie
  const file=await fixture(t),runner:AgentRunner={run:async request=>({id:request.id,ok:true,output:`valid:${request.id}`})},runtime=await AgentRuntime.open({storeFile:file,runner}),session={sessionId:"session-a",projectId:"/repo"};
  const ids=await Promise.all(["missing-receipt","invalid-receipt","verified"].map(prompt=>runtime.startExplorer({prompt,session,owner})));try{await until(()=>runtime.snapshot().filter(row=>ids.includes(row.id)).every(row=>row.state==="completed"),3000);}catch{assert.fail("Los tres resultados deben estar guardados antes de modificar el recibo: "+JSON.stringify(runtime.snapshot().filter(row=>ids.includes(row.id)).map(row=>({id:row.id,state:row.state}))));}
  const parsed=JSON.parse(await readFile(file,"utf8"));delete parsed.entries.find((entry:{record:{id:string}})=>entry.record.id===ids[0])!.result;parsed.entries.find((entry:{record:{id:string}})=>entry.record.id===ids[1])!.result.sha256="0".repeat(64);await writeFile(file,`${JSON.stringify(parsed)}\n`,{mode:0o600});
- const reopened=await PersistentAgentStore.open(file),rows=await reopened.store.list(session.sessionId,session.projectId),unverified=await reopened.store.get(ids[0]!,session.sessionId,session.projectId),invalid=await reopened.store.get(ids[1]!,session.sessionId,session.projectId),verified=await reopened.store.get(ids[2]!,session.sessionId,session.projectId);
+ const reopened=await PersistentAgentStore.open(file,()=>"2000-01-01T00:00:00.000Z"),rows=await reopened.store.list(session.sessionId,session.projectId),unverified=await reopened.store.get(ids[0]!,session.sessionId,session.projectId),invalid=await reopened.store.get(ids[1]!,session.sessionId,session.projectId),verified=await reopened.store.get(ids[2]!,session.sessionId,session.projectId);
  for(const id of ids.slice(0,2))assert.equal(rows.find(row=>row.id===id)?.state,"interrupted");for(const entry of [unverified,invalid]){assert.match(entry?.record.summary??"",/Unverified completion after restart/);assert.equal(entry?.result,undefined);}
  assert.equal(verified?.record.state,"completed");assert.equal(verified?.result?.output,`valid:${ids[2]}`);
 });
