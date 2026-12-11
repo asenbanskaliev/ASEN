@@ -64,14 +64,22 @@ test("Windows isolates strict lifecycle command witnesses from concurrent ordina
  assert.ok(owners[0].name.startsWith("process-heavy"));
 });
 
-test("Windows ejecuta la geometría del Pi nativo fuera del grupo de pruebas concurrentes",()=>{
- const target="tests/t11-native-rail-host.test.ts";
- const files=[...new Set([...processFiles,target,"tests/ordinary.test.ts"])];
- const owners=planTestRuns({platform:"win32",testFiles:files,nodeOptions:[]}).filter(run=>run.args.includes(target));
- assert.equal(owners.length,1);
- assert.ok(owners[0].args.includes("--test-concurrency=1"));
- assert.ok(owners[0].name.startsWith("process-heavy"));
-});
+for(const [target,description] of [
+ ["tests/t11-native-rail-host.test.ts","la prueba de geometría de Pi nativo"],
+ ["tests/eco06-interrupted-writer.test.ts","el ensayo ECO-06 que prepara un repositorio Git"],
+ ] as const){
+ test(`Windows ejecuta ${description} una sola vez y sin carga del grupo ordinario`,()=>{
+  const files=[...new Set([...processFiles,target,"tests/ordinary.test.ts"])];
+  const runs:Array<{name:string;args:string[]}>=planTestRuns({platform:"win32",testFiles:files,nodeOptions:[]});
+  const owners=runs.filter(run=>run.args.includes(target));
+  assert.equal(owners.length,1);
+  const [owner]=owners;
+  assert.ok(owner);
+  assert.ok(owner.args.includes("--test-concurrency=1"));
+  assert.ok(owner.name.startsWith("process-heavy"));
+  assert.ok(!owner.args.includes("tests/ordinary.test.ts"));
+ });
+}
 
 test("Windows isolates the 40-writer workspace lock stress from ordinary filesystem load",()=>{
  const target="tests/workspace-attribution.test.ts",files=[...new Set([...processFiles,target,"tests/ordinary.test.ts"])];
