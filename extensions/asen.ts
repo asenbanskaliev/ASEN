@@ -148,7 +148,7 @@ import {projectNocturnoActivity,projectNocturnoPlan} from "../src/runtime/ui/noc
 import type {KeybindingsManager} from "@earendil-works/pi-tui";
 import {renderAgentInspection,type AgentInspection} from "../src/runtime/agents/agent-inspect.js";
 import {renderAgentConversation} from "../src/runtime/agents/agent-conversation.js";
-import {projectAgentHierarchy,renderAgentFollowTail,selectAgentFollowTail,type AgentHierarchyRecord} from "../src/runtime/ui/agents-panel.js";
+import {describeAgentJournalEntry,projectAgentHierarchy,renderAgentFollowTail,selectAgentFollowTail,type AgentHierarchyRecord} from "../src/runtime/ui/agents-panel.js";
 import {createJobMetadataBindings,inspectOwnedJob,type JobMetadata} from "../src/runtime/agents/job-inspect.js";
 import {previewWorkspaceFileDiff,renderGitDiffPreview,gitChangesIndex} from "../src/runtime/ui/git-diff-preview.js";
 import {AsenPermissionSession} from "../src/security/permission-session.js";
@@ -1615,7 +1615,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      // Only unattempted, verified terminal results may be enqueued on restart.
      const prior=await agentNoticeJournal.list(identity);
      const uncertain=prior.filter(row=>row.delivery==="attempted");
-     if(uncertain.length)ctx.ui.notify(`Hay ${uncertain.length} aviso(s) de agentes con entrega incierta. No se han reenviado; consulta asen-agents.`,"error");
+     if(uncertain.length)ctx.ui.notify(`Hay ${uncertain.length} aviso(s) de agentes con entrega incierta. No se han reenviado. Consulta el Diario con /asen-agent-follow.`,"error");
      await flushPendingAgentNotices(ctx);
     }catch{ctx.ui.notify("ASEN no pudo verificar los avisos anteriores de agentes; no se reenviaron resultados inciertos.","error");}
     const records=await runtime.list(identity),recoverable=records.filter(record=>record.state==="queued"||record.state==="interrupted");if(runtime.quarantined)ctx.ui.notify("ASEN aisló datos de agentes dañados; no inició tareas guardadas.","error");if(recoverable.length)ctx.ui.notify(`Hay ${recoverable.length} tarea(s) pausada(s). Si quieres retomarlas, di «continúa»; ASEN comprobará la identidad y reanudará solo exploraciones interrumpidas de solo lectura. No repetirá automáticamente tareas de escritura ni tareas fallidas.`,"info");
@@ -2913,11 +2913,10 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       if(canOpenNocturnoSettings(ctx)){
        const guard=()=>{assertScope();if(ctx.ui!==ui)throw Error("Agent scope changed");};
        const ui=ctx.ui;
-       const rows=selectAgentFollowTail(journalRows,query).slice().reverse().map(row=>({
-        label:cleanInspectionLabel(row.updatedAt)+" · "+cleanInspectionLabel(row.state),
-        lines:["Estado del aviso: "+cleanInspectionLabel(row.state),"Registro de entrega: "+cleanInspectionLabel(row.delivery),
-         "En cola no significa recibido ni procesado."],
-       }));
+       const rows=selectAgentFollowTail(journalRows,query).slice().reverse().map(row=>{
+        const {state,lines}=describeAgentJournalEntry(row);
+        return {label:cleanInspectionLabel(row.updatedAt)+" · "+state,lines};
+       });
        return await openNocturnoReadOnly(ctx,{title:"Agentes · Diario",groups:[{
         name:"Últimos avisos",summary:"Registros más recientes primero · Sin seguimiento en vivo",
         empty:"No hay avisos para este agente en esta sesión y proyecto.",rows,previewSelected:true,

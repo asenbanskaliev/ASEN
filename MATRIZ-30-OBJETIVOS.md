@@ -3,6 +3,9 @@
 **SHA evaluado:** `30836b90f931c679b5c6fc22bc42efd2f2da8691` · **Fecha:** 08/12/2026
 **Estado global:** `globalFull:false`
 
+**Actualización del objetivo 18 (host, sin modelos):** el carril convencional conserva Pi 1.2.0/1.6.0. El [carril de referencia de Pi 1.8.0](.github/workflows/pi-reference-1_8.yml) reúne sus 12 celdas (tres sistemas × cuatro modos) en un informe del mismo SHA y de la misma ejecución. Los resultados no se mezclan entre versiones. El informe prepara evidencia para auditoría; no acredita Writer autenticado, lanzamiento autónomo de hijos, ni modifica los estados de 16, 17 o la aceptación integral. Las notas históricas de validación del host más abajo corresponden a sus cortes originales.
+
+
 ## Cómo leer esta matriz
 
 - **Implementación**: el flujo y sus salvaguardas existen en el árbol de la base. Heredado del corte canónico del 25/11 y **pendiente de revalidación de código** (tarea P-01 de `PENDIENTES.md`); no se declara aquí como verificado hoy.

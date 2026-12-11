@@ -157,8 +157,9 @@ export default function(pi){
  await query("/asen-agent-inspect agente-que-no-existe",["ASEN agent does not belong to this Pi session/project."]);
  for(let visit=0;visit<2;visit++){
   await page("/asen-agent-follow diario-prueba","Agentes · Diario",[
-   "Últimos avisos","Estado del aviso: failed","Registro de entrega: attempted","En cola no significa recibido ni procesado.",
-  ],["completed","Registro de entrega: pending"]);
+   "Últimos avisos","Estado del agente: Fallido","Aviso al Orquestador: entrega incierta",
+   "No sabemos si Pi lo encoló.","No se reenvía automáticamente.",
+  ],["Estado del agente: Terminado","Aviso al Orquestador: pendiente"]);
   assert.deepEqual(snapshot(),before,"Reabrir un aviso incierto no cambia el diario ni relanza el trabajo");
  }
  await query("/asen-job-inspect trabajo-que-no-existe",["ASEN job unavailable for this session/project."]);

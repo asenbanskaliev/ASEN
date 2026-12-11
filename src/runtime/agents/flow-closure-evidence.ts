@@ -7,9 +7,9 @@ import {reviewModelIdentityKey,splitPiModelIdentity} from "../../review/model-id
 
 /** Versiones de Pi admitidas para la matriz de cierre. La matriz debe usar una
  * sola versión completa: mezclar celdas de versiones distintas no acredita
- * ningún host. La base fija hoy 1.6.0; 1.2.0 se conserva por los recibos
- * históricos ya auditados. */
-export const SUPPORTED_PI_MATRIX_VERSIONS=Object.freeze(["1.2.0","1.6.0"] as const);
+ * ningún host. 1.8.0 usa su carril de referencia exacto sin modelos.
+ * Se conservan 1.2.0 y 1.6.0 para el carril convencional. */
+export const SUPPORTED_PI_MATRIX_VERSIONS=Object.freeze(["1.2.0","1.6.0","1.8.0"] as const);
 const VERSION_ALTERNATION=SUPPORTED_PI_MATRIX_VERSIONS.map(v=>v.replace(/\./gu,"\\.")).join("|");
 const PI_MATRIX_RECEIPT=new RegExp(
  `^(?:[a-zA-Z0-9_-]+[/\\\\])?(?:linux|win32|darwin)-(?:${VERSION_ALTERNATION})-(?:tui|rpc|json|print)\\.json$`,"u");
@@ -68,7 +68,7 @@ export interface ClosurePoint {
 export interface FlowClosureReport {
  readonly schema:"asen.flow-closure.16-18/v1";
  readonly candidateSha:string;
- readonly point18:ClosurePoint&Readonly<{cellsObserved:number;cellsExpected:12;
+ readonly point18:ClosurePoint&Readonly<{cellsObserved:number;cellsExpected:12;piVersion:string|null;
   authenticatedWriterSupported:false;autonomousChildLaunchProven:false}>;
  readonly point17:ClosurePoint;
  readonly point16:ClosurePoint;
@@ -131,7 +131,7 @@ export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):F
   versions.add(row.version);
   if(keys.has(row.id))blockers.push("Celda Pi repetida");
   keys.add(row.id);
-  if(row.candidate!==sha||!DIGEST.test(row.artifactSha256))
+  if(row.candidate!==sha||typeof row.artifactSha256!=="string"||!DIGEST.test(row.artifactSha256))
    blockers.push("SHA o paquete Pi sin procedencia comprobable");
   const samePack=byPlatform.get(row.platform);
   if(samePack&&samePack!==row.artifactSha256)
@@ -151,7 +151,7 @@ export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):F
  const version=versions.size===1?[...versions][0]:undefined;
  if(version)for(const system of systems)for(const mode of modes)
   if(!keys.has(system+"-"+version+"-"+mode))blockers.push("Falta evidencia Pi en "+system+"/"+mode);
- return Object.freeze({...outcome(blockers),cellsObserved:keys.size,cellsExpected:12 as const,
+ return Object.freeze({...outcome(blockers),cellsObserved:keys.size,cellsExpected:12 as const,piVersion:version??null,
   authenticatedWriterSupported:false as const,autonomousChildLaunchProven:false as const});
 }
 /** Los hechos de un informe de agente siguen siendo alegaciones hasta verificar

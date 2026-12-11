@@ -34,6 +34,48 @@ test("18 acepta una matriz completa de Pi 1.6.0 y rechaza mezclar versiones",()=
  assert.equal(isPiMatrixReceiptPath("matrix-evidence/win32-1.6.0-rpc.json"),true);
 });
 
+test("18 admite exactamente Pi 1.8.0 sin declarar aceptación ni capacidades de escritura",()=>{
+ const report=auditFlowPoints16to18({sha,matrix:mkMatrix("1.8.0"),flow:null,pairs:null});
+ assert.equal(report.point18.status,"evidence-ready-for-independent-audit");
+ assert.equal(report.point18.piVersion,"1.8.0");
+ assert.equal(report.point18.cellsObserved,12);
+ for(const point of [report.point16,report.point17,report.point18]){
+  assert.equal(point.accepted,false);
+  assert.equal(point.evidenceOnly,true);
+ }
+ assert.equal(report.point16.status,"blocked");
+ assert.equal(report.point17.status,"blocked");
+ assert.equal(report.point18.authenticatedWriterSupported,false);
+ assert.equal(report.point18.autonomousChildLaunchProven,false);
+ assert.equal(report.globalFull,false);
+ assert.equal(isPiMatrixReceiptPath("asen-pi18-Windows-"+sha+"/win32-1.8.0-rpc.json"),true);
+ for(const version of ["1.8","1.8.1","1.80.0"])assert.equal(isPiMatrixReceiptPath("win32-"+version+"-rpc.json"),false);
+});
+
+test("18 exige la versión explícita completa y no subsana huecos con el carril histórico",()=>{
+ const reference=mkMatrix("1.8.0"),legacy=mkMatrix("1.6.0");
+ const missing=selectPiMatrixVersion([...legacy,...reference.slice(1)],"1.8.0");
+ assert.equal(missing.version,"1.8.0");
+ assert.equal(missing.cells.length,11);
+ assert.equal(inspectPiMatrix18(sha,missing.cells).status,"blocked");
+ assert.equal(selectPiMatrixVersion(legacy,"1.8.0").version,null);
+ assert.equal(selectPiMatrixVersion([...legacy,...reference]).version,"1.8.0");
+ const mixed=inspectPiMatrix18(sha,[...reference.slice(1),legacy[0]!]);
+ assert.equal(mixed.status,"blocked");
+ assert.equal(mixed.piVersion,null);
+ const invalid=[
+  {...reference[0]!,candidate:"b".repeat(40)},
+  {...reference[0]!,artifactSha256:"d".repeat(64)},
+  {...reference[0]!,artifactSha256:["c".repeat(64)] as unknown as string},
+  {...reference[0]!,observation:{...reference[0]!.observation!,keyboardCommandObserved:false}},
+ ];
+ for(const cell of invalid){
+  const report=inspectPiMatrix18(sha,[cell,...reference.slice(1)]);
+  assert.equal(report.status,"blocked");
+  assert.equal(report.accepted,false);
+ }
+});
+
 test("18 bloquea versiones equivocadas, ausencias, duplicados y datos de salida falsos",()=>{
  const rows=mkMatrix();
  const changed=[

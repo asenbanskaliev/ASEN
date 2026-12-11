@@ -41,7 +41,7 @@ async function assertRecovery(
  const counts=fixture.counts();
  const reopened=await fixture.open("resume");
  assert.deepEqual(fixture.sent,[]);
- assert.ok(reopened.uiNotices.some(line=>line.includes("entrega incierta")));
+ assert.ok(reopened.uiNotices.some(line=>line.includes("entrega incierta")&&line.includes("/asen-agent-follow")));
  const inspected=(await reopened.use("asen_agent_status",{id:agentId})).details;
  assert.equal(inspected.task.record.state,"completed");
  await assert.rejects(()=>reopened.use("asen_agent_ack",{eventId:row.eventId}),
