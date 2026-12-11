@@ -6,7 +6,13 @@ permissions:
   contents: read
 jobs:
   r4-loopback:
-    if: github.head_ref == 'work/asen-cierre-30-20261208' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-cierre-30-20261208' ||
+        (github.event.pull_request.number == 201 &&
+         github.head_ref == 'work/asen-r3-host-diario-20261209' &&
+         github.base_ref == 'work/asen-flujo-integracion-sin-proveedores-20261209'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
@@ -24,11 +30,15 @@ jobs:
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
       - name: Verificar el proveedor sintético local
-        run: node --test tests/r4-loopback-provider.test.mjs
+        run: node --test tests/r4-loopback-provider.test.mjs tests/r4-ci-receipt.test.mjs tests/r4-writer-gateway.test.mjs
       - name: Ejecutar Pi con alternativa sintética y sin secretos
-        run: node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4.json" --cleanup
+        run: |
+          umask 077
+          status=0
+          node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4.json" --cleanup > /dev/null 2>&1 || status=$?
+          node scripts/r4-ci-receipt.mjs "$RUNNER_TEMP/asen-r4.json" "$ASEN_EXPECTED_SHA" "$status"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
+        if: always() && github.head_ref == 'work/asen-cierre-30-20261208'
         with:
           name: r4-simulado-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/asen-r4.json

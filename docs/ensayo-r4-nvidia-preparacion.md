@@ -38,3 +38,9 @@ Guardar el identificador de autorización (no su material secreto), SHA de ejecu
 - Enlazar la evidencia previa sin mover su SHA; registrar `not-run`, fallo (con fase y motivo) o `PASS` solo por observación, en lugar de rellenar huecos. Una prueba exitosa no modifica `globalFull:false` ni autoriza integrar en `main`.
 
 **Siguiente control, no ejecución:** revisar la futura pasarela acotada y verificar la procedencia gratuita de la clave y la puerta externa. El PASS sintético de #193 permite preparar este corte, no activarlo.
+
+## Comprobación del candidato en PR #201
+
+- [Consulta NVIDIA real de solo lectura](https://github.com/asenbanskaliev/ASEN/actions/runs/48838178542), SHA `3f752ad3de5ae3e6e1bfd964c7e8f0ccb3456fb7`: una solicitud, HTTP 200, modelo Nemotron Lightning confirmado y respuesta esperada, 65 tokens totales y 398 ms medidos por el workflow. Sin Pi, Writer, reintentos ni verificación de facturación por parte del workflow. Se consumió una solicitud del mínimo de dos que confirmó el titular. Queda acreditada al menos una, no dos para el R4 íntegro. No repetir el smoke para acreditar R4.
+- El carril de R4 sintético se admite para PR #201 en su rama y base exactas, sobre el SHA del evento. Publica únicamente un recibo acotado y falla si faltan evidencias, hay escritura duplicada o no se acredita la limpieza. No sube el informe bruto del PR #201 ni accede a secretos. Mantiene separado lo simulado de una consulta real.
+- Sigue deshabilitado el camino `--live-nvidia`. El próximo cambio debe separar la pasarela del proceso candidato, verificar la reserva de un solo uso y aprobar el candidato exacto desde el control externo sin reutilizar la etiqueta del smoke.

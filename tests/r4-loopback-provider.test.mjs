@@ -51,6 +51,30 @@ test("R4 rechaza peticiones no autorizadas sin ofrecer una escritura",async t=>{
   }
 });
 
+test("R4 no ofrece otra escritura cuando se duplican peticiones antes de cerrar el turno",async t=>{
+  const server=await startR4Loopback({offline:true,writePath,content,
+    primarySelected:()=>true,alternativeSelected:()=>true});
+  t.after(()=>server.close());
+  assert.equal((await request(server,"primary")).status,429);
+
+  const replies=await Promise.all([request(server,"alternative"),request(server,"alternative")]);
+  assert.deepEqual(replies.map(response=>response.status).sort((a,b)=>a-b),[200,403]);
+  const bodies=await Promise.all(replies.map(response=>response.text()));
+  const calls=bodies.flatMap(body=>body.split("\n")
+    .filter(line=>line.startsWith("data: {"))
+    .flatMap(line=>JSON.parse(line.slice(6)).choices.flatMap(choice=>choice.delta.tool_calls??[])));
+  assert.equal(calls.length,1);
+  const [call]=calls;
+  assert.equal(call.function.name,"write");
+  assert.deepEqual(JSON.parse(call.function.arguments),{path:writePath,content});
+
+  // Tras el duplicado ni siquiera una continuación válida debe reabrir el turno.
+  const final=await request(server,"alternative",{resultId:call.id});
+  assert.equal(final.status,400);
+  assert.doesNotMatch(await final.text(),/data:/u);
+  assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:1,writeOffered:1,finalResponses:0,rejected:2});
+});
+
 test("R4 CLI rechaza NVIDIA antes de validar el repositorio o leer credenciales",()=>{
   const entry=fileURLToPath(new URL("../scripts/r4-model-fallback.mjs",import.meta.url));
   const env=Object.fromEntries(Object.entries(process.env)
