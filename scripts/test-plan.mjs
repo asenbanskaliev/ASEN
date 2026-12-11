@@ -38,6 +38,9 @@ export const WINDOWS_PROCESS_TESTS=Object.freeze([
  // Despacha un Worker real y espera la aceptación independiente: conserva sus
  // plazos estrictos fuera de un chunk compartido.
  "tests/extension-runtime-commands.test.ts",
+ // T11 abre varias terminales Pi/ConPTY; mantén su plazo y oráculo
+ // nativos sin compartir procesos concurrentes del grupo ordinario.
+ "tests/t11-native-rail-host.test.ts",
 ]);
 
 // Spawn-heavy Pi RPC fixtures have strict *existing* timeouts: isolate the test
