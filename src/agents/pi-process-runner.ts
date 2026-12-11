@@ -4,6 +4,7 @@ import {splitPiModelIdentity,reviewModelIdentityKey,inspectReviewIdentity,bindPi
 import {spawn,spawnSync,type ChildProcess,type ChildProcessWithoutNullStreams} from "node:child_process";import {delimiter,dirname,isAbsolute,join,resolve as resolvePath} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {performance} from "node:perf_hooks";
+import {StringDecoder} from "node:string_decoder";
 import {lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {homedir,tmpdir} from "node:os";
 import {createHash} from "node:crypto";
@@ -769,13 +770,19 @@ export class PiProcessRunner implements AgentRunner{
     })().catch(()=>{fallbackInProgress=false;closeSettled(category);});
    };
    const onAbort=()=>{triedModels.clear();stop({id:request.id,ok:false,output:"pi process cancelled"});};
-   child.stdout.on("data",data=>{
+   const stdoutDecoder=new StringDecoder("utf8");
+   let trailingRecordBytes=0;
+   child.stdout.on("data",(data:Buffer)=>{
     // Tras solicitar parada, no procesar ni publicar sucesos que queden
     // en este mismo bloque de salida o lleguen mientras termina el hijo.
     if(stopResult||settled||signal?.aborted)return;
-    streamBytes+=Buffer.byteLength(data);
+    streamBytes+=data.length;
     if(streamBytes>maxStream){overflow=true;stop({id:request.id,ok:false,output:`pi stream exceeded ${maxStream} bytes`});return;}
-    buffer+=String(data);
+    // stdout puede cortar un carácter multibyte en cualquier bloque del pipe.
+    // La cota residual también cuenta los bytes que aún retiene el decodificador.
+    const lastNewline=data.lastIndexOf(0x0a);
+    trailingRecordBytes=lastNewline===-1?trailingRecordBytes+data.length:data.length-lastNewline-1;
+    buffer+=stdoutDecoder.write(data);
     let end;while((end=buffer.indexOf("\n"))>=0){
      if(stopResult||settled||signal?.aborted)return;
      const line=buffer.slice(0,end).trim();buffer=buffer.slice(end+1);
@@ -1012,7 +1019,7 @@ export class PiProcessRunner implements AgentRunner{
       void writeLine(JSON.stringify({id:request.id,type:"prompt",message})+"\n",true);
      }
     }
-    if(Buffer.byteLength(buffer)>maxRecord){overflow=true;stop({id:request.id,ok:false,output:`pi RPC record exceeded ${maxRecord} bytes`});}
+    if(trailingRecordBytes>maxRecord||Buffer.byteLength(buffer)>maxRecord){overflow=true;stop({id:request.id,ok:false,output:`pi RPC record exceeded ${maxRecord} bytes`});}
    });
    child.stderr.on("data",data=>{streamBytes+=Buffer.byteLength(data);if(streamBytes>maxStream){overflow=true;stop({id:request.id,ok:false,output:`pi stream exceeded ${maxStream} bytes`});return;}stderr=(stderr+String(data)).slice(-16_384);});
    // Un error posterior a spawn debe terminar también los descendientes,
