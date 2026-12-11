@@ -21,8 +21,9 @@ const pty=await import("node-pty");
 const strip=line=>line.replace(/\x1b\][^\x07]*(?:\x07|$)/gu,"").replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu,"");
 const userMark="PREGUNTA_HUMANA_918";
 const replyMark="RESPUESTA_ASISTENTE_129";
-const targeted="\x1b[48;2;8;13;22m";
-assert.equal(palette.vars[palette.colors.userMessageBg],"#080D16");
+const humanBg=palette.vars[palette.colors.userMessageBg];
+assert.match(humanBg,/^#[a-fA-F0-9]{6}$/u);
+const targeted="\x1b[48;2;"+humanBg.slice(1).match(/../gu).map(byte=>parseInt(byte,16)).join(";")+"m";
 
 async function scenario(width,theme){
  const cwd=join(lab,`scenario-${width}-${theme??"nocturno"}`),home=join(cwd,"home"),sessionDir=join(cwd,"sessions");
@@ -56,16 +57,16 @@ async function scenario(width,theme){
   assert.match(strip(screen),new RegExp(replyMark));
   const lines=screen.split(/\r?\n/u);
   const user=lines.find(line=>strip(line).includes(userMark)),assistant=lines.find(line=>strip(line).includes(replyMark));
-  const author=lines.find(line=>/\bTú\s*$/u.test(strip(line).trim()));
-  assert.ok(user&&assistant&&author,"Pi muestra ambos mensajes y la etiqueta Tú");
+  assert.ok(user&&assistant,"Pi muestra ambos mensajes");
+  assert.ok(strip(user).includes("› "+userMark),"Marcador en la primera línea del mensaje");
+  assert.ok(!lines.some(line=>strip(line).trim()==="Tú"),"Sin una fila separada para el autor");
   assert.equal(user.includes(targeted),!theme,"El fondo nuevo sólo se aplica al mensaje humano de Nocturno");
-  assert.equal(author.includes(targeted),!theme,"La etiqueta está dentro del bloque humano");
   assert.equal(assistant.includes(targeted),false,"Sin fondo humano sobre la respuesta");
   assert.doesNotMatch(strip(assistant),/\bTú\b|\bAsistente\b/u);
   await requestGracefulPtyExit({child,shutdownFile:quit});
   assert.equal(readFileSync(receipt,"utf8"),"0");
   assert.equal(readFileSync(session.getSessionFile(),"utf8"),original,"La presentación no cambia los mensajes históricos");
-  return {width,theme:theme??"Nocturno",humanBg:theme?"no aplica":"#080D16",label:"Tú",assistantUnchanged:true};
+  return {width,theme:theme??"Nocturno",humanBg:theme?"no aplica":humanBg,marker:"› en línea",assistantUnchanged:true};
  }finally{if(!exit)try{child.kill();}catch{}}
 }
 try{

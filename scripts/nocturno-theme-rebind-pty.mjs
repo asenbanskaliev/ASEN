@@ -145,15 +145,13 @@ export default function(pi){
   await wait(()=>strip(screen).includes("Resumed session"),"Pi no completó la reapertura");
   await visible("resume");
   const checkChat=async(after=0)=>{
-   await wait(()=>frame.find("Resultado de la revisión.",after)&&frame.find("Conversación de ejemplo.",after)&&
-    frame.find("Tú",after),
+   await wait(()=>frame.find("Resultado de la revisión.",after)&&frame.find("› Conversación de ejemplo.",after),
     "No se dibujó la conversación y su etiqueta tras el repintado");
    const visibleRows=frame.lines();
-   const user=visibleRows.findIndex(line=>line.includes("Conversación de ejemplo."));
+   const user=visibleRows.findIndex(line=>line.includes("› Conversación de ejemplo."));
    const reply=visibleRows.findIndex(line=>line.includes("Resultado de la revisión."));
-   const labels=visibleRows.flatMap((line,index)=>line.trim()==="Tú"?[index]:[]);
-   assert.equal(labels.length,1,"Sólo una etiqueta por el mensaje de usuario");
-   assert.ok(labels[0]<user&&user<reply,"Tú debe quedar encima del mensaje de usuario, no de la respuesta");
+   assert.ok(user>=0&&user<reply,"El marcador se coloca en la misma línea del mensaje humano");
+   assert.ok(!visibleRows.some(line=>line.trim()==="Tú"),"No añadir una fila de autor");
    assert.ok(!visibleRows.some(line=>line.trim()==="ASEN"),"La respuesta no necesita etiqueta de autor");
   };
   await checkChat();

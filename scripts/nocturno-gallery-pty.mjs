@@ -138,7 +138,7 @@ export default function(pi){
  const reply="Primero comprueba la revisión",question="¿Qué podemos cerrar del proyecto";
  assert.ok(await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&frame.find(reply),35000),
   "No inició la conversación: "+JSON.stringify({exit,bytes:screen.length,frame:frame.lines().filter(line=>line.trim())}));
- capture("02-conversacion","Conversación",["Tú",question,reply,"› Mensaje"]);
+ capture("02-conversacion","Conversación",["› "+question,reply,"› Mensaje"]);
  assert.ok(await step("22-uso-observado","Uso observado de ejemplo","/asen-usage",
   ["Uso de esta sesión Pi","Entrada 128,5K · Salida 9,2K","Tab Sección"]),"Uso no mostró el resumen antes de abrir la ficha");
 
