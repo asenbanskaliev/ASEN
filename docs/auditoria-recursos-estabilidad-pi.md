@@ -25,3 +25,19 @@ Corredor ASEN real y fixture RPC sintético. Cada solicitud usa dos procesos Nod
 Corridas normales de referencia. Los RSS sumados pueden contar páginas compartidas y no son memoria exclusiva; el CPU descendiente es una cota observada por muestreo y omite actividad posterior a la última lectura. El CPU del padre incluye el muestreo. Con cancelación, del pedido de aborto a la entrega del resultado: medianas 2,1/5,3/5,6 ms por 1/2/4, máximo observado 13,5 ms. Ninguno de los PID observados quedó activo en la comprobación 40 ms después de finalizar, en 42/42 lotes. No cubre procesos ajenos a la jerarquía del fixture, Windows/macOS ni cargas de proveedores.
 
 **Decisión:** conservar el límite de concurrencia. Correr lotes de distinto tamaño no demuestra que cambiar la concurrencia mejore una carga fija; tampoco hay medidas de Pi real con proveedores. El banco instala una línea de base diagnóstica, no un presupuesto automático.
+
+## Carga fija: cuatro solicitudes, distintos cupos
+
+```sh
+ASEN_BENCH_FIXED=1 PI_OFFLINE=1 node --import tsx --test scripts/bench-pi-process-tree.mts
+```
+
+Mismo corredor y fixture, con cuatro solicitudes y la misma salida esperada en cada lote. Seis pares usando todas las permutaciones de los tres cupos: **18 lotes, 72 respuestas íntegras con su ID y sin procesos activos observados tras el cierre**. Cada plaza toma la siguiente solicitud al terminar la anterior.
+
+| Cupo | Tiempo total mediano (rango) | RSS pico mediano (rango) |
+| ---: | ---: | ---: |
+| 1 | 1.713 ms (1.617–1.778) | 141 MiB (136–151) |
+| 2 | 835 ms (818–901) | 204 MiB (198–213) |
+| 4 | 460 ms (442–489) | 326 MiB (324–337) |
+
+Aquí, de 2 a 4 baja el tiempo un 45 % y aumenta el pico agregado unos 122 MiB. No mide calidad, coste de modelos ni el comportamiento de un agente que realiza el mismo trabajo en línea; la alternativa acelerada usa más memoria y no domina a la otra. **No cambiar cupos ni la política de delegación** con estos datos.

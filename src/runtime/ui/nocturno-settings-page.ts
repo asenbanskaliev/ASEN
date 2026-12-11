@@ -1,5 +1,6 @@
 import type {Theme} from "@earendil-works/pi-coding-agent";
 import {visibleWidth,wrapTextWithAnsi,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
+import type {DoctorCheck} from "../lifecycle/doctor.js";
 import {truncateForTerminal} from "../responsive-layout.js";
 import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
@@ -20,10 +21,17 @@ type Options=Readonly<{
  facts:NocturnoSettingsFacts;theme:Pick<Theme,"bg"|"fg"|"bold">;keys?:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;redraw:()=>void;close:()=>void;
  save:(setting:NocturnoSetting,value:string)=>Promise<NocturnoSettingsFacts>;
+ diagnose?:()=>Promise<readonly DoctorCheck[]>;
 }>;
 const extent=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,Math.max(0,max)));
-type Stage="settings"|"values"|"confirm"|"saving";
+type Stage="settings"|"values"|"confirm"|"saving"|"diagnostic";
+const actionLabel="Diagnosticar",actionIndex=fields.length;
+const diagnosticFields=[
+ ["pi-version","Identificación de Pi"],["home","Carpeta de ASEN"],["skill-registry","Registro de skills observado"],
+ ["profiles","Perfiles"],["history-privacy","Archivo de historial"],["telemetry-consent","Formato de consentimiento"],
+ ["dist-freshness","Compilación"],
+] as const;
 type Tone="accent"|"muted"|"text"|"warning";
 const fieldValue=(field:typeof fields[number],value:string)=>field.values.find(entry=>entry[0]===value)?.[1]??"Sin observar";
 
@@ -31,20 +39,24 @@ const fieldValue=(field:typeof fields[number],value:string)=>field.values.find(e
  * visual al anfitrión, que conserva la autoridad sobre ámbito y archivo. */
 export function createNocturnoSettingsPage(options:Options){
  let facts=options.facts,stage:Stage="settings",fieldIndex=0,choiceIndex=0,buttonIndex=0,first=0;
- let searching=false,query="",shown=fields.map((_,i)=>i);
+ const all=fields.map((_,i)=>i);
+ if(options.diagnose)all.push(actionIndex);
+ let searching=false,query="",shown=all;
+ let diagnostic:readonly DoctorCheck[]|undefined,diagnosticError=false,diagnosticGeneration=0,diagnosticOffset=0;
  const comparable=(value:string)=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
  let width=0,height=0,closed=false,notice="",failed=false,visible=0;
  let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
- const field=()=>fields[fieldIndex]!;
+ const field=()=>fields[fieldIndex]??fields[0];
  const currentValue=()=>facts[field().id];
  const reset=()=>{first=0;hits=[];options.redraw();};
  const redraw=()=>{hits=[];options.redraw();};
  const close=()=>{if(!closed){closed=true;hits=[];options.close();}};
  const back=()=>{
   if(stage==="saving")return;
+  if(stage==="diagnostic"){diagnosticGeneration++;stage="settings";reset();return;}
   if(stage==="confirm"){stage="values";reset();return;}
   if(stage==="values"){stage="settings";reset();return;}
-  if(searching||query){searching=false;query="";shown=fields.map((_,i)=>i);reset();return;}
+  if(searching||query){searching=false;query="";shown=all;reset();return;}
   close();
  };
  const open=(index=fieldIndex)=>{
@@ -69,8 +81,22 @@ export function createNocturnoSettingsPage(options:Options){
    stage="settings";reset();
   })();
  };
+ const diagnose=()=>{
+  const read=options.diagnose;
+  if(!read||!options.current()||stage!=="settings")return;
+  stage="diagnostic";diagnostic=undefined;diagnosticError=false;diagnosticOffset=0;
+  const generation=++diagnosticGeneration;
+  void (async()=>{
+   try{const result=await read();if(generation===diagnosticGeneration)diagnostic=result;}
+   catch{if(generation===diagnosticGeneration)diagnosticError=true;}
+   if(closed||generation!==diagnosticGeneration)return;
+   if(!options.current()){close();return;}
+   redraw();
+  })();
+  reset();
+ };
  const activate=(i:number)=>{
-  if(stage==="settings"&&shown[i]!==undefined){searching=false;open(shown[i]);}
+  if(stage==="settings"&&shown[i]!==undefined){searching=false;if(shown[i]===actionIndex)diagnose();else open(shown[i]);}
   else if(stage==="values")choose(i);
   else if(stage==="confirm"){if(i===0)save();else back();}
  };
@@ -79,6 +105,7 @@ export function createNocturnoSettingsPage(options:Options){
   if(stage==="settings")fieldIndex=shown[clamp(active()+d,shown.length-1)]??fieldIndex;
   if(stage==="values")choiceIndex=clamp(choiceIndex+d,field().values.length-1);
   if(stage==="confirm")buttonIndex=clamp(buttonIndex+d,1);
+  if(stage==="diagnostic")diagnosticOffset=clamp(diagnosticOffset+d,diagnosticFields.length-Math.max(1,height-3));
   redraw();
  };
  const render=(columns:number)=>{
@@ -93,15 +120,28 @@ export function createNocturnoSettingsPage(options:Options){
   const exit=stage==="saving"?"":width>=22?"[Esc · Volver]":width>=6?"[Esc]":"";
   const right=width-visibleWidth(exit);
   if(exit)hits.push({x:right,end:width,y:0,click:back});
-  const header=paintNocturnoPageChrome(" Ajustes · Apariencia",exit,width,options.theme);
+  const header=paintNocturnoPageChrome(stage==="diagnostic"?" Ajustes · Diagnóstico":" Ajustes · Apariencia",exit,width,options.theme);
   if(isSmall)return renderNocturnoFullPage([header],width,height,options.theme);
+  if(stage==="diagnostic"){
+   const status=diagnosticError?" No se pudo obtener el diagnóstico.":diagnostic?" Comprobaciones locales · Sólo lectura":" Comprobando…";
+   const body=Math.max(1,height-3);
+   diagnosticOffset=clamp(diagnosticOffset,diagnosticFields.length-body);
+   const statuses=diagnosticFields.map(([name,label])=>{
+    const state=diagnostic?.find(check=>check.name===name)?.state;
+    return paint(" "+label+": "+(state==="pass"?"Correcto":state==="warn"?"Aviso":state==="fail"?"Fallo":"Sin comprobar"),
+     width,state==="fail"||state==="warn"?"warning":"text");
+   });
+   return renderNocturnoFullPage([header,paint(status,width,diagnosticError?"warning":"muted"),
+    ...(diagnostic?statuses.slice(diagnosticOffset,diagnosticOffset+body):[]),
+    paint(diagnostic&&body<statuses.length?" ↑↓ Ver más · Esc Atrás":" Esc Atrás",width,"accent")],width,height,options.theme);
+  }
   const {label,values,help}=field(),setting=currentValue();
   const saved=fieldValue(field(),setting.value);
   const selected=fieldValue(field(),values[choiceIndex]?.[0]??"");
   const sub=stage==="settings"?(searching||query?" Buscar › "+query:" Preferencias visuales · / Buscar"):stage==="values"?" "+label+" · valor guardado: "+saved:
    stage==="confirm"?" "+label+" · "+saved+" → "+selected:" Guardando…";
   const source=setting.source==="invalid"?"Archivo no válido · se muestra el valor seguro":setting.source==="default"?"Predeterminado":"Guardado";
-  const lines=stage==="settings"?shown.map(index=>fields[index]!).map(item=>item.label+": "+fieldValue(item,facts[item.id].value)):
+  const lines=stage==="settings"?shown.map(index=>{const item=fields[index];return item?item.label+": "+fieldValue(item,facts[item.id].value):actionLabel;}):
    stage==="values"?values.map(row=>row[1]+(row[0]===setting.value?" · actual":"")):
    stage==="confirm"?["Guardar cambio","Cancelar"]:["Espera a que termine el guardado."];
   const body=height-4,idx=active();
@@ -109,7 +149,7 @@ export function createNocturnoSettingsPage(options:Options){
   else if(idx>=first+body)first=idx-body+1;
   first=clamp(first,lines.length-body);
   visible=Math.min(body,lines.length-first);
-  const details=stage==="settings"&&!shown.length?["No hay ajustes que coincidan."]:stage==="settings"||stage==="values"?[
+  const details=stage==="settings"&&fieldIndex===actionIndex&&shown.length?[actionLabel,"","Comprueba el estado local sin corregir ni cambiar nada."]:stage==="settings"&&!shown.length?["No hay ajustes que coincidan."]:stage==="settings"||stage==="values"?[
    label,source+": "+saved,"",help,"","No cambia permisos, agentes ni modelos.",
   ]:stage==="confirm"?["Confirmar preferencia",saved+" → "+selected,"","Sólo cambia "+label.toLowerCase()+"."]:
    ["Guardando la preferencia visual del usuario…"];
@@ -148,14 +188,14 @@ export function createNocturnoSettingsPage(options:Options){
    if(matches("tui.editor.deleteCharBackward","\x7f","\b"))next=[...query].slice(0,-1).join("");
    else if(query.length+data.length<=48&&data.length<=2&&[...data].length===1&&!/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(data))next+=data;
    if(next!==query){
-    query=next;shown=fields.flatMap((f,i)=>comparable(f.label+" "+f.help).includes(comparable(query.trim()))?[i]:[]);
+    query=next;shown=all.filter(i=>{const f=fields[i];return comparable(f?f.label+" "+f.help:actionLabel).includes(comparable(query.trim()));});
     if(!shown.includes(fieldIndex))fieldIndex=shown[0]??0;
     reset();return;
    }
   }
   if(matches("tui.select.up","\u001b[A")){move(-1);return;}
   if(matches("tui.select.down","\u001b[B")){move(1);return;}
-  if(matches("tui.select.confirm","\r","\n")&&active()>=first&&active()<first+visible)activate(active());
+  if(stage!=="diagnostic"&&matches("tui.select.confirm","\r","\n")&&active()>=first&&active()<first+visible)activate(active());
  }
  function handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
   if(closed)return;

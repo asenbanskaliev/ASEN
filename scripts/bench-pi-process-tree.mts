@@ -29,7 +29,10 @@ for await(const line of createInterface({input:process.stdin})){
 `;
 test("medición Linux", {timeout:60_000},async t=>{
  const fixture=await createPiRpcFixture(t,scenario);
- for(let i=0;i<7;i++)for(const n of i%2?[4,2,1]:[1,2,4])for(const cancel of i%2?[true,false]:[false,true]){
+ const fixed=process.env.ASEN_BENCH_FIXED==="1";
+ const orders=[[1,2,4],[1,4,2],[2,1,4],[2,4,1],[4,1,2],[4,2,1]];
+ for(let i=0;i<(fixed?orders.length:7);i++)for(const n of fixed?orders[i]!:i%2?[4,2,1]:[1,2,4])for(const cancel of fixed?[false]:i%2?[true,false]:[false,true]){
+  const total=fixed?4:n;
   const pids:number[]=[],started=new Set<number>(),witness=new Map<number,string>(),cpuTicks=new Map<string,number>();
   const ab=new AbortController();
   const runner=new PiProcessRunner({command:process.execPath,rpcArgs:[fixture.pi],timeoutMs:5000,onProcessStart:pid=>pids.push(pid)});
@@ -54,13 +57,24 @@ test("medición Linux", {timeout:60_000},async t=>{
    if(cancel&&started.size===n&&abortAt===undefined){abortAt=performance.now();ab.abort();}
   };
   const b=process.cpuUsage(),start=performance.now(),timer=setInterval(sample,12);
-  const runs=Array.from({length:n},(_,k)=>runner.run({id:`bench-${i}-${n}-${Number(cancel)}-${k}`,role:"explorer",repository:fixture.repository,prompt:"tarea sintética de sólo lectura"},ab.signal));
-  const results=await Promise.all(runs);clearInterval(timer);
+  const run=(k:number)=>runner.run({id:`bench-${i}-${n}-${Number(cancel)}-${k}`,role:"explorer",repository:fixture.repository,prompt:"tarea sintética de sólo lectura"},ab.signal);
+  let next=0;
+  const results=(await Promise.all(Array.from({length:n},async()=>{
+   const outputs=[];
+   while(next<total){const id=next++;outputs.push(await run(id));}
+   return outputs;
+  })).finally(()=>clearInterval(timer))).flat();
   const end=performance.now();const par=process.cpuUsage(b);
   await wait(40);
   const alive=[...witness].filter(([pid,key])=>{const s=stat(pid);return s?.active&&s.key===key;}).length;
-  assert.equal(pids.length,n);assert.equal(started.size,n);assert.equal(treePeak,2*n);assert.equal(alive,0);
+  assert.equal(pids.length,total);assert.equal(started.size,total);assert.equal(treePeak,2*n);assert.equal(alive,0);
+  assert.equal(new Set(results.map(r=>r.id)).size,total);
   assert.ok(results.every(x=>cancel?!x.ok&&x.output.includes("cancelled"):x.ok),JSON.stringify(results));
-  console.log("MEASURE "+JSON.stringify({n,cancel,ms:end-start,abortMs:abortAt===undefined?null:end-abortAt,parentCPU:(par.user+par.system)/1000,childCpuLowerMs:[...cpuTicks.values()].reduce((a,b)=>a+b,0)/clk*1000,rssPeakMiB:rssPeak/1024,treePeak,alive,retained:results.reduce((a,b)=>a+Buffer.byteLength(b.output),0)}));
+  if(fixed)for(const r of results){
+   const records=r.output.trim().split("\n").map(line=>JSON.parse(line));
+   assert.equal(records.find(record=>record.type==="response"&&record.command==="prompt")?.id,r.id);
+   assert.equal(records.find(record=>record.type==="message_end")?.message.content[0]?.text,"lote sintético ".repeat(128));
+  }
+  console.log("MEASURE "+JSON.stringify({n,total,fixed,cancel,ms:end-start,abortMs:abortAt===undefined?null:end-abortAt,parentCPU:(par.user+par.system)/1000,childCpuLowerMs:[...cpuTicks.values()].reduce((a,b)=>a+b,0)/clk*1000,rssPeakMiB:rssPeak/1024,treePeak,alive,retained:results.reduce((a,b)=>a+Buffer.byteLength(b.output),0)}));
  }
 });

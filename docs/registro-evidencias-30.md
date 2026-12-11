@@ -43,7 +43,7 @@ Complementa [MATRIZ-30-OBJETIVOS.md](../MATRIZ-30-OBJETIVOS.md), sin alterar sus
 
 ## Expediente operativo por candidato
 
-Desde el checkout de ASEN, `npm run --silent traspaso:candidato -- --pr 201` reúne cinco controles de GitHub Actions y la revisión de CodeRabbit en una sola salida. `--json` devuelve el formato de datos; `--snapshot <archivo.json>` usa una instantánea sin red, etiquetada como no autenticada. El expediente sustituye el cruce manual de cabecera de PR, Actions y revisiones: no repite pruebas ni concede permisos.
+Desde el checkout de ASEN, `npm run --silent traspaso:candidato -- --pr 201` reúne cinco controles de GitHub Actions y, cuando está disponible, la observación complementaria de CodeRabbit en una sola salida. `--json` devuelve el formato de datos; `--snapshot <archivo.json>` usa una instantánea sin red, etiquetada como no autenticada. El expediente sustituye el cruce manual de cabecera de PR, Actions y revisiones: no repite pruebas ni concede permisos. La ausencia de CodeRabbit, una consulta fallida o su aprobación no sustituye ni impide comprobar el recibo independiente de ASEN para el mismo candidato; el expediente sigue mostrando la decisión observada que no haya sido reemplazada por otra, sin evaluar hilos ni sus hallazgos.
 
 La consulta pública usa cuatro lecturas, sin credenciales, y revalida el candidato al final. No muestra como vigentes pruebas o revisiones de otro SHA. Diferencia reintentos, fallos, omisiones, datos parciales y consultas no disponibles. No abre diarios ni lee logs, memorias o cuerpos de revisiones. Su veredicto no acredita modelos reales, aceptación, fusión ni cierre global.
 

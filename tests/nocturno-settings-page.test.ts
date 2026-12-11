@@ -88,3 +88,38 @@ test("Buscar ajustes realza densidad y no guarda hasta aplicar",()=>{
  assert.match(panel.render(42).join("\n"),/Posición del panel/u);
  assert.equal(saves,0);
 });
+
+test("Diagnosticar sólo lee al abrir y descarta resultados tardíos o ajenos",async()=>{
+ let calls=0,closed=0,current=true,rows=12;
+ let deliver:((value:readonly {name:string;state:"warn"|"fail";detail:string}[])=>void)|undefined;
+ const panel=createNocturnoSettingsPage({...visual,facts,rows:()=>rows,current:()=>current,close:()=>closed++,
+  keys:new KeybindingsManager(TUI_KEYBINDINGS),
+  async save(){return assert.fail("Diagnosticar no guarda");},
+  diagnose:()=>{calls++;return new Promise(resolve=>{deliver=resolve;});},
+ });
+ const draw=(columns:number)=>{
+  const frame=panel.render(columns);
+  assert.equal(frame.length,rows);assert.ok(frame.every(line=>visibleWidth(line)===columns));
+  return frame.join("\n");
+ };
+ assert.match(draw(58),/Diagnosticar/u);assert.equal(calls,0);
+ panel.handleInput("/");
+ for(const key of "diagnosticar")panel.handleInput(key);
+ draw(58);assert.equal(calls,0);panel.handleInput("\r");panel.handleInput("\r");assert.equal(calls,1);
+ assert.match(draw(58),/Comprobando/u);
+ deliver?.([{name:"skill-registry",state:"warn",detail:"NO MOSTRAR"},
+  {name:"profiles",state:"fail",detail:"NO MOSTRAR"},{name:"NO MOSTRAR",state:"fail",detail:"NO MOSTRAR"}]);await tick();
+ const report=draw(58);
+ assert.match(report,/Registro de skills observado: Aviso/u);
+ assert.match(report,/Perfiles: Fallo/u);assert.doesNotMatch(report,/NO MOSTRAR/u);
+ rows=5;draw(42);panel.handleInput("\x1b[B");
+ assert.match(draw(42),/Registro de skills observado: Aviso/u);
+ panel.handleInput("\x1b");rows=12;draw(58);
+ const target={x:2,y:2,screenX:2,screenY:2,width:58,height:rows,button:"left",shift:false,alt:false,ctrl:false} as const;
+ panel.handleMouse({...target,type:"press"});assert.equal(calls,1);
+ panel.handleMouse({...target,type:"click"});assert.equal(calls,2);
+ panel.handleInput("\x1b");deliver?.([]);await tick();assert.match(draw(58),/Diagnosticar/u);
+ panel.handleInput("\r");assert.equal(calls,3);
+ current=false;deliver?.([]);await tick();assert.equal(closed,1);
+ assert.doesNotMatch(draw(58),/Comprobaciones locales/u);
+});

@@ -152,3 +152,45 @@ test("la revisión de otro SHA no bloquea el actual y una aprobación no lo acep
  assert.equal(record.acceptance,"not-evaluated");
  assert.equal(record.globalFull,false);
 });
+
+test("la falta del complemento no detiene la revisión independiente nativa del SHA",()=>{
+ for(const evidence of [
+  packet(passed()),
+  {...packet(passed()),unavailable:["reviews"]},
+  packet(passed(),Array.from({length:100},(_,i)=>bot(300+i,old))),
+  packet(passed(),[bot(200,sha,"APPROVED")]),
+ ]){
+  const report=buildCandidateHandoff(evidence);
+  assert.match(report.next,/recibo de revisión independiente de ASEN/u);
+  assert.doesNotMatch(report.next,/CodeRabbit|Completar el listado/u);
+  assert.match(formatCandidateHandoff(report),/CodeRabbit: .*opcional/u);
+  assert.equal(report.acceptance,"not-evaluated");
+  assert.equal(report.globalFull,false);
+  assert.equal(report.automaticMerge,false);
+ }
+});
+test("un listado incompleto de Actions sigue necesitando revisión aunque el complemento no responda",()=>{
+ const input={...packet(passed()),unavailable:["reviews"]};
+ input.runs.total_count++;
+ const report=buildCandidateHandoff(input);
+ assert.match(report.next,/Completar el listado/u);
+ assert.equal(report.observation.partial,true);
+});
+test("el expediente no declara opcional la guarda del T06 histórico de la PR 161",()=>{
+ const input=packet(passed());
+ input.pr.number=161;
+ const report=buildCandidateHandoff(input);
+ assert.match(report.next,/guarda histórica T06/u);
+ assert.match(formatCandidateHandoff(report),/CodeRabbit: .*guarda histórica T06/u);
+ assert.doesNotMatch(formatCandidateHandoff(report),/complemento opcional/u);
+ assert.equal(report.acceptance,"not-evaluated");
+});
+test("un comentario posterior no oculta cambios solicitados para el mismo candidato",()=>{
+ const record=buildCandidateHandoff(packet(passed(),[
+  bot(201,sha,"CHANGES_REQUESTED"),bot(202,sha,"COMMENTED"),bot(203,old,"APPROVED"),
+ ]));
+ assert.equal(record.review.kind,"CHANGES_REQUESTED");
+ assert.match(record.next,/Resolver los cambios solicitados/u);
+ assert.match(formatCandidateHandoff(record),/#pullrequestreview-201/u);
+ assert.equal(record.acceptance,"not-evaluated");
+});

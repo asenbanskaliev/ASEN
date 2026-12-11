@@ -114,6 +114,21 @@ export default function(pi){
  assert.equal(readFileSync(settings,"utf8"),settingsBefore);
  if(process.env.ASEN_VISUAL_CAPTURE_DIR)writeFileSync(join(process.env.ASEN_VISUAL_CAPTURE_DIR,"ajustes-58x26-guardado.ansi"),screen);
  events.push("teclado-clic-cancelar-y-guardar-58");
+ const layoutBeforeDoctor=readFileSync(layout,"utf8");
+ await wait(()=>frame.find("Diagnosticar"),"Ajustes no muestra el diagnóstico explícito");
+ const doctor=frame.find("Diagnosticar");
+ choose(0,doctor.x+1,doctor.y,"M");await delay(170);
+ assert.ok(!frame.find("Ajustes · Diagnóstico"),"Presionar no abre el diagnóstico");
+ choose(0,doctor.x+1,doctor.y,"m");
+ await wait(()=>frame.find("Ajustes · Diagnóstico")&&frame.find("Identificación de Pi: Correcto")&&frame.find("Registro de skills observado: Aviso"),
+  "Diagnosticar no mostró los estados locales observados");
+ frame.resize(42,15);child.resize(42,15);
+ await wait(()=>frame.find("Registro de skills observado: Aviso"),"Diagnóstico no se reajustó a 42");
+ assert.equal(readFileSync(layout,"utf8"),layoutBeforeDoctor);assert.equal(readFileSync(chrome,"utf8"),chromeBytes);
+ assert.equal(readFileSync(settings,"utf8"),settingsBefore);
+ child.write("\x1b");await wait(()=>frame.find("Ajustes · Apariencia")&&!frame.find("Ajustes · Diagnóstico"),"Esc no devolvió Ajustes");
+ frame.resize(58,26);child.resize(58,26);
+ events.push("diagnostico-local-solo-lectura-raton-58-y-42");
  child.write("\x1b");
  await wait(()=>frame.find("› Mensaje")&&!frame.find("Ajustes · Apariencia"),"Esc no devolvió el editor");
  child.write("Vuelve el foco");await draft("Vuelve el foco");

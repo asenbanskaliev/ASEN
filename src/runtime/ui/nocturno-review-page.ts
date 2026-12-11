@@ -7,14 +7,15 @@ import type {TaskAgentLink} from "../agents/task-agent-link-store.js";
 import {derivePanelReview,type AsenPanelSnapshot} from "./ide-panel.js";
 import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
-type Result=Readonly<{title:string;id:string;candidate?:string;role?:string;verdict?:"pass"|"fail";evidence?:readonly string[]}>;
+type Result=Readonly<{title:string;id:string;waitingAcceptance:boolean;candidate?:string;role?:string;verdict?:"pass"|"fail";evidence?:readonly string[]}>;
 type CandidateSummary=Readonly<{pass:number;fail:number;missing:number}>;
 type Review=Readonly<{items:readonly Result[];candidates:ReadonlyMap<string,CandidateSummary>;partial:boolean;pending?:number;childPending?:number;childPartial:boolean}>;
 type Scope=Readonly<Pick<TaskAgentLink,"sessionId"|"projectId">>;
 const clean=(value:string)=>sanitizeTerminalText(stripTerminalSequences(value.replace(/[\x00-\x1f\x7f-\x9f\p{Cf}]/gu," "))).replace(/\s+/gu," ").trim();
 const same=(record:Scope,scope:Scope)=>record.sessionId===scope.sessionId&&sameWorkspaceIdentityPath(record.projectId,scope.projectId);
-const pendingTodo=(row:AsenPanelSnapshot["todos"][number])=>row.current.state==="succeeded"||
- (row.current.state==="blocked"&&row.current.reason==="Linked review result requires explicit user acceptance");
+const waitingAcceptance=(row:AsenPanelSnapshot["todos"][number])=>
+ row.current.state==="blocked"&&row.current.reason==="Linked review result requires explicit user acceptance";
+const pendingTodo=(row:AsenPanelSnapshot["todos"][number])=>row.current.state==="succeeded"||waitingAcceptance(row);
 
 /** Observar un dictamen guardado no autentica un recibo ni concede autoridad.
  * La proyección sólo vincula un único resultado completo de la misma sesión, proyecto y rol. */
@@ -42,7 +43,7 @@ export function projectNocturnoReview(snapshot:AsenPanelSnapshot,scope:Scope,lin
    summary[report?.verdict??"missing"]++;
    candidates.set(candidate,summary);
   }
-  return {title:clean(row.title)||"Resultado",id:clean(row.taskId),
+  return {title:clean(row.title)||"Resultado",id:clean(row.taskId),waitingAcceptance:waitingAcceptance(row),
    ...(role?{role}:{}),...(candidate?{candidate}:{}),
    ...(report?{verdict:report.verdict,evidence:report.evidence.map(clean)}:{})};
  });
@@ -125,6 +126,8 @@ export function createNocturnoReviewPage(review:Review,opt:Options){
     :["No se observó evidencia vinculada válida."]),
    "",
    "Recibo y aceptación: no verificados aquí.",
+   ...(item.waitingAcceptance?["Pendiente de aceptación explícita."]:[]),
+   ...(item.role==="reviewer"?["Finalidad: revisar el candidato."]:item.role==="verifier"?["Finalidad: verificar el candidato."]:[]),
    "Todo: "+item.id,"Rol: "+role(item.role),
   ]:[
    ...(selected?[...shaLines,...cohort,"","Los dictámenes no autentican recibos.",""]:[]),

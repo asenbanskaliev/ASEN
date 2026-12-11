@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url";
 
 const repo="asenbanskaliev/ASEN",web="https://github.com/"+repo;
 const maxBytes=3*1024*1024,sha=/^[a-f0-9]{40}$/u,ref=/^[A-Za-z0-9][A-Za-z0-9/_.-]{0,255}$/u;
+const historicalT06Pr=161;
 const integer=value=>Number.isSafeInteger(value)&&value>0;
 const timestamp=value=>typeof value==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/u.test(value)&&Number.isFinite(Date.parse(value));
 const gates=[
@@ -74,20 +75,25 @@ export function buildCandidateHandoff({pr,runs,reviews,observedAt,source="snapsh
   const reason=state==="failed"&&["cancelled","action_required"].includes(item.conclusion)?{reason:item.conclusion}:{};
   return {...base,state,...reason,run:{id:item.id,attempt:item.run_attempt,url:web+"/actions/runs/"+item.id+"/attempts/"+item.run_attempt}};
  });
- const robot=reviews.filter(review=>review?.user?.login==="coderabbitai[bot]"&&review.commit_id===candidate.sha&&
+ const robotReviews=reviews.filter(review=>review?.user?.login==="coderabbitai[bot]"&&review.commit_id===candidate.sha&&
   integer(review.id)&&timestamp(review.submitted_at)&&["COMMENTED","APPROVED","CHANGES_REQUESTED"].includes(review.state))
-  .sort((a,b)=>Date.parse(b.submitted_at)-Date.parse(a.submitted_at)||b.id-a.id)[0];
+  .sort((a,b)=>Date.parse(b.submitted_at)-Date.parse(a.submitted_at)||b.id-a.id);
+ // Un comentario posterior no reemplaza una decisión observada del mismo SHA.
+ const robot=robotReviews.find(review=>review.state!=="COMMENTED")??robotReviews[0];
  const review=unavailable.includes("reviews")?{state:"unavailable",kind:null,url:null}:robot?{state:"observed",kind:robot.state,url:web+"/pull/"+candidate.pr+"#pullrequestreview-"+robot.id}:
   {state:"not-observed",kind:null,url:null};
- const partial=unavailable.length>0||runs.total_count>runs.workflow_runs.length||reviews.length===100||ignored.unverified>0;
+ const checksPartial=unavailable.includes("runs")||runs.total_count>runs.workflow_runs.length||ignored.unverified>0;
+ // La observación de CodeRabbit es complementaria, nunca sustituye un recibo de ASEN.
+ const reviewPartial=unavailable.includes("reviews")||reviews.length===100;
+ const partial=checksPartial||reviewPartial;
  const next=candidate.prState==="closed"?"Revisar el estado de la PR antes de continuar.":
   rows.some(row=>row.state==="failed"||row.state==="conflict")?"Abrir la ejecución fallida o contradictoria y comprobar su diagnóstico.":
   review.kind==="CHANGES_REQUESTED"?"Resolver los cambios solicitados en la revisión del SHA actual antes de considerar el cierre.":
-  partial?"Completar el listado antes de evaluar lo que falta.":
+  checksPartial?"Completar el listado de controles antes de evaluar lo que falta.":
   rows.some(row=>row.state==="pending")?"Esperar los controles en curso; no duplicarlos.":
   rows.some(row=>row.state!=="passed")?"Comprobar por qué faltan controles concluyentes del mismo SHA.":
-  review.state==="not-observed"?"Comprobar si existe revisión independiente del SHA actual.":
-  "Comprobar los hallazgos de revisión y las pruebas integrales antes de aceptar.";
+  candidate.pr===historicalT06Pr?"Consultar la guarda histórica T06 de esta PR; el expediente no verifica la autorización.":
+  "Comprobar el recibo de revisión independiente de ASEN del SHA actual y las pruebas integrales antes de aceptar.";
  return {schema:"asen.candidate-handoff/v1",candidate,observation:{source,at:observedAt,partial,unavailable:[...new Set(unavailable)]},
   controls:rows,review,ignored,next,acceptance:"not-evaluated",globalFull:false,automaticMerge:false};
 }
@@ -129,6 +135,7 @@ export async function collectCandidateHandoff(number,{request=fetch,now=()=>new 
 export function formatCandidateHandoff(report){
  const {candidate,observation,controls,review,ignored}=report;
  const reviewLabel=review.kind==="CHANGES_REQUESTED"?"cambios solicitados":review.kind==="APPROVED"?"aprobación observada":"comentario observado";
+ const reviewScope=candidate.pr===historicalT06Pr?" (la guarda histórica T06 se verifica por separado)":" (complemento opcional)";
  const counts=new Map();
  for(const row of controls){
   const reason=row.reason??row.state;
@@ -147,7 +154,7 @@ export function formatCandidateHandoff(report){
   ...controls.map(row=>"| "+row.gate+" ("+row.coverage+") | "+stateNames[row.reason??row.state]+" | "+
    (row.run?"[Intento "+row.run.attempt+"]("+row.run.url+")":"Sin enlace vigente")+" |"),
   "",
-  review.url?"- CodeRabbit: "+reviewLabel+"; [revisión del SHA actual]("+review.url+"); no equivale a aceptación.":review.state==="unavailable"?"- CodeRabbit: no se pudo consultar la lista de revisiones.":"- CodeRabbit: no se observó revisión del SHA actual en el listado.",
+  review.url?"- CodeRabbit: "+reviewLabel+"; [revisión del SHA actual]("+review.url+"); no equivale a aceptación"+reviewScope+".":review.state==="unavailable"?"- CodeRabbit: no se pudo consultar la lista de revisiones"+reviewScope+".":"- CodeRabbit: no se observó revisión del SHA actual en el listado"+reviewScope+".",
   "- Ejecuciones descartadas: "+ignored.otherCandidate+" de otro SHA, "+ignored.wrongSource+" de otro ámbito, "+ignored.unverified+" incompletas.",
   "- Siguiente paso: "+report.next,"",
  ].join("\n");

@@ -2079,6 +2079,19 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    savePermissionModeDefault(home(),mode);
    return permissionStatus(ctx);
   };
+  const readAsenDoctor=async(ctx:CommandContext|undefined)=>{
+   let input:Parameters<typeof doctorChecks>[0];
+   if(dependencies.doctor)input=dependencies.doctor();
+   else{
+    let homeWritable=false,profileValid=false,telemetryConsentValid=false,registryAvailable=false;
+    try{await access(home(),W_OK|X_OK);homeWritable=true;}catch{/* Doctor reports the failed local invariant below. */}
+    try{await readProfilesFile(profilesFile);profileValid=true;}catch{/* Doctor reports the failed local invariant below. */}
+    try{if(await privateFileState(usageFile)){const raw=await readFile(usageFile,"utf8");parseUsageFile(raw);telemetryConsentValid=true;}}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")telemetryConsentValid=true;}
+    try{if(ctx?.cwd)registryAvailable=registryObservations.has(await canonical(ctx.cwd));}catch{/* Doctor reports the failed local invariant below. */}
+    input={piVersionOk:typeof VERSION==="string"&&VERSION.length>0,homeWritable,registryAvailable,profileValid,historyPrivate:await privateFileState(historyFile),telemetryConsentValid};
+   }
+   const checks=doctorChecks(input);return {exitCode:doctorExitCode(checks),checks};
+  };
   const canOpenNocturnoSettings=(ctx:CommandContext|undefined)=>ctx?.mode==="tui"&&ctx.hasUI===true&&
    VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO&&t11CommandHeader?.matches(ctx)&&typeof ctx.ui.custom==="function";
   const openNocturnoSettings=async(ctx:CommandContext,guard=nativeAccessScope(ctx))=>{
@@ -2097,6 +2110,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     facts,theme,keys,rows:()=>tui.terminal.rows,
     current:()=>{try{guard();return true;}catch{return false;}},
     redraw:()=>tui.requestRender(),close:()=>complete(undefined),
+    diagnose:async()=>{guard();const {checks}=await readAsenDoctor(ctx);guard();return checks;},
     save:async(setting,value)=>{
      guard();
      if(!isNocturnoSettingChoice(setting,value))throw Error("Preferencia visual no reconocida");
@@ -2272,19 +2286,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const integrationInventory=pi.getCommands||pi.getAllTools?inspectIntegrationProfiles({...(pi.getCommands?{getCommands:pi.getCommands.bind(pi)}:{}),...(pi.getAllTools?{getAllTools:pi.getAllTools.bind(pi)}:{})}):undefined;
    return statusLines({agents,changes,agentsAvailable,changesAvailable,skills:{enabled:registrySkillCount!==undefined,count:registrySkillCount??null},profile:profiles.active??"default",historyEnabled:history.policy.enabled,telemetryEnabled:usage.telemetryConsent?.enabled===true,...(integrationInventory?{integrations:{commands:{state:integrationInventory.commands.state,limited:integrationInventory.commands.limited},tools:{state:integrationInventory.tools.state,limited:integrationInventory.tools.limited}}}:{})},terminalColumns());
   }});
-  registerData("asen-doctor",{description:"Check local ASEN invariants",handler:async(_args:string|undefined,ctx:CommandContext|undefined)=>{
-   let input:Parameters<typeof doctorChecks>[0];
-   if(dependencies.doctor)input=dependencies.doctor();
-   else{
-    let homeWritable=false,profileValid=false,telemetryConsentValid=false,registryAvailable=false;
-    try{await access(home(),W_OK|X_OK);homeWritable=true;}catch{/* Doctor reports the failed local invariant below. */}
-    try{await readProfilesFile(profilesFile);profileValid=true;}catch{/* Doctor reports the failed local invariant below. */}
-    try{if(await privateFileState(usageFile)){const raw=await readFile(usageFile,"utf8");parseUsageFile(raw);telemetryConsentValid=true;}}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")telemetryConsentValid=true;}
-    try{if(ctx?.cwd)registryAvailable=registryObservations.has(await canonical(ctx.cwd));}catch{/* Doctor reports the failed local invariant below. */}
-    input={piVersionOk:typeof VERSION==="string"&&VERSION.length>0,homeWritable,registryAvailable,profileValid,historyPrivate:await privateFileState(historyFile),telemetryConsentValid};
-   }
-   const checks=doctorChecks(input);return {exitCode:doctorExitCode(checks),checks};
-  }});
+  registerData("asen-doctor",{description:"Check local ASEN invariants",handler:(_args:string|undefined,ctx:CommandContext|undefined)=>readAsenDoctor(ctx)});
   registerData("asen-route",{description:"Read-only ODD route diagnostic; complexity never selects SDD; ordinary requests belong in chat",handler:async(args:string|undefined,ctx:CommandContext)=>{if(!ctx.sessionManager?.getSessionId?.())throw new Error("ASEN route preview requires the active Pi session");let project:string;try{project=await realpath(ctx.cwd);}catch{throw new Error("ASEN route preview requires an existing active project");}return routePreviewCommand(args??"",project);}});
   // Sólo repetición exacta y consecutiva del ingreso natural con identidad de turno del host.
   // No sustituye la evidencia de progreso, el presupuesto total ni el consentimiento.

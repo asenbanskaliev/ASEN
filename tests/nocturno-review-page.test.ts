@@ -126,3 +126,27 @@ test("Desacuerdo visible sólo entre dictámenes vinculados al mismo SHA; no equ
  assert.match(frame(105),/Dictamen favorable declarado/u);
  assert.doesNotMatch(frame(105),/Desacuerdo declarado/u);
 });
+
+test("El detalle explica la espera registrada sin inventar riesgo, pruebas o aceptación",()=>{
+ const detail=(task:typeof todo,width:number)=>{
+  const page=createNocturnoReviewPage(projectNocturnoReview({...snapshot,todos:[task]},identity,[link]),{
+   rows:()=>18,current:()=>true,redraw(){},close(){},
+   theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},keys:{matches:(data,key)=>data==="\r"&&key==="tui.select.confirm"},
+  });
+  page.render(width);
+  page.handleInput("\r");
+  return page.render(width).join("\n");
+ };
+ for(const width of [42,80,120]){
+  const blocked=detail(todo,width);
+  assert.match(blocked,/Pendiente de aceptación explícita/u);
+  assert.match(blocked,/Finalidad: revisar el candidato/u);
+  assert.doesNotMatch(blocked,/pruebas obligatorias|autorizado/u);
+  const {reason:_,...current}=todo.current;
+  const completed=detail({...todo,plan:{...todo.plan!,role:"verifier"},current:{...current,state:"succeeded"}},width);
+  assert.match(completed,/Finalidad: verificar el candidato/u);
+  assert.doesNotMatch(completed,/Pendiente de aceptación explícita/u);
+ }
+ const other=detail({...todo,current:{...todo.current,reason:"Motivo distinto y no reconocido"}},105);
+ assert.doesNotMatch(other,/Motivo distinto|Pendiente de aceptación explícita/u);
+});
