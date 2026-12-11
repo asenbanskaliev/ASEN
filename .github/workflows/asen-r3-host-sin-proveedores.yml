@@ -33,3 +33,12 @@ jobs:
         run: node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/r3-fix-signed-consent-red-green.test.ts tests/nocturno-theme.test.ts tests/nocturno-welcome.test.ts
       - name: Comprobar control directo y barra Nocturno
         run: node --import tsx --test tests/asen-flow-acceptance-journeys.test.ts tests/asen-flow-resume-journey.test.ts tests/asen-flow-uncertain-writer.test.ts tests/nocturno-status.test.ts tests/nocturno-command-entrypoints.test.ts tests/keymaps.test.ts tests/focus-extension-integration.test.ts tests/panel-observation-integration.test.ts
+      - name: Comprobar la corrección sintética y el árbol observado por cada juez
+        if: runner.os == 'Linux' && github.event.pull_request.number == 201
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          output="$(mktemp -d "$RUNNER_TEMP/asen-r3-focal.XXXXXX")"
+          ASEN_E3_FOCUSED_REPORT="$output/recibo.json" node --import tsx scripts/e3-focused-fix-nvidia.ts --offline > "$output/salida.log"
+          node -e 'const r=require(process.argv[1]); if(r.sha!==process.env.ASEN_EXPECTED_SHA || r.status!=="PASS_OFFLINE_FOCUSED_FIX" || r.fixSimulated!==true || r.judgeCalls!==4 || r.exactTreeScope!==true || r.globalFull!==false) process.exit(1); console.log("R3 de laboratorio: dos jueces por árbol, corrección limitada y cero proveedores.");' "$output/recibo.json"

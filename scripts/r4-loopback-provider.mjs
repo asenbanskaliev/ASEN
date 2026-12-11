@@ -9,7 +9,7 @@ export const OFFLINE_ALTERNATIVE = PROVIDER + "/alternative";
 export const NVIDIA_ALTERNATIVE = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 const MAX_BODY_BYTES = 192_000;
 
-export async function startR4Loopback({offline, writePath, content, primarySelected, alternativeSelected}) {
+export async function startR4Loopback({offline, writePath, content, primarySelected, alternativeSelected, observeExactWrite}) {
   const localKey = randomBytes(32).toString("hex");
   const counters = {primary429: 0, alternativeRequests: 0, writeOffered: 0, finalResponses: 0, rejected: 0};
   const reply = (res, status, message) => {
@@ -25,6 +25,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     }
     res.end("data: [DONE]\n\n");
   };
+  let checkingFinal = false;
   const callId = "call_asen_r4_write_" + randomBytes(8).toString("hex");
   const server = createServer((req, res) => {
     const reject = (status) => {
@@ -62,7 +63,12 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
         return;
       }
       const toolResults=body.messages.filter(message=>message?.role==="tool");
-      if (counters.alternativeRequests === 1 && toolResults.length===1 && toolResults[0].tool_call_id===callId) {
+      if (counters.alternativeRequests === 1 && !checkingFinal && toolResults.length===1 && toolResults[0].tool_call_id===callId) {
+        // El cuerpo de Pi indica qué llamada terminó, pero no acredita la escritura.
+        // Reservar primero: una continuación concurrente invalida el turno.
+        checkingFinal = true;
+        const observed=await observeExactWrite?.(callId);
+        if (observed!==true || counters.rejected!==0 || !alternativeSelected()) { reject(403); return; }
         counters.alternativeRequests++;
         counters.finalResponses++;
         emit(res, "done", [[{role: "assistant", content: "Escritura de prueba terminada."}, null], [{}, "stop"]]);

@@ -95,3 +95,8 @@ El reporte de revisión señalaba que una nota duplicada podía incorporar al re
 ### R3: conservar el ensayo inicial y separar la nueva revisión
 
 El [recibo histórico R22](https://github.com/asenbanskaliev/ASEN/commit/6e8f9788ec043bae4aa088678f8fe4c1cd67138b) registra un desacuerdo de dos jueces en el candidato original, una autorización de evidencia consumida una sola vez y `manual-triage-required`. No hubo corrector, escritura ni aceptación. No se repite esa primera ronda ni se traslada su veredicto al candidato actual. Para acreditar el ciclo completo, son necesarios el hallazgo original con linaje comprobado, el plan y consentimiento Writer vigentes de la corrección, y dos juicios nuevos e independientes sobre el árbol resultante.
+
+### Ensayos intermedios sin proveedor: comprobar antes del cierre
+
+- R4 sintético: el resultado de herramienta de Pi ya no basta para continuar. Antes de emitir el cierre, el anfitrión coteja los dos eventos RPC, la atribución, los bytes, la ruta y el estado del origen. Una continuación duplicada invalida el turno incluso mientras espera ese comprobante. Se conserva la comprobación al final. No se habilita el proveedor real, ni se afirma que la atribución trascienda la ejecución.
+- R3 de laboratorio: cada uno de los dos jueces simulados basa el veredicto en los bytes de `a.txt` que recibe. Se comprueba que cada juez vio una sola vez tanto el árbol defectuoso como el corregido, y que la diferencia entre ambos árboles se limita a ese archivo. No reutiliza ni sustituye el hallazgo de R22 y no acredita un corrector ni jueces reales.

@@ -14,7 +14,7 @@ async function request(server, model, {resultId, resultIds=resultId?[resultId]:[
 }
 test("R4 loopback emite 429 y una sola escritura exacta tras la selección alternativa",async t=>{
   let switched=false;
-  const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched});
+  const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched,observeExactWrite:id=>id===server.writeCallId});
   t.after(()=>server.close());
   assert.deepEqual(server.models.providers[PROVIDER].models.map(m=>PROVIDER+"/"+m.id),[PRIMARY,OFFLINE_ALTERNATIVE]);
   const failure=await request(server,"primary");
@@ -94,6 +94,37 @@ test("R4 no emite el cierre ante un resultado ajeno o más de un resultado",asyn
       assert.equal(server.receipt().finalResponses,0);
     }finally{await server.close();}
   }
+});
+
+test("El cuerpo de Pi no basta: sin comprobante de anfitrión no hay cierre ni reintento",async t=>{
+  const server=await startR4Loopback({offline:true,writePath,content,
+    primarySelected:()=>true,alternativeSelected:()=>true,observeExactWrite:()=>false});
+  t.after(()=>server.close());
+  assert.equal((await request(server,"primary")).status,429);
+  assert.equal((await request(server,"alternative")).status,200);
+  assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
+  assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,400);
+  assert.equal(server.receipt().finalResponses,0);
+});
+
+test("Una continuación duplicada invalida el cierre mientras espera el comprobante",async t=>{
+  let start,finish,checks=0;
+  const started=new Promise(resolve=>{start=resolve;});
+  const proof=new Promise(resolve=>{finish=resolve;});
+  const server=await startR4Loopback({offline:true,writePath,content,
+    primarySelected:()=>true,alternativeSelected:()=>true,
+    observeExactWrite:()=>{checks++;start();return proof;}});
+  t.after(()=>server.close());
+  assert.equal((await request(server,"primary")).status,429);
+  assert.equal((await request(server,"alternative")).status,200);
+  const first=request(server,"alternative",{resultId:server.writeCallId});
+  await started;
+  try{
+    assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
+  }finally{finish(true);}
+  assert.equal((await first).status,403);
+  assert.equal(checks,1);
+  assert.equal(server.receipt().finalResponses,0);
 });
 
 test("R4 CLI rechaza NVIDIA antes de validar el repositorio o leer credenciales",()=>{

@@ -72,6 +72,7 @@ for(const id of ["nvidia/nemotron-3-ultra-550b-a55b","nvidia/nemotron-3.5-super-
  assert.equal(matchesJudgeIdentity(descriptor,"otro",id),false);
  assert.equal(matchesJudgeIdentity(descriptor,"nvidia",id+"-otro"),false);
 }
+const offlineObservations=new Map<string,Map<string,string>>();
 const report={schema:"asen.e3.focused-fix/v1",sha:expected,mode:real?"REAL_NVIDIA":"OFFLINE_SIMULATION",fixture:"DETERMINISTIC_DEFECT_NOT_WRITER_OUTPUT",authorization:"TEST_HOST_CONSENT_ONLY",globalFull:false,autoMerge:false,autoRetry:false,costVerified:false,status:"BLOCKED",stage:"fixture",judgeModels:[] as string[],catalogModels:[] as string[],judgeCalls:0,judgeDiagnostics:[] as {model:string;result:string;providerMatches?:boolean;modelMatches?:boolean;responseMatches?:boolean;identityEvidence?:"requested-descriptor-only"|"provider-response-match";responseModel?:string;contentKinds?:string[]}[],failureCategory:"none",firstVerdicts:[] as string[],secondVerdicts:[] as string[],fixPlanSaved:false,defectReproduced:false,fixApproved:false,fixDispatched:false,fixStarted:false,fixSimulated:false,nativeFixModel:"unknown",nativeWriteStarts:0,nativeWriteEnds:0,nativeErrors:0,exactTreeScope:false,signedTests:false,finalTree:"unknown"};
 let agents:AgentRuntime|undefined,owner:{sessionId:string;projectId:string}|undefined;
 try{
@@ -192,9 +193,25 @@ try{
   }};
  }else{
   judgeA={provider:"prueba",id:"juez-a"};judgeB={provider:"prueba",id:"juez-b"};
-  registry={getAvailable:()=>[judgeA,judgeB],hasConfiguredAuth:()=>true,async *streamSimple(){
-   const call=++report.judgeCalls;
-   const failed=call<=2;
+  registry={getAvailable:()=>[judgeA,judgeB],hasConfiguredAuth:()=>true,async *streamSimple(model,context){
+   ++report.judgeCalls;
+   const message=context.messages[0]?.content[0];
+   assert.ok(message?.type==="text");
+   const payload=JSON.parse(message.text);
+   const tree=payload.candidate?.treeIdentity;
+   assert.match(tree,/^[a-f0-9]{40}$/u);
+   const files=payload.candidateFiles.filter((file:{path:string})=>file.path==="a.txt");
+   assert.equal(files.length,1);
+   assert.equal(files[0].encoding,"utf8");
+   const observed=files[0].content;
+   assert.ok(observed===wrong||observed===correct,"El juez no recibió los bytes de la fixture");
+   const judge=key(model);
+   assert.ok(judge===key(judgeA)||judge===key(judgeB));
+   const previous=offlineObservations.get(tree)??new Map<string,string>();
+   assert.equal(previous.has(judge),false,"Un mismo juez no puede contar dos veces");
+   previous.set(judge,observed);
+   offlineObservations.set(tree,previous);
+   const failed=observed===wrong;
    yield {type:"done",reason:"stop",message:{content:[{type:"text",text:JSON.stringify({verdict:failed?"fail":"pass",summary:"Simulación de contrato",findings:failed?[{id:"byte",severity:"high",path:"a.txt",description:wrong+" debe ser "+correct}]:[]})}]}};
   }};
  }
@@ -280,6 +297,15 @@ try{
  const second=await review();report.secondVerdicts=second.judgment.judges.map(j=>j.verdict);
  assert.equal(second.judgment.status,"analysis-complete");assert.deepEqual(report.secondVerdicts,["pass","pass"]);assert.equal(report.judgeCalls,4);
  const tree=second.evidence.candidate.treeIdentity;assert.notEqual(tree,first.evidence.candidate.treeIdentity);
+ if(!real){
+  assert.equal(offlineObservations.size,2);
+  for(const [which,bytes] of [[first.evidence.candidate.treeIdentity,wrong],[tree,correct]] as const){
+   const observed=offlineObservations.get(which);
+   assert.ok(observed);
+   assert.deepEqual([...observed.keys()].sort(),[key(judgeA),key(judgeB)].sort());
+   assert.deepEqual([...observed.values()],[bytes,bytes]);
+  }
+ }
  assert.deepEqual(git(project,"diff-tree","-r","--name-only","--no-commit-id","--no-renames",first.evidence.candidate.treeIdentity,tree).split("\n"),["a.txt"]);
  assert.equal(git(project,"ls-tree",tree,"--","a.txt").split(" ")[0],git(project,"ls-tree",first.evidence.candidate.treeIdentity,"--","a.txt").split(" ")[0]);
  report.exactTreeScope=true;report.finalTree=tree;

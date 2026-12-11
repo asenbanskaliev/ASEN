@@ -40,6 +40,7 @@ import {execFileSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
 import {existsSync,mkdirSync,mkdtempSync,lstatSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
+import {setTimeout as wait} from "node:timers/promises";
 import {dirname,isAbsolute,join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {Dispatcher} from "../src/agents/dispatcher.js";
@@ -409,10 +410,35 @@ async function main(){
       writeStarts:[],writeEnds:0,writeErrors:0,toolErrors:0,nativeWrites:[]
     };
 
+    const attributionFile=join(scratch.attributionDir,`${TASK_ID}.json`);
+    const workerId=`${TASK_ID}:worker`;
+    const inspectWrite=callId=>{
+      const write=verifyWrite(worktreeRoot,content);
+      write.headPinned=git(worktreeRoot,"rev-parse","HEAD")===baseRevision;
+      let attribution;
+      try{
+        const meta=lstatSync(attributionFile);
+        if(meta.isFile()&&meta.size>0&&meta.size<=16_384)
+          attribution=parseWorkspaceFile(new TextDecoder("utf-8",{fatal:true}).decode(readFileSync(attributionFile)));
+      }catch{/* Un recibo ausente, inválido o ilegible no acredita autoría. */}
+      write.native=correlateNativeR4Write({events:state.nativeWrites,pid:state.pid,callId,
+        attribution,expected:{agentId:workerId,sessionId:SESSION_ID,path:WRITE_PATH,worktree:worktreeRoot},
+        samePath:sameWorkspaceIdentityPath});
+      return write;
+    };
     loopback=await startR4Loopback({offline:true,writePath:WRITE_PATH,content,
       primarySelected:()=>state.selectedPrimary,
       alternativeSelected:()=>state.switches.length===1&&state.switches[0].to===options.fallback&&
-        state.consents.length===1&&state.consents[0].approved});
+        state.consents.length===1&&state.consents[0].approved,
+      async observeExactWrite(callId){
+        // El resultado HTTP y los eventos stdout viajan por canales distintos.
+        const deadline=performance.now()+1500;
+        while(state.nativeWrites.length<2&&performance.now()<deadline)await wait(15);
+        if(state.nativeWrites.length!==2||state.finishedAt!==null||state.toolErrors!==0)return false;
+        const write=inspectWrite(callId);
+        return write.exactBytes&&write.exactScope&&write.headPinned&&write.native.rpcMatched&&
+          write.native.attributionMatched&&gitStatus(root).trim()===""&&git(root,"rev-parse","HEAD")===baseRevision;
+      }});
     const config=join(scratch.base,"agent");
     mkdirSync(config,{mode:0o700});
     writeFileSync(join(config,"models.json"),JSON.stringify(loopback.models),{mode:0o600,flag:"wx"});
@@ -430,7 +456,6 @@ async function main(){
       if(piVersion!=="1.8.0")throw new Error("R4 no observó Pi 1.8.0");
       report.launch.piVersion=piVersion;
     }
-    const attributionFile=join(scratch.attributionDir,`${TASK_ID}.json`);
     const runner=new PiProcessRunner({
       command:launch.command,
       ...(launch.rpcArgs?{rpcArgs:launch.rpcArgs}:{}),
@@ -499,7 +524,7 @@ async function main(){
     ].join("\n");
 
     const request={
-      id:`${TASK_ID}:worker`,role:"worker",repository:worktreeRoot,isolationKey:SESSION_ID,
+      id:workerId,role:"worker",repository:worktreeRoot,isolationKey:SESSION_ID,
       candidate,writeSurfaces:[WRITE_PATH],skillContext,skillPaths,writerAdmission,
       model:options.primary,thinking:"off",
       modelFallback:{chain:[{model:options.fallback}]},
@@ -511,17 +536,7 @@ async function main(){
     try{result=await dispatcher.dispatch(request);}
     catch(error){result={id:request.id,ok:false,output:error instanceof Error?error.message:String(error)};}
 
-    const write=verifyWrite(worktreeRoot,content);
-    write.headPinned=git(worktreeRoot,"rev-parse","HEAD")===baseRevision;
-    let attribution;
-    try{
-      const meta=lstatSync(attributionFile);
-      if(meta.isFile()&&meta.size>0&&meta.size<=16_384)
-        attribution=parseWorkspaceFile(new TextDecoder("utf-8",{fatal:true}).decode(readFileSync(attributionFile)));
-    }catch{/* Un recibo ausente, inválido o ilegible no acredita autoría. */}
-    write.native=correlateNativeR4Write({events:state.nativeWrites,pid:state.pid,callId:loopback.writeCallId,
-      attribution,expected:{agentId:request.id,sessionId:SESSION_ID,path:WRITE_PATH,worktree:worktreeRoot},
-      samePath:sameWorkspaceIdentityPath});
+    const write=inspectWrite(loopback.writeCallId);
     report.write=write;
     report.dispatch={
       ok:result.ok===true,
