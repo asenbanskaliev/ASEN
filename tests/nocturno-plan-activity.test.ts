@@ -200,3 +200,11 @@ test("Plan conserva el motivo y separa revisión, cierre y dependientes observad
   assert.doesNotMatch(content,/Todo:/u,"el identificador técnico queda debajo del primer vistazo");
  }
 });
+
+test("Actividad no presenta una parada solicitada como terminación observada",()=>{
+ const stopped={...snapshot.jobs[0]!,state:"stopped" as const,exitCode:null};
+ const activity=projectNocturnoActivity({...snapshot,jobs:[stopped]},scope,"jobs",true);
+ const job=activity.groups[1]!.rows[0]!;
+ assert.match(job.label,/Parada solicitada/u);
+ assert.doesNotMatch(job.label,/Detenido|Terminado/u);
+});

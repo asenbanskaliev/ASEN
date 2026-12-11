@@ -369,6 +369,32 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
       console.error("Fallo PTY:",name,String(error));
      }
     }
+    if(process.platform==="linux"){
+     const name="nocturno-instalacion-npm";
+     const receiptPath=join(out,name+".json");
+     try{
+      const script=fileURLToPath(new URL("./nocturno-npm-install-smoke.mjs",import.meta.url));
+      const raw=execFileSync(process.execPath,[script,artifact,peer],{
+       stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
+      });
+      const receipt=JSON.parse(raw);
+      assert.equal(receipt.artifactSha256,artifactSha256);
+      assert.equal(receipt.pi,version);
+      assert.equal(receipt.platform,process.platform);
+      assert.equal(receipt.externalConnections,0);
+      assert.equal(receipt.agentStartsObserved,0);
+      for(const field of ["packageDiscovered","helpExecutedOverRpc","listBeforeAfter","remove",
+       "commandAbsentAfterRemove","settingsPreserved","projectUnchanged","networkGuardControlPassed"])
+       assert.equal(receipt[field],true,field);
+      writeFileSync(receiptPath,JSON.stringify({...receipt,result:"PASS",head:candidate},null,2)+"\n");
+     }catch(error){
+      writeFileSync(receiptPath,JSON.stringify({
+       result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)
+      },null,2)+"\n");
+      ptyFailures.push(name);
+      console.error("Fallo npm en Pi:",String(error));
+     }
+    }
     const themePath=join(out,"nocturno-tema-reapertura.json");
     try{
      const script=fileURLToPath(new URL("./nocturno-theme-rebind-pty.mjs",import.meta.url));

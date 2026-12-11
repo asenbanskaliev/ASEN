@@ -97,7 +97,7 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
 }
 
 const activityNames:Readonly<Record<string,string>>={running:"En ejecución",queued:"En espera",completed:"Terminado",failed:"Fallido",
- interrupted:"Interrumpido",cancelled:"Cancelado",stopped:"Detenido",timed_out:"Tiempo agotado",flooded:"Límite excedido",unknown:"Sin verificar"};
+ interrupted:"Interrumpido",cancelled:"Cancelado",stopped:"Parada solicitada",timed_out:"Tiempo agotado",flooded:"Límite excedido",unknown:"Sin verificar"};
 const activityName=(state:string)=>Object.hasOwn(activityNames,state)?activityNames[state]!:"Sin verificar";
 const needsAttention=(state:string)=>["failed","interrupted","timed_out","flooded"].includes(state);
 const activityPriority=(state:string)=>needsAttention(state)?0:state==="running"?1:state==="queued"?2:3;

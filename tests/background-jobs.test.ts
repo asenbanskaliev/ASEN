@@ -244,3 +244,24 @@ test("T04 an authorized retry still executes once through the real journal-backe
  assert.equal(rows.find(row=>row.id===grant.newJobId)?.authorizationId,grant.authorizationId);
  assert.throws(()=>journal.claimInterruptedForRetry({...grant,newJobId:"another",authorizationId:"different"}),/not available|uncertain outcome/u);
 });
+
+test("una petición de parada pendiente no se poda y el diario no inventa su asentamiento",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-background-settlement-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const journal=new BackgroundJobJournal(path.join(root,"jobs.json"));
+ let settle!:(v:{exitCode:number})=>void;
+ const registry=new BackgroundJobRegistry(journal,()=>new Promise(resolve=>{settle=resolve;}));
+ const {job,done}=registry.run({sessionId:"origin",projectId:"here",command:"fixture"});
+ registry.stop(job.id);
+ for(let i=0;i<BackgroundJobRegistry.maxRetainedJobsPerSession+2;i++){
+  const row=registry.start({sessionId:"origin",projectId:"here",command:"fixture sin ejecutor "+i});
+  registry.finish(row.id,"completed",0);
+ }
+ assert.equal(registry.executorSettlementScoped(job.id,"origin","here"),"pending");
+ assert.equal(registry.executorSettlementScoped(job.id,"foreign","here"),"unobserved");
+ assert.equal(registry.executorSettlementScoped(job.id,"origin","foreign"),"unobserved");
+ assert.equal(registry.snapshot(job.id).state,"stopped");
+ const restarted=new BackgroundJobRegistry(journal);
+ assert.equal(restarted.executorSettlementScoped(job.id,"origin","here"),"unobserved");
+ settle({exitCode:0});
+ assert.equal((await done).state,"stopped","la salida posterior no se presenta como trabajo completado");
+});
