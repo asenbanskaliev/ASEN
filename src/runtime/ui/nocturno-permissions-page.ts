@@ -13,7 +13,7 @@ const modes=[
 const boundary="Los permisos del Writer, las rutas privadas y los consentimientos obligatorios no cambian.";
 type Options=Readonly<{
  active:AsenPermissionMode;saved:AsenPermissionMode;malformedDefault:boolean;auto:boolean;theme:Pick<Theme,"bg"|"fg"|"bold">;
- keys?:Pick<KeybindingsManager,"matches">;rows:()=>number;current:()=>boolean;redraw:()=>void;complete:(mode?:AsenPermissionMode)=>void;
+ keys?:Pick<KeybindingsManager,"matches">;rows:()=>number;columns:()=>number;current:()=>boolean;redraw:()=>void;complete:(mode?:AsenPermissionMode)=>void;
 }>;
 const extent=(size:number)=>Number.isFinite(size)?Math.max(1,Math.floor(size)):1;
 const clamp=(value:number,max:number)=>Math.max(0,Math.min(max,value));
@@ -27,6 +27,12 @@ export function createNocturnoPermissionsPage(options:Options){
  const supported=()=>row().id!=="auto"||options.auto;
  const finish=(mode?:AsenPermissionMode)=>{if(!closed){closed=true;options.complete(options.current()?mode:undefined);}};
  const redraw=()=>{hits=[];canBrowse=false;canConfirm=false;options.redraw();};
+ const currentFrame=()=>{
+  // Pi procesa el resize antes de componer la siguiente imagen. Durante
+  // ese intervalo los atajos y las coordenadas del frame previo caducan.
+  if(options.columns()===width&&options.rows()===height)return true;
+  action=0;redraw();return false;
+ };
  const open=(index=selected)=>{
   if(!canBrowse)return;
   selected=index;
@@ -51,12 +57,14 @@ export function createNocturnoPermissionsPage(options:Options){
  const wrap=(text:string,n:number)=>wrapTextWithAnsi(text,Math.max(1,n-2)).map(line=>" "+line);
  const render=(columns:number)=>{
   width=extent(columns);height=extent(options.rows());hits=[];canBrowse=false;canConfirm=false;
-  const exit=width>=22?"[Esc · Volver]":width>=6?"[Esc]":"";
-  const header=paintNocturnoPageChrome(" Permisos · "+(confirm?"Confirmar":"Sesión"),exit,width,options.theme);
+  const title=" Permisos · "+(confirm?"Confirmar":"Sesión"),longExit="[Esc · Volver]";
+  // Medir celdas, no píxeles: reducir la ayuda antes de recortar el título.
+  const exit=width>=visibleWidth(title)+visibleWidth(longExit)+1?longExit:width>=6?"[Esc]":"";
+  const header=paintNocturnoPageChrome(title,exit,width,options.theme);
   if(exit)hits.push({x:width-visibleWidth(exit),end:width,y:0,run:()=>finish()});
   const result=(lines:string[])=>renderNocturnoFullPage(lines,width,height,options.theme);
   if(!options.current())return result([header,paint(" La sesión cambió. Vuelve a abrir Permisos.",width,"warning")]);
-  if(width<32||height<8)return result([header,paint(" Amplía el terminal",width,"warning")]);
+  if(width<32||height<8){action=0;return result([header,paint(" Amplía el terminal",width,"warning")]);}
   const lead=confirm?` ${active} → ${row().name}`:` Actual: ${active}`;
   if(confirm){
    const details=[
@@ -64,7 +72,12 @@ export function createNocturnoPermissionsPage(options:Options){
     ...wrap(row().detail,width).map(s=>paint(s,width)),
     ...wrap(boundary,width).map(s=>paint(s,width,"muted")),
    ];
-   if(2+details.length+3>height)return result([header,paint(lead,width,"muted"),paint(" Amplía para leer y confirmar",width,"warning")]);
+   if(2+details.length+3>height){
+    // Cuando el aviso desaparece, la intención visual ya no es vigente.
+    // Al volver a caber, Intro debe cancelar salvo que se elija Aplicar de nuevo.
+    action=0;
+    return result([header,paint(lead,width,"muted"),paint(" Amplía para leer y confirmar",width,"warning")]);
+   }
    canConfirm=true;
    const body=[header,paint(lead,width,"muted"),...details];
    for(const [i,label] of ["Cancelar","Aplicar a esta sesión"].entries()){
@@ -105,10 +118,11 @@ export function createNocturnoPermissionsPage(options:Options){
   if(!options.current()||data==="\x1b"||key("tui.select.cancel","\x1b")){finish();return;}
   if(key("tui.select.up","\x1b[A")){move(-1);return;}
   if(key("tui.select.down","\x1b[B")){move(1);return;}
-  if(key("tui.select.confirm","\r")){if(confirm)choose();else open();}
+  if(key("tui.select.confirm","\r")&&currentFrame()){if(confirm)choose();else open();}
  },handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
   if(closed)return;
   if(!options.current()){finish();return {handled:true};}
+  if(!currentFrame())return {handled:true};
   if(!Number.isSafeInteger(event.x)||!Number.isSafeInteger(event.y)||event.x<0||event.x>=width||event.y<0||event.y>=height)return;
   if((event.type!=="press"&&event.type!=="click")||event.button!=="left")return;
   const hit=hits.find(entry=>entry.y===event.y&&event.x>=entry.x&&event.x<entry.end);

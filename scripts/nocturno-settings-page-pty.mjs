@@ -159,6 +159,20 @@ export default function(pi){
  child.write("\r");
  await wait(()=>frame.find("Normal → YOLO")&&frame.find("› Cancelar")&&frame.find("Aplicar a esta sesión"),
   "Permisos no mostró alcance y cancelación predeterminada");
+ child.write("\x1b[B");
+ await wait(()=>frame.find("› Aplicar a esta sesión"),"El teclado no alcanzó Aplicar");
+ const markShort=frame.mark();
+ frame.resize(32,8);child.resize(32,8);
+ await wait(()=>frame.find("Permisos · Confirmar",markShort)&&frame.find("[Esc]",markShort)&&
+  frame.find("Amplía para leer y confirmar",markShort)&&!frame.find("Aplicar a esta sesión"),"Permisos no bloqueó un aviso que no cabe");
+ if(process.env.ASEN_VISUAL_CAPTURE_DIR)writeFileSync(join(process.env.ASEN_VISUAL_CAPTURE_DIR,"permisos-32x8-bloqueado.ansi"),screen);
+ child.write("\r");
+ await delay(120);
+ assert.ok(frame.find("Amplía para leer y confirmar")&&!frame.find("› Mensaje"),"Intro salió del bloqueo por tamaño");
+ const recoveredPermissionFrame=frame.mark();
+ frame.resize(42,18);child.resize(42,18);
+ await wait(()=>frame.find("› Cancelar",recoveredPermissionFrame)&&frame.find("Aplicar a esta sesión"),"Al volver a caber, Permisos no recuperó Cancelar");
+ if(process.env.ASEN_VISUAL_CAPTURE_DIR)writeFileSync(join(process.env.ASEN_VISUAL_CAPTURE_DIR,"permisos-42x18-cancelar.ansi"),screen);
  child.write("\x1b");
  // Esc en la confirmación puede volver al selector, nunca aplicar el cambio.
  await wait(()=>!frame.find("Aplicar a esta sesión")&&(frame.find("Permisos · Sesión")||frame.find("› Mensaje")),"Esc no cerró la confirmación");
@@ -172,7 +186,7 @@ export default function(pi){
  child.write("\x01");child.write("\x0b");await draft("");
  assert.deepEqual(await preferences(),beforeChoices);
  assert.equal(readFileSync(settings,"utf8"),settingsBefore);
- events.push("estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras");
+ events.push("estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras","permisos-oculto-a-32-vuelve-a-cancelar");
  const history=join(state,"history.json");
  const entry={id:"propio",sessionId:"prueba",projectId:realpathSync.native(project),text:"PRIVADO-FIXTURE-NO-MOSTRAR",
   createdAt:"2026-12-10T12:00:00.000Z",redacted:true};

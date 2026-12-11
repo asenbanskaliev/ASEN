@@ -153,6 +153,7 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
   "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
   "diagnostico-local-solo-lectura-raton-58-y-42",
   "estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras",
+  "permisos-oculto-a-32-vuelve-a-cancelar",
   "datos-privados-no-salen-del-almacen",
   "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
  ]);

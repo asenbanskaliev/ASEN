@@ -1835,7 +1835,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
     const selected=await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoPermissionsPage({
      active:status.session,saved:status.savedDefault,malformedDefault:status.malformedDefault,auto:status.autoReviewerAvailable,
-     theme,keys,rows:()=>tui.terminal.rows,
+     theme,keys,rows:()=>tui.terminal.rows,columns:()=>tui.terminal.columns,
      current:()=>{try{guard();return !ctx.signal?.aborted&&permissionSession.mode(ctx)===status.session;}catch{return false;}},
      redraw:()=>tui.requestRender(),complete,
     }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});

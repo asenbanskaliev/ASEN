@@ -82,3 +82,15 @@ Historial, Memoria y Uso comparten una página de consulta. Frente a un inventar
 El lateral derecho reserva 45 columnas en lugar de 50 cuando Pi admite esta distribución; el umbral de apertura no cambia. La barra dice «Orquestador» y, en estrecho, reduce antes la separación entre grupos que el nombre del proyecto. La marca conserva ASEN en letras de bloques y muestra «PI Shell» en pequeño; el tema sigue llamándose Nocturno.
 
 Para «Tú» se descartó el azul pizarra más claro de la primera maqueta: no respetaba el contraste de superficies ya probado. Se conserva un azul tinta suficientemente oscuro, sin repintar la respuesta del asistente. En Perfiles, guardado y sesión tienen superficies separadas y un divisor antes de las rutas. Ajustes da acceso a la página de Permisos reutilizando las confirmaciones existentes.
+
+## Límites de Pi 1.8: Chat, Perfiles y Permisos
+
+Stitch sólo da referencias de jerarquía, contraste y distribución. El diseño de ASEN se decide en **celdas del terminal**, no en píxeles: Pi dibuja filas de texto y estilos ANSI. La tipografía y los glifos disponibles dependen del terminal; no importamos HTML, fuentes, sombras, ni atajos del prototipo.
+
+| Vista | Terminal ancho | Terminal estrecho |
+|---|---|---|
+| Chat | Panel lateral fijo a partir de 140 columnas en el modo automático compatible: 45 columnas de panel y 3 de separación. | A 120, 105, 58 o 42, conservar conversación y editor; en vez de encogerlos para encajar un panel fijo, abrir el panel aparte. |
+| Perfiles | Desde 96 columnas y 13 filas, ficha de dos columnas. «Perfil guardado» se edita; «Sesión actual» es una referencia de sólo lectura. | Una columna. «Guardar», «Usar en esta sesión» y «Hacer predeterminado» conservan sus acciones separadas. Abrir la ficha no activa nada. |
+| Permisos | Seleccionar y aplicar son dos pasos. El alcance y las salvaguardas deben verse completos antes de habilitar «Aplicar a esta sesión». | A 42×18 permite revisar y cancelar con teclado. A 32×8 la confirmación no cabe y se bloquea, aunque se pulse Intro. Al ampliar de nuevo se enfoca «Cancelar». Teclado y ratón también se bloquean si el tamaño cambió, aunque Pi todavía no haya redibujado el nuevo fotograma. Si falta espacio se abrevia «Esc · Volver» a «Esc» antes de recortar el título. |
+
+En una página abierta no se dibujan chat, logotipo ni editor detrás. El ratón sólo actúa cuando Pi y el terminal entregan el evento correspondiente; navegación, cancelación y confirmación siguen disponibles por teclado. A falta de la composición de pantalla completa, se conservan los selectores y comandos anteriores. Esto describe límites de diseño, no la aceptación del flujo de agentes ni una garantía para cualquier versión o terminal.
