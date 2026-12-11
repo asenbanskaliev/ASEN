@@ -263,3 +263,30 @@ test("A repeated session start cannot reapply an elevated default after explicit
  assert.equal(session.initialize("yolo",other),true,"Fresh primary session may receive the saved default");
  assert.equal(session.mode(other),"yolo");
 });
+
+test("El menú de permisos enseña cuatro modos y sólo cambia la sesión tras confirmar",async t=>{
+ const cwd=mkdtempSync(join(tmpdir(),"asen-menu-permisos-lectura-"));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const commands=new Map<string,{handler:(args:string,ctx:unknown)=>unknown}>();
+ createAsenExtension({homeDir:()=>cwd,enableAgentRuntime:false,enableTodoRuntime:false,
+  enableMemoryRuntime:false,enableWorkspaceRuntime:false})({
+  registerCommand:(name:string,command:never)=>commands.set(name,command),on:()=>{},
+ } as any);
+ let session="s1",option=3,approve=false,switched=false,confirmations=0;
+ const ctx={cwd,mode:"tui",hasUI:true,sessionManager:{getSessionId:()=>session},
+  ui:{notify(){},select:async(title:string,labels:string[])=>{
+   assert.match(title,/Permisos de esta sesión · actual: NORMAL/u);
+   assert.equal(labels.length,4);assert.match(labels[1]!,/No disponible/u);return labels[option];
+  },confirm:async(title:string,description:string)=>{
+   assert.match(title,/sólo esta sesión/u);assert.match(description,/Writer.*rutas privadas/u);
+   confirmations++;if(switched)session="s2";return approve;
+  }}};
+ const run=(command:string,args:string)=>commands.get(command)!.handler(args,ctx) as Promise<any>;
+ assert.equal((await run("asen-mode","menu")).cancelled,true);
+ assert.equal((await run("asen-mode","status")).session,"normal");assert.equal(confirmations,1);
+ option=1;assert.equal((await run("asen-yolo","menu")).unavailable,true);assert.equal(confirmations,1);
+ option=2;approve=true;switched=true;
+ await assert.rejects(async()=>run("asen-yolo","menu"),/cambió|ya no pertenece|scope|sesión|session changed/i);
+ session="s1";switched=false;
+ assert.equal((await run("asen-mode","status")).session,"normal");
+ const result=await run("asen-yolo","menu");assert.equal(result.session,"yolo");assert.equal(result.savedDefault,"normal");
+});

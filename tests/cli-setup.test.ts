@@ -49,3 +49,10 @@ test("T5.1 help names the setup refusal instead of advertising execution",()=>{
  assert.match(result.stdout,/setup --dry-run/,`help must keep the dry-run command visible: ${result.stdout.slice(0,200)}`);
  assert.match(result.stdout,/preview|no changes|not.*available/i,`help must not advertise setup execution: ${result.stdout.slice(0,400)}`);
 });
+
+test("La vista breve de instalación distingue preparación, verificación y activación",()=>{
+ const r=runCli(["setup","--dry-run","--text"]);
+ assert.equal(r.code,0,r.stderr);
+ for(const step of ["Vista previa","Preparar","Verificar","Activar","datos","sin cambios"])assert.match(r.stdout,new RegExp(step,"iu"));
+ assert.equal(runCli(["setup","--text"]).code,2);
+});

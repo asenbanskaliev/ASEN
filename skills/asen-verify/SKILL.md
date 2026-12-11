@@ -11,7 +11,7 @@ Use as the candidate-bound quality gate after implementation or on an explicit v
 ## Hard Rules
 - Verification is read-only.
 - Static inspection alone does not prove behavior.
-- Only direct local verification with an already authorized runner may execute missing deterministic checks. Choose the smallest relevant checks from repository scripts, tests, and project instructions.
+- Only direct local verification with an already authorized runner may execute missing deterministic checks. Choose the smallest relevant deterministic checks from repository scripts, tests, and project instructions without asking the user to choose commands.
 - Keep local verification separate from hosted CI and provider-backed tests. Do not start CI, consume external model/provider quota, publish, deploy, or cause external writes as part of verification. If a needed check has external cost or side effects, report it as pending instead of silently running it.
 - Every required scenario maps to real passing evidence or remains non-compliant.
 - Outside the required TDD GREEN replay, evaluate fresh, exact-candidate test output supplied by the caller without rerunning tests or requesting tools.

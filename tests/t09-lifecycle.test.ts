@@ -1077,3 +1077,56 @@ test("upgrade stage-only mantiene el informe firmado ante fallo de limpieza",asy
  assert.equal(observed.status,"owned");
  if(observed.status==="owned"){assert.equal(observed.activeVersion,"1.0.0");assert.ok(observed.versions.some(x=>x.version==="2.0.0"));}
 });
+
+test("Una carpeta firmada simplifica instalar y la retirada conserva los datos y avisa si es parcial",async()=>{
+ const root=await tmp("guided-cli"),{prefix,dataHome}=env(root),home=path.dirname(prefix),bundle=path.join(root,"entrega ASEN");
+ const prepared=await release(root,await pkg(bundle,"package","1.0.0"));
+ await fs.rename(prepared.manifestPath,path.join(bundle,"asen-manifest.json"));
+ await fs.rename(prepared.signaturePath,path.join(bundle,"asen-manifest.sig.json"));
+ const anchor=path.join(root,"clave-verificada.pem");await fs.rename(prepared.anchor,anchor);
+ const invoke=async(args:string[],fakeHome=home)=>{
+  let stdout="",stderr="";
+  const code=await runAsen(args,{}, {homeDirectory:()=>fakeHome,stdout:s=>stdout+=s,stderr:s=>stderr+=s});
+  return {code,stdout,stderr};
+ };
+ const invalid=await invoke(["managed","install","--bundle",bundle,"--source-url","https://example.invalid","--trust-anchor",anchor,"--yes"]);
+ assert.equal(invalid.code,2);
+ await assert.rejects(fs.stat(prefix),{code:"ENOENT"});
+ const noInstall=await invoke(["managed","uninstall","--yes"]);
+ assert.equal(noInstall.code,0);assert.equal(JSON.parse(noInstall.stdout).status,"absent");
+ const absent=await invoke(["managed","uninstall","--dry-run"]);
+ assert.equal(absent.code,0,absent.stderr);
+ await assert.rejects(fs.stat(prefix),{code:"ENOENT"});
+ const wrong=await release(root,await pkg(root,"wrong","1.0.0"));
+ const rejected=await invoke(["managed","install","--bundle",bundle,"--trust-anchor",wrong.anchor,"--yes"]);
+ assert.equal(rejected.code,1,rejected.stderr);
+ await assert.rejects(fs.stat(path.join(prefix,"install")),{code:"ENOENT"});
+ const installed=await invoke(["managed","install","--bundle",bundle,"--trust-anchor",anchor,"--yes"]);
+ assert.equal(installed.code,0,installed.stderr);
+ assert.equal(JSON.parse(installed.stdout).status,"installed");
+ const config=path.join(prefix,"config.json"),data=path.join(dataHome,"perfiles.json");
+ const retained=path.join(prefix,"install","nota-ajena.txt");
+ await fs.writeFile(data,"datos de ejemplo\n");await fs.writeFile(retained,"archivo no administrado\n");
+ const before=await Promise.all([config,data,retained].map(file=>fs.readFile(file)));
+ const preview=await invoke(["managed","uninstall","--dry-run"]);
+ assert.equal(preview.code,0,preview.stderr);
+ assert.match(preview.stdout,/Vista previa.*desinstalación/u);
+ assert.match(preview.stdout,/Conserva.*configuración/u);
+ assert.match(preview.stdout,/sin cambios/u);
+ assert.equal((await invoke(["managed","uninstall","--dry-run","--yes"])).code,2);
+ assert.deepEqual(await Promise.all([config,data,retained].map(file=>fs.readFile(file))),before);
+ const partial=await invoke(["managed","uninstall","--yes"]);
+ assert.equal(partial.code,1);
+ assert.equal(JSON.parse(partial.stdout).status,"partial");
+ assert.match(partial.stderr,/parcial.*conserv/u);
+ await fs.access(path.join(prefix,"install","managed-install.json"));
+ const second=await invoke(["managed","uninstall","--yes","--text"]);
+ assert.equal(second.code,1);
+ assert.match(second.stdout,/Desinstalación parcial/u);
+ assert.deepEqual(await Promise.all([config,data,retained].map(file=>fs.readFile(file))),before);
+ await fs.unlink(retained);
+ const final=await invoke(["managed","uninstall","--yes","--text"]);
+ assert.equal(final.code,0,final.stderr);
+ assert.match(final.stdout,/Desinstalación completada/u);
+ assert.deepEqual(await Promise.all([config,data].map(file=>fs.readFile(file))),before.slice(0,2));
+});

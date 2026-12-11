@@ -150,3 +150,17 @@ test("El detalle explica la espera registrada sin inventar riesgo, pruebas o ace
  const other=detail({...todo,current:{...todo.current,reason:"Motivo distinto y no reconocido"}},105);
  assert.doesNotMatch(other,/Motivo distinto|Pendiente de aceptación explícita/u);
 });
+
+test("una revisión parcial no parece favorable por dejar fuera un dictamen adverso",()=>{
+ const todos=Array.from({length:41},(_,i)=>({...todo,taskId:"t:"+i,current:{...todo.current,taskId:"t:"+i}}));
+ const agents=todos.map((_,i)=>({...agent,id:"a:"+i,summary:JSON.stringify({verdict:i===40?"fail":"pass",evidence:["Ejemplo"]})}));
+ const links=todos.map((row,i)=>({...link,taskId:row.taskId,agentId:agents[i]!.id}));
+ for(const [subset,expected] of [
+  [todos,/Resumen no concluyente/u],[[...todos].reverse(),/Desacuerdo declarado/u],[todos.slice(0,40),/Dictamen favorable declarado/u],
+ ] as const){
+  const page=createNocturnoReviewPage(projectNocturnoReview({...snapshot,todos:subset,agents},identity,links),{
+   rows:()=>18,current:()=>true,redraw(){},close(){},theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},keys:{matches:()=>false},
+  });
+  for(const width of [42,80,120])assert.match(page.render(width)[1]??"",expected);
+ }
+});

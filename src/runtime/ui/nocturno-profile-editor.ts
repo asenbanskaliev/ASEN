@@ -5,12 +5,12 @@ import type {Theme} from "@earendil-works/pi-coding-agent";
 import type {RuntimeProfile,Thinking} from "../lifecycle/profiles.js";
 import {sanitizeTerminalText,truncateForTerminal} from "../responsive-layout.js";
 
-const roleNames:Readonly<Record<string,string>>={orchestrator:"Conductor",explorer:"Explorador",worker:"Writer",reviewer:"Revisor",verifier:"Verificador"};
+const roleNames:Readonly<Record<string,string>>={orchestrator:"Orquestador",explorer:"Explorador",worker:"Writer",reviewer:"Revisor",verifier:"Verificador"};
 
 export interface ProfileCatalogEntry {value:string;efforts:readonly Thinking[]}
 export interface ProfileEditorOptions {
  scope:string;profile:RuntimeProfile;roles:readonly string[];catalog:readonly ProfileCatalogEntry[];
- effective:ReadonlyMap<string,string>;sessionProfile?:string;defaultProfile?:string;availableRows:()=>number;pointer:boolean;
+ effective:ReadonlyMap<string,string>;orchestratorModel?:string;sessionProfile?:string;defaultProfile?:string;availableRows:()=>number;pointer:boolean;
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
  current:()=>boolean;render:()=>void;complete:(value:RuntimeProfile|undefined)=>void;
 }
@@ -31,9 +31,10 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
  const original=JSON.stringify(options.profile);
  const dirty=()=>JSON.stringify(draft)!==original;
  const actions=["rol","modelo","esfuerzo","modo","guardar","cancelar"] as const;
+ const orchestrator="orchestrator",targets=[...roles,orchestrator];
  type Action=(typeof actions)[number];
  type Hit={y:number;from:number;to:number;select:()=>void};
- let focus=0,roleIndex=0,closed=false,query="",cursor=0,shownActions=new Set<Action>(),hits:Hit[]=[];
+ let focus=0,roleIndex=0,editOrchestrator=false,closed=false,query="",cursor=0,shownActions=new Set<Action>(),hits:Hit[]=[];
  let picker:"rol"|"modelo"|"esfuerzo"|undefined;
  const roleName=(name:string)=>Object.hasOwn(roleNames,name)?roleNames[name]!:sanitizeTerminalText(name);
  const routeAt=(profile:RuntimeProfile,name:string)=>Object.hasOwn(profile.routes,name)?profile.routes[name]:undefined;
@@ -48,7 +49,7 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
    (before?.thinking!==after?.thinking?" · "+(before?.thinking??"Auto")+" → "+(after?.thinking??"Auto"):"");
   return (before?.thinking??"Auto")+" → "+(after?.thinking??"Auto");
  };
- const role=()=>roles[roleIndex]!;
+ const role=()=>editOrchestrator?orchestrator:roles[roleIndex]!;
  const ownRoute=()=>routeAt(draft,role());
  const updateRoute=(route:NonNullable<ReturnType<typeof ownRoute>>)=>Object.defineProperty(draft.routes,role(),{value:route,enumerable:true,configurable:true,writable:true});
  const finish=(save:boolean)=>{
@@ -57,7 +58,9 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   options.complete(save&&dirty()&&options.current()?structuredClone(draft):undefined);
  };
  const rows=()=>{
-  if(picker==="rol")return roles.map((name,index)=>({text:roleName(name)+" · "+configured(draft,name)+(changedRole(name)?" · Modificado":""),choose:()=>{roleIndex=index;}}));
+  if(picker==="rol")return targets.map((name,index)=>({text:roleName(name)+" · "+configured(draft,name)+(changedRole(name)?" · Modificado":""),choose:()=>{
+   editOrchestrator=name===orchestrator;if(!editOrchestrator)roleIndex=index;
+  }}));
   if(picker==="esfuerzo"){
    const model=ownRoute()?.model;
    const levels=model?byId.get(model)?.efforts??[]:[];
@@ -86,7 +89,7 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
    if(draft.mode==="organic"&&options.profile.mode===undefined)delete draft.mode;
   }else{
    picker=action;query="";cursor=0;
-   if(action==="rol")cursor=roleIndex;
+   if(action==="rol")cursor=editOrchestrator?roles.length:roleIndex;
    if(action==="esfuerzo"){
     const current=ownRoute()?.thinking;
     cursor=Math.max(0,rows().findIndex(row=>row.text===current));
@@ -132,10 +135,12 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   const route=ownRoute();
   const fields:Record<Exclude<Action,"guardar"|"cancelar">,string>={
    rol:"Rol          "+roleName(role()),modelo:"Modelo       "+label(route?.model),
-   esfuerzo:"Esfuerzo     "+(route?.thinking??"Predeterminado"),
+   esfuerzo:"Esfuerzo     "+(route?.thinking??"Sin fijar"),
    modo:"Delegación   "+(draft.mode==="full-delegation"?"Completa":"Orgánica"),
   };
-  const effective=options.effective.get(role())??"No observada";
+  const observed=options.orchestratorModel;
+  const live=observed&&profileEditorModelLabel(observed,publicIds)===observed?observed:"No observado";
+  const effective=editOrchestrator?live:options.effective.get(role())??"No observada";
   const separator=paint(" "+"─".repeat(width-2),"borderMuted");
   const result=[title];
   if(roomy)result.push(separator);
@@ -149,32 +154,54 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
    if(roomy)result.push(paint(" Perfil guardado","muted"));
    result.push(paint(" Ruta en sesión: "+effective,"muted"));
   }
-  const modified=roles.filter(changedRole);
+  const modified=targets.filter(changedRole);
   const modeChanged=(options.profile.mode??"organic")!==(draft.mode??"organic");
   const footerRows=(roomy?3:2)+(dirty()&&height>=10?1:0);
   const maxFields=Math.min(4,Math.max(0,height-result.length-footerRows)),start=Math.min(Math.max(0,focus-maxFields+1),4-maxFields);
-  const inspector=[" Perfil activo: "+(options.sessionProfile??"No observado"),
-   " Ruta en sesión: "+effective,
-   scope==="Global"?" Predeterminado: "+(options.defaultProfile??"Sin selección"):" Ámbito de edición: proyecto",
-   ""];
-  for(let i=start;i<start+maxFields;i++){
+  if(wide){
+   const choice=routeAt(draft,orchestrator),configuredModel=choice?.model?label(choice.model):"Sin fijar";
+   const modelSpan=left-20,y=result.length;
+   const selectOrchestrator=(action:"modelo"|"esfuerzo")=>{editOrchestrator=true;focus=action==="modelo"?1:2;activate(action);};
+   hits.push({y,from:0,to:modelSpan,select:()=>selectOrchestrator("modelo")});
+   hits.push({y,from:modelSpan,to:left,select:()=>selectOrchestrator("esfuerzo")});
+   result.push(paint("  "+(editOrchestrator?"› ":"  ")+"Orquestador · "+configuredModel,editOrchestrator?"accent":"text",false,editOrchestrator,modelSpan)+
+    paint("Esfuerzo: "+(choice?.thinking??"Sin fijar"),"muted",false,false,20)+paint(" │ ","borderMuted",false,false,3)+
+    paint(" Orquestador en uso: "+live,"muted",false,false,right));
+   result.push(caption("  "+fields.modo," Perfil activo: "+(options.sessionProfile??"No observado")+
+    (scope==="Global"?" · Predeterminado: "+(options.defaultProfile??"Sin selección"):"")));
+   let tools="",at=0;
+   for(const [i,action] of actions.slice(0,4).entries()){
+    const name=({rol:"Rol",modelo:"m Modelo",esfuerzo:"e Esfuerzo",modo:"w Delegación",guardar:"",cancelar:""})[action];
+    const button="["+name+"] ",span=visibleWidth(button);
+    shownActions.add(action);hits.push({y:result.length,from:at,to:at+span,select:()=>{focus=i;activate(action);}});
+    tools+=paint(button,focus===i?"accent":"muted",false,focus===i,span);at+=span;
+   }
+   result.push(tools+paint("", "text",false,false,left-at)+paint(" │ ","borderMuted",false,false,3)+paint(" Ruta en sesión: "+effective,"muted",false,false,right));
+   if(height>=20)result.push(paint("  Modelo: motor de IA  ·  Esfuerzo: razonamiento  ·  Delegación: quién ejecuta  ·  Fast: ASEN no cambia la prioridad","muted"));
+  }else for(let i=start;i<start+maxFields;i++){
    const action=actions[i] as keyof typeof fields;
    shownActions.add(action);
    hits.push({y:result.length,from:0,to:left,select:()=>{focus=i;activate(action);}});
    const highlighted=focus===i;
-   const field=paint((highlighted?"  › ":"    ")+fields[action],highlighted?"accent":"text",false,highlighted,left);
-   result.push(wide?field+paint(" │ ","borderMuted",false,false,3)+paint(inspector[i]!,"muted",false,false,right):field);
+   result.push(paint((highlighted?"  › ":"    ")+fields[action],highlighted?"accent":"text",false,highlighted,left));
   }
   if(wide&&result.length+2<height-footerRows){
+   const roleWidth=24,modelWidth=Math.floor(width*.30),effortWidth=20,deltaWidth=width-roleWidth-modelWidth-effortWidth;
+   const table=(name:string,model:string,effort:string,delta:string,selected=false,title=false)=>
+    paint(name,title||selected?"accent":"text",title,selected,roleWidth)+
+    paint(model,title?"accent":"text",title,selected,modelWidth)+
+    paint(effort,title?"accent":"text",title,selected,effortWidth)+
+    paint(delta,title?"accent":"muted",title,false,deltaWidth);
    result.push(paint(""));
-   result.push(caption("  RUTAS POR ROL"," ANTES → DESPUÉS",true));
-   // Priorizar el rol enfocado y conservar el orden del catálogo de destinos.
+   result.push(table("  RUTAS POR ROL","MODELO","ESFUERZO","ANTES → DESPUÉS",false,true));
    const first=Math.min(roleIndex,Math.max(0,roles.length-(height-footerRows-result.length)));
    for(let index=first;index<roles.length&&result.length<height-footerRows;index++){
-    const name=roles[index]!,selected=index===roleIndex;
-    hits.push({y:result.length,from:0,to:left,select:()=>{roleIndex=index;focus=1;options.render();}});
-    result.push(caption("  "+(selected?"› ":"  ")+roleName(name)+" · "+configured(draft,name),
-     changedRole(name)?" "+roleChange(name):"",selected));
+    const name=roles[index]!,selected=!editOrchestrator&&index===roleIndex,route=routeAt(draft,name),y=result.length;
+    const select=(action:"modelo"|"esfuerzo")=>{editOrchestrator=false;roleIndex=index;focus=action==="modelo"?1:2;activate(action);};
+    hits.push({y,from:0,to:roleWidth+modelWidth,select:()=>select("modelo")});
+    hits.push({y,from:roleWidth+modelWidth,to:roleWidth+modelWidth+effortWidth,select:()=>select("esfuerzo")});
+    result.push(table("  "+(selected?"› ":"  ")+roleName(name),configured(draft,name),
+     route?.thinking??"Sin fijar",changedRole(name)?roleChange(name):"",selected));
    }
   }
   while(result.length<height-footerRows)result.push(paint(""));
@@ -191,7 +218,8 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   const buttonY=result.length;
   if(dirty())hits.push({y:buttonY,from:offset+2,to:offset+2+save.length,select:()=>activate("guardar")});
   hits.push({y:buttonY,from:offset+saveText.length+2,to:offset+saveText.length+2+cancel.length,select:()=>activate("cancelar")});
-  const help=offset?paint("  ↑↓ / Tab · navegar    Intro · editar", "muted",false,false,offset):"";
+  const help=offset?paint(width>=130?"  o Orquestador · m Modelo · e Esfuerzo · w Delegación · s Guardar · Esc Salir":
+   "  o Orquestador · m Modelo · e Esfuerzo · Tab navegar", "muted",false,false,offset):"";
   result.push(help+paint(saveText,dirty()?"accent":"muted",dirty(),focus===4,visibleWidth(saveText))+
    paint(cancelText,"accent",false,focus===5,width-offset-visibleWidth(saveText)));
   const count=modified.length+Number(modeChanged);
@@ -214,6 +242,11 @@ export function createNocturnoProfileEditor(options:ProfileEditorOptions) {
   }
   if(matches("tui.select.down")||data==="\t"){move(1);return;}
   if(matches("tui.select.up")||data==="\u001b[Z"){move(-1);return;}
+  if(!picker&&!matches("tui.select.confirm")&&!matches("tui.input.tab")){
+   if(data==="o"&&shownActions.has("modelo")){editOrchestrator=!editOrchestrator;focus=1;options.render();return;}
+   const shortcut=({m:"modelo",e:"esfuerzo",w:"modo",s:"guardar"} as const)[data as "m"|"e"|"w"|"s"];
+   if(shortcut&&shownActions.has(shortcut)){focus=actions.indexOf(shortcut);activate(shortcut);return;}
+  }
   if(matches("tui.select.confirm")){
    if(picker){const choice=rows()[cursor];if(choice)pick(choice);}
    else {const action=actions[focus]!;if(shownActions.has(action))activate(action);}

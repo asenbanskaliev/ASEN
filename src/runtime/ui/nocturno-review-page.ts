@@ -62,12 +62,12 @@ const size=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
 const role=(name:string|undefined)=>name==="reviewer"?"Revisor":name==="verifier"?"Verificador":name==="worker"?"Writer":"No observado";
 const verdict=(value:Result["verdict"])=>value==="pass"?"favorable":value==="fail"?"desfavorable":"no observado";
 
-function summaryFor(candidate:CandidateSummary|undefined):string{
+function summaryFor(candidate:CandidateSummary|undefined,partial:boolean):string{
  if(!candidate)return "Candidato no observado";
  if(candidate.pass&&candidate.fail)return "Desacuerdo declarado";
  if(candidate.missing)return "Falta evidencia vinculada";
  if(candidate.fail)return "Dictamen desfavorable declarado";
- return "Dictamen favorable declarado";
+ return partial?"Resumen no concluyente":"Dictamen favorable declarado";
 }
 
 export function createNocturnoReviewPage(review:Review,opt:Options){
@@ -108,7 +108,7 @@ export function createNocturnoReviewPage(review:Review,opt:Options){
   const selected=review.items[cursor],item=detail?selected:undefined;
   const local=review.pending===undefined?"sin verificar":String(review.pending);
   const candidate=selected?.candidate?review.candidates.get(selected.candidate):undefined;
-  const headline=selected?summaryFor(candidate):"Pendientes locales: "+local;
+  const headline=selected?summaryFor(candidate,review.partial):"Pendientes locales: "+local;
   const subtitle=" "+headline+(review.partial?" · lista parcial":"");
   const child=review.childPending===undefined?"sin observar":(review.childPartial?"≥":"")+review.childPending;
   const detailWidth=split?width-split-1:width;

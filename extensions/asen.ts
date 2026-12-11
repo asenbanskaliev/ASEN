@@ -1816,9 +1816,44 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }
   });
   registerData("asen",{description:"Show ASEN harness status",handler:()=>({product:"ASEN",mode:"pi-native",status:"ready",principle:"ASEN extends Pi; it does not replace Pi."})});
-  registerData("asen-mode",{description:"Primary permissions: status | normal | auto | yolo | super-yolo | default <mode>",handler:(raw:string|undefined,ctx:CommandContext)=>{
+  const openSessionPermissionMenu=async(ctx:CommandContext)=>{
+   requirePrimaryPermissionUI(ctx);
+   if(typeof ctx.ui.select!=="function"||typeof ctx.ui.confirm!=="function")
+    throw new Error("ASEN: el menú de permisos necesita selección y confirmación de Pi");
+   const guard=panelScope(ctx),identity=await sessionIdentity(ctx);
+   const scoped=async()=>{
+    guard();const now=await sessionIdentity(ctx);guard();
+    if(ctx.signal?.aborted||now.sessionId!==identity.sessionId||now.projectId!==identity.projectId)
+     throw Error("ASEN: la selección ya no pertenece a esta sesión");
+   };
+   await scoped();
+   const status=permissionStatus(ctx);
+   const rows=[
+    ["normal","Normal · Confirma acciones protegidas","Pide confirmación para las acciones protegidas."],
+    ["auto",status.autoReviewerAvailable?"Auto · Revisión independiente":"Auto · No disponible sin revisor","Un revisor independiente evalúa cada caso permitido y puede hacer llamadas adicionales a modelos."],
+    ["yolo","YOLO · Entregas rutinarias acotadas","Omite avisos en entregas rutinarias dentro del ámbito; no omite los de acciones destructivas."],
+    ["super-yolo","Super YOLO · Menos avisos del shell","Omite confirmaciones de shell protegidas; conserva bloqueos críticos y los consentimientos independientes."],
+   ] as const;
+   const selected=await ctx.ui.select("Permisos de esta sesión · actual: "+status.session.toUpperCase(),
+    rows.map(([,label])=>label),ctx.signal?{signal:ctx.signal}:undefined);
+   if(selected===undefined||ctx.signal?.aborted)return {cancelled:true};
+   await scoped();
+   const choice=rows.find(([,label])=>label===selected);
+   if(!choice)throw Error("ASEN: opción de permisos no reconocida");
+   const [mode,,consequence]=choice;
+   if(mode==="auto"&&!status.autoReviewerAvailable)return {unavailable:true,...permissionStatus(ctx)};
+   if(mode===status.session)return permissionStatus(ctx);
+   const confirmed=await ctx.ui.confirm("Cambiar sólo esta sesión",
+    consequence+" No cambia los permisos del Writer, las rutas privadas ni otros consentimientos obligatorios.",
+    ctx.signal?{signal:ctx.signal}:undefined);
+   if(confirmed!==true||ctx.signal?.aborted)return {cancelled:true};
+   await scoped();
+   return applyPermissionMode(mode,ctx);
+  };
+  registerData("asen-mode",{description:"Primary permissions: menu | status | normal | auto | yolo | super-yolo | default <mode>",handler:(raw:string|undefined,ctx:CommandContext)=>{
    const args=String(raw??"").trim().toLowerCase().split(/\s+/u).filter(Boolean);
    if(!args.length||args[0]==="status")return permissionStatus(ctx);
+   if(args.length===1&&args[0]==="menu")return openSessionPermissionMenu(ctx);
    if(args[0]==="default"&&args.length===2){
     requirePrimaryPermissionUI(ctx);
     const mode=args[1];if(!isAsenPermissionMode(mode))throw new Error("Invalid default permission mode");
@@ -1827,15 +1862,16 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     savePermissionModeDefault(home(),mode);
     return permissionStatus(ctx);
    }
-   if(args.length!==1)throw new Error("Use /asen-mode status, normal, auto, yolo, super-yolo or default <mode>");
+   if(args.length!==1)throw new Error("Use /asen-mode menu, status, normal, auto, yolo, super-yolo or default <mode>");
    return applyPermissionMode(args[0],ctx);
   }});
-  registerData("asen-yolo",{description:"Session-only YOLO toggle: enable | disable | status",handler:(raw:string|undefined,ctx:CommandContext)=>{
+  registerData("asen-yolo",{description:"Session-only YOLO toggle: menu | enable | disable | status",handler:(raw:string|undefined,ctx:CommandContext)=>{
    const value=String(raw??"").trim().toLowerCase();
    if(!value||value==="status")return permissionStatus(ctx);
+   if(value==="menu")return openSessionPermissionMenu(ctx);
    if(value==="enable")return applyPermissionMode("yolo",ctx);
    if(value==="disable")return applyPermissionMode("normal",ctx);
-   throw new Error("Use /asen-yolo enable, disable or status");
+   throw new Error("Use /asen-yolo menu, enable, disable or status");
   }});
 // asen-presentation rich mode removed to avoid duplicate command with compact/complete mode below.
 
@@ -2728,14 +2764,17 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       await validate();
       return runtime.cancel(target.id,identity);
      }:undefined;
-     await ctx.ui.custom((tui:{terminal?:{rows?:number};requestRender:()=>void},_theme:unknown,bindings:Pick<KeybindingsManager,"matches">|undefined,done:(value:unknown)=>void)=>
-      createNativeM2Navigator(snapshot,{
-       requestRender:()=>tui.requestRender(),close:()=>done(undefined),
-       terminalRows:()=>Math.max(8,Number(tui.terminal?.rows??24)),
+     const grafito=VERSION==="1.8.0"&&ctx.ui.theme?.name===ASEN_NOCTURNO;
+     await ctx.ui.custom((tui:{terminal?:{rows?:number};requestRender:()=>void},theme:Theme,bindings:Pick<KeybindingsManager,"matches">|undefined,done:(value:unknown)=>void)=>{
+      const rows=()=>Math.max(8,Number(tui.terminal?.rows??24));
+      const pane=createNativeM2Navigator(snapshot,{
+       requestRender:()=>tui.requestRender(),close:()=>done(undefined),terminalRows:rows,grafito,
        ...(typeof bindings?.matches==="function"?{keybindings:bindings}:{}),
        stillCurrent:()=>{try{assertScope();return ctx.cwd===before&&ctx.sessionManager?.getSessionId?.()===identity.sessionId;}catch{return false;}},
        refresh:()=>readSnapshot(),...(stop?{stop}:{})
-      }),{overlay:true,overlayOptions:{width:"100%",maxHeight:"90%"}});
+      });
+      return grafito?{...pane,render:(columns:number)=>renderNocturnoFullPage(pane.render(columns),columns,rows(),theme)}:pane;
+     },{overlay:true,overlayOptions:grafito?NOCTURNO_FULL_PAGE_OVERLAY:{width:"100%",maxHeight:"90%"}});
      try{await validate();}catch{return ["ASEN agent scope changed; no action performed."];}
      return ["ASEN agent navigator closed. Stop requests, if any, were explicit; no transcript or replay."];
     }
@@ -3327,9 +3366,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
       effective.set(role,profileEditorModelLabel(route.choice?.model,identifiers)+" · "+provenance[route.source]);
      }
     }
+    const hostModel=ctx.model;
+    const orchestratorModel=hostModel&&typeof hostModel.provider==="string"&&typeof hostModel.id==="string"
+     ?hostModel.provider+"/"+hostModel.id:undefined;
     const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
     const draft:RuntimeProfile|undefined=await custom.call(ctx.ui,(tui,theme,keys,complete)=>{const editor=createNocturnoProfileEditor({
      scope,profile:original,roles,catalog,effective,pointer:true,theme,keys,
+     ...(orchestratorModel?{orchestratorModel}:{}),
      ...(snapshot?{sessionProfile:snapshot.active}:{}),
      ...(scope==="Global"&&inventory.active?{defaultProfile:inventory.active}:{}),
      availableRows:()=>tui.terminal.rows,

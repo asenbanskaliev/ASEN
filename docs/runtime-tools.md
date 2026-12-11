@@ -14,6 +14,12 @@ The native Pi select/input primitives carry interaction. Offline Linux RPC choic
 
 `/asen-research-probe --url <absolute HTTP or HTTPS URL> [--execute]` performs an outbound `HEAD` diagnostic only after an explicit URL is supplied. Both HTTP and HTTPS are accepted. The optional legacy `--execute` flag is accepted for compatibility; it does not change the request or provide a separate permission gate. Missing or invalid arguments show guidance, and non-HTTP(S) URLs are refused. “Read-only” describes the diagnostic request, not an offline/no-network promise. Command discovery and palette navigation never invoke this diagnostic automatically.
 
+## Perfiles, permisos y agentes en Pi
+
+- **Perfiles:** en terminal ancho, la ficha muestra Rol, Modelo y Esfuerzo con el cambio antes/después. Clic en Modelo o Esfuerzo abre ese selector. Guardar sólo guarda el perfil; usarlo en esta sesión y hacerlo predeterminado siguen siendo acciones separadas. A menor ancho se conserva la ficha de una columna.
+- **Permisos de esta sesión:** `/asen-mode menu` y `/asen-yolo menu` muestran el modo actual y las cuatro opciones con su consecuencia. Cambiar requiere una confirmación aparte y que la sesión no haya cambiado. Si no está disponible el revisor independiente, Auto no puede activarse. Este menú no toca el predeterminado ni las guardas del Writer.
+- **Agentes:** en Nocturno / Pi 1.8, `/asen-agents` usa lista y ficha lateral en ancho suficiente. La ficha distingue el modelo solicitado del efectivo y no inventa tokens ni coste. Intro abre el detalle; la consulta no modifica el diario ni muestra conversación de otra sesión. Actividad sigue siendo el resumen.
+
 ## Focus presentation
 
 Interactive TUI startup applies ASEN's focus palette through a public `Theme` instance, not a saved theme name. Native menus and profile dialogs inherit those runtime colours; their actions, permissions and stored configuration do not change. The current light/dark appearance and colour mode are retained. Resolved colour copying does not preserve terminal-default/faint metadata or promise automatic appearance-following.

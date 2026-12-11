@@ -189,12 +189,28 @@ try{
  await assert.rejects(access(`${interruptedHome}.restore-owner.json`),{code:"ENOENT"},"packed recovery clears its marker after retry");
  recordPhase("crash-recovery","managed-uninstall");
 
+ const software=path.join(home,".asen","install"),selector=path.join(software,"current"),config=path.join(home,".asen","config.json");
+ const userFiles=[personalData,config,sqlitePath],before=await Promise.all(userFiles.map(file=>readFile(file)));
+ const selectedBefore=await readFile(selector);
+ const preview=run(["managed","uninstall","--dry-run"]);
+ assert.match(preview,/desinstalación · sin cambios/u);
+ assert.deepEqual(await readFile(selector),selectedBefore);
+ assert.deepEqual(await Promise.all(userFiles.map(file=>readFile(file))),before);
+ const foreign=path.join(software,"nota-ajena.txt");await writeFile(foreign,"debe conservarse\n");
+ assert.throws(()=>run(["managed","uninstall","--yes"]),error=>{
+  assert.equal(error.status,1);
+  const partial=JSON.parse(String(error.stdout));
+  assert.equal(partial.status,"partial");assert.equal(partial.userDataTouched,false);
+  assert.match(String(error.stderr),/Desinstalación parcial/u);
+  return true;
+ });
+ assert.equal(await readFile(foreign,"utf8"),"debe conservarse\n");
+ assert.deepEqual(await Promise.all(userFiles.map(file=>readFile(file))),before);
+ await rm(foreign); // Retira sólo el archivo creado por este fixture.
  const removed=report(["managed","uninstall","--yes"]);
- assert.equal(removed.status,"removed");
- assert.equal(removed.userDataTouched,false);
- await access(personalData);
- await access(path.join(home,".asen","config.json"));
- await assert.rejects(access(path.join(home,".asen","install")),{code:"ENOENT"});
+ assert.equal(removed.status,"removed");assert.equal(removed.userDataTouched,false);
+ assert.deepEqual(await Promise.all(userFiles.map(file=>readFile(file))),before);
+ await assert.rejects(access(software),{code:"ENOENT"});
  recordPhase("managed-uninstall","complete");
  success=true;
  console.log(JSON.stringify({schema:"asen.t09-real-package-smoke/v1",status:"passed",packageVersion:packageJson.version,updatedVersion:nextVersion,trust:"ephemeral-explicit-ed25519-anchor-and-verified-loopback-tls",operations:["npm-packed-package","signed-install","metadata-doctor","installed-cli-version","real-package-https-upgrade","updated-cli-version","user-data-preserved-across-update","rollback-to-original","user-data-preserved-across-rollback","backup","active-sqlite-wal-backup","backup-verify","corrupt-restore-no-effects","clean-target-restore-recovery","sqlite-integrity-and-snapshot-time-data-restore","sigkill-during-staged-config-creation","staged-config-recovery-and-retry","managed-uninstall","user-data-preserved"]}));

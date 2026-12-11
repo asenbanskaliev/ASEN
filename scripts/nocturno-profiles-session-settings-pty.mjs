@@ -121,6 +121,10 @@ try{
    await assertFullPage("las acciones del perfil");
    await down(1);child.write("\r");
    await wait(()=>has("Perfiles / Editar","Global · Temporal","[Guardar]","[Cancelar]"),"No abrió la ficha Perfiles");
+   if(process.env.ASEN_PROFILE_CAPTURE_FILE&&!existsSync(process.env.ASEN_PROFILE_CAPTURE_FILE)){
+    await wait(()=>has("Orquestador en uso","RUTAS POR ROL","MODELO","ESFUERZO"),"No se observó el Orquestador y la matriz real de Perfiles");
+    writeFileSync(process.env.ASEN_PROFILE_CAPTURE_FILE,screen,{flag:"wx",mode:0o600});
+   }
   };
   const openModel=async()=>{
    child.write("\t");await delay(120);child.write("\r");

@@ -1,4 +1,26 @@
-# Inspect and stage an ASEN managed installation
+# Instalar, actualizar o desinstalar ASEN
+
+## Primeros pasos
+
+ASEN sigue siendo un candidato en desarrollo. Esto describe el **instalador administrado**; no es una publicación estable ni instala un escritorio distinto de Pi.
+
+1. **Mira el plan**: `asen setup --dry-run --text`. Distingue el programa de la carpeta de datos y no instala nada. Sin `--text` conserva la salida JSON.
+2. **Instala desde una carpeta firmada** cuando tengas una entrega de confianza. Debe contener `asen-manifest.json`, `asen-manifest.sig.json` y la carpeta `package/` con el contenido firmado. Obtén y comprueba la clave pública por separado: no adoptes una clave sólo porque venga con el paquete.
+3. **Comprueba el estado** con `asen doctor`. Que el doctor termine no demuestra que Pi se pueda ejecutar: prueba luego el arranque en un proyecto de ejemplo.
+
+Comando de instalación (sustituye ambos valores por rutas absolutas, entre comillas si hay espacios):
+
+`asen managed install --bundle "RUTA_ABSOLUTA_ENTREGA" --trust-anchor "RUTA_ABSOLUTA_CLAVE_PUBLICA" --yes`
+
+También admite `--browser` en lugar de `--yes` para mostrar el plan y pedir confirmación en una página local. `--bundle` no permite combinar carpeta, URL y archivos separados, y no sustituye la verificación de firma. Con `managed upgrade` se usa la misma carpeta; `--stage-only` sólo prepara la versión. Para volver a una versión retenida, comprueba primero las versiones con `asen doctor` y usa `asen managed rollback --expected-current VERSION_ACTUAL --to VERSION_ANTERIOR --yes`.
+
+### Desinstalar conservando los datos
+
+1. Cierra las sesiones y ejecuta `asen managed uninstall --dry-run` para ver qué área puede retirar. Esta vista no comprueba archivos ni escribe.
+2. Si estás conforme, usa `asen managed uninstall --yes --text`. Se retira sólo software de la instalación administrada cuya propiedad e integridad se pueden comprobar. La configuración, los perfiles, las sesiones, la memoria y las instalaciones independientes se conservan.
+3. Si dice **Desinstalación parcial**, quedaron elementos que ASEN no borró, por ejemplo un archivo ajeno o cambiado. Lee el informe antes de intervenir. Con o sin `--text`, el código de salida es `1` si fue parcial y `0` si terminó o no había nada que retirar. Sin `--text` se mantiene el informe JSON con las rutas conservadas observadas, no un inventario completo. No borres la carpeta `.asen` para completar el proceso: comparte el espacio con los datos del usuario.
+
+## API de inventario y preparación
 
 ASEN exposes backend APIs for inventorying versions, bootstrapping the first version and staging additional inactive versions. These do **not** activate a version or make the `asen setup` command an installer.
 
@@ -93,8 +115,8 @@ No ejecuta el candidato ni el sondeo de versión, no cambia el selector y no cre
 Public commands (`src/runtime/lifecycle-cli.ts`, dispatched before the legacy parsers in `runAsen`):
 
 - `asen managed release keygen|manifest|sign …` produces an Ed25519 key pair, a manifest and a detached signature for a package directory.
-- `asen managed install|upgrade --trust-anchor <public-key> (--manifest M --signature S --package-root DIR | --source-url https://…) (--yes | --browser [--no-open] [--timeout-ms N])` installs or upgrades under `<home>/.asen`. `upgrade` also accepts `--expected-current V` and `--allow-downgrade`.
-- `asen managed rollback --to <version> --yes` and `asen managed uninstall --yes`.
+- `asen managed install|upgrade --trust-anchor <public-key> (--manifest M --signature S --package-root DIR | --bundle DIR | --source-url https://…) (--yes | --browser [--no-open] [--timeout-ms N])` installs or upgrades under `<home>/.asen`. `upgrade` also accepts `--expected-current V` and `--allow-downgrade`.
+- `asen managed rollback --expected-current <version> [--to <version>] --yes` and `asen managed uninstall --dry-run | --yes [--text]`.
 - `asen backup home --destination FILE [--skip-links]`, `asen backup verify --file FILE`, `asen restore home --backup FILE --target-home DIR [--target-config FILE] [--replace] --yes`.
 
 Trust model: authenticity comes only from a signature that verifies against the operator-supplied trust-anchor file; hashes inside the manifest prove integrity only. Network acquisition is HTTPS-only, bounded, rejects redirects and cleans `.part` files. Unsigned, tampered, truncated or wrong-signer packages are rejected before anything is staged. There is no PKI, key rotation or revocation.

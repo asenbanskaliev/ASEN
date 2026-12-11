@@ -329,6 +329,19 @@ test("R3 de laboratorio: una sola corrección rojo→verde y reapertura sin acep
   assert.deepEqual((await reopenedTodos.list(identity)).find(row=>row.taskId===worker.taskId),afterReconcile,
    "Pasar los dos jueces de workspace no debe aceptar ni finalizar el Todo");
   assert.deepEqual(await reopenedLinks.list(identity),linked);
+  const todoCommands=new Map<string,typeof command>();
+  registerOrdinaryReviewCommand((name,registered)=>{todoCommands.set(name,registered);},
+   undefined,async()=>assert.fail("Una reparación sin linaje no puede preparar jueces"),
+   async()=>reopenedTodos.list(identity));
+  const todoCommand=todoCommands.get("asen-review");
+  assert.ok(todoCommand);
+  const blocked=await todoCommand.handler("todo "+worker.taskId+" judgment-day",{
+   ...context,ui:{...context.ui,confirm:async()=>assert.fail("El bloqueo debe preceder a cualquier consentimiento")},
+  });
+  assert.match(JSON.stringify(blocked),/"status":"blocked".*verified repair lineage/u);
+  assert.equal(calls.length,2,"No se ejecutó otro juez para el Todo Fix");
+  assert.deepEqual((await reopenedTodos.list(identity)).find(row=>row.taskId===worker.taskId),afterReconcile);
+  assert.deepEqual(await reopenedLinks.list(identity),linked);
   assert.equal(unexpectedRuns,0);
   assert.equal(writes,1);
   assert.equal(f.git("status","--porcelain","--untracked-files=all"),"M "+target);
