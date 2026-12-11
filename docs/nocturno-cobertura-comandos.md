@@ -68,7 +68,7 @@ La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitr
 - Ayuda e inventario: `/asen-help asen-status`, `/asen-help zz-no-existe` y `/asen-commands asen-help`.
 - Diagnóstico y preferencias en consulta: `/asen-status`, `/asen-doctor`, `/asen-banner`, `/asen-presentation status` y `/asen-telemetry`.
 - Trabajo local: `/asen-todos`, `/asen-todos history` y `/asen-continue`. Separa activos, archivo y otra sesión; la reanudación no se inicia y las canceladas no son pendientes.
-- `/asen-palette` busca y presenta un comando centinela sin ejecutarlo; Escape devuelve el editor. Su diálogo centrado conserva la cabecera y no se confunde con una página opaca.
+- `/asen-palette` busca y presenta un comando centinela sin ejecutarlo; Escape devuelve el editor. En Pi 1.8 de pantalla completa con Grafito, la Paleta cubre cabecera, chat y editor; en otros anfitriones conserva el diálogo anterior.
 - Estado sin cambios: `/asen`, `/asen-mode status`, `/asen-yolo status` y `/asen-language show`. Consultar el propio estado no activa un modo ni altera el valor guardado.
 - Datos y métricas observadas: `/asen-usage telemetry preview`, `/asen-stats --by-day` y `/asen-flow-metrics`. La vista previa no envía telemetría y los datos ausentes no se presentan como una factura.
 - Carpetas Git aisladas: `/asen-worktrees` y `/asen-worktrees review` abren la consulta y la vista previa sin preparar lotes. La matriz exige ambos recorridos y verifica que volver no escribe.

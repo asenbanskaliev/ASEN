@@ -111,7 +111,7 @@ export default function(pi){
   pages.push({id,title,captureFile,markers,cols,rows});
   console.log("Capturada:",title);
  }
- const editorReady=()=>frame.find("› Mensaje")&&!frame.find("Panel · TODOS")&&!frame.find("› Search");
+ const editorReady=()=>frame.find("› Mensaje")&&!frame.find("Panel · TODOS")&&!frame.find("› Buscar");
  const back=async()=>{
   for(let tries=0;tries<4&&!editorReady()&&!exit;tries++){
    child.write("\x1b");await delay(250);
@@ -192,7 +192,7 @@ export default function(pi){
  await step("18-memoria","Memoria","/asen-memory",["Datos · solo lectura","Memoria del proyecto","Tab Sección"]);
  await step("19-historial","Historial","/asen-history",["Datos · solo lectura","Historial del proyecto","Tab Sección"]);
  await step("20-uso","Uso","/asen-usage",["Datos · solo lectura","Uso de esta sesión Pi","Tab Sección"]);
- await step("21-paleta","Paleta de comandos","/asen-palette",["› Search","No ejecuta"],false);
+ await step("21-paleta","Paleta de comandos","/asen-palette",["Paleta de comandos","› Buscar","No ejecuta"]);
  assert.equal(git("rev-parse","HEAD"),head);assert.equal(git("status","--porcelain=v1"),initialGit);
  assert.equal(readFileSync(doc,"utf8"),change);
  assert.equal(readFileSync(join(state,"profiles.json"),"utf8"),profiles);

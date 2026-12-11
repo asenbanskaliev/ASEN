@@ -125,7 +125,7 @@ test("la ficha Sesión es aditiva y no cambia el comando de estado",async t=>{
  const session=await f.panel("session");
  assert.equal(session[0],"Sesión ASEN · solo lectura");
  assert.ok(session.includes("Modelo elegido: p/m"));
- assert.ok(session.includes("Contexto: 80%/100"));
+ assert.ok(session.includes("Contexto: 80% · 80/100"));
  assert.ok(session.includes("Uso de sesión: no observado"));
  assert.deepEqual(await f.panel("status"),compact);
 });

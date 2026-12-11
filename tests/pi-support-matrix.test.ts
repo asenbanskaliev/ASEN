@@ -246,9 +246,9 @@ test("El recibo de consultas exige recorrido completo y ninguna mutación o acti
   "/asen-stats --by-day","/asen-flow-metrics","/asen-worktrees","/asen-worktrees review","/asen-changes","/asen-agent-inspect agente-que-no-existe",
   "/asen-agent-follow diario-prueba","/asen-agent-follow diario-prueba","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
  ];
- const receipt={head:candidate,pi:version,platform,result:"PASS",commands,diaryVisits:2,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true};
+ const receipt={head:candidate,pi:version,platform,result:"PASS",commands,diaryVisits:2,modelCalls:0,paletteFullscreen:true,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true};
  assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
- for(const partial of [{commands:commands.slice(1)},{commands:[...commands.slice(0,-2),commands.at(-1),commands.at(-1)]},{diaryVisits:1},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
+ for(const partial of [{commands:commands.slice(1)},{commands:[...commands.slice(0,-2),commands.at(-1),commands.at(-1)]},{diaryVisits:1},{paletteFullscreen:false},{paletteDispatches:1},{gitUnchanged:false},{persistenceUnchanged:false}]){
   assert.throws(()=>bindPackagedPtyReceipt({...receipt,...partial},options));
  }
 });

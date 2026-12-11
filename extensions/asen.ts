@@ -1946,12 +1946,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     assertCurrent();ctx.ui?.notify?.(lines.join("\n"),"info");return lines;
    }
    const choices=new Map(result.entries.map(row=>[row.label,row]));
+   const fullScreen=!!custom&&canOpenNocturnoSettings(ctx);
    const selected=custom?await custom.call(ctx.ui,(tui,theme,keybindings,done)=>createNativeCommandPalette(result.entries,{
-    availableRows:()=>Math.max(1,Math.floor((tui.terminal.rows??24)*0.85)),theme,keybindings,
+    availableRows:()=>fullScreen?tui.terminal.rows:Math.max(1,Math.floor((tui.terminal.rows??24)*0.85)),theme,keybindings,fullScreen,
     requestRender:()=>tui.requestRender(),complete:done,
     notice:result.limited?"Limited discovery · up to 64 commands":"Registered discovery · not complete command set",
     stillCurrent:()=>{try{assertCurrent();return !ctx.signal?.aborted&&ctx.sessionManager?.getSessionId?.()===identity.sessionId;}catch{return false;}},
-   }),{overlay:true,overlayOptions:{width:"70%",maxHeight:"85%",anchor:"center"}})
+   }),{overlay:true,overlayOptions:fullScreen?NOCTURNO_FULL_PAGE_OVERLAY:{width:"70%",maxHeight:"85%",anchor:"center"}})
     :await ctx.ui.select!(commandDiscoveryNotice(result),[...choices.keys()],ctx.signal?{signal:ctx.signal}:{});
    await revalidate();
    const row=typeof selected==="string"?choices.get(selected):undefined;

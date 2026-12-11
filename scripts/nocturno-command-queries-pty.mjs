@@ -168,10 +168,10 @@ export default function(pi){
  const openPalette=async()=>{
   const mark=frame.mark();
   child.write("/asen-palette\r");
-  await wait(()=>frame.find("› Search",mark),"No se abrió la paleta consultiva");
-  // Este selector es un diálogo acotado, no una página opaca de toda la pantalla.
-  assert.ok(frame.find("› Search").y>1&&frame.find("Orquestador"),
-   "La paleta debe convivir con una cabecera visible");
+  await wait(()=>frame.find("› Buscar",mark),"No se abrió la paleta consultiva");
+  await wait(()=>frame.find("Paleta de comandos",mark)?.y===1&&frame.find("› Buscar",mark)?.y===2&&
+   frame.find("No ejecuta",mark)&&!frame.find("Orquestador")&&!frame.find("› Mensaje")&&!frame.find("PI Shell"),
+   "La Paleta debe cubrir completamente el chat y el compositor");
  };
  await openPalette();
  child.write("aaa-nocturno-centinela");
@@ -180,7 +180,7 @@ export default function(pi){
  await wait(()=>frame.find("Nothing was executed.")&&!frame.find("› aaa-nocturno-centinela"),"La selección no entregó orientación manual");
  await openPalette();
  child.write("\x1b");
- await wait(()=>!frame.find("› Search")&&frame.find("› Mensaje"),"Escape no devolvió el editor desde la paleta");
+ await wait(()=>!frame.find("› Buscar")&&frame.find("› Mensaje"),"Escape no devolvió el editor desde la paleta");
  commands.push("/asen-palette");
  assert.deepEqual(snapshot(),before,"Las consultas no deben persistir ni modificar preferencias o diarios");
  assert.equal(git("rev-parse","HEAD"),head);assert.equal(git("status","--porcelain=v1"),"");
@@ -197,6 +197,6 @@ finally{
  }catch(error){exitCode=1;console.error("Falló la limpieza",error);}
 }
 if(exitCode===0)console.log(JSON.stringify({result:"PASS",head:sha,pi:pi.version,platform:process.platform,
- commands,diaryVisits:2,modelCalls:0,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true}));
+ commands,diaryVisits:2,modelCalls:0,paletteFullscreen:true,paletteDispatches:0,gitUnchanged:true,persistenceUnchanged:true}));
 await Promise.race([Promise.all([process.stdout,process.stderr].map(stream=>new Promise(resolve=>stream.write("",resolve)))),delay(1000)]);
 process.exit(exitCode);

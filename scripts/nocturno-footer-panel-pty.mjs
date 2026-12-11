@@ -117,8 +117,8 @@ export default function(pi){
  child.write("s");
  await wait(()=>frame.find("Sesión ASEN · solo lectura")&&frame.find("Rama: demo")&&frame.find("Modelo elegido: openai/gpt-4o"),
   "El detalle angosto no conserva información de sesión");
- assert.ok(frame.lines().some(line=>/Contexto: (?:\?|\d+%)\/128K/u.test(line)),
-  "La ventana de contexto del detalle debe mostrarse como 128K");
+ assert.ok(frame.find("Contexto: 0% · 0/128K"),
+  "Una sesión nueva de gpt-4o debe mostrar el uso real 0, separado de su ventana de 128K");
  assert.ok(!frame.find("Coste informado"),"La sesión sin modelo no tiene factura ni coste observado");
  child.write("\x1b");await wait(()=>!frame.find("Sesión ASEN · solo lectura"),"Esc no devolvió el editor desde Sesión");
  child.write("Z");await draft("borrador-ASENZ$");

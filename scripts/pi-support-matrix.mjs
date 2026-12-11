@@ -182,6 +182,7 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
    "/asen-agent-follow diario-prueba","/asen-agent-follow diario-prueba","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
   ]);
   assert.equal(receipt.diaryVisits,2);
+  assert.equal(receipt.paletteFullscreen,true);
   assert.equal(receipt.paletteDispatches,0);
   assert.equal(receipt.gitUnchanged,true);
   assert.equal(receipt.persistenceUnchanged,true);

@@ -150,3 +150,20 @@ test("La ayuda de Paleta cita la tecla de Pi observada y no promete teclas desha
  assert.match(footer,/ctrl\+e: ver uso · No ejecuta/u);
  assert.doesNotMatch(footer,/Intro|Esc|↑↓/u);
 });
+
+test("Grafito: paleta opaca, inspector ancho y una columna compacta sin despachar",()=>{
+ const f=fixture([entry("/asen-status","Diagnóstico","asen-status","Inspecciona la sesión y el proyecto sin cambiar permisos. ".repeat(5))],{fullScreen:true});
+ f.height(18);
+ for(const width of [160,105,58,42]){
+  const rows=f.text(width),text=rows.join("\n");
+  assert.equal(rows.length,18);
+  assert.ok(rows.every(row=>visibleWidth(row)===width));
+  assert.match(text,/Paleta de comandos/u);
+  assert.match(text,/› Buscar/u);
+  assert.match(text,/No ejecuta/u);
+  assert.equal(text.includes("│"),width>=100);
+ }
+ f.text(160);
+ mouse(f,{x:135,y:3,width:160,height:18});assert.deepEqual(f.results,[]);
+ f.input("\r");assert.deepEqual(f.results,["/asen-status"]);
+});
