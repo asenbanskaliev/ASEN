@@ -1946,7 +1946,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     assertCurrent();ctx.ui?.notify?.(lines.join("\n"),"info");return lines;
    }
    const choices=new Map(result.entries.map(row=>[row.label,row]));
-   const fullScreen=!!custom&&canOpenNocturnoSettings(ctx);
+   const fullScreen=!!custom&&canOpenNocturnoSettings(ctx)===true;
    const selected=custom?await custom.call(ctx.ui,(tui,theme,keybindings,done)=>createNativeCommandPalette(result.entries,{
     availableRows:()=>fullScreen?tui.terminal.rows:Math.max(1,Math.floor((tui.terminal.rows??24)*0.85)),theme,keybindings,fullScreen,
     requestRender:()=>tui.requestRender(),complete:done,
