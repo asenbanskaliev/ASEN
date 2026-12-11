@@ -58,11 +58,12 @@ import {parseWorkspaceFile,sameWorkspaceIdentityPath} from "../src/runtime/works
 import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt-validator.js";
 import {classifyAssistantError,shouldFallback} from "../src/runtime/lifecycle/model-fallback-policy.js";
 import {correlateNativeR4Write} from "./r4-native-write-evidence.mjs";
+import {R4_NVIDIA_CONTRACT as contract} from "./r4-nvidia-request.mjs";
 import {PRIMARY,OFFLINE_ALTERNATIVE,startR4Loopback} from "./r4-loopback-provider.mjs";
 
 const DEFAULT_TIMEOUT_MS=240_000;
 const MAX_TIMEOUT_MS=1_800_000;
-const WRITE_PATH="r4-model-fallback.txt";
+const WRITE_PATH=contract.path;
 const TASK_ID="r4-writer";
 const SESSION_ID="r4-session";
 const SKILL_PATH_PATTERN=/^skills\/asen-[a-z-]+\/SKILL\.md$/u;
@@ -332,7 +333,7 @@ async function main(){
     mkdirSync(attributionDir,{recursive:true,mode:0o700});
     if(pathInside(base,root)||pathInside(root,base))
       stop("scratch-overlaps-source","The scratch directory must not overlap the source repository");
-    scratch={base,worktreeParent,attributionDir,token:randomUUID().replace(/-/gu,"").slice(0,8).toUpperCase()};
+    scratch={base,worktreeParent,attributionDir};
     report.scratch=base;
 
     // One detached worktree, created exactly as the parallel batch does:
@@ -359,7 +360,7 @@ async function main(){
       stop("worktree-dirty","The new worktree is not clean at the pinned revision");
     report.worktree={root:worktreeRoot,baseRevision,sourceRoot:root,writeSurface:WRITE_PATH};
 
-    const content=`ASEN-R4-${scratch.token}`;
+    const content=contract.content;
     const candidate={
       id:TASK_ID,repository:worktreeRoot,revision:baseRevision,createdAt:new Date().toISOString()
     };
@@ -434,10 +435,13 @@ async function main(){
         // El resultado HTTP y los eventos stdout viajan por canales distintos.
         const deadline=performance.now()+1500;
         while(state.nativeWrites.length<2&&performance.now()<deadline)await wait(15);
-        if(state.nativeWrites.length!==2||state.finishedAt!==null||state.toolErrors!==0)return false;
+        if(state.nativeWrites.length!==2||state.finishedAt!==null||state.toolErrors!==0)return null;
         const write=inspectWrite(callId);
-        return write.exactBytes&&write.exactScope&&write.headPinned&&write.native.rpcMatched&&
-          write.native.attributionMatched&&gitStatus(root).trim()===""&&git(root,"rev-parse","HEAD")===baseRevision;
+        if(!write.exactBytes||!write.exactScope||!write.headPinned||!write.native.rpcMatched||
+          !write.native.attributionMatched||gitStatus(root).trim()!==""||git(root,"rev-parse","HEAD")!==baseRevision)return null;
+        // Sólo salen datos ya cotejados en el anfitrión; no se copia el resultado de Pi.
+        return {id:state.nativeWrites[1].toolCallId,starts:state.writeStarts.length,
+          successfulEnds:state.writeEnds-state.writeErrors,changedPaths:write.changedPaths,observedSha256:write.observedSha256};
       }});
     const config=join(scratch.base,"agent");
     mkdirSync(config,{mode:0o700});
@@ -643,6 +647,9 @@ async function main(){
       problems.push({code:"loopback-sequence",detail:`429: ${http.primary429}, rechazos: ${http.rejected}`});
     if(http.alternativeRequests!==2||http.writeOffered!==1||http.finalResponses!==1)
       problems.push({code:"offline-alternative-sequence"});
+    const exchange=loopback.exchangeReceipt();
+    if(exchange.phase!=="complete"||exchange.reservedRequests!==2||exchange.realProviderRequests!==0)
+      problems.push({code:"offline-provider-contract"});
     if(state.switches.length>1)
       problems.push({code:"multiple-model-switches",detail:`${state.switches.length} switches observed`});
     if(state.consents.length!==1||!state.consents[0].approved)
@@ -682,6 +689,7 @@ async function main(){
       try{await loopback.close();}
       catch{problems.push({code:"loopback-cleanup-failed"});}
       report.controlledFailure=loopback.receipt();
+      report.providerExchange=loopback.exchangeReceipt();
     }
     for(const [name,value] of [["PI_CODING_AGENT_DIR",previousPiConfig],["PI_OFFLINE",previousPiOffline],["PI_SKIP_VERSION_CHECK",previousPiVersionCheck]]){
       if(value===undefined)delete process.env[name];else process.env[name]=value;

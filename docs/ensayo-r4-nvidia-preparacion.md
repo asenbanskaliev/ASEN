@@ -60,4 +60,10 @@ El ensayo de composición local reserva una propuesta y, como máximo, un cierre
 
 El ensayo sintético sólo cierra si ve un único resultado de herramienta con el identificador aleatorio que ofreció. Al terminar el turno, el anfitrión coteja el mismo identificador y PID en los eventos RPC de inicio y fin, posteriores al cambio aprobado. Verifica además exactamente una atribución de creación en el diario de autoridad, con agente, sesión, ruta y árbol de trabajo esperados, y los bytes crudos de la única ruta modificada. El recibo público comunica únicamente que la correlación pasó, sin exponer los identificadores.
 
-El diario no conserva el identificador de herramienta: el cruce al terminar no es un enlace durable del identificador ni autoriza un envío al proveedor. Esta prueba no modifica la autoridad del Writer, no abre credenciales y no habilita NVIDIA real.
+El diario no conserva el identificador de herramienta: el cruce del anfitrión no es un enlace durable del identificador ni autoriza un envío al proveedor. Esta prueba no modifica la autoridad del Writer, no abre credenciales y no habilita NVIDIA real.
+
+### Puente comprobado en laboratorio, sin proveedor
+
+El servidor local usa el mismo contrato de propuesta y cierre, con ruta y bytes fijos. El anfitrión reserva la continuación sólo con su propio comprobante estructurado (ID cotejado con los dos eventos RPC, contadores, única ruta y SHA-256 medido). El cuerpo de Pi no se copia al intercambio ni acredita la escritura. Un comprobante con otro ID, otra ruta o bytes distintos no reserva la segunda fase. El recibo de CI fija además el SHA-256 de los bytes del caso, no sólo que dos huellas declaradas coincidan, y distingue este contrato simulado de una consulta real.
+
+El puente utiliza dos respuestas ficticias, no transporte externo. Sigue sin validar la respuesta de NVIDIA alojada, sin reserva entre ejecuciones distintas de GitHub y sin ancla de autorización para acceso al secreto. No se habilita `--live-nvidia`.

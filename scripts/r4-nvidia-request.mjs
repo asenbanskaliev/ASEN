@@ -1,10 +1,9 @@
 import {createHash} from "node:crypto";
-import {NVIDIA_ALTERNATIVE} from "./r4-loopback-provider.mjs";
 
 // Contrato de fixture: no red, credenciales, permisos ni transporte.
 export const R4_NVIDIA_CONTRACT=Object.freeze({
   endpoint:"https://integrate.api.nvidia.com/v1/chat/completions",
-  model:NVIDIA_ALTERNATIVE,path:"r4-model-fallback.txt",content:"ASEN-R4-NVIDIA-FIXTURE",
+  model:"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",path:"r4-model-fallback.txt",content:"ASEN-R4-NVIDIA-FIXTURE",
   finalText:"R4 terminado.",maxOutputTokens:128
 });
 const {endpoint,model,path,content,finalText,maxOutputTokens}=R4_NVIDIA_CONTRACT;

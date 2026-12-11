@@ -1,14 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {summarizeR4Ci} from "../scripts/r4-ci-receipt.mjs";
 import {correlateNativeR4Write} from "../scripts/r4-native-write-evidence.mjs";
+import {R4_NVIDIA_CONTRACT} from "../scripts/r4-nvidia-request.mjs";
 
-const sha="a".repeat(40), hash="b".repeat(64), path="r4-model-fallback.txt";
+const sha="a".repeat(40), hash=createHash("sha256").update(R4_NVIDIA_CONTRACT.content).digest("hex"), path=R4_NVIDIA_CONTRACT.path;
 const fixture=()=>({
   schema:"asen.r4.model-fallback/v1",status:"PASS",providerMode:"loopback-simulated",
   providerCredential:"loopback-only",cleanup:"removed",problems:[],privateNote:"NUNCA_PUBLICAR",
   repo:{baseRevision:sha,headAfter:sha,cleanBefore:true,cleanAfter:true,root:"/privado/NUNCA_PUBLICAR"},
   controlledFailure:{primary429:1,alternativeRequests:2,writeOffered:1,finalResponses:1,rejected:0},
+  providerExchange:{schema:"asen.r4.exchange-local/v1",phase:"complete",reservedRequests:2,
+    reason:null,syntheticOnly:true,durableReservation:false,realProviderRequests:0,globalFull:false},
   attempts:[
     {kind:"primary",effectiveModel:"asen-r4-fixture/primary",modelConfirmed:true,providerAttemptObserved:true},
     {kind:"fallback",effectiveModel:"asen-r4-fixture/alternative",modelConfirmed:true}
@@ -22,6 +26,7 @@ test("R4 publica sólo pruebas sintéticas acotadas y ligadas al SHA de CI",()=>
   const result=summarizeR4Ci(fixture(),sha,0);
   assert.equal(result.status,"PASS");
   assert.equal(result.realProviderRequests,0);
+  assert.equal(result.providerContractSimulated,true);
   assert.equal(result.writeStarts,1);
   assert.equal(result.writeSha256,hash);
   assert.equal(result.globalFull,false);
@@ -38,8 +43,12 @@ test("R4 no admite fallos, otro SHA, escrituras duplicadas ni recibos incompleto
     [{...fixture(),providerMode:"live"},sha,0],
     [{...fixture(),controlledFailure:{...fixture().controlledFailure,rejected:1}},sha,0],
     [{...fixture(),process:{...fixture().process,writeStarts:2}},sha,0],
+    [{...fixture(),providerExchange:undefined},sha,0],
+    [{...fixture(),providerExchange:{...fixture().providerExchange,phase:"blocked"}},sha,0],
+    [{...fixture(),providerExchange:{...fixture().providerExchange,realProviderRequests:1}},sha,0],
     [{...fixture(),write:{...fixture().write,changedPaths:[path,"otro"]}},sha,0],
     [{...fixture(),write:{...fixture().write,observedSha256:"e".repeat(64)}},sha,0],
+    [{...fixture(),write:{...fixture().write,expectedSha256:"e".repeat(64),observedSha256:"e".repeat(64)}},sha,0],
     [{...fixture(),switch:{...fixture().switch,consents:[]}},sha,0],
     [{...fixture(),attempts:[fixture().attempts[0]]},sha,0],
   ]){

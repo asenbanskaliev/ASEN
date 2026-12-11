@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {PRIMARY,OFFLINE_ALTERNATIVE,PROVIDER,startR4Loopback} from "../scripts/r4-loopback-provider.mjs";
 
-const writePath="r4-model-fallback.txt",content="ASEN-R4-FIXTURE";
+const writePath="r4-model-fallback.txt",content="ASEN-R4-NVIDIA-FIXTURE";
+const witness=id=>({id,starts:1,successfulEnds:1,changedPaths:[writePath],
+  observedSha256:createHash("sha256").update(content).digest("hex")});
 async function request(server, model, {resultId, resultIds=resultId?[resultId]:[], key, withTool=true}={}) {
   const local=server.models.providers[PROVIDER];
   return fetch(local.baseUrl+"/chat/completions",{method:"POST",
@@ -14,7 +17,7 @@ async function request(server, model, {resultId, resultIds=resultId?[resultId]:[
 }
 test("R4 loopback emite 429 y una sola escritura exacta tras la selección alternativa",async t=>{
   let switched=false;
-  const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched,observeExactWrite:id=>id===server.writeCallId});
+  const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched,observeExactWrite:id=>witness(id)});
   t.after(()=>server.close());
   assert.deepEqual(server.models.providers[PROVIDER].models.map(m=>PROVIDER+"/"+m.id),[PRIMARY,OFFLINE_ALTERNATIVE]);
   const failure=await request(server,"primary");
@@ -29,6 +32,9 @@ test("R4 loopback emite 429 y una sola escritura exacta tras la selección alter
   const final=await request(server,"alternative",{resultId:tool.id});
   assert.equal(final.status,200);assert.match(await final.text(),/data: \[DONE\]/u);
   assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:2,writeOffered:1,finalResponses:1,rejected:0});
+  assert.equal(server.exchangeReceipt().phase,"complete");
+  assert.equal(server.exchangeReceipt().reservedRequests,2);
+  assert.equal(server.exchangeReceipt().realProviderRequests,0);
   assert.equal((await request(server,"alternative")).status,403);
   assert.equal(server.receipt().writeOffered,1);
 });
@@ -121,10 +127,25 @@ test("Una continuación duplicada invalida el cierre mientras espera el comproba
   await started;
   try{
     assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
-  }finally{finish(true);}
+  }finally{finish(witness(server.writeCallId));}
   assert.equal((await first).status,403);
   assert.equal(checks,1);
   assert.equal(server.receipt().finalResponses,0);
+});
+
+test("El cierre no se reserva si la prueba observada indica otro ID, otra ruta o bytes distintos",async()=>{
+  for(const mutate of [proof=>({...proof,id:"otra_llamada"}),proof=>({...proof,changedPaths:["otro.txt"]}),
+    proof=>({...proof,observedSha256:"0".repeat(64)})]){
+    const server=await startR4Loopback({offline:true,writePath,content,
+      primarySelected:()=>true,alternativeSelected:()=>true,observeExactWrite:id=>mutate(witness(id))});
+    try{
+      assert.equal((await request(server,"primary")).status,429);
+      assert.equal((await request(server,"alternative")).status,200);
+      assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
+      assert.equal(server.exchangeReceipt().reservedRequests,1);
+      assert.equal(server.exchangeReceipt().phase,"blocked");
+    }finally{await server.close();}
+  }
 });
 
 test("R4 CLI rechaza NVIDIA antes de validar el repositorio o leer credenciales",()=>{
