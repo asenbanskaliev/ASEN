@@ -28,7 +28,7 @@ test("El detalle conserva identidad y contexto, sin presentar coste no observado
  assert.deepEqual(renderNocturnoSessionRail(facts,50),["SESIÓN · tema-a","  p/m · Ctx 1%"]);
  assert.deepEqual(renderNocturnoSessionRail(facts,50,true),["SESIÓN · tema-a"]);
  const detail=renderNocturnoSessionDetail(facts,60).join("\n");
- for(const info of ["/tmp/demo","Diseño","tema-a","yolo","p/m","q/n","1%/128K","Uso de sesión: no observado"])
+ for(const info of ["/tmp/demo","Diseño","tema-a","yolo","p/m","q/n","1% · 1K/128K","Uso de sesión: no observado"])
   assert.ok(detail.includes(info),info);
  assert.doesNotMatch(detail,/USD|Coste/u);
 });

@@ -131,11 +131,12 @@ export function renderNocturnoCommandBar(
   const near=pressure.atOrAboveThreshold===true;
   const value=percentage(pressure.percent),lead=near?"! ":"";
   add(9,near?-3:9,lead+"Comp. "+value,lead+"Compact. "+value,near?"warning":"muted");
-  if(finiteCount(pressure.usedTokens)&&finiteCount(pressure.windowTokens)&&pressure.windowTokens>0){
-   const tokens=formatContextTokens(pressure.usedTokens)+"/"+formatContextTokens(pressure.windowTokens);
-   add(10,9.5,"Vent. "+tokens,"Ventana "+tokens,"muted");
-  }
  }else if(pressure?.state==="off")add(9,9,"Comp. off","Compact. desact.","muted");
+ const observedWindow=host?.contextWindowUsage;
+ if(observedWindow){
+  const tokens=formatContextTokens(observedWindow.usedTokens)+"/"+formatContextTokens(observedWindow.windowTokens);
+  add(10,9.5,"Vent. "+tokens,"Ventana "+tokens,"muted");
+ }
  // Sin factura/cuota verificadas se omite el coste de esta superficie.
  // La ventana de contexto no representa el consumo de la cuenta.
 
@@ -258,7 +259,11 @@ export function layoutNocturnoEditorialBar(facts:NocturnoEditorialFacts,columns:
  if(profiles)middle.push(profiles);
  if(!compact&&model&&(chosen!=="?"||alternative))middle.push(route);
  const right:EditorialCell[]=[...(pressure?activeAlerts:[status])];
+ const window=facts.hostStatus?.contextWindowUsage;
+ const windowLabel=width>=105&&!pressure&&percent!=="?"&&window?
+  cell(formatContextTokens(window.usedTokens)+"/"+formatContextTokens(window.windowTokens),"muted"):undefined;
  if(!compact&&!contextAlert&&percent!=="?")right.push(cell(percent+" ctx","muted"));
+ if(windowLabel)right.push(windowLabel);
  if(panel)right.push(panel);
  const gap=compact&&width<=46?1:2;
  const size=()=>[left,middle,right].filter(g=>g.length).reduce((n,g,i)=>n+(i?gap:0)+span(groupOf(...g)),0);
@@ -267,6 +272,7 @@ export function layoutNocturnoEditorialBar(facts:NocturnoEditorialFacts,columns:
  const remove=(group:EditorialCell[],target:EditorialCell|undefined)=>{
   const at=target?group.indexOf(target):-1;if(at>=0)group.splice(at,1);
  };
+ if(size()>width)remove(right,windowLabel);
  if(size()>width)remove(right,right.find(c=>c.text.endsWith(" ctx")));
  if(size()>width&&left.length>1)left.pop();
  if(size()>width)remove(middle,route);

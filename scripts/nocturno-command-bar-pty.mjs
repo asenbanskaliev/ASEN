@@ -94,8 +94,8 @@ export default function(pi){
     const control=frame.find("Orquestador",after);
     if(!control||control.y>2)return false;
     const visible=frame.lines(),line=visible[control.y-1],footer=visible.slice(-3);
-    return /proyecto-demo/u.test(line)&&/Listo(?: 0% ctx)? +Panel/u.test(line)&&
-     (wide?/↳ demo.*Orquestador ▾.*openai\/gpt-4o.*0% ctx/u.test(line):!/(↳ demo|gpt-4o|0% ctx|▾)/u.test(line))&&
+    return /proyecto-demo/u.test(line)&&/Listo(?: 0% ctx(?: 0\/128K)?)? +Panel/u.test(line)&&
+     (wide?/↳ demo.*Orquestador ▾.*openai\/gpt-4o.*0% ctx 0\/128K/u.test(line):!/(↳ demo|gpt-4o|0% ctx|128K|▾)/u.test(line))&&
      footer.some(row=>row.includes("gpt-4o"))&&!/modelo openai\/gpt-4o|selected openai\/gpt-4o|coste\/uso|\/asen-panel/iu.test(footer.join("\n"))&&
      control;
    },"No apareció Mando editorial coherente a "+cols+" columnas");

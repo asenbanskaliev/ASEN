@@ -156,7 +156,7 @@ test("Un perfil que cabe tiene prioridad sobre los iconos de la barra",()=>{
 const editorial:NocturnoEditorialFacts={...facts,activity:"editing",profilesAvailable:true,panelAvailable:true};
 test("Mando editorial: controles reales entre proyecto y estado; hace visible una ruta distinta",()=>{
  const layout=layoutNocturnoEditorialBar(editorial,110),line=paintNocturnoEditorialBar(layout);
- assert.match(line,/◆ Prueba ↳ dev +Orquestador ▾ +↪ nvidia\/nano +◐ Editando 19% ctx +Panel ›/u);
+ assert.match(line,/◆ Prueba ↳ dev +Orquestador ▾ +↪ nvidia\/nano +◐ Editando 19% ctx +12K\/64K +Panel ›/u);
  assert.doesNotMatch(line,/Esfuerzo|Ventana|Coste|\/tmp\//u);
  assert.deepEqual(layout.hits.map(hit=>hit.action),["profiles","panel"]);
  assert.equal(layout.hits.at(-1)?.to,110);
@@ -213,4 +213,20 @@ test("Mando editorial: mientras el padre trabaja, el nombre del orquestador no o
  assert.match(paintNocturnoEditorialBar(layout),/Orquestador /u);
  assert.doesNotMatch(paintNocturnoEditorialBar(layout),/Orquestador ▾/u);
  assert.deepEqual(layout.hits.map(hit=>hit.action),["panel"]);
+});
+
+test("Mando editorial: muestra K/M con compactación apagada y cede espacio en estrecho",()=>{
+ const hostStatus=projectHostStatus({getContextUsage:()=>({tokens:128_500,contextWindow:1_200_000,percent:10.708})},
+  undefined,()=>({compaction:{enabled:false}}));
+ for(const cols of [160,105,58,42]){
+  const layout=layoutNocturnoEditorialBar({...editorial,hostStatus},cols),line=paintNocturnoEditorialBar(layout);
+  if(cols>=105)assert.match(line,/11% ctx +128,5K\/1,2M/u);
+  else assert.doesNotMatch(line,/128,5K|1,2M/u);
+  assert.doesNotMatch(line,/128500|1200000/u);
+  assert.equal(visibleWidth(line),cols);
+  assert.deepEqual(layout.hits.map(hit=>hit.action),["profiles","panel"]);
+ }
+ const invalid=projectHostStatus({getContextUsage:()=>({tokens:null,contextWindow:1_200_000,percent:0})});
+ const line=paintNocturnoEditorialBar(layoutNocturnoEditorialBar({...editorial,hostStatus:invalid},160));
+ assert.doesNotMatch(line,/0% ctx|0\/1,2M/u);
 });

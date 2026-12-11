@@ -66,6 +66,9 @@ export function renderNocturnoSessionRail(facts:NocturnoSessionFacts,width:numbe
 
 export function renderNocturnoSessionDetail(facts:NocturnoSessionFacts,width:number):readonly string[]{
  const host=facts.host,pressure=host?.compactionPressure,usage=projectNocturnoSessionUsage(facts.entries);
+ const window=host?.contextWindowUsage;
+ const counts=window?" · "+formatContextTokens(window.usedTokens)+"/"+formatContextTokens(window.windowTokens):
+  count(facts.contextWindow)&&facts.contextWindow>0?"/"+formatContextTokens(facts.contextWindow):"";
  const rows=[
   "Sesión ASEN · solo lectura",
   ...(facts.name?["Nombre: "+clean(facts.name)]:[]),
@@ -75,7 +78,7 @@ export function renderNocturnoSessionDetail(facts:NocturnoSessionFacts,width:num
   "Modelo elegido: "+model(host?.selectedModel),
   "Respuesta observada: "+model(host?.respondingModel),
   "Esfuerzo: "+(host?.effectiveThinking?clean(host.effectiveThinking):"?"),
-  "Contexto: "+ctxLabel(host)+(count(facts.contextWindow)&&facts.contextWindow>0?"/"+formatContextTokens(facts.contextWindow):""),
+  "Contexto: "+ctxLabel(host)+counts,
   ...(pressure?[compactionPressureLabel(pressure)]:[]),
   ...(usage?[(usage.partial?"Uso observado (parcial): ":"Uso de sesión: ")+"↑"+usage.input+" ↓"+usage.output,
    "Caché: "+usage.cacheRead+" leídos · "+usage.cacheWrite+" escritos",

@@ -94,3 +94,8 @@ Stitch sólo da referencias de jerarquía, contraste y distribución. El diseño
 | Permisos | Seleccionar y aplicar son dos pasos. El alcance y las salvaguardas deben verse completos antes de habilitar «Aplicar a esta sesión». | A 42×18 permite revisar y cancelar con teclado. A 32×8 la confirmación no cabe y se bloquea, aunque se pulse Intro. Al ampliar de nuevo se enfoca «Cancelar». Teclado y ratón también se bloquean si el tamaño cambió, aunque Pi todavía no haya redibujado el nuevo fotograma. Si falta espacio se abrevia «Esc · Volver» a «Esc» antes de recortar el título. |
 
 En una página abierta no se dibujan chat, logotipo ni editor detrás. El ratón sólo actúa cuando Pi y el terminal entregan el evento correspondiente; navegación, cancelación y confirmación siguen disponibles por teclado. A falta de la composición de pantalla completa, se conservan los selectores y comandos anteriores. Esto describe límites de diseño, no la aceptación del flujo de agentes ni una garantía para cualquier versión o terminal.
+
+### Contexto sin ensanchar el editor
+
+- En la barra editorial, desde 105 columnas y sólo si sobra sitio: «11% ctx 128,5K/1,2M». El par procede de la misma lectura de Pi y no depende de la compactación. No está relacionado con facturación ni cuota.
+- Ante falta de espacio se retira primero el par, sin quitar un aviso ni el acceso al Panel. Las vistas de 58/42 no añaden contadores rutinarios; **Panel → Sesión** conserva el detalle observado. Si falta el uso, no se presenta como cero.
