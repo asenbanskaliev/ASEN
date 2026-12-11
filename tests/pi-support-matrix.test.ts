@@ -267,3 +267,16 @@ test("La matriz no admite celdas ausentes ni fallos acumulados por recorrido",()
   assert.deepEqual(error.actual,["pi-tui","editar-perfil","habilidades"]);return true;
  });
 });
+
+test("El recibo de Ajustes exige el diagnóstico de sólo lectura con ratón y dos tamaños",()=>{
+ const candidate="a".repeat(40),artifactSha256="b".repeat(64),version="1.8.0",platform="linux";
+ const options={candidate,version,platform,artifactSha256,slug:"nocturno-settings-page"};
+ const events=[
+  "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
+  "diagnostico-local-solo-lectura-raton-58-y-42","datos-privados-no-salen-del-almacen",
+  "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
+ ];
+ const receipt={head:candidate,pi:version,platform,result:"PASS",modelCalls:0,events};
+ assert.deepEqual(bindPackagedPtyReceipt(receipt,options),{...receipt,artifactSha256});
+ assert.throws(()=>bindPackagedPtyReceipt({...receipt,events:events.filter((_,index)=>index!==2)},options));
+});

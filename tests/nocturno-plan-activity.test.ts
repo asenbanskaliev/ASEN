@@ -150,3 +150,22 @@ test("Fuzz reproducible de Plan: Unicode, controles, dependencias parciales y re
   }
  }
 });
+
+test("Trabajos muestra la última línea con un gesto a 42×9, sin perder procedencia",()=>{
+ const done={...snapshot.jobs[0]!,state:"completed" as const, exitCode:0,recoveredAt:at};
+ const projected=projectNocturnoActivity({...snapshot,jobs:[done,snapshot.jobs[1]!]},scope,"jobs",true);
+ const row=projected.groups[1]!.rows[0]!;
+ assert.match(row.label,/Histórico · Terminado/u);
+ assert.match(projected.groups[1]!.summary,/0 activos/u);
+ assert.ok(row.lines.includes("Código de salida: 0"));
+ assert.doesNotMatch(JSON.stringify(projected),/NO MOSTRAR|AJENO|retenida 0/u);
+ const page=createNocturnoInspectionPage(projected,{...options,rows:()=>9});
+ page.render(42);
+ page.handleInput("\r");
+ const frame=page.render(42);
+ assert.equal(frame.length,9);
+ assert.ok(frame.every(line=>visibleWidth(line)===42));
+ assert.match(frame.join("\n"),/Salida retenida · reciente primero/u);
+ assert.match(frame.join("\n"),/Línea retenida 10/u);
+ assert.ok(row.lines.indexOf("  Línea retenida 10")<row.lines.indexOf("  Línea retenida 9"));
+});

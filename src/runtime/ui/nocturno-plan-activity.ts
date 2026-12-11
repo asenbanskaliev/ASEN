@@ -101,13 +101,14 @@ export function projectNocturnoActivity(snapshot:AsenPanelSnapshot,scope:Scope,i
  });
  const jobRows=jobs.slice(0,limit).map((raw):InspectionRow=>{
   const job=projectJobMetadata(raw),status=activityName(job.state),label=job.provenance==="journal-historical"?"Histórico · ":"";
-  const logs=job.tail.slice(-logLimit).map(line=>"  "+text(line,240));
+  const logs=job.tail.slice(-logLimit).reverse().map(line=>"  "+text(line,240));
   return {label:label+status+" · "+job.id,lines:[status+" · "+job.id,
    job.provenance==="journal-historical"?"Diario histórico: la ejecución actual no se afirma.":"Registro observado al abrir la página.",
+   ...(logs.length?["Salida retenida · reciente primero",...logs,"","Líneas visibles: "+logs.length+" de "+job.retainedLineCount+" retenidas"]
+    :["No se observaron líneas retenidas."]),
    "Modalidad: "+(job.mode==="monitor"?"Monitor":job.mode==="background"?"Segundo plano":"no observada"),
    "Actualización: "+(job.updatedAt==="unknown"?"no observada":job.updatedAt),
-   "Salida observada: "+(job.exitCode??"no observada"),"",
-   ...(logs.length?["Salida retenida · últimas "+logs.length+" de "+job.retainedLineCount+" líneas",...logs]:["No se observaron líneas retenidas."])],
+   "Código de salida: "+(job.exitCode??"no observado")],
    tone:tone(job.state)??"text"};
  });
  const agentSummary=agentsKnown?agents.filter(row=>needsAttention(row.state)).length+" con incidencias · "+

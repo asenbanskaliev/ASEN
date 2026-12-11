@@ -151,6 +151,7 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
  if(input)assert.equal(receipt.input,input);
  if(slug==="nocturno-settings-page")assert.deepEqual(receipt.events,[
   "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
+  "diagnostico-local-solo-lectura-raton-58-y-42",
   "datos-privados-no-salen-del-almacen",
   "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
  ]);

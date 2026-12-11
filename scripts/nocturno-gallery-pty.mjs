@@ -56,10 +56,12 @@ try{
  session.appendThinkingLevelChange("off");
  const sessionFile=session.getSessionFile();
  const store=pathToFileURL(join(asen,"src/runtime/lifecycle/todo-store.ts")).href;
+ const jobsStore=pathToFileURL(join(asen,"src/runtime/agents/background-job-journal.ts")).href;
  writeFileSync(probe,`import {existsSync,writeFileSync} from "node:fs";
 import {realpath} from "node:fs/promises";
 import {join} from "node:path";
 import {SessionTodoStore} from ${JSON.stringify(store)};
+import {BackgroundJobJournal} from ${JSON.stringify(jobsStore)};
 export default function(pi){
  let calls=0,timer;
  const deny=()=>{calls++;throw Error("La galería no admite llamadas a modelos");};
@@ -80,6 +82,12 @@ export default function(pi){
    await todos.add("Comprobar el último recibo",owner);
    const item=await todos.add("Validar la recuperación",owner);
    await todos.update(item.taskId,owner,1,"running");await todos.update(item.taskId,owner,2,"done");
+   const date=new Date().toISOString();
+   new BackgroundJobJournal(join(home,"background-jobs.json")).record({
+    ...owner,id:"ejemplo-galeria",mode:"background",command:"NO-MOSTRAR-ORDEN",state:"completed",
+    createdAt:date,updatedAt:date,exitCode:0,eventCount:11,
+    tail:Array.from({length:11},(_,i)=>i===10?"Última línea del trabajo":"Línea anterior "+i),deliveryState:"enqueued",
+   });
    writeFileSync(${JSON.stringify(seeded)},"sí");
   }
  });
@@ -143,6 +151,18 @@ export default function(pi){
  await step("04-plan","Plan","/asen-panel todos",["Plan · solo lectura","Siguiente: Comprobar","Cerradas"]);
  await step("05-agentes","Agentes","/asen-panel agents",["Actividad · solo lectura","Agentes"]);
  await step("06-trabajos","Trabajos","/asen-panel jobs",["Actividad · solo lectura","Trabajos"]);
+ const journalPath=join(state,"background-jobs.json"),jobsBefore=readFileSync(journalPath);
+ const jobsMark=frame.mark();
+ frame.resize(42,9);child.resize(42,9);
+ child.write("/asen-panel jobs\r");
+ assert.ok(await wait(()=>frame.find("Actividad · solo lectura",jobsMark)&&frame.find("ejemplo-galeria",jobsMark)),
+  "Trabajos no mostró el registro histórico a 42×9");
+ child.write("\r");
+ assert.ok(await wait(()=>frame.find("Última línea del trabajo",jobsMark)), "La salida reciente no es visible tras un solo Intro a 42×9");
+ assert.ok(!frame.find("NO-MOSTRAR-ORDEN"));
+ assert.deepEqual(readFileSync(journalPath),jobsBefore);
+ assert.ok(await back(),"Consultar la salida no devolvió el editor");
+ frame.resize(cols,rows);child.resize(cols,rows);
  await step("07-cambios","Cambios","/asen-changes-view",["Cambios · solo lectura","README.md"]);
  await step("08-revision","Revisión","/asen-panel review",["Revisión · solo lectura"]);
  await step("09-integraciones","Integraciones","/asen-integrations",["Integraciones","Conexión: sin verificar"]);
