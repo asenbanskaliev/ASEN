@@ -3575,9 +3575,17 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(input!==""&&input!=="show"&&!isPersonaStyle(input))return ASEN_PERSONA_USAGE;
    if(input===""&&ctx?.mode==="tui"&&ctx?.hasUI===true&&typeof ctx.ui.select==="function"){
     guard=nativeAccessScope(ctx);publication(guard);
-    const selected=await nativeChoice(ctx,"ASEN communication style",["professional","neutral","simple","Back"],guard);
-    if(selected===undefined||selected==="Back")return {cancelled:true};
-    input=selected;
+    const options=new Map<string,PersonaStyle>([
+     ["Profesional · Claro y respetuoso","professional"],
+     ["Neutro · Directo y breve","neutral"],
+     ["Sencillo · Lo esencial sin jerga","simple"],
+    ]);
+    const back="Volver sin cambios";
+    const selected=await nativeChoice(ctx,"Estilo de respuesta",[...options.keys(),back],guard);
+    if(selected===undefined||selected===back)return {cancelled:true};
+    const style=options.get(selected);
+    if(!style)throw new Error("ASEN access returned an unknown choice");
+    input=style;
    }
    let files:Awaited<ReturnType<typeof personaFiles>>;try{files=await personaFiles(ctx);}catch{guard();return {style:"professional",source:"default",available:false};}
    guard();

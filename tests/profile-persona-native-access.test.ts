@@ -365,9 +365,13 @@ test("bare production profile access selects session/default/inherit without ref
  assert.equal(shown.fallback,"unsupported");assert.equal(shown.cooldown,"unsupported");
 });
 
+const simplePersonaLabel="Sencillo · Lo esencial sin jerga";
+
 test("bare persona selects styles; show/headless and old explicit commands bypass menus",async t=>{
- const f=await fixture(t);f.queue.push("simple");await f.run("asen-persona");
- assert.equal(f.screens.length,1,"bare persona must open a selector");
+ const f=await fixture(t);f.queue.push(simplePersonaLabel);await f.run("asen-persona");
+ assert.deepEqual(f.screens,[{title:"Estilo de respuesta",choices:[
+  "Profesional · Claro y respetuoso","Neutro · Directo y breve",simplePersonaLabel,"Volver sin cambios",
+ ]}]);
  assert.deepEqual(await f.run("asen-persona","show"),{style:"simple",source:"global",available:true});
  await assert.rejects(access(path.join(f.project,".asen","persona.json")));
  assert.equal((await f.run("asen-persona","neutral")).style,"neutral");
@@ -391,6 +395,7 @@ for(const empty of [false,true])test(`Esc/Back are nonmutating; empty=${empty}`,
  f.queue.push("Use this session","Back","Back");await f.run("asen-profiles");
  assert.equal(f.screens.length,3);if(empty){assert.deepEqual(f.screens[1]!.choices,["Back"]);assert.match(f.screens[1]!.title,/No saved profiles/);}
  f.queue.push(undefined);await f.run("asen-profiles");f.queue.push(undefined);await f.run("asen-persona");
+ f.queue.push("Volver sin cambios");assert.deepEqual(await f.run("asen-persona"),{cancelled:true});
  assert.equal(await readFile(f.file,"utf8"),before);
  await assert.rejects(access(path.join(f.home,".asen","persona.json")));
 });
@@ -402,7 +407,7 @@ for(const command of ["asen-profiles","asen-persona"])for(const drift of ["forge
    if(drift==="abort")abort.abort();if(drift==="session")f.setId("other");if(drift==="project")f.ctx.cwd=f.home;
    if(drift==="manager")f.ctx.sessionManager={getSessionId:()=>"session-a"};if(drift==="shutdown")await f.emit("session_shutdown");
    if(drift==="forged")return "forged";
-   return command==="asen-persona"?"simple":"Make default";
+   return command==="asen-persona"?simplePersonaLabel:"Make default";
   };
   await assert.rejects(f.run(command),/unknown|changed|cancelled/i);assert.equal(f.notices.length,count);
   assert.equal(await readFile(f.file,"utf8"),before);await assert.rejects(access(path.join(f.home,".asen","persona.json")));
@@ -441,7 +446,7 @@ for(const drift of ["session","project","abort","shutdown"])test(`production per
   }
   return expired&&drift==="session"?"other":"session-a";
  };
- f.queue.push("simple");await assert.rejects(f.run("asen-persona"),/cancelled|changed/i);await shutdown;
+ f.queue.push(simplePersonaLabel);await assert.rejects(f.run("asen-persona"),/cancelled|changed/i);await shutdown;
  assert.equal(expired,true);assert.equal(requireStyle(global),"simple");assert.equal(requireStyle(project),"professional");assert.equal(f.notices.length,count);
 });
 
