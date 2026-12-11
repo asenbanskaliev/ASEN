@@ -47,3 +47,14 @@ test("R4 no admite fallos, otro SHA, escrituras duplicadas ni recibos incompleto
     assert.doesNotMatch(JSON.stringify(summary),/NUNCA_PUBLICAR|\/privado/);
   }
 });
+
+test("R4 de Pi 1.8 exige la versión observada del ejecutable que hizo el ensayo",()=>{
+  for(const piVersion of [undefined,"1.6.0","1.8.1","1.8.0\n::error::NUNCA_PUBLICAR"]){
+    const summary=summarizeR4Ci({...fixture(),launch:{piVersion}},sha,0,"1.8.0");
+    assert.equal(summary.status,"FAIL");
+    assert.doesNotMatch(JSON.stringify(summary),/NUNCA_PUBLICAR/);
+  }
+  const summary=summarizeR4Ci({...fixture(),launch:{piVersion:"1.8.0"}},sha,0,"1.8.0");
+  assert.equal(summary.status,"PASS");
+  assert.equal(summary.piVersion,"1.8.0");
+});

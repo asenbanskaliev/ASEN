@@ -421,6 +421,14 @@ async function main(){
 
     const launch=piLaunch(packageRoot);
     report.launch={kind:launch.kind,command:launch.command===process.execPath?"node":launch.command};
+    if(process.env.ASEN_R4_REQUIRE_PI_18==="1"){
+      // Medir el mismo ejecutable que arrancará el Writer, con la configuración
+      // aislada y sin credenciales del proveedor. No inferir del lock.
+      if(process.platform==="win32"||launch.kind!=="explicit-executable")throw new Error("R4 Pi 1.8 requiere un ejecutable explícito en Linux");
+      const piVersion=execFileSync(launch.command,["--version"],{encoding:"utf8",timeout:5000,maxBuffer:16384}).trim();
+      if(piVersion!=="1.8.0")throw new Error("R4 no observó Pi 1.8.0");
+      report.launch.piVersion=piVersion;
+    }
     const runner=new PiProcessRunner({
       command:launch.command,
       ...(launch.rpcArgs?{rpcArgs:launch.rpcArgs}:{}),

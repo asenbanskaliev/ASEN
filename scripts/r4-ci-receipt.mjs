@@ -8,12 +8,13 @@ const WRITE_PATH="r4-model-fallback.txt";
 const exact=(xs,n)=>Array.isArray(xs)&&xs.length===n;
 const confirmed=(row,kind,model)=>row?.kind===kind&&row.effectiveModel===model&&row.modelConfirmed===true;
 
-export function summarizeR4Ci(r,sha,exitCode){
+export function summarizeR4Ci(r,sha,exitCode,expectedPiVersion){
   const validSha=typeof sha==="string"&&SHA.test(sha);
   const out={schema:"asen.r4.ci-synthetic/v1",sha:validSha?sha:null,status:"FAIL",
     providerMode:"loopback-simulated",realProviderRequests:0,globalFull:false};
   const source=r?.repo, http=r?.controlledFailure, sw=r?.switch, tool=r?.process, w=r?.write;
-  const accepted=validSha&&exitCode===0&&r?.schema==="asen.r4.model-fallback/v1"&&
+  const piVerified=expectedPiVersion==="1.8.0"&&r?.launch?.piVersion==="1.8.0";
+  const accepted=(expectedPiVersion===undefined||piVerified)&&validSha&&exitCode===0&&r?.schema==="asen.r4.model-fallback/v1"&&
     r.status==="PASS"&&r.providerMode==="loopback-simulated"&&r.providerCredential==="loopback-only"&&
     exact(r.problems,0)&&r.cleanup==="removed"&&
     source?.baseRevision===sha&&source.headAfter===sha&&source.cleanBefore===true&&source.cleanAfter===true&&
@@ -28,7 +29,7 @@ export function summarizeR4Ci(r,sha,exitCode){
     exact(w.changedPaths,1)&&w.changedPaths[0]===WRITE_PATH&&typeof w.expectedSha256==="string"&&
     HASH.test(w.expectedSha256)&&w.expectedSha256===w.observedSha256;
   if(!accepted)return {...out,reason:"ensayo-o-recibo-no-verificado"};
-  return {...out,status:"PASS",primary429:1,category:"rate_limit",switches:1,consents:1,
+  return {...out,status:"PASS",...(piVerified?{piVersion:"1.8.0"}:{}),primary429:1,category:"rate_limit",switches:1,consents:1,
     alternativeResponses:2,writeStarts:1,writeEnds:1,writeSha256:w.observedSha256,
     changedPath:WRITE_PATH,sourceUnchanged:true,cleanup:"removed"};
 }
@@ -49,10 +50,10 @@ function readBounded(path){
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
-  const [path,sha,code]=process.argv.slice(2);
+  const [path,sha,code,expectedPiVersion]=process.argv.slice(2);
   let report=null;
   try{report=readBounded(path);}catch{/* Nunca publicar rutas, datos brutos ni errores del analizador. */}
-  const summary=summarizeR4Ci(report,sha,code==="0"?0:1);
+  const summary=summarizeR4Ci(report,sha,code==="0"?0:1,expectedPiVersion);
   process.stdout.write(JSON.stringify(summary)+"\n");
   process.exitCode=summary.status==="PASS"?0:1;
 }
