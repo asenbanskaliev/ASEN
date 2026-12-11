@@ -3457,7 +3457,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    const value=await ctx.ui.input!(legacy,legacyPlaceholder,ctx.signal?{signal:ctx.signal}:undefined);
    guard();return value;
   };
-  const pickSavedRoute=async(ctx:CommandContext,name:string,guard:()=>void,operationTitle?:string)=>{
+  const pickSavedRoute=async(ctx:CommandContext,name:string,guard:()=>void,operationTitle?:string,gracefulEscape=false)=>{
    const models=profileCatalog(ctx,name,guard);
    if(!models)return {available:false,reason:"Model catalog is unavailable; no profile saved"};
    const choices=[...new Set(models.map(model=>"Catalog model: "+model.value)),"Back"];
@@ -3472,7 +3472,10 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const effort=operationTitle?await profileOperationChoice(ctx,"Declared catalog effort (not provider-used)",
      operationTitle+" / Esfuerzo",model+" · Son opciones declaradas por el catálogo, no por una ejecución.",choices,guard):
      await nativeChoice(ctx,"Declared catalog effort (not provider-used)",choices,guard);
-    if(effort===undefined||effort==="Back")throw new Error("ASEN effort selection cancelled");
+    if(effort===undefined||effort==="Back"){
+     if(gracefulEscape)return {cancelled:true};
+     throw new Error("ASEN effort selection cancelled");
+    }
     thinking=efforts.find(level=>level===effort);
    }
    return {route:{model,...(thinking!==undefined?{thinking}:{})}};
@@ -3612,18 +3615,19 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    });guard();
    return {saved:true,scope,name,role,active:"unchanged",sessionProfile:"unchanged",parentModel:"unchanged"};
   };
-  const editSavedFallbackChain=async(ctx:CommandContext,guard:()=>void)=>{
+  const editSavedFallbackChain=async(ctx:CommandContext,guard:()=>void,knownOrchestrator?:string)=>{
    const projectId=nativeAccessProject(ctx.cwd);guard();
-   const scope=await profileOperationChoice(ctx,"Edit fallback chain scope","Perfiles / Modelos alternativos","Elige dónde guardar el orden de los modelos alternativos.",["Global","Project","Back"],guard);
+   const scope=knownOrchestrator===undefined?await profileOperationChoice(ctx,"Edit fallback chain scope","Perfiles / Modelos alternativos","Elige dónde guardar el orden de los modelos alternativos.",["Global","Project","Back"],guard):"Global";
    if(scope===undefined||scope==="Back")return {cancelled:true};
    const fallbackFile=scope==="Global"?profileFallbacksFile:path.join(projectId,".asen","profile-fallbacks.json");
    const profilesSource=scope==="Global"?profilesFile:path.join(projectId,".asen","profiles.json");
    const inventory=await readProfilesFile(profilesSource);guard();
-   const selected=await profileOperationChoice(ctx,`Edit fallback chain — ${scope} profile`,"Perfiles / Alternativas / Perfil",profileOperationLabel(scope)+". Selecciona el perfil que quieras configurar.",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard);
+   const selected=knownOrchestrator===undefined?await profileOperationChoice(ctx,`Edit fallback chain — ${scope} profile`,"Perfiles / Alternativas / Perfil",profileOperationLabel(scope)+". Selecciona el perfil que quieras configurar.",[...inventory.profiles.map(profile=>"Profile: "+profile.name),"Back"],guard):"Profile: "+knownOrchestrator;
    if(selected===undefined||selected==="Back")return {cancelled:true};
    const name=selected.slice("Profile: ".length);
+   if(!inventory.profiles.some(profile=>profile.name===name))return {available:false,reason:"El perfil ya no está disponible."};
    const availableRoles=["orchestrator","explorer","worker","reviewer","verifier","*"];
-   const roleChoice=await profileOperationChoice(ctx,`Select role for ${name} fallback chain`,"Perfiles / Alternativas / Rol","Perfil "+name+". «*» indica una lista común para roles sin lista propia.",[...availableRoles.map(r=>"Role: "+r),"Back"],guard);
+   const roleChoice=knownOrchestrator===undefined?await profileOperationChoice(ctx,`Select role for ${name} fallback chain`,"Perfiles / Alternativas / Rol","Perfil "+name+". «*» indica una lista común para roles sin lista propia.",[...availableRoles.map(r=>"Role: "+r),"Back"],guard):"Role: orchestrator";
    if(roleChoice===undefined||roleChoice==="Back")return {cancelled:true};
    const role=roleChoice.slice("Role: ".length);
    const original=await readProfileFallbacksFile(fallbackFile);guard();
@@ -3647,7 +3651,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
      return {saved:true,scope,name,role,active:"unchanged",sessionProfile:"unchanged",parentModel:"unchanged"};
     }
     if(action==="Add model"){
-     const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Alternativas");
+     const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Alternativas",knownOrchestrator!==undefined);
      if(!picked.route)return picked;
      const next=[...steps,picked.route];
      setProfileFallbackChain(original,name,role,next);steps=next;
@@ -3659,7 +3663,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     if(change==="Back")continue;
     const next=steps.map(step=>({...step}));
     if(change==="Replace model"){
-     const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Alternativas");
+     const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Alternativas",knownOrchestrator!==undefined);
      if(!picked.route)return picked;
      next[index]=picked.route;
     }else if(change==="Remove entry")next.splice(index,1);
@@ -3716,6 +3720,43 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
   const profileVisualSettings=Object.freeze({
    "Panel density":"density","Panel position":"position","Visual preset":"appearance","Header position":"header","Surface":"surface","Footer":"footer",
   } as const);
+  const openSavedOrchestrator=async(ctx:CommandContext,guard:()=>void,name:string)=>{
+   guard();const inventory=await readProfilesFile(profilesFile);guard();
+   const profile=inventory.profiles.find(candidate=>candidate.name===name);
+   if(!profile)return {available:false,reason:"El perfil ya no está disponible."};
+   const signature=savedProfileSignature(profile);
+   const catalog=profileCatalog(ctx,name,guard),modelIds=new Set(catalog?.map(entry=>entry.value)??[]);
+   const primary=Object.hasOwn(profile.routes,"orchestrator")?profile.routes.orchestrator:undefined;
+   const storedLabel=primary?.model?profileEditorModelLabel(primary.model,modelIds):"Sin fijar";
+   const host=ctx.model,hostModel=host&&typeof host.provider==="string"&&typeof host.id==="string"?host.provider+"/"+host.id:undefined;
+   const liveLabel=hostModel?profileEditorModelLabel(hostModel,modelIds):"No observado";
+   const fallbacks=await profileFallbacksReader(profileFallbacksFile).catch(()=>undefined);guard();
+   const chain=fallbacks?resolveProfileFallbackChain(fallbacks,name,"orchestrator"):undefined;
+   const own=fallbacks&&Object.hasOwn(fallbacks.profiles,name)?fallbacks.profiles[name]:undefined;
+   const inherited=!!chain?.length&&(!own||!Object.hasOwn(own,"orchestrator"));
+   const action=await openProfileOperation(ctx,"Perfiles / Orquestador",
+    `Perfil global: ${name}. En uso en Pi: ${liveLabel}. Guardar no cambia la sesión.`,{choices:[
+     {id:"primary",label:"Modelo inicial · "+storedLabel+(primary?.thinking?" · "+primary.thinking:"")},
+     {id:"fallbacks",label:"Alternativas · "+(chain?(chain.length?chain.length+(inherited?chain.length===1?" heredada":" heredadas":" en orden"):"sin configurar"):"sin lectura")},
+     {id:"back",label:"Volver sin cambios"},
+    ]},guard);
+   if(action===undefined||action==="back")return {cancelled:true};
+   if(action==="fallbacks")return chain?editSavedFallbackChain(ctx,guard,name):
+    {available:false,reason:"No se pudo leer la configuración de alternativas."};
+   const picked=await pickSavedRoute(ctx,name,guard,"Perfiles / Orquestador",true);
+   if(!picked.route)return picked;
+   const route=picked.route;
+   const save=await profileOperationChoice(ctx,"Save orchestrator profile","Perfiles / Orquestador / Guardar",
+    `${name} · ${route.model}${route.thinking?" · Esfuerzo: "+route.thinking:" · Sin esfuerzo fijado"}. No cambia el modelo en uso.`,
+    ["Back","Save profile"],guard,true);
+   if(save!=="Save profile")return {cancelled:true};
+   guard();await mutateProfilesFile(profilesFile,current=>{
+    guard();const saved=current.profiles.find(candidate=>candidate.name===name);
+    if(!saved||savedProfileSignature(saved)!==signature)throw Error("El perfil guardado cambió. Vuelve a abrir la ficha; no se guardó el borrador.");
+    return upsertProfile(current,{...saved,routes:{...saved.routes,orchestrator:route}});
+   });guard();
+   return {saved:true,scope:"Global",name,role:"orchestrator",active:"unchanged",sessionProfile:"unchanged",parentModel:"unchanged"};
+  };
   const openNocturnoProfileSelector=async(ctx:CommandContext,guard:()=>void)=>{
    guard();const info=await profileAction("show",ctx);guard();
    if(typeof info==="string"||!("available" in info))return undefined;
@@ -3730,7 +3771,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY}) as ProfileSelectorChoice|undefined;
    guard();
    if(selection===undefined||selection?.kind==="options")return selection;
-   if(!info.available||!selection||!["session","default","edit"].includes(selection.kind)||!info.profiles.includes(selection.name))
+   if(!info.available||!selection||!["session","default","edit","orchestrator"].includes(selection.kind)||!info.profiles.includes(selection.name))
     throw new Error("La selección de perfil no pertenece al inventario mostrado.");
    return selection;
   };
@@ -3742,6 +3783,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const selected=await openNocturnoProfileSelector(ctx,guard);
     if(!selected)return {cancelled:true};
     if(selected.kind==="edit")return editSavedProfile(ctx,guard,selected.name);
+    if(selected.kind==="orchestrator")return openSavedOrchestrator(ctx,guard,selected.name);
     if(selected.kind!=="options")return profileAction((selected.kind==="session"?"session ":"global ")+selected.name,ctx,guard);
    }
    for(;;){

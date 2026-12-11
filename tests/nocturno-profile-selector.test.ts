@@ -57,3 +57,14 @@ test("Los tamaños extremos no desbordan y los perfiles largos siguen separando 
  }
  f.key("\r");assert.deepEqual(f.completed,[]);
 });
+
+test("Orquestador tiene acceso separado de Editar y no modifica la sesión al abrir su ficha",()=>{
+ for(const [w,h] of [[160,32],[105,32],[58,15],[42,14]] as const){
+  const f=fixture();
+  f.resize(w,h);f.key("\r");
+  assert.match(f.ui.render(w).join("\n"),/Editar perfil[\s\S]*Orquestador/u);
+  assert.deepEqual(f.completed,[]);
+  f.key("\u001b[B","\u001b[B","\u001b[B","\r");
+  assert.deepEqual(f.completed,[{kind:"orchestrator",name:"Temporal"}]);
+ }
+});

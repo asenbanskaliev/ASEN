@@ -4,7 +4,7 @@ import {sanitizeTerminalText,truncateForTerminal} from "../responsive-layout.js"
 import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 export type ProfileSelectorChoice=
- |{kind:"session"|"default"|"edit";name:string}
+ |{kind:"session"|"default"|"edit"|"orchestrator";name:string}
  |{kind:"options"};
 type Options={
  names:readonly string[];session?:string;defaultName?:string;available:boolean;
@@ -16,6 +16,7 @@ const actions=[
  {kind:"session",label:"Usar en esta sesión",detail:"No modifica el predeterminado."},
  {kind:"edit",label:"Editar perfil",detail:"Guardar cambios no activa el perfil."},
  {kind:"default",label:"Hacer predeterminado",detail:"No sustituye la captura de esta sesión."},
+ {kind:"orchestrator",label:"Orquestador",detail:"Modelo inicial y alternativas, aparte de los agentes."},
 ] as const;
 const safe=(name:string)=>sanitizeTerminalText(name);
 const dimension=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
