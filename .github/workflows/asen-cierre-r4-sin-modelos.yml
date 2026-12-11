@@ -34,7 +34,7 @@ jobs:
         run: |
           host_dir="$(mktemp -d "$RUNNER_TEMP/asen-r4-pi18.XXXXXX")"
           cp registry/parity/pi-matrix/pi-1.8.0.package-lock.json "$host_dir/package-lock.json"
-          node -e 'const fs=require("node:fs"),dir=process.argv[1];const lock=require(dir+"/package-lock.json");fs.writeFileSync(dir+"/package.json",JSON.stringify({...lock.packages[""],private:true}));' "$host_dir"
+          node -e 'const fs=require("node:fs"),dir=process.argv[1];const lock=require(dir+"/package-lock.json");fs.writeFileSync(dir+"/package.json",JSON.stringify({...lock.packages[""],private:true,overrides:require("./package.json").overrides}));' "$host_dir"
           npm ci --prefix "$host_dir" --ignore-scripts --no-audit --no-fund
           printf 'PI_EXECUTABLE=%s\n' "$host_dir/node_modules/.bin/pi" >> "$GITHUB_ENV"
       - name: Verificar el proveedor sintético local
