@@ -172,7 +172,7 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
    "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
    "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry",
    "/asen","/asen-mode status","/asen-language show","/asen-yolo status","/asen-usage telemetry preview",
-   "/asen-stats --by-day","/asen-flow-metrics","/asen-changes","/asen-agent-inspect agente-que-no-existe",
+   "/asen-stats --by-day","/asen-flow-metrics","/asen-worktrees","/asen-worktrees review","/asen-changes","/asen-agent-inspect agente-que-no-existe",
    "/asen-agent-follow","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
   ]);
   assert.equal(receipt.paletteDispatches,0);

@@ -57,7 +57,7 @@ En el candidato `7265aab`, la [matriz exacta de Pi 1.8.0](https://github.com/ase
 | Integraciones | `/asen-integrations` y Panel → Integraciones | La vista de inventario no verifica conectividad. |
 | Perfiles | `/asen-profiles` y Panel → Editar perfiles | Faltan los diálogos especializados y su prueba en todos los tamaños. |
 
-La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitrión Pi 1.8 exacto y exige salida visible para **24 invocaciones de 22 comandos públicos**:
+La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitrión Pi 1.8 exacto y exige salida visible para **26 invocaciones de 23 comandos públicos**:
 
 - Ayuda e inventario: `/asen-help asen-status`, `/asen-help zz-no-existe` y `/asen-commands asen-help`.
 - Diagnóstico y preferencias en consulta: `/asen-status`, `/asen-doctor`, `/asen-banner`, `/asen-presentation status` y `/asen-telemetry`.
@@ -65,6 +65,7 @@ La nueva prueba `scripts/nocturno-command-queries-pty.mjs` añade un solo anfitr
 - `/asen-palette` busca y presenta un comando centinela sin ejecutarlo; Escape devuelve el editor. Su diálogo centrado conserva la cabecera y no se confunde con una página opaca.
 - Estado sin cambios: `/asen`, `/asen-mode status`, `/asen-yolo status` y `/asen-language show`. Consultar el propio estado no activa un modo ni altera el valor guardado.
 - Datos y métricas observadas: `/asen-usage telemetry preview`, `/asen-stats --by-day` y `/asen-flow-metrics`. La vista previa no envía telemetría y los datos ausentes no se presentan como una factura.
+- Carpetas Git aisladas: `/asen-worktrees` y `/asen-worktrees review` abren la consulta y la vista previa sin preparar lotes. La matriz exige ambos recorridos y verifica que volver no escribe.
 - Límites de consulta: `/asen-changes` muestra Git limpio; `/asen-agent-inspect` y `/asen-job-inspect` rechazan un ID inexistente; `/asen-agent-follow` sin agente muestra uso; `/asen-research-probe` sin URL muestra que no se ejecutó. No se prueba una petición externa.
 
 El oráculo usa Git y diarios efímeros y verifica bytes persistidos y estado Git intactos, cero ejecuciones del centinela y cero solicitudes de modelo. No prueba otros argumentos mutantes, diálogos especializados, consentimientos reales, ni los comandos ajenos a esta lista y a las páginas de la tabla. El resto de entradas sigue en la tabla superior como contrato o caso programado, no como prueba de Pi interactivo completada. Una página puede servir a más de un comando; una confirmación mutante no se elimina por abrir una ficha de consulta.
