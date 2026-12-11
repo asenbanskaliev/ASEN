@@ -5,12 +5,12 @@ import {fileURLToPath} from "node:url";
 import {PRIMARY,OFFLINE_ALTERNATIVE,PROVIDER,startR4Loopback} from "../scripts/r4-loopback-provider.mjs";
 
 const writePath="r4-model-fallback.txt",content="ASEN-R4-FIXTURE";
-async function request(server, model, {resultId, key, withTool=true}={}) {
+async function request(server, model, {resultId, resultIds=resultId?[resultId]:[], key, withTool=true}={}) {
   const local=server.models.providers[PROVIDER];
   return fetch(local.baseUrl+"/chat/completions",{method:"POST",
     headers:{"content-type":"application/json",authorization:"Bearer "+(key??local.apiKey)},
     body:JSON.stringify({model,stream:true,tools:withTool?[{function:{name:"write"}}]:[],
-      messages:[{role:"user",content:"fixture"},...(resultId?[{role:"tool",tool_call_id:resultId}]:[])]})});
+      messages:[{role:"user",content:"fixture"},...resultIds.map(tool_call_id=>({role:"tool",tool_call_id}))]})});
 }
 test("R4 loopback emite 429 y una sola escritura exacta tras la selección alternativa",async t=>{
   let switched=false;
@@ -73,6 +73,27 @@ test("R4 no ofrece otra escritura cuando se duplican peticiones antes de cerrar 
   assert.equal(final.status,400);
   assert.doesNotMatch(await final.text(),/data:/u);
   assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:1,writeOffered:1,finalResponses:0,rejected:2});
+});
+
+test("R4 no emite el cierre ante un resultado ajeno o más de un resultado",async()=>{
+  for(const sample of [id=>["ajeno"],id=>[id,id],id=>[id,"ajeno"]]){
+    const server=await startR4Loopback({offline:true,writePath,content,
+      primarySelected:()=>true,alternativeSelected:()=>true});
+    try{
+      assert.equal((await request(server,"primary")).status,429);
+      const offer=await request(server,"alternative");
+      assert.equal(offer.status,200);
+      const event=(await offer.text()).split("\n").find(line=>line.startsWith("data: {"));
+      const [tool]=JSON.parse(event.slice(6)).choices[0].delta.tool_calls;
+      const rejected=await request(server,"alternative",{resultIds:sample(tool.id)});
+      assert.equal(rejected.status,403);
+      assert.equal(server.receipt().finalResponses,0);
+      assert.equal(server.receipt().writeOffered,1);
+      const replay=await request(server,"alternative",{resultId:tool.id});
+      assert.equal(replay.status,400);
+      assert.equal(server.receipt().finalResponses,0);
+    }finally{await server.close();}
+  }
 });
 
 test("R4 CLI rechaza NVIDIA antes de validar el repositorio o leer credenciales",()=>{

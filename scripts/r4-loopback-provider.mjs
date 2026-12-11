@@ -25,7 +25,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     }
     res.end("data: [DONE]\n\n");
   };
-  const callId = "call_asen_r4_write";
+  const callId = "call_asen_r4_write_" + randomBytes(8).toString("hex");
   const server = createServer((req, res) => {
     const reject = (status) => {
       counters.rejected++;
@@ -61,7 +61,8 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
         emit(res, "write", [[{role: "assistant", tool_calls}, null], [{}, "tool_calls"]]);
         return;
       }
-      if (counters.alternativeRequests === 1 && body.messages.some(message => message?.role === "tool" && message.tool_call_id === callId)) {
+      const toolResults=body.messages.filter(message=>message?.role==="tool");
+      if (counters.alternativeRequests === 1 && toolResults.length===1 && toolResults[0].tool_call_id===callId) {
         counters.alternativeRequests++;
         counters.finalResponses++;
         emit(res, "done", [[{role: "assistant", content: "Escritura de prueba terminada."}, null], [{}, "stop"]]);
@@ -82,6 +83,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     models: {providers: {[PROVIDER]: {baseUrl: "http://127.0.0.1:" + port + "/v1",
       apiKey: localKey, api: "openai-completions",
       models: [model("primary"), ...(offline ? [model("alternative")] : [])]}}},
+    writeCallId: callId,
     receipt: () => ({...counters}),
     close: async () => { const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       server.closeAllConnections(); await closed; }

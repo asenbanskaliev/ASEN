@@ -25,13 +25,13 @@ export function summarizeR4Ci(r,sha,exitCode,expectedPiVersion){
     sw.switches[0].to===OFFLINE_ALTERNATIVE&&sw.switches[0].category==="rate_limit"&&
     exact(sw.consents,1)&&sw.consents[0]?.to===OFFLINE_ALTERNATIVE&&sw.consents[0].approved===true&&
     r.dispatch?.ok===true&&tool?.writeStarts===1&&tool.writeEnds===1&&tool.writeErrors===0&&tool.toolErrors===0&&
-    w?.path===WRITE_PATH&&w.headPinned===true&&w.exactScope===true&&w.exactBytes===true&&
+    w?.path===WRITE_PATH&&w.native?.rpcMatched===true&&w.native.attributionMatched===true&&w.headPinned===true&&w.exactScope===true&&w.exactBytes===true&&
     exact(w.changedPaths,1)&&w.changedPaths[0]===WRITE_PATH&&typeof w.expectedSha256==="string"&&
     HASH.test(w.expectedSha256)&&w.expectedSha256===w.observedSha256;
   if(!accepted)return {...out,reason:"ensayo-o-recibo-no-verificado"};
   return {...out,status:"PASS",...(piVerified?{piVersion:"1.8.0"}:{}),primary429:1,category:"rate_limit",switches:1,consents:1,
     alternativeResponses:2,writeStarts:1,writeEnds:1,writeSha256:w.observedSha256,
-    changedPath:WRITE_PATH,sourceUnchanged:true,cleanup:"removed"};
+    changedPath:WRITE_PATH,nativeWriteCorrelated:true,sourceUnchanged:true,cleanup:"removed"};
 }
 
 function readBounded(path){

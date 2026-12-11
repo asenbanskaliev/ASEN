@@ -54,3 +54,10 @@ Separar la aprobación de la ejecución: primero se crea una ejecución sin secr
 La [referencia del endpoint alojado para Nano Omni](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning/apireference) documenta el límite `max_tokens` y `reasoning_budget`; el fixture los fija en 128 y 0 respectivamente. No presupone compatibilidad de opciones de otros modelos: el intercambio de herramientas de dos fases sigue sin verificación contra el endpoint alojado.
 
 El ensayo de composición local reserva una propuesta y, como máximo, un cierre. El cierre exige la misma llamada de herramienta que devolvió la respuesta analizada y un único comprobante de escritura con ámbito y bytes exactos. Duplicados, tickets ajenos, respuesta tardía, cancelación o respuesta ambigua cierran la secuencia sin repetir. Esto no autentica datos del anfitrión, no persiste entre procesos ni acredita envío a NVIDIA. El futuro anfitrión tiene que obtener su propio comprobante, ligarlo al candidato, tarea, sesión y worktree, y comprobar que la escritura ocurrió tras el cambio y no modificó el origen.
+
+
+### Comprobación adicional del ensayo en bucle local
+
+El ensayo sintético sólo cierra si ve un único resultado de herramienta con el identificador aleatorio que ofreció. Al terminar el turno, el anfitrión coteja el mismo identificador y PID en los eventos RPC de inicio y fin, posteriores al cambio aprobado. Verifica además exactamente una atribución de creación en el diario de autoridad, con agente, sesión, ruta y árbol de trabajo esperados, y los bytes crudos de la única ruta modificada. El recibo público comunica únicamente que la correlación pasó, sin exponer los identificadores.
+
+El diario no conserva el identificador de herramienta: el cruce al terminar no es un enlace durable del identificador ni autoriza un envío al proveedor. Esta prueba no modifica la autoridad del Writer, no abre credenciales y no habilita NVIDIA real.

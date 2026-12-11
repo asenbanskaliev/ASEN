@@ -68,3 +68,16 @@ La comparación externa de esta tanda está en el [estudio de compatibilidad y a
 - Perfiles globales ofrece una ficha separada del Orquestador: ruta inicial guardada, modelo que Pi usa ahora, y alternativas propias o heredadas. La edición de alternativas usa el mismo almacén y controles que el acceso «Alternativas»; Guardar no aplica el perfil ni cambia el modelo en uso. La ficha no atribuye prioridad sobre rutas de proyecto o sesiones capturadas.
 - La política de velocidad contrasta proveedor, API y destino oficial, además del identificador exacto. No aplica Fast por defecto, no transfiere un nivel a otro modelo y no altera el esfuerzo. Esta política todavía no está conectada a Perfiles ni al envío de los agentes; no hay conmutador visible, cambio de cuotas ni prueba de un proveedor real.
 - Pi 1.8 real en Linux verificó navegación de la ficha a 160 y 42 columnas, lista heredada, apertura de las alternativas y cancelación sin cambios en perfiles o alternativas ni llamadas a modelos. El siguiente paso es guardar Velocidad por agente y enlazar su selección explícita al proceso Pi correspondiente sin extender autoridad.
+
+
+## Evidencia exacta del PR #201 · `e4afc7e`
+
+| Frente | Verificado en GitHub | Sigue abierto |
+|---|---|---|
+| CI y paquete | [CI completa](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958678) y [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958249) verdes. | Los carriles omitidos no se cuentan. |
+| R4 | [Pi 1.8.0 y 44 casos](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958754): un 429 simulado, un cambio, una escritura acotada, árbol original intacto y cero peticiones reales. | NVIDIA real y el cierre completo con el comprobante del Writer. |
+| R3 | [Anfitrión de evidencias sin proveedor](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958626) verde. | Ciclo desde el hallazgo hasta la corrección por un agente y dos revisiones de modelo independientes. |
+| R5/R6 | [Matriz de anfitrión](docs/ensayos-r5-r6.md#corte-de-verificación-del-pr-201) completa en Pi 1.8 y Pi 1.6, por separado. | Comparativa, calidad y consumo real y celdas con proveedor; no se otorga aceptación a partir del preflight. |
+| Instalación Windows | [Paquete T09](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958249/job/150226580919) pasó instalación firmada, actualización y vuelta atrás, copia SQLite, recuperación y desinstalación. El [shard Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958678/job/150226864686) ejecutó los casos de actualización, instalación y exclusión mutua observados; el alias físico 8.3 quedó omitido por el entorno. | El trabajo dedicado G08 se omitió; no repetir los casos cubiertos sólo para cambiar el nombre del trabajo. El alias 8.3 necesita un entorno que lo exponga. |
+
+El intento previo `7115a53` quedó rojo por la instalación del entorno (versiones transitivas distintas de las fijadas); no llegó a ejecutar R4. La corrección reutilizó las versiones fijadas del repositorio. Estos resultados no se trasladan a otro SHA. Sin fusión ni aceptación integral: `globalFull:false`.
