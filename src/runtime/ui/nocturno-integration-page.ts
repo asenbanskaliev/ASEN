@@ -35,7 +35,7 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    const label=source[i]??"",metadata=source[i+1]??"";
    if(normalized(label+" "+metadata).includes(term))selected.push(label,metadata);
   }
-  return ["Buscar › "+query,...(selected.length?selected:["Sin coincidencias en el inventario observado."])];
+  return selected.length?selected:["Sin coincidencias."];
  };
  let hits:{x:number;y:number;end:number;click:()=>void}[]=[];
  const close=()=>{if(!closed){closed=true;options.close();}};
@@ -75,18 +75,28 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
    if(!showGuide)return body;
    return [...body,...Array.from({length:Math.max(0,height-1-body.length)},()=>""),paint(footer,"muted")];
   };
-  const help=section?(canSearch()?" / Buscar · ":" ")+"↑↓ Desplazar · Tab Cambiar sección · Esc Atrás":" ↑↓ Elegir · Intro Abrir · Esc Volver";
+  const help=section?(canSearch()?" / Buscar · ":" ")+(width<=42?"↑↓ · Tab sección · Esc Atrás":
+   width<=58?"↑↓ · Tab Cambiar sección · Esc Atrás":"↑↓ Desplazar · Tab Cambiar sección · Esc Atrás"):
+   " ↑↓ Elegir · Intro Abrir · Esc Volver";
+  const filter=searching||query?"Buscar › "+query:undefined;
+  const listFooter=(total:number)=>{
+   if(!limit)return help;
+   const suffix=` · ${scroll+1}–${Math.min(total,scroll+bodyRows)} de ${total}`;
+   return visibleWidth(help+suffix)<=width?help+suffix:help;
+  };
   if(width>=SPLIT_MIN_WIDTH&&height>=12){
-   bodyRows=height-2;
+   const wideRows=height-2;
    const contentWidth=width-NAV_WIDTH-1;
    const main=(s:string,tone:"text"|"accent"|"muted"="text",strong=false)=>paint(" "+s,tone,strong,false,contentWidth);
    const pane:string[]=[];
+   let footer=help;
    if(section){
     const [disclaimer,...rest]=detailBySection[section];
-    const detail=sectionRows(rest),available=Math.max(1,bodyRows-3);
-    limit=Math.max(0,detail.length-available);scroll=Math.min(limit,scroll);
-    pane.push(main(INTEGRATION_DESTINATIONS[section],"accent",true),main(disclaimer??"","muted"),main(""));
-    pane.push(...detail.slice(scroll,scroll+available).map(row=>main(" "+row,row.startsWith("  ")?"muted":"text")));
+    const detail=sectionRows(rest);
+    bodyRows=Math.max(1,wideRows-3);limit=Math.max(0,detail.length-bodyRows);scroll=Math.min(limit,scroll);
+    pane.push(main(INTEGRATION_DESTINATIONS[section],"accent",true),main(disclaimer??"","muted"),main(filter??"",filter?"accent":"text"));
+    pane.push(...detail.slice(scroll,scroll+bodyRows).map(row=>main(" "+row,row.startsWith("  ")?"muted":"text")));
+    footer=listFooter(detail.length);
    }else{
     pane.push(main("Resumen del inventario","accent",true),main("Conexión: sin verificar","muted"),main(""));
     for(const entry of SECTIONS)pane.push(main(" "+INTEGRATION_DESTINATIONS[entry].padEnd(18)+result[entry]));
@@ -100,9 +110,9 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
     hits.push({x:0,end:NAV_WIDTH,y:index+3,click:()=>open(destination)});
    }
    const separator=paint("│","muted",false,false,1);
-   const body=Array.from({length:bodyRows},(_,index)=>
+   const body=Array.from({length:wideRows},(_,index)=>
     (nav[index]??side(""))+separator+(pane[index]??main("")));
-   return pinned([heading,...body],section&&limit?`${help} · ${scroll+1} de ${limit+1}`:help);
+   return pinned([heading,...body],footer);
   }
   if(!section){
    bodyRows=Math.max(1,height-(height>=7?3:2));
@@ -120,11 +130,11 @@ export function createNocturnoIntegrationPage(inspection:IntegrationProfileInspe
   }
   const [disclaimer,...rest]=detailBySection[section];
   const detail=sectionRows(rest);
-  bodyRows=Math.max(1,height-(showGuide?3:2));
+  bodyRows=Math.max(1,height-(showGuide?3:2)-Number(filter!==undefined));
   limit=Math.max(0,detail.length-bodyRows);scroll=Math.min(limit,scroll);
-  return pinned([heading,paint(" "+disclaimer,"muted"),
+  return pinned([heading,paint(" "+disclaimer,"muted"),...(filter?[paint(" "+filter,"accent")]:[]),
    ...detail.slice(scroll,scroll+bodyRows).map(row=>paint("  "+row,row.startsWith("  ")?"muted":"text"))],
-   limit?`${help} · ${scroll+1}–${Math.min(detail.length,scroll+bodyRows)} de ${detail.length}`:help);
+   listFooter(detail.length));
  };
  const handleInput=(data:string)=>{
   if(closed)return;

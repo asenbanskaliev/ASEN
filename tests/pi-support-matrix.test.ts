@@ -227,8 +227,13 @@ test("El recibo autónomo no da un SHA al paquete externo; lo liga la matriz",()
  assert.throws(()=>bindPackagedPtyReceipt({...external,head:candidate},options),/paquete externo/u);
  assert.throws(()=>bindPackagedPtyReceipt({...external,checkoutHead:null},options),/verificar el checkout/u);
  assert.throws(()=>bindPackagedPtyReceipt({...external,modelCalls:1},options));
- assert.deepEqual(bindPackagedPtyReceipt({...external,head:candidate}, {...options,slug:"nocturno-changes-page"}),
-  {...external,head:candidate,artifactSha256});
+ const changes={...external,head:candidate,events:[
+  "misma-ruta-en-worktrees-separados","clic-ancho-una-vista","bloques-y-numeros-alternables-sin-escrituras",
+  "raiz-y-archivo-largo-visibles-a-42","teclado-estrecho-devuelve-borrador-y-cursor",
+ ]};
+ assert.deepEqual(bindPackagedPtyReceipt(changes,{...options,slug:"nocturno-changes-page"}),{...changes,artifactSha256});
+ assert.throws(()=>bindPackagedPtyReceipt({...changes,events:changes.events.filter(s=>!s.includes("-a-42"))},
+  {...options,slug:"nocturno-changes-page"}));
 });
 
 test("El recibo de consultas exige recorrido completo y ninguna mutación o activación",()=>{

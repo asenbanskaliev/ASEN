@@ -2967,13 +2967,14 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
        }catch{assertCurrent();}
       }
       const total=pinned.reduce((sum,row)=>sum+row.snapshot.files.length,0);
-      const choices=pinned.flatMap(({snapshot,physical})=>snapshot.files.slice(0,100).map(file=>({
-       root:snapshot.root,physical,path:file.path,
-       label:file.status.trim()+" "+sanitizeTerminalText(file.path)+(pinned.length>1?` [${rootTag(snapshot.root)}]`:""),
+      const choices=pinned.flatMap(({snapshot,physical},rootIndex)=>snapshot.files.slice(0,100).map(file=>({
+       root:snapshot.root,physical,path:file.path,tag:{id:rootIndex+1,label:rootTag(snapshot.root)},
+       label:file.status.trim()+" "+sanitizeTerminalText(file.path),
       }))).slice(0,100);
       const custom=ctx.ui.custom as ExtensionContext["ui"]["custom"];
       await custom.call(ctx.ui,(tui,theme,keys,complete)=>createNocturnoChangesPage(choices.map(c=>c.label),{
        theme,keys,total,rows:()=>tui.terminal.rows,
+       ...(pinned.length>1?{roots:choices.map(c=>c.tag)}:{}),
        current:()=>{try{assertCurrent();return true;}catch{return false;}},
        redraw:()=>tui.requestRender(),close:()=>complete(undefined),
        read:index=>{

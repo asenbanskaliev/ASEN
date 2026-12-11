@@ -10,7 +10,7 @@ test("Datos distingue fuentes no observadas de valores cero",()=>{
  const zero=projectNocturnoData({history:{entries:0,retention:200,enabled:false},memory:{observations:0,summaries:0},
   localUsage:{counters:{sessions:0,commands:0,agentRuns:0,blockedToolAttempts:0}}},"usage");
  assert.equal(zero.initial,2);
- assert.deepEqual(zero.groups.map(group=>group.summary),["Proyecto · 0 entradas","Proyecto · 0 recuerdos","ASEN local · contadores observados"]);
+ assert.deepEqual(zero.groups.map(group=>group.summary),["0 entradas · captura desactivada","0 recuerdos · 0 resúmenes","ASEN local · contadores observados"]);
  assert.ok(zero.groups[0].rows[0]?.lines.includes("Captura: deshabilitada"));
  assert.ok(zero.groups[2]?.rows.find(row=>row.label==="Contadores locales ASEN")?.lines.includes("Ejecuciones de agentes: 0"));
  assert.ok(zero.groups[2]?.rows[0]?.lines.includes("Tokens de entrada: no observado"));
@@ -47,7 +47,7 @@ test("Datos reutiliza el visor opaco al cambiar pestaña, seleccionar y estrecha
  };
  assert.match(render(160),/\[Memoria\]/u);
  view.handleInput("\r");
- assert.match(render(105),/No se muestran títulos ni contenido/u);
+ assert.match(render(105),/Esta portada no muestra títulos ni contenido/u);
  height=14;
  assert.match(render(42),/Recuerdos activos: no observado/u);
  view.handleInput("\t");
@@ -96,7 +96,7 @@ test("El visor sin gestor conserva las teclas estándar",()=>{
  assert.match(render(),/\[Memoria\]/u);
  view.handleInput("\t");assert.match(render(),/\[Uso\]/u);
  view.handleInput("\x1b[Z");assert.match(render(),/\[Memoria\]/u);
- view.handleInput("\r");assert.match(render(),/No se muestran títulos ni contenido/u);
+ view.handleInput("\r");assert.match(render(),/Esta portada no muestra títulos ni contenido/u);
 });
 
 test("Datos ofrece la búsqueda sólo por acción explícita y no activa un proyecto que cambió",()=>{
@@ -146,7 +146,50 @@ test("Datos ofrece buscar Historial sin presentar registros en la portada",()=>{
  const rows=view.groups[0].rows;
  assert.equal(rows[1]?.label,"Buscar entradas del proyecto");
  assert.equal(rows[1]?.action,"search-history");
- assert.deepEqual(rows[1]?.lines,[]);
+ assert.ok(rows[1]?.lines.includes("Busca sólo en el historial del proyecto activo."));
  assert.equal(view.groups[1]?.rows.some(row=>row.action==="search-memory"),false);
  assert.equal(projectNocturnoData({},"history").groups[0].rows.some(row=>row.action==="search-history"),false);
+});
+
+test("La portada muestra hechos suficientes antes de abrir o confirmar, también a 42 columnas",()=>{
+ const theme={fg:(_tone:unknown,s:string)=>s,bg:(_tone:unknown,s:string)=>s,bold:(s:string)=>s};
+ const facts:NocturnoDataFacts={
+  history:{entries:12,retention:200,enabled:false},
+  memory:{observations:3,summaries:1},
+  sessionUsage:{input:1234000,output:9200,cacheRead:0,cacheWrite:NaN,partial:true,reportedUsd:25},
+ };
+ const cases=[
+  ["history","12 entradas · captura desactivada","Entradas guardadas: 12"],
+  ["memory","3 recuerdos · 1 resumen","Resúmenes de sesión: 1"],
+  ["usage","Entrada 1,2M · Salida 9,2K · parcial","Tokens de entrada: 1234000"],
+ ] as const;
+ for(const [tab,summary,exact] of cases){
+  const page=projectNocturnoData(facts,tab,true,true),view=createNocturnoInspectionPage(page,{
+   theme,rows:()=>15,current:()=>true,redraw(){},close(){},
+  });
+  assert.equal(page.groups[page.initial??0]?.summary,summary);
+  for(const columns of [42,58,105,160]){
+   const lines=view.render(columns),text=lines.join("\n");
+   assert.equal(lines.length,15);assert.ok(lines.every(row=>visibleWidth(row)===columns));
+   assert.ok(text.includes(summary),`${tab} ${columns}`);
+   assert.match(lines.at(-1)??"",/Tab Sección.*Esc|Esc.*Tab Sección/u);
+   assert.equal(text.includes(exact),columns>=105);
+   assert.doesNotMatch(text,/25 USD|No se muestran textos ni vistas previas/u);
+  }
+ }
+});
+
+test("Cero, contadores no observados, caché y números grandes conservan su significado",()=>{
+ const session={input:0,output:NaN,cacheRead:0,cacheWrite:NaN,partial:true,reportedUsd:25};
+ const view=projectNocturnoData({sessionUsage:session},"usage");
+ assert.equal(view.groups[2]?.summary,"Entrada 0 · Salida s/d · parcial");
+ const lines=view.groups[2]?.rows[0]?.lines??[];
+ assert.ok(lines.includes("s/d: sin dato observado."));
+ assert.ok(lines.includes("Tokens de entrada: 0"));
+ assert.ok(lines.includes("Tokens de salida: no observado"));
+ assert.ok(lines.includes("Coste informado: no observado."));
+ assert.equal(projectNocturnoData({sessionUsage:{...session,input:NaN}}).groups[2]?.summary,"Sesión Pi · caché parcial");
+ const bounded=projectNocturnoData({sessionUsage:{...session,input:Number.MAX_SAFE_INTEGER,output:Number.MAX_SAFE_INTEGER}}).groups[2]?.summary;
+ assert.ok(visibleWidth(bounded??"")<42);assert.match(bounded??"",/parcial$/u);
+ assert.equal(projectNocturnoData({memory:{observations:0,summaries:NaN}}).groups[1]?.summary,"0 recuerdos · resúmenes s/d");
 });

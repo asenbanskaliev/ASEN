@@ -99,3 +99,10 @@ En una página abierta no se dibujan chat, logotipo ni editor detrás. El ratón
 
 - En la barra editorial, desde 105 columnas y sólo si sobra sitio: «11% ctx 128,5K/1,2M». El par procede de la misma lectura de Pi y no depende de la compactación. No está relacionado con facturación ni cuota.
 - Ante falta de espacio se retira primero el par, sin quitar un aviso ni el acceso al Panel. Las vistas de 58/42 no añaden contadores rutinarios; **Panel → Sesión** conserva el detalle observado. Si falta el uso, no se presenta como cero.
+
+### Cambios, Datos, Integraciones y Paleta
+
+- **Cambios:** si hay varias carpetas de Git, cada raíz tiene una marca ordinal de la lista (#1, #2). Al recortar una ruta, se preservan el nombre del archivo y, si cabe, el nombre corto de la raíz. El marcador no se usa como ruta o permiso. En estrecho, el pie indica cómo volver al índice sin salir de la página.
+- **Datos:** Historial indica cuántas entradas hay y si se guardan; Memoria muestra recuerdos y resúmenes; Uso separa entrada/salida de la sesión y marca datos parciales o ausentes. La portada no revela textos ni atribuye esos datos a la cuenta del proveedor. En pantalla amplia, la fila seleccionada usa el inspector; en estrecho basta una línea de resumen.
+- **Integraciones:** un filtro en curso queda fijo al recorrer los resultados. El pie conserva la salida y el cambio de sección. Los inventarios siguen distinguiendo presencia de conexión verificada.
+- **Paleta:** «No ejecuta» aparece antes del texto largo. Se anuncian las teclas de confirmación/cancelación del propio anfitrión cuando se conocen; elegir una sugerencia sólo explica cómo usarla.

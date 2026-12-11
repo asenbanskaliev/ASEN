@@ -92,13 +92,15 @@ export function createNocturnoInspectionPage(page:InspectionPage,opt:Options){
    activeDetail||!indices.length?drawDetail(i):drawIndex(i,width));
   const help=activeDetail?" ↑↓ Desplazar · Esc Atrás":indices.length?" ↑↓ Elegir · Intro Abrir · Esc Salir":" Esc Salir";
   const tabHelp=page.groups.length>1?" · Tab Sección":"",progress=limit&&activeDetail?" · "+(state.offset+1)+"/"+(limit+1):"";
+  const compactHelp=width<=58&&tabHelp?" Tab Sección · "+(activeDetail?"↑↓ Leer · Esc Atrás":
+   indices.length?"↑↓ · Intro Abrir · Esc":"Esc Salir"):undefined;
   if(activeDetail&&opt.nextAction&&opt.activate&&width>=14){
    const label=opt.nextLabel??"Siguiente";
    const next=truncateForTerminal(width>=42?" [Intro · "+label+"] ":" ["+label+"] ",width);
    const right=width-visibleWidth(next);
    hits.push({x:right,end:width,y:height-1,click:()=>activate(opt.nextAction!)});
    lines.push((right>0?paint(help+progress,right,"muted"):"")+paint(next,visibleWidth(next),"accent",true));
-  }else lines.push(paint(help+tabHelp+progress,width,"muted"));
+  }else lines.push(paint((compactHelp??help+tabHelp)+progress,width,"muted"));
   return renderNocturnoFullPage(lines,width,height,opt.theme);
  };
  function handleInput(data:string){

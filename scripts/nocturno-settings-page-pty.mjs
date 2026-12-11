@@ -194,7 +194,7 @@ export default function(pi){
   entries:[entry,{...entry,id:"ajeno",projectId:"proyecto-ajeno"}],tombstones:[]});
  writeFileSync(history,historyBytes,{mode:0o600});
  child.write("/asen-history\r");
- await wait(()=>frame.find("Datos · solo lectura")&&frame.find("[Historial]")&&frame.find("1 entrada"),
+ await wait(()=>frame.find("Datos · solo lectura")&&frame.find("[Historial]")&&frame.find("1 entrada · captura desactivada"),
   "Datos no mostró sólo el contador del proyecto propio");
  assert.ok(!frame.find("› Mensaje")&&!frame.find("PRIVADO-FIXTURE"));
  child.write("\r");

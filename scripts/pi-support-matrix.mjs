@@ -162,6 +162,10 @@ export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input
    "borrador-sin-enviar","raton-y-58x15","auditoria-incremental"]);
   assert.equal(receipt.persistedChanges,0);
  }
+ if(slug==="nocturno-changes-page")assert.deepEqual(receipt.events,[
+  "misma-ruta-en-worktrees-separados","clic-ancho-una-vista","bloques-y-numeros-alternables-sin-escrituras",
+  "raiz-y-archivo-largo-visibles-a-42","teclado-estrecho-devuelve-borrador-y-cursor",
+ ]);
  if(slug==="nocturno-history"){
   assert.deepEqual(receipt.dimensions,{cols:110,rows:32});
   assert.deepEqual(receipt.commands,["Datos > buscar > vista previa > recuperar"]);

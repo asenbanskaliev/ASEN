@@ -52,7 +52,7 @@ try{
  session.appendMessage({role:"user",content:sessionText,timestamp:now});
  session.appendMessage({role:"assistant",content:[{type:"text",text:responseText}],api:"openai-completions",
   provider:"openai",model:"gpt-4o",stopReason:"stop",timestamp:now+1,
-  usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});
+  usage:{input:128_500,output:9200,cacheRead:0,cacheWrite:0,totalTokens:137_700,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});
  session.appendThinkingLevelChange("off");
  const sessionFile=session.getSessionFile();
  const store=pathToFileURL(join(asen,"src/runtime/lifecycle/todo-store.ts")).href;
@@ -139,6 +139,9 @@ export default function(pi){
  assert.ok(await wait(()=>existsSync(ready)&&frame.find("› Mensaje")&&frame.find(reply),35000),
   "No inició la conversación: "+JSON.stringify({exit,bytes:screen.length,frame:frame.lines().filter(line=>line.trim())}));
  capture("02-conversacion","Conversación",["Tú",question,reply,"› Mensaje"]);
+ assert.ok(await step("22-uso-observado","Uso observado de ejemplo","/asen-usage",
+  ["Uso de esta sesión Pi","Entrada 128,5K · Salida 9,2K","Tab Sección"]),"Uso no mostró el resumen antes de abrir la ficha");
+
  child.write("/new\r");
  assert.ok(await wait(()=>frame.find("¿Qué quieres hacer?")&&frame.find("› Mensaje"),25000),"No se abrió Inicio");
  child.write(newDraft);
@@ -167,6 +170,16 @@ export default function(pi){
  await step("08-revision","Revisión","/asen-panel review",["Revisión · solo lectura"]);
  await step("09-integraciones","Integraciones","/asen-integrations",["Integraciones","Conexión: sin verificar"]);
  await step("10-integraciones-comandos","Inventario de comandos","/asen-integrations comandos",[cols===42?"Comandos":"Integraciones / Comandos"]);
+ const filterStart=frame.mark();
+ child.write("/asen-integrations comandos\r");
+ assert.ok(await wait(()=>frame.find("Comandos",filterStart)),"No abrió el inventario a filtrar");
+ for(const key of ["/","a","s","e","n"]){child.write(key);await delay(60);}
+ assert.ok(await wait(()=>frame.find("Buscar › asen",filterStart)),"No mostró el filtro de Integraciones");
+ child.write("\x1b[6~");await delay(180);
+ assert.ok(frame.find("Buscar › asen")&&frame.find("Tab")&&frame.find("Esc Atrás"),"El filtro o los controles desaparecieron al recorrer el inventario");
+ capture("23-integraciones-filtro","Integraciones con filtro fijo",["Buscar › asen","Esc Atrás"]);
+ assert.ok(await back(),"No volvió al editor desde el filtro");
+
  await step("11-integraciones-herramientas","Inventario de herramientas","/asen-integrations herramientas",[cols===42?"Herramientas":"Integraciones / Herramientas"]);
  await step("12-integraciones-perfiles","Rutas de perfiles","/asen-integrations perfiles",[cols===42?"Perfiles":"Integraciones / Perfiles"]);
  await step("13-habilidades","Habilidades","/asen-integrations skills",["Skills · Pi","Buscar"]);
@@ -176,10 +189,10 @@ export default function(pi){
  ]);
  await step("16-sesion","Sesión","/asen-panel session",[cols===42?"Sesión ASEN · solo lectur":"Sesión ASEN · solo lectura","Modelo elegido"]);
  await step("17-ajustes","Ajustes","/asen-customize",["Ajustes · Apariencia","Posición del panel"]);
- await step("18-memoria","Memoria","/asen-memory",["Datos · solo lectura","Memoria del proyecto"]);
- await step("19-historial","Historial","/asen-history",["Datos · solo lectura","Historial del proyecto"]);
- await step("20-uso","Uso","/asen-usage",["Datos · solo lectura","Uso de esta sesión Pi"]);
- await step("21-paleta","Paleta de comandos","/asen-palette",["› Search"],false);
+ await step("18-memoria","Memoria","/asen-memory",["Datos · solo lectura","Memoria del proyecto","Tab Sección"]);
+ await step("19-historial","Historial","/asen-history",["Datos · solo lectura","Historial del proyecto","Tab Sección"]);
+ await step("20-uso","Uso","/asen-usage",["Datos · solo lectura","Uso de esta sesión Pi","Tab Sección"]);
+ await step("21-paleta","Paleta de comandos","/asen-palette",["› Search","No ejecuta"],false);
  assert.equal(git("rev-parse","HEAD"),head);assert.equal(git("status","--porcelain=v1"),initialGit);
  assert.equal(readFileSync(doc,"utf8"),change);
  assert.equal(readFileSync(join(state,"profiles.json"),"utf8"),profiles);

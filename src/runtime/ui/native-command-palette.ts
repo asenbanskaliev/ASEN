@@ -7,7 +7,7 @@ import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
 export interface NativeCommandPaletteControls{
  readonly availableRows:()=>number;
  readonly theme?:Pick<Theme,"fg"|"bg"|"bold">;
- readonly keybindings?:Pick<KeybindingsManager,"matches">;
+ readonly keybindings?:Pick<KeybindingsManager,"matches">&Partial<Pick<KeybindingsManager,"getKeys">>;
  readonly requestRender:()=>void;
  /** Manual guidance only: return the original discovery label, never execute it. */
  readonly complete:(label:string|undefined)=>void;
@@ -123,10 +123,19 @@ export function createNativeCommandPalette(entries:readonly Entry[],controls:Nat
   }
   if(!items.length)body.push(paint("No commands match","muted"));
   if(indicators&&end<rows.length)body.push(paint(`↓ ${rows.length-end} more`,"muted"));
-  const host=!!controls.keybindings;
-  const hint=host?"host keys · Ctrl K/J move · manual selection":"↑/↓ move · Enter select · Esc close";
+  const host=controls.keybindings;
+  const confirm=host?host.getKeys?.("tui.select.confirm")[0]:"enter";
+  const cancel=host?host.getKeys?.("tui.select.cancel")[0]:"escape";
+  const name=(key:string)=>key==="enter"?"Intro":key==="escape"?"Esc":key;
+  const label=confirm?name(confirm)+": ver uso":"Ver uso";
+  const withCancel=label+" · No ejecuta"+(cancel?" · "+name(cancel):"");
+  const arrows=!host||(host.getKeys?.("tui.select.up").includes("up")&&host.getKeys?.("tui.select.down").includes("down"));
+  const navigation=arrows?"↑↓":"Ctrl J/K";
+  const fullHint=navigation+" · "+withCancel;
+  const hint=visibleWidth(fullHint)<=cols?fullHint:visibleWidth(withCancel)<=cols?withCancel:"Ver uso · No ejecuta";
   const more=scrolling&&!indicators?`${top>0?"↑ ":""}${end<rows.length?"↓ ":""}more · `:"";
-  const lines=[paint(controls.notice?`Commands · ${controls.notice}`:"Commands","accent",true),paint(query?`› ${query}`:"› Search","muted"),...body,...(preview?[paint("Vista previa · "+(preview.description||"/"+preview.name)+" · no ejecuta","muted")]:[]),paint(more+hint,"muted")];
+  const footer=visibleWidth(more+hint)<=cols?more+hint:hint;
+  const lines=[paint(controls.notice?`Commands · ${controls.notice}`:"Commands","accent",true),paint(query?`› ${query}`:"› Search","muted"),...body,...(preview?[paint("Vista previa · No ejecuta · "+(preview.description||"/"+preview.name),"muted")]:[]),paint(footer,"muted")];
   cache={width:cols,height,theme:controls.theme,lines,hits};
   frame={width:cols,height:lines.length,budget:height,model:items,selected,hits};
   return [...lines];

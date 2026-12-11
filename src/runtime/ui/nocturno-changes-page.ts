@@ -1,5 +1,5 @@
 import type {Theme} from "@earendil-works/pi-coding-agent";
-import {visibleWidth,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
+import {sliceByColumn,visibleWidth,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import {truncateForTerminal} from "../responsive-layout.js";
 import {parseNumberedDiff,printNumberedDiffRow} from "./nocturno-numbered-diff.js";
 import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
@@ -8,9 +8,27 @@ type Options={
  theme:Pick<Theme,"fg"|"bg"|"bold">;keys:Pick<KeybindingsManager,"matches">;
  rows:()=>number;current:()=>boolean;read:(index:number)=>readonly string[];
  redraw:()=>void;close:()=>void;total:number;
+ roots?:readonly Readonly<{id:number;label:string}>[];
 };
 const size=(n:number)=>Number.isFinite(n)?Math.max(1,Math.floor(n)):1;
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max));
+
+// La marca ordinal nunca se reconstruye desde la ruta visible. Protege
+// contra filas idénticas si dos worktrees comparten nombres o el ancho recorta.
+function fileLabel(label:string,root:Readonly<{id:number;label:string}>|undefined,columns:number):string{
+ if(!root)return truncateForTerminal(label,columns);
+ const prefix="#"+root.id+" ";
+ const available=columns-visibleWidth(prefix);
+ if(available<2)return truncateForTerminal(prefix,columns);
+ const aliasSpace=Math.min(15,Math.max(0,available-8));
+ const suffix=aliasSpace>3?" ["+truncateForTerminal(root.label,aliasSpace-3)+"]":"";
+ const budget=available-visibleWidth(suffix);
+ if(visibleWidth(label)<=budget)return prefix+label+suffix;
+ const status=/^\S+ /u.exec(label)?.[0]??"";
+ const head=visibleWidth(status)+3<budget?status:"";
+ const tail=budget-visibleWidth(head)-1;
+ return prefix+head+"…"+sliceByColumn(label,Math.max(0,visibleWidth(label)-tail),tail,true)+suffix;
+}
 
 /** Vista sin autoridad. Sólo un Intro/clic real solicita la vista previa del
  * índice ya observado; no interpreta rutas, lee en segundo plano ni muta Git. */
@@ -67,13 +85,13 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   scroll=clamp(scroll,maxScroll());
   const subtitle=opt.total>labels.length?` Archivos ${labels.length}/${opt.total} · índice parcial`:` Archivos ${labels.length}`;
   const name=labels[selected]??"";
-  const content=[header,cell(wide?subtitle:detail?" "+name:subtitle,width,"muted")];
+  const content=[header,cell(wide?subtitle:detail?" "+fileLabel(name,opt.roots?.[selected],width-1):subtitle,width,"muted")];
   const drawIndex=(i:number,columns:number)=>{
    const index=first+i,label=labels[index];
    if(label===undefined)return cell(i===0&&!labels.length?" Sin cambios observados":"",columns,"muted");
    hits.push({x:0,end:columns,y:i+2,run:()=>open(index)});
    const active=index===selected;
-   return cell((active?" › ":"   ")+label,columns,active?"accent":"text",active);
+   return cell((active?" › ":"   ")+fileLabel(label,opt.roots?.[index],columns-3),columns,active?"accent":"text",active);
   };
   const drawDiff=(i:number,columns:number)=>{
    const line=preview?.[scroll+i]??(i===0&&!preview?(labels.length?" Elige un archivo con Intro o clic.":" Sin diff"): "");
@@ -89,8 +107,10 @@ export function createNocturnoChangesPage(labels:readonly string[],opt:Options){
   }
   const position=preview&&preview.length>body?` · ${scroll+1}–${Math.min(preview.length,scroll+body)}/${preview.length}`:"";
   const shortcuts=detail&&numbered?.hunks.length?" [] Bloques · l Líneas"+(showNumbers?" ✓":"")+" ·":"";
+  const narrowHelp=width>=63?" ↑↓ Desplazar · Esc volver al índice":
+   " Esc Índice · ↑↓ Diff"+(shortcuts?" · [] Bloques · l #":"");
   content.push(cell(wide?shortcuts+" ↑↓ "+(detail?"Desplazar diff":"Elegir archivo")+" · Intro ver · Tab cambiar foco"+position:
-   detail?shortcuts+" ↑↓ Desplazar · "+(width>=63?"Esc volver al índice":"Esc")+position:" ↑↓ Elegir · Intro ver · Esc salir",width,"muted"));
+   detail?(width>=63?shortcuts:"")+narrowHelp+position:" ↑↓ Elegir · Intro ver · Esc salir",width,"muted"));
   return renderNocturnoFullPage(content,width,height,opt.theme);
  };
  const handleInput=(input:string)=>{

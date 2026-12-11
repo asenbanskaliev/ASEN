@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {visibleWidth,type TuiMouseEvent} from "@earendil-works/pi-tui";
 import {createNocturnoChangesPage} from "../src/runtime/ui/nocturno-changes-page.js";
-function fixture(labels=["M archivo-a.txt","?? archivo-b.txt"]){
+function fixture(labels=["M archivo-a.txt","?? archivo-b.txt"],roots?:readonly {id:number;label:string}[]){
  let current=true,rows=12,closed=0;
  const read:number[]=[];
  const page=createNocturnoChangesPage(labels,{
   theme:{fg:(_tone,s)=>s,bg:(_tone,s)=>s,bold:s=>s},
   keys:{matches:(data,key)=>data===({"tui.select.confirm":"\r","tui.select.cancel":"\x1b"} as Record<string,string>)[key]},
-  rows:()=>rows,current:()=>current,redraw(){},close:()=>{closed++;},total:labels.length,
+  rows:()=>rows,current:()=>current,redraw(){},close:()=>{closed++;},total:labels.length,...(roots?{roots}:{}),
   read:index=>{read.push(index);return ["Vista "+index,...Array.from({length:60},(_,i)=>"+línea "+i)];},
  });
  const mouse=(x:number,y:number,type:TuiMouseEvent["type"],wheelDelta?:number)=>page.handleMouse({
@@ -65,4 +65,19 @@ test("índice vacío y medidas extremas siguen rellenando exactamente la superfi
  }
  f.page.handleInput("\r");assert.deepEqual(f.read,[]);
  assert.match(f.page.render(120).join("\n"),/Sin cambios observados/u);
+});
+
+test("Cambios conserva una raíz identificable cuando dos worktrees comparten un archivo largo",()=>{
+ const filename="src/modulo-con-un-nombre-muy-largo/segundo-nivel/seguimiento.txt";
+ const f=fixture(["M "+filename,"M "+filename],[{id:1,label:"repo"},{id:2,label:"tarea-activa"}]);
+ for(const width of [160,105,58,42]){
+  const lines=f.page.render(width);
+  assert.ok(lines.some(line=>line.includes("#1")&&line.includes("seguimiento.txt")&&line.includes("[repo]")));
+  assert.ok(lines.some(line=>line.includes("#2")&&line.includes("seguimiento.txt")&&line.includes("[tarea-activa]")));
+  assert.ok(lines.every(line=>visibleWidth(line)===width));
+ }
+ f.page.handleInput("\x1b[B");f.page.handleInput("\r");
+ assert.deepEqual(f.read,[1]);
+ assert.match(f.page.render(42)[1]??"",/#2.*seguimiento.txt.*tarea-activa/u);
+ assert.match(f.page.render(42).at(-1)??"",/Esc Índice/u);
 });

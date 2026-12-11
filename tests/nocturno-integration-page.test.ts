@@ -113,3 +113,27 @@ test("En 42 columnas se lee todo el aviso y el título de la sección",()=>{
  assert.match(rows[0]!,/Herramientas +\[Esc/u);
  assert.match(rows[1]!,/Conexión: sin verificar/u);
 });
+
+test("Integraciones mantiene el filtro visible al desplazar y al estrechar, sin perder los atajos",()=>{
+ const {page,setRows}=fixture();
+ setRows(12);
+ page.render(160);page.handleInput("\x1b[B");page.handleInput("\r");
+ page.handleInput("/");page.handleInput("1");
+ for(const w of [160,105,58,42]){
+  page.render(w);
+  page.handleInput("\x1b[B");page.handleInput("\x1b[6~");
+  const rows=page.render(w);
+  assert.match(rows.slice(0,4).join("\n"),/Buscar › 1/u);
+  assert.match(rows.at(-1)!,/Tab .*sección · Esc Atrás/u);
+  assert.ok(rows.length<=12&&rows.every(row=>visibleWidth(row)<=w));
+  assert.doesNotMatch(rows.join("\n"),/• tool-0\b/u);
+ }
+ for(const h of [6,5,4]){
+  setRows(h);
+  const rows=page.render(42);
+  assert.ok(rows.length<=h);
+  assert.match(rows.join("\n"),/Buscar › 1/u);
+ }
+ page.handleInput("\x1b");
+ assert.doesNotMatch(page.render(42).join("\n"),/Buscar ›/u);
+});
