@@ -36,6 +36,17 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
    state==="planned"?(pending?4:missing?5:3):6;
   return {row,deps,state,missing,pending,title,priority};
  });
+ // El almacén registra prerrequisitos, no parentesco. Este índice inverso
+ // sólo enlaza filas observadas de la misma sesión y proyecto.
+ type Entry=typeof entries[number];
+ const successors=new Map<string,{count:number;sample:Entry[]}>();
+ for(const entry of entries)for(const id of entry.deps){
+  if(id===entry.row.taskId||!owned.has(id))continue;
+  const observed=successors.get(id)??{count:0,sample:[]};
+  observed.count++;
+  if(observed.sample.length<8)observed.sample.push(entry);
+  successors.set(id,observed);
+ }
  const next=entries.find(entry=>entry.priority===3);
  const renderRow=(entry:typeof entries[number]):InspectionRow=>{
   const {row,deps,state,missing,pending,title}=entry;
@@ -46,15 +57,20 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
   const status=taskNames[state],surfaces=row.plan?.writeSurfaces??[];
   const label=state!=="planned"?status:pending?"En espera":missing?"Por verificar":entry===next?"Siguiente":status;
   const dependencySummary=state!=="planned"?"":(pending?" · dependencias pendientes":"")+(missing?" · estado parcial":"");
-  const blockedReason=state==="blocked"?row.current.reason:undefined;
+  const reason=state==="blocked"||state==="cancelled"?text(row.current.reason??"",360):"";
+  const dependents=successors.get(row.taskId);
   const lines=[
    title,status+dependencySummary,
    ...(entry===next?["Sugerencia según el orden del plan; no concede permiso."]:[]),
    "",
-   ...(blockedReason?["Motivo registrado: "+text(blockedReason,360),""]:[]),
-   deps.length?"Dependencias registradas · "+deps.length:"No hay dependencias registradas",
-   ...depRows,...(deps.length>depRows.length?["  · "+(deps.length-depRows.length)+" adicionales omitidas"]:[]),
-   "",
+   ...(reason?["Motivo registrado: "+reason,""]:state==="blocked"?["Motivo no registrado.",""]:[]),
+   ...(depRows.length?["Dependencias registradas · "+deps.length,...depRows,
+    ...(deps.length>depRows.length?["  · "+(deps.length-depRows.length)+" adicionales omitidas"]:[]),""]:[]),
+   ...(dependents?["Dependen de esta tarea · "+dependents.count,
+    ...dependents.sample.map(other=>"  · "+other.title+" · "+taskNames[other.state]),
+    ...(dependents.count>dependents.sample.length?["  · "+(dependents.count-dependents.sample.length)+" adicionales omitidas"]:[]),""]:[]),
+   ...(!depRows.length&&!dependents?["No hay dependencias registradas",""]:[]),
+   "Detalles técnicos",
    "Todo: "+text(row.taskId,120),
    ...(row.plan?["Rol planificado: "+roleText(row.plan.role)]:[]),
    ...(surfaces.length?["Ámbito declarado del plan (no autorización):",...surfaces.slice(0,8).map(s=>"  · "+text(s)),
@@ -66,13 +82,16 @@ export function projectNocturnoPlan(snapshot:AsenPanelSnapshot,scope:Scope):Insp
  const open=entries.filter(entry=>!isClosed(entry.state)).sort((a,b)=>a.priority-b.priority);
  const closed=entries.filter(entry=>isClosed(entry.state));
  const rows=open.slice(0,limit).map(renderRow),closedRows=closed.slice(0,limit).map(renderRow);
- const blocked=entries.filter(entry=>entry.state==="blocked").length,running=entries.filter(entry=>entry.state==="running").length;
- const counts=[countLabel(blocked,"bloqueada"),countLabel(running,"activa"),
-  countLabel(open.length-blocked-running,"pendiente")].join(" · ")+listed(rows.length,open.length);
- const summary=known?(next?"Siguiente: "+next.title+" · ":"")+counts:"Tareas locales: observación no disponible";
+ const countState=(state:Entry["state"])=>entries.filter(entry=>entry.state===state).length;
+ const counts=([
+  [countState("blocked"),"bloqueada","bloqueadas"],[countState("running"),"activa","activas"],
+  [countState("succeeded"),"por revisar","por revisar"],[countState("planned"),"planificada","planificadas"],
+ ] as const).filter(([n])=>n>0).map(([n,singular,plural])=>countLabel(n,singular,plural)).join(" · ")||"0 abiertas";
+ const summary=known?counts+listed(rows.length,open.length)+(next?" · Siguiente: "+next.title:""):"Tareas locales: observación no disponible";
+ const closedCounts=countLabel(countState("done"),"terminada")+" · "+countLabel(countState("cancelled"),"cancelada");
  return {title:"Plan",groups:[
   {name:"Tareas locales",summary,rows,empty:known?"No hay tareas abiertas en esta sesión.":"No se pudo observar la fuente de tareas."},
-  {name:"Cerradas",summary:known?countLabel(closed.length,"tarea cerrada","tareas cerradas")+listed(closedRows.length,closed.length):
+  {name:"Cerradas",summary:known?closedCounts+listed(closedRows.length,closed.length):
    "Tareas cerradas: observación no disponible",rows:closedRows,empty:known?"No hay tareas cerradas en esta sesión.":"No se pudo observar la fuente de tareas."},
  ]};
 }

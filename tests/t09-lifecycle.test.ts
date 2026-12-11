@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import {spawn} from "node:child_process";
+import {runInNewContext} from "node:vm";
 import {pathToFileURL} from "node:url";
 import os from "node:os";
 import path from "node:path";
@@ -1010,14 +1011,59 @@ test("public CLI: release keygen/manifest/sign → install → upgrade → backu
  assert.equal(await run("backup","verify","--file","relative.bak"),2);
 });
 
-test("public CLI: --browser asks for consent via loopback and a cancel changes nothing",async()=>{
- const root=await tmp("clibrowser"),homeDirectory=path.join(root,"home");await fs.mkdir(homeDirectory);
+test("CLI: la página de instalación y preparación distingue programa y datos; cancelar no cambia nada",async()=>{
+ const root=await tmp("clibrowser"),homeDirectory=path.join(root,"home"),dataHome=path.join(root,"mis datos");
+ await fs.mkdir(homeDirectory);await fs.mkdir(dataHome);await fs.writeFile(path.join(dataHome,"perfil.json"),"conservar");
  const v1=await release(root,await pkg(root,"v1","1.0.0"));
- const err:string[]=[];
- const code=await runAsen(["managed","install","--manifest",v1.manifestPath,"--signature",v1.signaturePath,"--package-root",v1.dir,"--trust-anchor",v1.anchor,"--browser","--no-open","--timeout-ms","10000"],{},
-  {homeDirectory:()=>homeDirectory,stdout:()=>undefined,stderr:text=>{err.push(text);const match=/(http:\/\/127\.0\.0\.1:\d+\/\S+) to confirm/u.exec(text);if(match){const url=match[1]!,token=new URL(url).pathname.slice(1);void request(`${url}/cancel`,"POST",{"x-asen-token":token});}}});
- assert.equal(code,1);assert.match(err.join(""),/cancelled/);
- assert.equal((await inspectManagedInstall({prefix:path.join(homeDirectory,".asen")})).status,"absent");
+ for(const [action,extra,title,label] of [
+  ["install",[],"Instalar ASEN","Confirmar instalación"],
+  ["upgrade",["--stage-only"],"Preparar la actualización de ASEN","Confirmar preparación"],
+ ] as const){
+  let publishUrl!:(url:string)=>void;const urlReady=new Promise<string>(resolve=>{publishUrl=resolve;});
+  let stderr="";
+  const result=runAsen(["--home",dataHome,"managed",action,"--manifest",v1.manifestPath,"--signature",v1.signaturePath,"--package-root",v1.dir,
+   "--trust-anchor",v1.anchor,"--browser","--no-open","--timeout-ms","10000",...extra],{},
+  {homeDirectory:()=>homeDirectory,stdout:()=>assert.fail("Cancelar no emite resultado de instalación"),stderr:message=>{
+   stderr+=message;const match=/(http:\/\/127\.0\.0\.1:\d+\/\S+) para revisar/u.exec(message);if(match)publishUrl(match[1]!);
+  }});
+  const url=await Promise.race([urlReady,result.then(()=>assert.fail("No abrió el asistente de instalación: "+stderr))]);
+  const response=await fetch(url);assert.equal(response.status,200);const html=await response.text();
+  assert.ok(html.includes('<html lang="es">'));assert.ok(html.includes("<h1>"+title+"</h1>"));assert.ok(html.includes(label));
+  assert.ok(html.includes("Programa (copia administrada)"));assert.ok(html.includes(path.join(homeDirectory,".asen","install")));
+  assert.ok(html.includes("Tus datos (se conservan)"));assert.ok(html.includes(dataHome));
+  assert.ok(html.includes("La firma de la entrega se verifica después de confirmar"));
+  assert.match(html,/id="n" autofocus>Cancelar<\/button><button type="button" id="y"/u);
+  if(action==="upgrade")assert.ok(html.includes("Se prepara la versión sin ejecutarla ni activarla."));
+  assert.equal(await request(`${url}/cancel`,"POST",{"x-asen-token":new URL(url).pathname.slice(1)}),200);
+  assert.equal(await result,1);assert.match(stderr,/Operación cancelada; no se aplicaron cambios/u);
+  assert.deepEqual(await fs.readdir(homeDirectory),[]);
+  assert.equal(await fs.readFile(path.join(dataHome,"perfil.json"),"utf8"),"conservar");
+ }
+});
+
+test("Asistente local: texto escapado y decisiones veraces en el navegador",async()=>{
+ let publishUrl!:(url:string)=>void;const urlReady=new Promise<string>(resolve=>{publishUrl=resolve;});
+ const result=requestBrowserConsent({title:"<t>",lines:["<b>"],facts:[{label:"<d>",value:"<ruta>"}],confirmLabel:"<sí>",
+  timeoutMs:10_000,onUrl:publishUrl});
+ const url=await urlReady;const response=await fetch(url);assert.equal(response.status,200);const html=await response.text();
+ assert.match(response.headers.get("content-security-policy")??"",/default-src 'none'.+frame-ancestors 'none'/u);
+ for(const escaped of ["&lt;t&gt;","&lt;b&gt;","&lt;d&gt;","&lt;ruta&gt;","&lt;sí&gt;"])assert.ok(html.includes(escaped));
+ const script=/<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(html)?.[1];assert.ok(script);
+ for(const [action,behavior] of [["confirm","ok"],["cancel","ok"],["confirm","denied"],["cancel","network"]] as const){
+  const elements=Object.fromEntries(["s","y","n"].map(id=>[id,{textContent:"",disabled:false,onclick:async()=>undefined}]));
+  const calls:string[]=[];
+  runInNewContext(script,{document:{getElementById:(id:string)=>elements[id]},fetch:async(url:string)=>{
+   calls.push(url);if(behavior==="network")throw Error("unavailable");return {ok:behavior==="ok"};
+  }});
+  const selected=action==="confirm"?"y":"n",other=selected==="y"?"n":"y";
+  await Promise.all([elements[selected]!.onclick(),elements[other]!.onclick()]);
+  assert.deepEqual(calls,["/"+new URL(url).pathname.slice(1)+"/"+action]);
+  assert.ok(elements.y!.disabled&&elements.n!.disabled);
+  assert.match(elements.s!.textContent,behavior!=="ok"?/no pudo comprobar/u:action==="confirm"?/Consulta el resultado en la terminal/u:/Cancelación recibida/u);
+  assert.doesNotMatch(elements.s!.textContent,/instalación completada/u);
+ }
+ assert.equal(await request(`${url}/cancel`,"POST",{"x-asen-token":new URL(url).pathname.slice(1)}),200);
+ assert.equal(await result,"cancelled");
 });
 
 test("upgrade prepares signed version without execution or activation, rejects wrong signer",async()=>{

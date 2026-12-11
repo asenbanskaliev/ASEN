@@ -80,7 +80,12 @@ export function renderNocturnoWelcome(session:NocturnoWelcomeSession,layout:Noct
  // En el arranque ambiguo no entra aquí. Si es nuevo y está comprobado,
  // mostrar la firma sin simular una bienvenida de /new.
  const paint=layout.paintMark??((line:string)=>line);
- if(session.reason==="startup")return renderNocturnoMark(columns,limit).map(paint);
+ const firstMessage=layout.availableCommands?.includes("asen-help")?"Primer mensaje · /asen-help inicio":undefined;
+ if(session.reason==="startup"){
+  const showGuide=!!firstMessage&&visibleWidth(firstMessage)<=columns&&limit>=3;
+  const mark=renderNocturnoMark(columns,showGuide?limit-1:limit).map(paint);
+  return showGuide?[...mark,firstMessage]:mark;
+ }
  const rows: string[]=[];
  const commands=shortcuts.filter(name=>layout.availableCommands?.includes(name)).map(name=>"/"+name);
  const commandRows:string[]=[];
@@ -90,7 +95,7 @@ export function renderNocturnoWelcome(session:NocturnoWelcomeSession,layout:Noct
   else if(visibleWidth(command)<=columns)commandRows.push(command);
  }
  // Conservar los accesos antes que ejemplos repetibles; ninguna fila desplaza el editor.
- const accessRows=commandRows.slice(0,limit-1);
+ const accessRows=[...(firstMessage&&visibleWidth(firstMessage)<=columns?[firstMessage]:[]),...commandRows].slice(0,limit-1);
  const available=limit-1-accessRows.length;
  if(columns>=48&&available>=2){
   rows.push(...renderNocturnoMark(columns,Math.min(3,available-1)).map(paint));

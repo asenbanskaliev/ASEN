@@ -112,6 +112,7 @@ import {installNocturnoAssistantTables} from "../src/runtime/ui/nocturno-assista
 import {installNocturnoComposer} from "../src/runtime/ui/nocturno-composer.js";
 import {ASEN_NOCTURNO,applyAsenNocturnoDefault,prepareAsenNocturnoRebindRepair} from "../src/runtime/ui/nocturno-theme.js";
 import {NOCTURNO_WELCOME_WIDGET,canShowNocturnoWelcome,renderNocturnoWelcome} from "../src/runtime/ui/nocturno-welcome.js";
+import {createNocturnoFirstMessagePage,firstMessageDraft,firstMessageModelState} from "../src/runtime/ui/nocturno-first-message.js";
 import {renderAsenFocusHeader,t11ChromeParts} from "../src/runtime/ui/focus-chrome.js";
 import {renderNocturnoStatus} from "../src/runtime/ui/nocturno-status.js";
 import {projectNocturnoFooterAttention,renderNocturnoFooterSignals,renderNocturnoSessionDetail,type NocturnoSessionFacts} from "../src/runtime/ui/nocturno-session-panel.js";
@@ -996,6 +997,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    ctx.ui.setWidget("asen:t11-chrome",lines?.length?lines:undefined,{placement:"belowEditor"});
   };
   let welcomeGeneration=0;
+  let firstMessageSession:(()=>boolean)|undefined;
   let inspectorDefaultSurface=false;
   let composerDiscovery:Readonly<{generation:number;ui:CommandContext["ui"];reason:unknown}>|undefined;
   const clearNocturnoWelcome=(ctx:CommandContext|undefined)=>{
@@ -1016,6 +1018,13 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
     const session={mode:ctx.mode,hasUI:ctx.hasUI,isChild:!!process.env.ASEN_PI_AUTHORITY,
      reason:event?.reason,sessionId,freshStartup,readEntries:()=>manager?.getEntries?.()};
     if(!canShowNocturnoWelcome(session))return;
+    // El widget es efímero; el acceso manual sigue disponible mientras Pi
+    // conserve esta conversación verificada, todavía sin mensajes.
+    firstMessageSession=()=>{
+     try{return !!sessionId&&!hostStatusClosed&&ctx.sessionManager===manager&&ctx.cwd===cwd&&
+      manager?.getSessionId?.()===sessionId&&!ctx.signal?.aborted&&canShowNocturnoWelcome(session);}
+     catch{return false;}
+    };
     const availableCommands=(pi.getCommands?.()??[]).flatMap(command=>typeof command.name==="string"?[command.name]:[]);
     const setWidget=ctx.ui.setWidget.bind(ctx.ui) as ExtensionContext["ui"]["setWidget"];
     setWidget(NOCTURNO_WELCOME_WIDGET,(tui,theme)=>({
@@ -1033,6 +1042,7 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    }catch{/* La navegación inicial no debe bloquear el anfitrión. */}
   };
   const startSession=async(ctx:CommandContext,event?:{reason?:unknown})=>{
+   firstMessageSession=undefined;
    clearNocturnoWelcome(ctx);
    t11Observer?.stop();t11Observer=undefined;
    t11ChildExpiry?.stop();t11ChildExpiry=undefined;
@@ -1918,7 +1928,34 @@ export function createAsenExtension(dependencies:AsenExtensionDependencies={}):(
    if(requested==="en"||requested==="es"){if(requested!==current)await writeAsenLanguage(homePath,requested as any);return {language:requested};}
    return {error:"Use `/asen-language show`, `/asen-language en` or `/asen-language es`"};
   }});
-  registerData("asen-help",{description:"Show the live registered command guide or exact command help",handler:(args?:string)=>{const discoveryQuery=String(args??"").trim().replace(/^\//u,"");return formatCommandGuide(inspectRegisteredCommands(pi.getCommands?.bind(pi),discoveryQuery),args,terminalColumns());}});
+  const openFirstMessage=async(ctx:CommandContext|undefined)=>{
+   if(ctx?.mode!=="tui"||ctx.hasUI!==true||typeof ctx.ui?.custom!=="function")
+    return ["La pantalla Primer mensaje está disponible en una sesión nueva de Pi con interfaz."];
+   const session=firstMessageSession,guard=panelScope(ctx);
+   const current=()=>{
+    try{guard();return ctx.signal?.aborted!==true&&!!session&&firstMessageSession===session&&session();}
+    catch{return false;}
+   };
+   if(!current())return ["Primer mensaje sólo se ofrece en una conversación nueva, todavía sin mensajes."];
+   const ui=ctx.ui;
+   if(typeof ui.getEditorText!=="function"||typeof ui.setEditorText!=="function")
+    return ["Pi no permite preparar el borrador en esta sesión."];
+   const custom=ui.custom as ExtensionContext["ui"]["custom"];
+   const choice=await custom.call(ui,(tui,theme,keys,complete)=>createNocturnoFirstMessagePage({
+    theme,keys,current,rows:()=>tui.terminal.rows,requestRender:()=>tui.requestRender(),complete,
+    modelState:()=>firstMessageModelState(ctx.model),
+   }),{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY});
+   if(!current()||!choice||choice==="back")return noTranscript;
+   const candidate=firstMessageDraft(choice,ui.getEditorText());
+   if(candidate&&current()&&ui.getEditorText()==="")ui.setEditorText(candidate);
+   else if(current())ui.notify("Se conservó tu borrador. No se envió nada.","info");
+   return noTranscript;
+  };
+  registerData("asen-help",{description:"Show the live registered command guide or exact command help",handler:(args?:string,ctx?:CommandContext)=>{
+   if(args?.trim()==="inicio")return openFirstMessage(ctx);
+   const discoveryQuery=String(args??"").trim().replace(/^\//u,"");
+   return formatCommandGuide(inspectRegisteredCommands(pi.getCommands?.bind(pi),discoveryQuery),args,terminalColumns());
+  }});
   pi.registerCommand?.("asen-banner",{description:"Report startup banner support without creating a separate datastore",handler:async(_args:any,ctx:any)=>{const message="ASEN startup banner: no separate persisted preference is shipped; startup presentation is owned by the Pi host and can be inspected through `asen-status`."; ctx?.ui?.notify?.(message,"info"); return [message];}});
   pi.registerCommand?.("asen-research-probe",{description:"Opt-in ASEN outbound probe, disabled by default until an explicit URL is supplied",handler:async(args:string,ctx:any)=>{
     const parsed=String(args||"").trim();

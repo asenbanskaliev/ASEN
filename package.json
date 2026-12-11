@@ -2,6 +2,11 @@
   "name": "asen",
   "version": "0.1.0",
   "description": "Pi-native deterministic engineering harness",
+  "keywords": ["pi-package", "pi", "asen", "agent-harness"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/asenbanskaliev/ASEN.git"
+  },
   "license": "MIT",
   "type": "module",
   "files": [

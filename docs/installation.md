@@ -1,5 +1,23 @@
 # Instalar, actualizar o desinstalar ASEN
 
+## Ya tengo Pi 1.8: añadir ASEN como paquete
+
+Esta es la vía directa para usar ASEN dentro de Pi. No necesita el comando `asen managed install` ni una entrega del instalador firmado. Usa sólo una copia de ASEN que hayas revisado y en la que confíes: Pi carga su extensión al arrancar. Por ahora es un candidato, no una versión estable publicada.
+
+Si puedes acceder al repositorio, Pi admite instalar por Git directamente. Sustituye `SHA_VERIFICADO` por el hash completo del candidato del [PR #201](https://github.com/asenbanskaliev/ASEN/pull/201) que quieras probar:
+
+```powershell
+pi install git:github.com/asenbanskaliev/ASEN@SHA_VERIFICADO
+```
+
+Así Pi se ocupa del clonado. Reinicia Pi y escribe `/asen-help`. `pi list` confirma el registro; `pi remove` con el mismo origen lo retira. Si necesitas trabajar con una copia local:
+
+1. Abre en PowerShell la carpeta del candidato clonado. Si todavía no preparaste esa copia, ejecuta `npm ci` y `npm run build` dentro de ella.
+2. Ejecuta `pi install "$($PWD.Path)"`. Pi registra la carpeta, no la copia. No la muevas después de instalar. En Bash, el equivalente es `pi install "$PWD"`.
+3. Abre `pi` y escribe `/asen-help` para comprobar que cargó. `pi list` confirma que está registrado, no que la extensión llegó a arrancar.
+
+Para retirarlo, desde la misma carpeta ejecuta `pi remove "$($PWD.Path)"` y reinicia Pi. Esto sólo quita el registro del paquete; no elimina esa copia ni los datos de ASEN. El instalador administrado que se describe debajo es una vía separada.
+
 ## Primeros pasos
 
 ASEN sigue siendo un candidato en desarrollo. Esto describe el **instalador administrado**; no es una publicación estable ni instala un escritorio distinto de Pi.

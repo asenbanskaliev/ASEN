@@ -167,11 +167,24 @@ export async function runLifecycleCommand(io:LifecycleCliIo):Promise<number|unde
   if(yes===browser)return usage();
   if(browser){
    const timeout=flags.get("--timeout-ms");
-   const outcome=await requestBrowserConsent({title:`ASEN ${action}`,
-    lines:[`Operation: managed ${action}${flags.has("--stage-only")?" (preparar sin ejecutar ni activar)":""}`,`Software prefix: ${prefix}`,`Data home (preserved): ${dataHome.dir}`,`Trust anchor: ${trustedKeyPath}`,"Only a manifest signed by that trust anchor will be installed."],
+   const stageOnly=action==="upgrade"&&flags.has("--stage-only");
+   const outcome=await requestBrowserConsent({
+    title:action==="install"?"Instalar ASEN":stageOnly?"Preparar la actualización de ASEN":"Actualizar ASEN",
+    confirmLabel:action==="install"?"Confirmar instalación":stageOnly?"Confirmar preparación":"Confirmar actualización",
+    facts:[
+     {label:"Programa (copia administrada)",value:path.join(prefix,"install")},
+     {label:"Tus datos (se conservan)",value:dataHome.dir},
+     {label:source.kind==="local"?"Carpeta de la entrega":"Origen de la entrega",value:source.kind==="local"?source.packageRoot:"Entrega HTTPS indicada en la terminal"},
+     {label:"Clave pública para verificar la firma",value:trustedKeyPath},
+    ],
+    lines:[
+     "La firma de la entrega se verifica después de confirmar. Usa una clave pública que hayas comprobado por separado.",
+     stageOnly?"Se prepara la versión sin ejecutarla ni activarla.":"La terminal mostrará el resultado. Confirmar no significa que la operación haya terminado.",
+     "Cancelar no instala ni modifica el programa o tus datos.",
+    ],
     ...(typeof timeout==="string"&&/^\d{1,7}$/u.test(timeout)?{timeoutMs:Number(timeout)}:{}),
-    onUrl:url2=>{io.stderr(`Open ${url2} to confirm.\n`);if(flags.get("--no-open")!==true)(io.openBrowser??openInBrowser)(url2);}});
-   if(outcome!=="confirmed"){io.stderr(`Browser consent ${outcome}; nothing was changed.\n`);return 1;}
+    onUrl:url2=>{io.stderr(`Abre ${url2} para revisar y decidir.\n`);if(flags.get("--no-open")!==true)(io.openBrowser??openInBrowser)(url2);}});
+   if(outcome!=="confirmed"){io.stderr(outcome==="cancelled"?"Operación cancelada; no se aplicaron cambios.\n":"Se agotó el tiempo para decidir; no se aplicaron cambios.\n");return 1;}
   }
   const launcherConfig:AsenLauncherConfig=dataHome.mode==="path"?{mode:"path",dir:path.resolve(dataHome.dir)}:{mode:dataHome.mode};
   const protectedPaths=[path.resolve(dataHome.dir),path.join(prefix,"agent"),path.join(home,".pi","agent")];

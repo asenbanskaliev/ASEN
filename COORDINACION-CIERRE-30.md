@@ -25,3 +25,19 @@ NVIDIA sólo mediante GitHub Secrets y sin gasto adicional acreditado. R18/R22/R
 - R3: `src/review/fix-run-consent.ts` verifica una firma de planificación o de Writer contra el ámbito que conoce el anfitrión. Es un contrato aislado; no concede autoridad. Falta diario persistente, integración con el despacho canónico y ejecución real bajo el nuevo contrato.
 - [R4 híbrido](docs/ensayo-r4-nvidia-preparacion.md): requisitos de pasarela y verificación de coste. No ejecutado.
 - [Preparación offline R5/R6](docs/ensayos-r5-r6.md): plan y límites verificables sin enviar datos ni abrir credenciales. No constituye aceptación E4/F.
+
+## Tanda de uso diario y evidencia · 11/12/2026
+
+Integración en el PR #201, con base `d54e785ad631296eef7bab0b3337979f1eae222a`. No se usa ni modifica `main`.
+
+| Línea | Resultado local de la tanda | Límite |
+|---|---|---|
+| Inicio | `/asen-help inicio` abre una página opaca en Grafito para una sesión nueva; prepara texto en el editor vacío sin enviarlo ni cambiar ajustes. | Un modelo seleccionado no acredita conexión. |
+| Cuestionario | La selección múltiple en Pi 1.8/Grafito exige confirmar; Esc y timeout descartan las marcas. El recorrido RPC no cambia. | Elección única y respuesta libre mantienen su vista nativa. |
+| Tareas | Motivos y dependientes observados, estados de revisión y cierres separados. | Dependencias no son subtareas; el almacén no acredita padre/hijo. |
+| Instalación | Guía para añadir ASEN como paquete de Pi; vista local de consentimiento en español, programa y datos diferenciados, Cancelar con foco. | Aceptar no acredita la instalación. No se publica en npm. |
+| R5/E4 | El comparador bloquea todas las repeticiones de un escenario si difieren fixture, oráculo o ambiente efectivo, aunque cada par coincida por separado. | Sólo clasifica recibos declarados, no autentica ni crea evidencias. |
+
+Corte técnico local: 161 pruebas focales, tipado, pin de autoridad, ciclos y recorridos de Primer mensaje/Cuestionario en Pi 1.8 real en Linux, a 42 y 58 columnas y sin proveedores. Revisión automatizada separada de riesgos de instalación, inicio, Tareas, cuestionario y comparador. No equivale a auditoría humana ni cierra F.
+
+La simulación E3 sobre el árbol base observó dos fallos y dos aprobaciones después de una corrección simulada, sin un Writer de modelo. El [E3 histórico](https://github.com/asenbanskaliev/ASEN/actions/runs/45491178357/job/138789597796) sí probó dos modelos y una escritura en un caso controlado e informó coste no verificado; no se atribuye al candidato ni convierte una autorización de fixture en autorización real. Quedan el linaje por hallazgo en la ruta Todo, la pasarela R4 real y la admisión de la cuenta gratuita exacta, y los ensayos R5/R6 (60 ejecuciones comparativas como máximo y 12 celdas con modelo) y E4/F. Precios, máximos de solicitudes y tokens no acreditados quedan como desconocidos. `globalFull:false`.

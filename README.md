@@ -6,6 +6,8 @@ ASEN is a Pi-native engineering harness focused on deterministic workflows, dele
 
 ## Instalar, actualizar o retirar ASEN
 
+¿Ya tienes Pi 1.8? Usa la [instalación directa como paquete de Pi](docs/installation.md#ya-tengo-pi-18-añadir-asen-como-paquete).
+
 Empieza por la [guía de instalación y desinstalación](docs/installation.md#primeros-pasos). Puedes ver el plan en español sin instalar nada con `asen setup --dry-run --text`. Para retirar sólo la copia administrada, empieza por `asen managed uninstall --dry-run`; no borra datos ni otras instalaciones.
 
 ## Setup preview

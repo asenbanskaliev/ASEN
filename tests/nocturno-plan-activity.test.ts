@@ -169,3 +169,34 @@ test("Trabajos muestra la última línea con un gesto a 42×9, sin perder proced
  assert.match(frame.join("\n"),/Línea retenida 10/u);
  assert.ok(row.lines.indexOf("  Línea retenida 10")<row.lines.indexOf("  Línea retenida 9"));
 });
+
+test("Plan conserva el motivo y separa revisión, cierre y dependientes observados",()=>{
+ const blocked=row("r","Preparar índice","blocked");
+ const tasks=[
+  {...blocked,current:{...blocked.current,reason:"\u001b[33mFalta definir la zona horaria.\u001b[0m"}},
+  row("linked","Combinar lecturas","planned",["r"]),
+  row("review","Prueba ejecutada","succeeded"),
+  row("done","Referencia contrastada","done"),
+  row("cancel","Consulta duplicada","cancelled"),
+  {...row("alien","DEPENDIENTE AJENA","planned",["r"]),current:{...scope,taskId:"alien",state:"planned" as const,at,revision:1,sessionId:"ajena"}},
+ ];
+ const [open,closed]=projectNocturnoPlan({...snapshot,todos:tasks},scope).groups;
+ assert.match(open.summary,/1 por revisar/u);
+ assert.match(open.summary,/1 planificada/u);
+ assert.match(closed!.summary,/1 terminada · 1 cancelada/u);
+ assert.match(open.rows[0]!.lines.slice(0,4).join("\n"),/Motivo registrado: Falta definir la zona horaria/u);
+ assert.match(open.rows[0]!.lines.join("\n"),/Dependen de esta tarea · 1\n  · Combinar lecturas · Planificada/u);
+ assert.doesNotMatch(JSON.stringify(open),/DEPENDIENTE AJENA|Subtarea|\\u001b/u);
+ assert.match(open.rows[1]!.label,/Pendiente de revisión/u);
+ assert.deepEqual(closed!.rows.map(x=>x.label),["Terminada · Referencia contrastada","Cancelada · Consulta duplicada"]);
+ for(const width of [42,58]){
+  const page=createNocturnoInspectionPage({title:"Plan",groups:[open,closed!]},{...options,rows:()=>12});
+  page.render(width);page.handleInput("\r");
+  const frame=page.render(width);
+  assert.ok(frame.every(line=>visibleWidth(line)===width));
+  const content=frame.join("\n");
+  assert.match(content,/Motivo registrado: Falta definir la zona\s+horaria/u);
+  assert.match(content,/Dependen de esta tarea/u);
+  assert.doesNotMatch(content,/Todo:/u,"el identificador técnico queda debajo del primer vistazo");
+ }
+});
