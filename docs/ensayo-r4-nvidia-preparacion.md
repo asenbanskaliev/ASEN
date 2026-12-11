@@ -67,3 +67,9 @@ El diario no conserva el identificador de herramienta: el cruce del anfitrión n
 El servidor local usa el mismo contrato de propuesta y cierre, con ruta y bytes fijos. El anfitrión reserva la continuación sólo con su propio comprobante estructurado (ID cotejado con los dos eventos RPC, contadores, única ruta y SHA-256 medido). El cuerpo de Pi no se copia al intercambio ni acredita la escritura. Un comprobante con otro ID, otra ruta o bytes distintos no reserva la segunda fase. El recibo de CI fija además el SHA-256 de los bytes del caso, no sólo que dos huellas declaradas coincidan, y distingue este contrato simulado de una consulta real.
 
 El puente utiliza dos respuestas ficticias, no transporte externo. Sigue sin validar la respuesta de NVIDIA alojada, sin reserva entre ejecuciones distintas de GitHub y sin ancla de autorización para acceso al secreto. No se habilita `--live-nvidia`.
+
+### Alternativa al entorno protegido: permiso firmado por ejecución
+
+La comprobación del permiso acepta únicamente una firma Ed25519 de una clave pública fijada por el anfitrión fuera del candidato. El cuerpo canónico identifica la PR, el árbol, el SHA del candidato y del lanzador, el ID de GitHub Actions y su primer intento, un nonce y una ventana máxima de diez minutos. También fija la huella del caso, el destino, el modelo, un máximo de dos solicitudes y 128 tokens de salida por solicitud, y gasto adicional cero. Los tests del carril sin proveedor generan sus propias claves efímeras; no representan una firma del titular.
+
+La validación de la firma no verifica facturación, no reserva consumo y no abre el secreto. Faltan una clave pública independiente comprobada, el enlace entre run real y verificador confiable, y una reserva que no pueda repetirse entre runners. No hay un documento real que firmar en este estado.
