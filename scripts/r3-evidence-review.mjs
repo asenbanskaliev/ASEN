@@ -5,8 +5,8 @@
  * Signs an owner-declared evidence authorization for one workspace candidate
  * and runs `/asen-review workspace judgment-day` through Pi's JSON mode with no
  * interactive UI. The command writes the final report next to the signed
- * document as `<authorization>.report.json`; this harness prints that report
- * and the Pi exit code, and fails unless the report declares
+ * document as `<authorization>.report.json`; this harness prints only a
+ * bounded summary and the Pi exit code, and fails unless the report declares
  * `authorization.mode === "evidence-declared"`.
  *
  * Usage (the loader re-executes itself under tsx for the repository TS modules):
@@ -122,20 +122,32 @@ const run=(()=>{
  return spawnSync(process.execPath,[cli,...piArgs],spawnOptions);
 })();
 const exitCode=run.status??1;
-if(run.error)console.error(`Pi launch failed: ${run.error.message}`);
+// Pi and JSON parser errors can quote report fields or raw provider output.
+// Keep the signed report in its sidecar; print only fixed diagnostics here.
+if(run.error)console.error("Pi launch failed.");
 if(!existsSync(reportFile)){
  console.error(`No evidence report was produced (Pi exit ${exitCode}).`);
- if(run.stderr)console.error(run.stderr.trim());
- if(run.stdout)console.error(run.stdout.trim());
  process.exit(exitCode||1);
 }
-let report;
-try{report=JSON.parse(readFileSync(reportFile,"utf8"));}
-catch(error){console.error(`Evidence report is not valid JSON: ${error instanceof Error?error.message:String(error)}`);process.exit(1);}
-console.log(JSON.stringify(report,null,2));
-console.log(`exitCode: ${exitCode}`);
 console.error(`authorizationFile: ${authorizationFile}`);
 if(exitCode!==0)fail(`Pi exited ${exitCode}`);
+let report;
+try{report=JSON.parse(readFileSync(reportFile,"utf8"));}
+catch{fail("Evidence report is not valid JSON.");}
 if(report?.authorization?.mode!=="evidence-declared")fail('Report does not declare authorization.mode === "evidence-declared"');
 
-
+// Never spread the sidecar (including nested fields) into console output.
+const knownStatuses=new Set(["analysis-complete","findings-require-review","disagreement-requires-review"]);
+const summary={
+ status:knownStatuses.has(report.status)?report.status:"unknown",
+ candidate:{revision:candidateRevision},
+ judges:["jd-judge-a","jd-judge-b"].map(judge=>{
+  const rows=Array.isArray(report.judges)?report.judges.filter(row=>row?.judge===judge):[];
+  const verdict=rows.length===1?rows[0].verdict:undefined;
+  return {judge,verdict:verdict==="pass"||verdict==="fail"?verdict:"unknown"};
+ }),
+ authorization:{mode:"evidence-declared"},
+ acceptance:"not-accepted",
+};
+console.log(JSON.stringify(summary,null,2));
+console.log(`exitCode: ${exitCode}`);

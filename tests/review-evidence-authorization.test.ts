@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test,{type TestContext} from "node:test";
-import {execFileSync,spawn} from "node:child_process";
+import {execFileSync,spawn,spawnSync} from "node:child_process";
 import {createHmac,randomUUID} from "node:crypto";
-import {existsSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {loadReceiptSigningKey} from "../src/evidence/review-receipt.js";
 import {loadEvidenceAuthorization,assertEvidenceAuthorization,consumeEvidenceAuthorization} from "../src/review/evidence-authorization.js";
@@ -198,7 +198,7 @@ test("a corrupt journal blocks instead of being treated as an empty store",async
 const author={provider:"author-provider",id:"writer"},reviewerA={provider:"review-provider",id:"reviewer-one"},reviewerB={provider:"review-provider",id:"reviewer-two"};
 const judgeLabels=["review-provider/reviewer-one","review-provider/reviewer-two"];
 function git(root:string,...args:string[]):string{return execFileSync("git",["-C",root,...args],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();}
-function judgmentDayHarness(t:TestContext,options:{extraModified?:string;trackedExtra?:string;tui?:boolean}={}){
+function judgmentDayHarness(t:TestContext,options:{extraModified?:string;trackedExtra?:string;tui?:boolean;red?:boolean;onResolveRoute?:()=>void}={}){
  const root=realpathSync(mkdtempSync(join(tmpdir(),"asen-evidence-command-")));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  const commit=(message:string)=>{git(root,"add","-A");git(root,"-c","user.name=ASEN test","-c","user.email=asen@example.invalid","commit","-q","-m",message);};
@@ -207,13 +207,16 @@ function judgmentDayHarness(t:TestContext,options:{extraModified?:string;tracked
  writeFileSync(join(root,"target.txt"),"candidate\n");if(options.extraModified)writeFileSync(join(root,options.extraModified),"candidate other\n");
  const commands=new Map<string,Command>(),consent:Array<{title:string;message:string}>=[],modelCalls:string[]=[],journalAtCall:number[]=[],messages:string[]=[];
  const control={async observe(){return Object.freeze({operation:"assess",status:"unavailable",reason:"unconfigured",reviewAuthority:false,deliveryAuthority:false});}};
- registerOrdinaryReviewCommand((name,command)=>commands.set(name,command),control as never);
+ registerOrdinaryReviewCommand((name,command)=>commands.set(name,command),control as never,
+  options.onResolveRoute?async()=>{options.onResolveRoute?.();return undefined;}:undefined);
  const registry={getAvailable:()=>[author,reviewerA,reviewerB],hasConfiguredAuth:(model:PiReviewerModel)=>model.provider!=="author-provider",
   streamSimple:(model:PiReviewerModel)=>{
    modelCalls.push(model.provider+"/"+model.id);
    const storage=process.env.ASEN_STORAGE_DIR,journalFile=storage?join(storage,JOURNAL):undefined;
    journalAtCall.push(journalFile&&existsSync(journalFile)?(JSON.parse(readFileSync(journalFile,"utf8")) as {records:unknown[]}).records.length:0);
-   const answer={verdict:"pass",summary:"Reviewed the exact diff",findings:[]};
+   const answer=options.red?{verdict:"fail",summary:"Defecto confirmado",
+    findings:[{id:"F1",severity:"high",path:"target.txt",description:"Un requisito sin cumplir"}]}:
+    {verdict:"pass",summary:"Reviewed the exact diff",findings:[]};
    return (async function*(){yield {type:"done" as const,reason:"stop" as const,message:{content:[{type:"text",text:JSON.stringify(answer)}],role:"assistant",provider:model.provider}};})();
   }} as unknown as PiReviewRegistry;
  const base={cwd:root,modelRegistry:registry,model:author,sessionManager:{getSessionId:()=>"session-evidence"}};
@@ -260,6 +263,7 @@ test("judgment-day runs end-to-end with no UI dialog from signed evidence alone 
   const report=JSON.parse(readFileSync(file+".report.json","utf8"));
   assert.deepEqual(report.authorization,{authorizationId:"authorization-1",mode:"evidence-declared"});
   assert.equal(report.candidate.revision,revision);
+  assert.equal(Object.hasOwn(report,"redFindingFingerprints"),false,"un resultado limpio no inventa hallazgos");
  });
 });
 
@@ -306,5 +310,92 @@ test("without the variable the interactive flow is unchanged and asks for consen
   assert.equal(state.consent.length,1);
   assert.equal(result.authorization,undefined);
   assert.equal(existsSync(join(storage,JOURNAL)),false);
+ });
+});
+
+test("R3 guarda huellas rojas sólo en el informe privado ya autorizado",async t=>{
+ const state=judgmentDayHarness(t,{tui:false,red:true}),storage=scratch(t);
+ const revision=candidateRevision(state.root,["target.txt"]);
+ const {file}=await issue(storage,{repositoryRoot:state.root,candidateRevision:revision,
+  judges:judgeLabels,reviewPaths:["target.txt"],untrackedPaths:[],requirements:"Review the exact signed scope"});
+ await withEnvironment({ASEN_EVIDENCE_AUTHORIZATION:file,ASEN_STORAGE_DIR:storage},async()=>{
+  const result=await state.handler("workspace judgment-day",state.context) as Record<string,unknown>;
+  assert.equal(result.status,"findings-require-review");
+  assert.equal(result.fixAgent,"not-launched");
+  assert.equal(result.acceptance,"not-accepted");
+  assert.equal(result.deliveryAuthority,false);
+  assert.deepEqual(state.modelCalls,judgeLabels);
+  assert.deepEqual(state.journalAtCall,[1,1]);
+  assert.equal(state.consent.length,0);
+  assert.equal(Object.hasOwn(result,"redFindingFingerprints"),false);
+  assert.equal(state.messages.some(message=>message.includes("redFindingFingerprints")),false);
+  const report=JSON.parse(readFileSync(file+".report.json","utf8"));
+  assert.equal(report.redFindingFingerprints.schema,"asen.r3.red-finding-fingerprints/v1");
+  assert.equal(report.redFindingFingerprints.status,"source-only");
+  assert.equal(report.redFindingFingerprints.writerAuthority,false);
+  assert.equal(report.redFindingFingerprints.findings.length,2);
+  assert.doesNotMatch(JSON.stringify(report.redFindingFingerprints),/Un requisito sin cumplir|target\.txt/u);
+ });
+});
+
+test("CLI R3 conserva el sidecar pero no exporta huellas, campos nuevos ni salida cruda de Pi",t=>{
+ const state=judgmentDayHarness(t,{tui:false}),dir=scratch(t),storage=join(dir,"receipt-storage");
+ const windows=process.platform==="win32",pi=join(dir,windows?"pi.cmd":"pi");
+ const entry=windows?join(dir,"node_modules","@earendil-works","pi-coding-agent","dist","bundle","cli.js"):pi;
+ if(windows){writeFileSync(pi,"@echo off\r\n");mkdirSync(dirname(entry),{recursive:true});}
+ const secret="SENTINELA-NO-DEBE-SALIR";
+ writeFileSync(entry,`#!/usr/bin/env node
+const fs=require("node:fs");
+const mode=process.env.ASEN_TEST_REPORT;
+const mark=${JSON.stringify(secret)};
+const file=process.env.ASEN_EVIDENCE_AUTHORIZATION+".report.json";
+console.log("redFindingFingerprints "+mark);console.error("otroCampoFuturo "+mark);
+const out={status:"findings-require-review",authorization:{mode:mode==="noauth"?"unknown":"evidence-declared",privateDetail:mark},
+ judges:[{judge:"jd-judge-a",verdict:"fail",futureValue:mark},{judge:"jd-judge-b",verdict:"pass",futureValue:mark}],
+ futureTopLevel:mark,redFindingFingerprints:{digest:mark}};
+if(mode!=="missing")fs.writeFileSync(file,mode==="invalid"?("redFindingFingerprints "+mark):JSON.stringify(out),{mode:0o600});
+if(mode==="child-error")process.exitCode=2;
+`,{mode:0o700});
+ const cli=join(process.cwd(),"scripts","r3-evidence-review.mjs");
+ for(const mode of ["success","child-error","missing","invalid","noauth"]){
+  const run=spawnSync(process.execPath,["--import","tsx",cli,"--repo",state.root,"--paths","target.txt","--pi",pi],{
+   env:{...process.env,TMPDIR:dir,TEMP:dir,TMP:dir,ASEN_STORAGE_DIR:storage,ASEN_TEST_REPORT:mode},encoding:"utf8",timeout:20_000
+  });
+  assert.ifError(run.error);
+  assert.doesNotMatch(run.stdout+run.stderr,new RegExp(secret+"|redFindingFingerprints|futureTopLevel|futureValue|privateDetail","u"),mode);
+  if(mode==="success"){
+   assert.equal(run.status,0,run.stderr);
+   const reportPath=/^authorizationFile: (.+)$/mu.exec(run.stderr)?.[1]?.trim();assert.ok(reportPath);
+   assert.equal(JSON.parse(readFileSync(reportPath+".report.json","utf8")).redFindingFingerprints.digest,secret);
+   const summary=JSON.parse(run.stdout.replace(/\nexitCode: 0\s*$/u,""));
+   assert.equal(summary.status,"findings-require-review");
+   assert.deepEqual(summary.judges,[{judge:"jd-judge-a",verdict:"fail"},{judge:"jd-judge-b",verdict:"pass"}]);
+  }else{
+   assert.notEqual(run.status,0,mode);
+   assert.equal(run.stdout,"",mode);
+  }
+ }
+});
+
+test("R3 fija destino y almacén de consumo antes de ejecutar rutas o jueces",async t=>{
+ const storage=scratch(t),changedStorage=scratch(t),changedFile=join(changedStorage,"do-not-write.json");
+ let switches=0;
+ const state=judgmentDayHarness(t,{tui:false,red:true,onResolveRoute:()=>{
+  switches++;
+  process.env.ASEN_EVIDENCE_AUTHORIZATION=changedFile;
+  process.env.ASEN_STORAGE_DIR=changedStorage;
+ }});
+ const revision=candidateRevision(state.root,["target.txt"]);
+ const {file}=await issue(storage,{repositoryRoot:state.root,candidateRevision:revision,
+  judges:judgeLabels,reviewPaths:["target.txt"],untrackedPaths:[],requirements:"Review the exact signed scope"});
+ await withEnvironment({ASEN_EVIDENCE_AUTHORIZATION:file,ASEN_STORAGE_DIR:storage},async()=>{
+  const result=await state.handler("workspace judgment-day",state.context) as Record<string,unknown>;
+  assert.equal(result.status,"findings-require-review");
+  assert.ok(switches>=2);
+  assert.deepEqual(state.modelCalls,judgeLabels);
+  assert.equal(JSON.parse(readFileSync(join(storage,JOURNAL),"utf8")).records.length,1);
+  assert.equal(existsSync(join(changedStorage,JOURNAL)),false);
+  assert.equal(existsSync(changedFile+".report.json"),false);
+  assert.equal(JSON.parse(readFileSync(file+".report.json","utf8")).redFindingFingerprints.findings.length,2);
  });
 });
