@@ -64,6 +64,35 @@ ci.pop()
 ci[1]['updated_at']=now;assert 'Puerta no aprobada' in exec_mock(pre)[0];ci[1]['updated_at']=previous
 history += [dict(run,id=7,status='completed')];assert 'Intento anterior no omitido' in exec_mock(pre)[0]
 jobs['jobs'][0]['conclusion']='skipped';assert exec_mock(pre)[0]=='approved=true\n'
+# Una ejecución fallida antes de abrir el secreto no puede haber consumido NVIDIA.
+jobs['jobs'][0].update(conclusion='failure',steps=[
+ dict(name='Confirmar candidato, puertas y primer intento sin secretos',status='completed',conclusion='failure'),
+ dict(name='Hacer una consulta NVIDIA de solo lectura (sin checkout)',status='completed',conclusion='skipped')])
+assert exec_mock(pre)[0]=='approved=true\n'
+jobs['jobs'][0]['steps'][1]['conclusion']='failure'
+assert 'Intento anterior no omitido' in exec_mock(pre)[0]
+jobs['jobs'][0].pop('steps')
+assert 'Intento anterior no omitido' in exec_mock(pre)[0]
+# GitHub puede omitir la instantánea del PR en ejecuciones antiguas.
+older='e'*40
+history[-1]['head_sha']=older
+compare_path='/compare/'+older+'...'+sha
+paths[compare_path]=dict(status='ahead',ahead_by=15,behind_by=0,base_commit=dict(sha=older),merge_base_commit=dict(sha=older))
+jobs['jobs'][0]['conclusion']='success'
+assert exec_mock(pre)[0]=='approved=true\n'
+# Sin prueba de ascendencia, conservar el bloqueo.
+paths[compare_path]['status']='diverged'
+assert 'Intento anterior no omitido' in exec_mock(pre)[0]
+paths[compare_path]['status']='ahead'
+paths[compare_path]['merge_base_commit']['sha']='d'*40
+assert 'Intento anterior no omitido' in exec_mock(pre)[0]
+paths[compare_path]['merge_base_commit']['sha']=older
+# Si la instantánea atribuye el intento a este mismo SHA, no es otro candidato.
+history[-1]['pull_requests']=[dict(number=201,head=dict(sha=sha))]
+assert 'Intento anterior no omitido' in exec_mock(pre)[0]
+history[-1].pop('pull_requests')
+history[-1]['status']='in_progress'
+assert 'Intento anterior en curso' in exec_mock(pre)[0]
 history.pop();run['actor']['login']='otro';assert 'titular' in exec_mock(pre)[0];run['actor']['login']='asenbanskaliev'
 requests.clear()
 status,stdout=exec_mock(call);receipt=json.loads(stdout);assert not status and receipt['result']=='pass' and receipt['total_tokens']==40
