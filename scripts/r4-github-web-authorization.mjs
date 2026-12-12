@@ -42,10 +42,11 @@ export function inspectR4GitHubWebAuthorization({expected,raw,commit,branchSha,n
  * configurarse fuera del candidato antes de utilizarla en producción. */
 export async function reserveR4GitHubWebAuthorization({authorization,createExclusiveRef,clock=Date.now}={}){
  if(typeof createExclusiveRef!=="function"||typeof clock!=="function")return blocked("reservation-unavailable");
- let verified,expiresAt;
+ let verified,notBefore,expiresAt;
  try{
-  verified=inspectR4GitHubWebAuthorization({...authorization,now:clock()});
-  expiresAt=authorization?.expected?.expiresAt;
+  const expected={...authorization?.expected};
+  ({notBefore,expiresAt}=expected);
+  verified=inspectR4GitHubWebAuthorization({...authorization,expected,now:clock()});
  }catch{return blocked("invalid-authorization");}
  if(verified.status!=="owner-web-signature-observed")return verified;
  const ref="refs/tags/asen-r4-consumed/"+verified.candidateSha;
@@ -59,7 +60,7 @@ export async function reserveR4GitHubWebAuthorization({authorization,createExclu
   return blocked("reservation-uncertain");
  let now;
  try{now=clock();}catch{return blocked("reservation-uncertain");}
- if(!Number.isSafeInteger(now)||now<authorization.expected.notBefore||now>=expiresAt)
+ if(!Number.isSafeInteger(now)||now<notBefore||now>=expiresAt)
   return blocked("reservation-expired-consumed");
  return Object.freeze({status:"reservation-observed",runId:verified.runId,attempt:1,
   candidateSha:verified.candidateSha,authorizationSha:verified.authorizationSha,
