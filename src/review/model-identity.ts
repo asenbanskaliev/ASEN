@@ -37,6 +37,18 @@ export type PiReviewIdentity=Readonly<{
  requested:string;selected:string;declaredModel?:string;responseModel?:string;
  status:"declared-match"|"unknown";
 }>;
+/** Identificadores de despliegue observados en la respuesta NVIDIA de E3.
+ * Sólo se elimina un UUID v4 cuando precede al nombre NVIDIA completo.
+ * La ruta solicitada y el descriptor del catálogo no admiten esta variante. */
+export function reviewResponseIdentityMatches(selected:PiModelIdentity,id:string):boolean{
+ let raw=id;
+ if(selected.provider==="nvidia"){
+  const deployment=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/(nvidia\/[A-Za-z0-9._-]+)$/u.exec(id);
+  if(deployment)raw=deployment[1]!;
+  else if(id.startsWith("private/"))raw=id.slice(8);
+ }
+ return reviewModelIdentityKey({provider:selected.provider,id:raw})===reviewModelIdentityKey(selected);
+}
 export function inspectReviewIdentity(requested:PiModelIdentity,selected:PiModelIdentity,message:unknown):PiReviewIdentity{
  if(typeof message!=="object"||message===null||isProxy(message))throw Error("Independent review message is invalid");
  const read=(key:string):string|undefined=>{
@@ -51,10 +63,9 @@ export function inspectReviewIdentity(requested:PiModelIdentity,selected:PiModel
  const provider=read("provider"),model=read("model"),responseModel=read("responseModel");
  const expected=reviewModelIdentityKey(selected);
  if(reviewModelIdentityKey(requested)!==expected)throw Error("Independent reviewer selected model differs from requested model");
- const matches=(id:string,isResponse:boolean)=>{
-  const raw=isResponse&&selected.provider==="nvidia"&&id.startsWith("private/")?id.slice(8):id;
-  return reviewModelIdentityKey({provider:selected.provider,id:raw})===expected;
- };
+ const matches=(id:string,isResponse:boolean)=>isResponse
+  ?reviewResponseIdentityMatches(selected,id)
+  :reviewModelIdentityKey({provider:selected.provider,id})===expected;
  if(provider!==undefined&&provider!==selected.provider||model!==undefined&&!matches(model,false)||
   responseModel!==undefined&&!matches(responseModel,true))throw Error("Independent reviewer model identity mismatch");
  return Object.freeze({requested:requested.provider+"/"+requested.id,selected:selected.provider+"/"+selected.id,

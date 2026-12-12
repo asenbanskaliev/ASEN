@@ -20,6 +20,7 @@ import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js
 import {TaskAgentTodoReconciler} from "../src/runtime/agents/task-agent-reconciler.js";
 import {openWorkspaceReview,readWorkspaceReviewEvidence,closeWorkspaceReview} from "../src/review/workspace-review-session.js";
 import {runJudgmentDay} from "../src/review/judgment-day.js";
+import {reviewResponseIdentityMatches} from "../src/review/model-identity.js";
 import {proposeJudgmentFixHandoff} from "../src/review/odd-agent-review-flow.js";
 import {JudgmentFixProposalJournal} from "../src/review/judgment-fix-proposal-journal.js";
 import type {PiReviewRegistry,PiReviewerModel} from "../src/review/pi-model-reviewer.js";
@@ -174,11 +175,11 @@ try{
        /timeout|timed.out|network|fetch|connection/i.test(message)?"network":
        "provider-error";
      }else if(event.type==="done"){
-      const forms=judgeIdentityForms(descriptor);
-      const acceptedResponse=[...forms,...forms.map(identity=>"private/"+identity)];
+      // Comparte la comprobación estricta del núcleo, incluida la envoltura
+      // de despliegue NVIDIA observada en el ensayo 48959922615.
       const providerMatches=event.message.provider===descriptor.provider,
        modelMatches=matchesJudgeIdentity(descriptor,event.message.provider,event.message.model),
-       responseMatches=event.message.responseModel===undefined?undefined:acceptedResponse.includes(event.message.responseModel);
+       responseMatches=event.message.responseModel===undefined?undefined:reviewResponseIdentityMatches(descriptor,event.message.responseModel);
       if(!providerMatches||!modelMatches||responseMatches===false){
        const observed=event.message.responseModel;
        Object.assign(diagnostic,{providerMatches,modelMatches,responseMatches,...(typeof observed==="string"&&/^[A-Za-z0-9._/-]{1,256}$/u.test(observed)?{responseModel:observed}:{})});
