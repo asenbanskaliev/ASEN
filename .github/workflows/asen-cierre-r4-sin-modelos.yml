@@ -12,7 +12,9 @@ jobs:
       (github.head_ref == 'work/asen-cierre-30-20261208' ||
         (github.event.pull_request.number == 201 &&
          github.head_ref == 'work/asen-r3-host-diario-20261209' &&
-         github.base_ref == 'work/asen-flujo-integracion-sin-proveedores-20261209'))
+         github.base_ref == 'work/asen-flujo-integracion-sin-proveedores-20261209') ||
+        (github.head_ref == 'work/asen-estabilizacion-r4-pasarela-20261212' &&
+         github.base_ref == 'work/asen-r3-host-diario-20261209'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
@@ -30,7 +32,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
       - name: Instalar Pi 1.8.0 con el lock de referencia
-        if: github.event.pull_request.number == 201
+        if: github.event.pull_request.number == 201 || github.head_ref == 'work/asen-estabilizacion-r4-pasarela-20261212'
         run: |
           host_dir="$(mktemp -d "$RUNNER_TEMP/asen-r4-pi18.XXXXXX")"
           cp registry/parity/pi-matrix/pi-1.8.0.package-lock.json "$host_dir/package-lock.json"
@@ -45,12 +47,12 @@ jobs:
           tests/r4-github-web-authorization.test.mjs tests/r4-github-run-context.test.mjs
       - name: Ejecutar Pi con alternativa sintética y sin secretos
         env:
-          R4_PR: ${{ github.event.pull_request.number }}
+          R4_PI18: ${{ github.event.pull_request.number == 201 || github.head_ref == 'work/asen-estabilizacion-r4-pasarela-20261212' }}
         run: |
           umask 077
           status=0
           expected_pi=()
-          if [[ "$R4_PR" == 201 ]]; then
+          if [[ "$R4_PI18" == true ]]; then
             export ASEN_R4_REQUIRE_PI_18=1
             expected_pi=(1.8.0)
           fi
