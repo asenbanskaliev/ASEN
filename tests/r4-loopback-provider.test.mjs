@@ -20,6 +20,7 @@ test("R4 loopback emite 429 y una sola escritura exacta tras la selección alter
   const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched,observeExactWrite:id=>witness(id)});
   t.after(()=>server.close());
   assert.deepEqual(server.models.providers[PROVIDER].models.map(m=>PROVIDER+"/"+m.id),[PRIMARY,OFFLINE_ALTERNATIVE]);
+  assert.equal(server.writeCallId,undefined);
   const failure=await request(server,"primary");
   assert.equal(failure.status,429);assert.match(await failure.text(),/429 rate limit/u);
   switched=true;
@@ -29,6 +30,7 @@ test("R4 loopback emite 429 y una sola escritura exacta tras la selección alter
   const [tool]=JSON.parse(event.slice(6)).choices[0].delta.tool_calls;
   assert.equal(tool.function.name,"write");
   assert.deepEqual(JSON.parse(tool.function.arguments),{path:writePath,content});
+  assert.equal(server.writeCallId,tool.id);
   const final=await request(server,"alternative",{resultId:tool.id});
   assert.equal(final.status,200);assert.match(await final.text(),/data: \[DONE\]/u);
   assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:2,writeOffered:1,finalResponses:1,rejected:0});
