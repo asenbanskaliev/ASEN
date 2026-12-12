@@ -306,3 +306,9 @@ Cubre objetivos 05 y adicional 07 con evidencia real: dos procesos, escrituras a
 ## R25 — Verificación remota del corte de coordinación
 
 Corte: `96a672b3814652855f1801de34a43afdca075b67`. [CI](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241535) registró dos causas: mensaje de bloqueo desactualizado en la prueba de partición ODD (Windows y Ubuntu), y fallo en la prueba de colisión del anfitrión Pi que determina la admisión en la matriz agregada (Windows, Ubuntu y macOS). Las 24 celdas host de Pi 1.2.0 y 1.6.0 se ejecutaron por separado y produjeron recibos, pero no convierten en verde el gate agregado. [Release Gate](https://github.com/asenbanskaliev/ASEN/actions/runs/48159241587) pasó; Phase 0 Architecture, Pi 1.2 runtime evidence y CI rápida pasaron, y Pi Free Smoke quedó omitida. No se ejecutó aquí un ensayo de proveedor ni la aceptación integral.
+
+## R3 — Segundo juicio real bloqueado en `dbc6a6d` (12/12/2026)
+
+En el [job 150595671618](https://github.com/asenbanskaliev/ASEN/actions/runs/48962806614/job/150595671618), Nano Omni y Ultra detectaron el defecto sintético; Lightning inició y terminó una sola escritura. Las comprobaciones del anfitrión sobre los bytes corregidos, archivos de control y ámbito del cambio pasaron antes de la revisión posterior. La primera respuesta posterior (Nano Omni) coincidió en identidad, pero no superó el contrato de revisión. No consta qué condición concreta la rechazó; Ultra no hizo la segunda consulta. No se verificó el árbol final ni se firmaron las pruebas verdes.
+
+El siguiente candidato acota mejor las instrucciones de formato para ambos jueces y registra sólo un código fijo de rechazo, fase y juez, sin guardar la respuesta. Se distingue el ámbito ya observado del árbol final aún no acreditado. El contrato de revisión, los permisos, las puertas de CI y la autorización por SHA no cambian. Esto no acredita por sí solo un nuevo ensayo real.
