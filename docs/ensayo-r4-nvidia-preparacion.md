@@ -83,3 +83,7 @@ El puente consume el mismo intercambio de dos fases, no un prompt libre ni el re
 El titular no tiene que instalar una clave local si usa una edición firmada por la interfaz web de GitHub. El verificador comprueba que GitHub atribuye el commit verificado al titular y a `web-flow`, que tiene un único padre fijado, y que sólo añadió el archivo de autorización con los bytes canónicos del candidato, lanzador e ID de ejecución exactos. La autorización se mantiene fuera de la rama del candidato. Una etiqueta, comentario o commit sin firma nunca se acepta. El verificador necesita hechos obtenidos por el anfitrión desde la API oficial, no del proceso de Pi.
 
 Esta verificación no toca la regla del entorno ya configurado, no sustituye la reserva de un uso ni habilita el acceso a la clave. En CI sólo se prueban los contratos con datos ficticios. El enlace concreto para el titular no se emite hasta disponer de una ejecución real ligada al permiso.
+
+### Identificar la ejecución real de GitHub sin leer secretos
+
+El carril R4 sin proveedor coteja el evento de la PR #201, el HEAD actual en GitHub y el SHA propio del run obtenido de Actions. No utiliza como sustituto el HEAD que aparece en `run.pull_requests`: la asociación puede mostrar un candidato posterior aun en una ejecución histórica. El recibo incluye candidato, árbol, SHA del workflow, ID de ejecución y límites. No es un permiso ni un envío a NVIDIA; no se firma el recibo de una ejecución finalizada de pruebas.
