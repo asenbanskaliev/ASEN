@@ -88,13 +88,36 @@ jobs:
               require(prior['workflow_id'] == workflow_id and prior['head_branch'] == branch, 'Historial no atribuible.')
               if prior['id'] == int(run_id): continue
               other_heads = [pr['head']['sha'] for pr in prior.get('pull_requests', []) if pr['number'] == 201]
-              if prior['head_sha'] != sha and other_heads and sha not in other_heads: continue
               if prior['id'] > int(run_id) and prior['status'] == 'queued': continue
               require(prior['status'] == 'completed', 'Intento anterior en curso o incierto; no se repetirá.')
+              previous_sha = prior['head_sha']
+              if previous_sha != sha and sha not in other_heads:
+                  if other_heads and all(re.fullmatch(r'[0-9a-f]{40}', head) and head != sha for head in other_heads):
+                      continue
+                  # Sin instantánea del PR, sólo una ascendencia estricta demuestra
+                  # que este intento no pudo ejecutar el candidato actual.
+                  if not other_heads and re.fullmatch(r'[0-9a-f]{40}', previous_sha):
+                      comparison = get('/compare/' + previous_sha + '...' + sha)
+                      if (comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0 and
+                          type(comparison.get('ahead_by')) is int and comparison['ahead_by'] > 0 and
+                          comparison.get('base_commit', {}).get('sha') == previous_sha and
+                          comparison.get('merge_base_commit', {}).get('sha') == previous_sha):
+                          continue
               jobs = get('/actions/runs/' + str(prior['id']) + '/jobs?per_page=100')
               scoped = [job for job in jobs['jobs'] if job['name'] == 'consultar']
-              require(len(jobs['jobs']) == jobs['total_count'] and len(scoped) == 1 and
-                      scoped[0]['conclusion'] == 'skipped', 'Intento anterior no omitido o incierto; no se repetirá.')
+              require(len(jobs['jobs']) == jobs['total_count'] and len(scoped) == 1,
+                      'Intento anterior no omitido o incierto; no se repetirá.')
+              job = scoped[0]
+              if job['conclusion'] == 'skipped': continue
+              # Sólo un fallo antes del paso que recibe la clave acredita cero
+              # llamadas. Fallos durante o después de ese paso no son repetibles.
+              steps = job.get('steps', [])
+              before = [step for step in steps if step.get('name') == 'Confirmar candidato, puertas y primer intento sin secretos']
+              provider = [step for step in steps if step.get('name') == 'Hacer una consulta NVIDIA de solo lectura (sin checkout)']
+              require(job['conclusion'] == 'failure' and len(before) == len(provider) == 1 and
+                      before[0].get('status') == provider[0].get('status') == 'completed' and
+                      before[0].get('conclusion') == 'failure' and provider[0].get('conclusion') == 'skipped',
+                      'Intento anterior no omitido o incierto; no se repetirá.')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               output.write('approved=true\n')
           PY
