@@ -77,3 +77,9 @@ La validación de la firma no verifica facturación, no reserva consumo y no abr
 ### Transporte común con el patrón T06
 
 El puente consume el mismo intercambio de dos fases, no un prompt libre ni el resultado de Pi. Reserva antes de enviar, prohíbe redirecciones, aplica un plazo de 30 segundos y un máximo de 64 KiB de respuesta, y no reintenta un 429, un error ni una solicitud incierta. Sólo la prueba del anfitrión permite construir la segunda solicitud. El carril de laboratorio lo ejecuta de principio a fin con un transporte inyectado sin red. El puente no lee credenciales ni incluye un comando de ejecución real: el acceso desde Actions sigue pendiente de autorización independiente y reserva externa.
+
+### Firma desde GitHub, sin otra cuenta
+
+El titular no tiene que instalar una clave local si usa una edición firmada por la interfaz web de GitHub. El verificador comprueba que GitHub atribuye el commit verificado al titular y a `web-flow`, que tiene un único padre fijado, y que sólo añadió el archivo de autorización con los bytes canónicos del candidato, lanzador e ID de ejecución exactos. La autorización se mantiene fuera de la rama del candidato. Una etiqueta, comentario o commit sin firma nunca se acepta. El verificador necesita hechos obtenidos por el anfitrión desde la API oficial, no del proceso de Pi.
+
+Esta verificación no toca la regla del entorno ya configurado, no sustituye la reserva de un uso ni habilita el acceso a la clave. En CI sólo se prueban los contratos con datos ficticios. El enlace concreto para el titular no se emite hasta disponer de una ejecución real ligada al permiso.
