@@ -9,7 +9,19 @@ export const PRIMARY = PROVIDER + "/primary";
 export const OFFLINE_ALTERNATIVE = PROVIDER + "/alternative";
 const MAX_BODY_BYTES = 192_000;
 
-export async function startR4Loopback({offline, writePath, content, primarySelected, alternativeSelected, observeExactWrite}) {
+export async function startR4Loopback(options) {
+  return startBridge(options);
+}
+
+// Punto de composición del anfitrión, sin secretos ni autorización implícita.
+// Un transporte inyectado no acredita ni simulación ni proveedor real. El
+// lanzador CLI sigue usando exclusivamente startR4Loopback y su modelo local.
+export async function startR4LoopbackWithHostTransport(options, transport) {
+  if(typeof transport!=="function")throw Error("Falta transporte del anfitrión R4");
+  return startBridge({...options,offline:true},transport);
+}
+
+async function startBridge({offline, writePath, content, primarySelected, alternativeSelected, observeExactWrite},hostTransport) {
   if(writePath!==contract.path||content!==contract.content)throw new Error("Caso R4 fuera del contrato");
   const localKey = randomBytes(32).toString("hex");
   const counters = {primary429: 0, alternativeRequests: 0, writeOffered: 0, finalResponses: 0, rejected: 0};
@@ -34,13 +46,13 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
   // puede consultar NVIDIA desde el arnés de laboratorio.
   const simulated=(finish_reason,message)=>new Response(JSON.stringify({
     model:contract.model,choices:[{index:0,finish_reason,message}]}),{headers:{"Content-Type":"application/json"}});
-  const exchange=createR4BoundedTransport({transport:async(_url,options)=>{
+  const exchange=createR4BoundedTransport({transport:hostTransport??(async(_url,options)=>{
     const body=JSON.parse(options.body);
     if(body.tool_choice==="none")return simulated("stop",{role:"assistant",content:contract.finalText});
     return simulated("tool_calls",{role:"assistant",tool_calls:[
       {id:simulatedCallId,type:"function",function:{name:"write",arguments:JSON.stringify({path:writePath,content})}}
     ]});
-  }});
+  })});
   const server = createServer((req, res) => {
     const reject = (status) => {
       counters.rejected++;
@@ -111,9 +123,9 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
       models: [model("primary"), ...(offline ? [model("alternative")] : [])]}}},
     get writeCallId(){return callId;},
     receipt: () => ({...counters}),
-    exchangeReceipt:()=>({schema:"asen.r4.exchange-local/v1",...exchange.report(),
-      syntheticOnly:true,durableReservation:false,realProviderRequests:0,globalFull:false}),
-    close: async () => { const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    exchangeReceipt:()=>({schema:hostTransport?"asen.r4.exchange-host-unverified/v1":"asen.r4.exchange-local/v1",...exchange.report(),
+      syntheticOnly:!hostTransport,durableReservation:false,realProviderRequests:hostTransport?null:0,globalFull:false}),
+    close: async () => { exchange.abort(); const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       server.closeAllConnections(); await closed; }
   };
 }
