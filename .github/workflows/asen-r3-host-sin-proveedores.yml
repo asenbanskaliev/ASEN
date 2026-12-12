@@ -6,7 +6,12 @@ permissions:
   contents: read
 jobs:
   validar:
-    if: github.head_ref == 'work/asen-r3-host-diario-20261209' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-r3-host-diario-20261209' ||
+       (github.event.pull_request.number == 204 &&
+        github.head_ref == 'work/asen-estabilizacion-r3-diagnostico-20261212' &&
+        github.event.pull_request.base.ref == 'work/asen-r3-host-diario-20261209'))
     strategy:
       fail-fast: false
       matrix:
@@ -34,11 +39,12 @@ jobs:
       - name: Comprobar control directo y barra Nocturno
         run: node --import tsx --test tests/asen-flow-acceptance-journeys.test.ts tests/asen-flow-resume-journey.test.ts tests/asen-flow-uncertain-writer.test.ts tests/nocturno-status.test.ts tests/nocturno-command-entrypoints.test.ts tests/keymaps.test.ts tests/focus-extension-integration.test.ts tests/panel-observation-integration.test.ts
       - name: Comprobar la corrección sintética y el árbol observado por cada juez
-        if: runner.os == 'Linux' && github.event.pull_request.number == 201
+        if: runner.os == 'Linux' && (github.event.pull_request.number == 201 || github.event.pull_request.number == 204)
         shell: bash
         run: |
           set -euo pipefail
           umask 077
+          node_modules/.bin/tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --types node scripts/e3-focused-fix-nvidia.ts
           output="$(mktemp -d "$RUNNER_TEMP/asen-r3-focal.XXXXXX")"
           ASEN_E3_FOCUSED_REPORT="$output/recibo.json" node --import tsx scripts/e3-focused-fix-nvidia.ts --offline > "$output/salida.log"
-          node -e 'const r=require(process.argv[1]); if(r.sha!==process.env.ASEN_EXPECTED_SHA || r.status!=="PASS_OFFLINE_FOCUSED_FIX" || r.fixSimulated!==true || r.judgeCalls!==4 || r.exactTreeScope!==true || r.globalFull!==false) process.exit(1); console.log("R3 de laboratorio: dos jueces por árbol, corrección limitada y cero proveedores.");' "$output/recibo.json"
+          node -e 'const r=require(process.argv[1]); if(r.sha!==process.env.ASEN_EXPECTED_SHA || r.status!=="PASS_OFFLINE_FOCUSED_FIX" || r.fixSimulated!==true || r.judgeCalls!==4 || r.exactTreeScope!==true || r.signedTests!==true || r.globalFull!==false) process.exit(1); console.log("R3 de laboratorio: dos jueces por árbol, corrección limitada y cero proveedores.");' "$output/recibo.json"
