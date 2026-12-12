@@ -22,7 +22,7 @@ export function summarizeR4Ci(r,sha,exitCode,expectedPiVersion){
     exact(r.problems,0)&&r.cleanup==="removed"&&
     source?.baseRevision===sha&&source.headAfter===sha&&source.cleanBefore===true&&source.cleanAfter===true&&
     http?.primary429===1&&http.alternativeRequests===2&&http.writeOffered===1&&http.finalResponses===1&&http.rejected===0&&
-    x?.schema==="asen.r4.exchange-local/v1"&&x.phase==="complete"&&x.reservedRequests===2&&x.reason===null&&
+    x?.schema==="asen.r4.exchange-local/v1"&&x.phase==="complete"&&x.reservedRequests===2&&x.attemptedTransportCalls===2&&x.reason===null&&
     x.syntheticOnly===true&&x.durableReservation===false&&x.realProviderRequests===0&&x.globalFull===false&&
     exact(r.attempts,2)&&confirmed(r.attempts[0],"primary",PRIMARY)&&r.attempts[0].providerAttemptObserved===true&&
     confirmed(r.attempts[1],"fallback",OFFLINE_ALTERNATIVE)&&

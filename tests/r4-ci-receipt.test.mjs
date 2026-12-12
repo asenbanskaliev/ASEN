@@ -11,7 +11,7 @@ const fixture=()=>({
   providerCredential:"loopback-only",cleanup:"removed",problems:[],privateNote:"NUNCA_PUBLICAR",
   repo:{baseRevision:sha,headAfter:sha,cleanBefore:true,cleanAfter:true,root:"/privado/NUNCA_PUBLICAR"},
   controlledFailure:{primary429:1,alternativeRequests:2,writeOffered:1,finalResponses:1,rejected:0},
-  providerExchange:{schema:"asen.r4.exchange-local/v1",phase:"complete",reservedRequests:2,
+  providerExchange:{schema:"asen.r4.exchange-local/v1",phase:"complete",reservedRequests:2,attemptedTransportCalls:2,
     reason:null,syntheticOnly:true,durableReservation:false,realProviderRequests:0,globalFull:false},
   attempts:[
     {kind:"primary",effectiveModel:"asen-r4-fixture/primary",modelConfirmed:true,providerAttemptObserved:true},
