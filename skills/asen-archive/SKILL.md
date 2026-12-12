@@ -11,8 +11,9 @@ Use only after the exact final candidate has passed required verification and cl
 ## Hard Rules
 - Never archive a candidate with blocking findings.
 - Final-state behavior is synchronized before historical material is archived.
-- Archived evidence is immutable audit history.
+- Archived evidence is immutable audit history. Preserve existing references that link historical evidence to the exact candidate.
 - Destructive synchronization requires explicit authorization.
+- Archiving does not grant acceptance, delivery, or merge authority; record these outcomes only from their own evidence when applicable.
 ## Decision Gates
 | Situation | Action |
 | --- | --- |

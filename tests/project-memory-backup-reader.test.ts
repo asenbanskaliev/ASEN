@@ -71,6 +71,20 @@ test("reuses strict payload validation for known fields, ancestry, identity, rel
  for(let i=0;i<invalids.length;i++){const current=envelope(),source=join(directory,`invalid-${i}.json`);current.payload=invalids[i]!;const bytes=await writeEnvelope(source,current),before=await snapshot(source);assert.deepEqual(await read({source,expectedProjectId:valid.projectId}),refused(source,valid.projectId,"invalid-export",bytes.length));await assertUnchanged(source,before);}
 });
 
+test("rechaza dos continuaciones vivas de un padre, pero admite hermanas ya cerradas",async t=>{
+ const {read,create}=await api("sesiones hermanas"),directory=await root(t,"asen-backup-reader-live-children-"),valid=payload();
+ const source=join(directory,"sesiones.json"),destination=join(directory,"copia.json");
+ const sibling={...valid.sessions![1]!,sessionId:"sibling"} as const;
+ const conflicting={...valid,sessions:[...valid.sessions!,sibling]};
+ const conflictBytes=await writeEnvelope(source,envelope(conflicting)),before=await snapshot(source);
+ assert.deepEqual(await read({source,expectedProjectId:valid.projectId}),refused(source,valid.projectId,"invalid-export",conflictBytes.length));
+ assert.equal((await create({store:{exportProject(){return conflicting;}},projectId:valid.projectId,destination,createdAt:CREATED_AT}) as {status:string;reason:string}).reason,"invalid-export");
+ await assertUnchanged(source,before);
+ const permitted={...valid,sessions:[...valid.sessions!,{...sibling,status:"ended" as const}]};
+ await writeEnvelope(source,envelope(permitted));
+ assert.equal((await read({source,expectedProjectId:valid.projectId})).status,"read");
+});
+
 test("rejects semantically valid payloads whose parsed field projection is noncanonical",async t=>{
  const {read}=await api("canonical payload projection"),directory=await root(t,"asen-backup-reader-noncanonical-"),valid=payload(),reordered={deletions:valid.deletions,sessions:valid.sessions,summaries:valid.summaries,relations:valid.relations,observations:valid.observations,projectId:valid.projectId,version:valid.version} as MemoryExport,current=envelope(valid);current.payload=reordered;const canonicalBytes=Buffer.from(JSON.stringify(valid),"utf8");current.integrity={algorithm:"sha256",payloadBytes:canonicalBytes.length,payloadSha256:createHash("sha256").update(DOMAIN).update(canonicalBytes).digest("hex")};const source=join(directory,"backup.json"),bytes=await writeEnvelope(source,current),before=await snapshot(source);assert.deepEqual(await read({source,expectedProjectId:valid.projectId}),refused(source,valid.projectId,"noncanonical-payload",bytes.length));await assertUnchanged(source,before);
 });

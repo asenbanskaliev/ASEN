@@ -1,5 +1,6 @@
 /** T04/T05/T08: puente de solo lectura entre ODD/TODOS, perfiles y revisión.
  * No ejecuta modelos, no crea Todos, ni transfiere autoridad Writer. */
+import {createHash} from "node:crypto";
 import type {TodoContext,TodoItem} from "../runtime/lifecycle/todo-store.js";
 import type {TaskEvent} from "../runtime/task-replay.js";
 import {isThinking,type RouteChoice} from "../runtime/lifecycle/profiles.js";
@@ -106,7 +107,40 @@ export interface JudgmentFixHandoff{
  readonly autoMerge:false;
  readonly acceptance:"not-accepted";
 }
-const issuedFixHandoffs=new WeakSet<object>();
+// El handoff no prolonga la vida del texto completo de los revisores.
+const issuedFixHandoffs=new WeakMap<object,WeakRef<JudgmentDayReport>>();
+export interface JudgmentFixFindingFingerprints{
+ readonly schema:"asen.r3.red-finding-fingerprints/v1";
+ readonly status:"source-only";
+ readonly digest:string;
+ readonly findings:readonly Readonly<{
+  judge:JudgmentDayReport["findings"][number]["judge"];
+  ordinal:number;digest:string;
+ }>[];
+ readonly writerAuthority:false;
+ readonly acceptance:"not-accepted";
+}
+const findingHash=(value:readonly unknown[]):string=>
+ createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/** Sólo en el informe privado ya autorizado: referencia de la fase roja,
+ * no recibo firmado, prueba de reparación ni permiso para el rejuicio. */
+export function readJudgmentFixFindingFingerprints(handoff:JudgmentFixHandoff,report:JudgmentDayReport):JudgmentFixFindingFingerprints|undefined{
+ if(!isIssuedJudgmentDayReport(report)||issuedFixHandoffs.get(handoff)?.deref()!==report)
+  throw new Error("Las huellas exigen el resultado original exacto de la propuesta Fix");
+ if(handoff.status!=="fix-planning-required"&&handoff.status!=="manual-triage-required")return undefined;
+ const schema="asen.r3.red-finding-fingerprints/v1" as const;
+ const source=[handoff.requestId,handoff.sessionId,handoff.repositoryRoot,handoff.candidateRevision,handoff.candidateTreeIdentity];
+ const ordinals={"jd-judge-a":0,"jd-judge-b":0};
+ const findings=Object.freeze(report.findings.map(({judge,reviewerId,finding})=>{
+  const ordinal=++ordinals[judge];
+  return Object.freeze({judge,ordinal,digest:findingHash([
+   schema,"finding",source,judge,ordinal,reviewerId,finding.id,finding.severity,finding.path,finding.description
+  ])});
+ }));
+ const digest=findingHash([schema,"ordered-manifest",source,findings.map(row=>[row.judge,row.ordinal,row.digest])]);
+ return Object.freeze({schema,status:"source-only",digest,findings,writerAuthority:false,acceptance:"not-accepted"});
+}
 /** Solo un resultado inmutable emitido a partir de jueces y candidato auténticos es persistible. */
 export function isIssuedJudgmentFixHandoff(value:unknown):value is JudgmentFixHandoff{
  return typeof value==="object"&&value!==null&&issuedFixHandoffs.has(value);
@@ -161,6 +195,6 @@ export function proposeJudgmentFixHandoff(input:{
   writerAuthority:false as const,autoLaunch:false as const,autoMerge:false as const,
   acceptance:"not-accepted" as const
  });
- issuedFixHandoffs.add(handoff);
+ issuedFixHandoffs.set(handoff,new WeakRef(report));
  return handoff;
 }

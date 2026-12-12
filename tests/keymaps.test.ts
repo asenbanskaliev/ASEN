@@ -205,7 +205,7 @@ test("every ASEN keymap env slot is honoured before saved bindings and targets r
 // UFC-M1-04 (functional RED against the shipped code): the registry has no consumer today.
 // Only the history seam may call pi.registerShortcut; no startup path registers the effective
 // keys of ASEN_KEYMAP_ACTIONS, so these registration tests fail until the wiring ships.
-const KEYMAP_ENV_SLOTS=["ASEN_PALETTE_KEY","ASEN_CHANGES_KEY","ASEN_USAGE_KEY","ASEN_AGENTS_VIEW_KEY","ASEN_HISTORY_SHORTCUT"] as const;
+const KEYMAP_ENV_SLOTS=["ASEN_PALETTE_KEY","ASEN_CHANGES_KEY","ASEN_PANEL_KEY","ASEN_USAGE_KEY","ASEN_AGENTS_VIEW_KEY","ASEN_HISTORY_SHORTCUT"] as const;
 function isolateKeymapEnv(t:TestContext){
 	for(const name of KEYMAP_ENV_SLOTS){
 		const prior=process.env[name];
@@ -215,12 +215,12 @@ function isolateKeymapEnv(t:TestContext){
 }
 function keymapHostPi(refuse?:string){
 	const shortcuts:{key:string;description?:string;handler:(ctx:unknown)=>unknown}[]=[];
-	const events:Function[]=[];
+	const events=new Map<string,Function[]>();
 	const notices:string[]=[];
 	const pi={
 		registerCommand(_name:string,_command:{description:string;handler:(...args:unknown[])=>unknown}){},
 		registerTool(){},
-		on(_name:string,fn:Function){events.push(fn);},
+		on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},
 		getCommands:()=>[],
 		getAllTools:()=>[],
 		getFlag:()=>false,
@@ -229,8 +229,11 @@ function keymapHostPi(refuse?:string){
 			shortcuts.push({key,...options});
 		},
 	};
-	return {pi,shortcuts,notices,emitSessionStart(){
-		for(const fn of events){try{void fn({},{cwd:process.cwd(),mode:"print",hasUI:true,sessionManager:{getSessionId:()=>"keymaps-wiring"},ui:{notify(m:string){notices.push(String(m));},setStatus(){}}});}catch{/* unrelated startup listeners are not the subject */}}
+	return {pi,shortcuts,notices,async emitSession(cwd:string){
+		const ctx={cwd,mode:"print",hasUI:true,sessionManager:{getSessionId:()=>"keymaps-wiring"},
+			ui:{notify(m:string){notices.push(String(m));},setStatus(){}}};
+		try{for(const fn of events.get("session_start")??[])await fn({reason:"startup"},ctx);}
+		finally{for(const fn of events.get("session_shutdown")??[])await fn({},ctx);}
 	}};
 }
 function wiringExtensions(home:string){
@@ -244,7 +247,7 @@ test("UFC-M1-04 startup registers the effective default keys through the public 
 	const host=keymapHostPi();
 	wiringExtensions(home)(host.pi as never);
 	const keys=host.shortcuts.map(row=>row.key);
-	for(const key of ["alt+k","alt+g","alt+u","alt+a"])assert.ok(keys.includes(key),`${key} registers at startup`);
+	for(const key of ["alt+k","alt+g","alt+u","alt+a","alt+w"])assert.ok(keys.includes(key),`${key} registers at startup`);
 	assert.ok(!host.shortcuts.some(row=>/history/iu.test(row.description??"")),"history stays on its dedicated opt-in seam");
 	// Recorded target decision (plan UFC-M1-04): `changes` keeps the shipped registry command.
 	assert.equal(keymapAction("changes")?.command,"asen-changes-view","Browse changes routes to the existing guarded viewer");
@@ -278,6 +281,7 @@ test("UFC-M1-04 env-locked, disabled and saved bindings drive registration witho
 	t.after(dispose);
 	process.env.ASEN_PALETTE_KEY="alt+j";
 	process.env.ASEN_USAGE_KEY="";
+	process.env.ASEN_PANEL_KEY="off";
 	writeKeymaps(home,{changes:null});
 	const host=keymapHostPi();
 	wiringExtensions(home)(host.pi as never);
@@ -286,15 +290,82 @@ test("UFC-M1-04 env-locked, disabled and saved bindings drive registration witho
 	assert.ok(!keys.includes("alt+k"),"the default never registers while the env slot owns the action");
 	assert.ok(!keys.includes("alt+u"),"an explicitly disabled action registers nothing");
 	assert.ok(!keys.includes("alt+g"),"a saved null binding disables the action");
+	assert.ok(!keys.includes("alt+w"),"a user can independently disable the Panel key");
 });
 
-test("UFC-M1-04 a refused registration surfaces visibly and never silently drops",t=>{
+test("El Panel cede su atajo predeterminado a la paleta configurada al iniciar",t=>{
+ isolateKeymapEnv(t);
+ const {home,dispose}=fixtureHome();t.after(dispose);
+ const onlyPalette=(host:ReturnType<typeof keymapHostPi>)=>{
+  const assigned=host.shortcuts.filter(row=>row.key.toLowerCase()==="alt+w");
+  assert.deepEqual(assigned.map(row=>row.description),["ASEN Command palette"]);
+ };
+ process.env.ASEN_PALETTE_KEY="alt+w";
+ const fromEnv=keymapHostPi();wiringExtensions(home)(fromEnv.pi as never);
+ onlyPalette(fromEnv);
+ assert.equal(effectiveKey("panel",process.env),undefined);
+ assert.equal(keymapSource("panel",process.env),"none");
+ delete process.env.ASEN_PALETTE_KEY;
+ writeKeymaps(home,{commands:"alt+w"});
+ const fromSaved=keymapHostPi();wiringExtensions(home)(fromSaved.pi as never);
+ onlyPalette(fromSaved);
+ // Una desactivación explícita de la paleta quita su reclamación.
+ assert.equal(effectiveKey("panel",{ASEN_PALETTE_KEY:"off"},{commands:"alt+w"}),"alt+w");
+ assert.equal(effectiveKey("panel",{ASEN_PALETTE_KEY:"alt+w",ASEN_PANEL_KEY:"alt+p"}),"alt+p");
+});
+
+test("UFC-M1-04 a refused registration surfaces visibly and never silently drops",async t=>{
 	isolateKeymapEnv(t);
 	const {home,dispose}=fixtureHome();
 	t.after(dispose);
 	const host=keymapHostPi("alt+k");
 	wiringExtensions(home)(host.pi as never); // startup must not throw on a host refusal
 	assert.ok(host.shortcuts.some(row=>row.key==="alt+g"),"other actions keep registering after a refusal");
-	host.emitSessionStart();
+	await host.emitSession(home);
 	assert.ok(host.notices.some(row=>row.includes("alt+k")),`the refusal becomes a visible notice: ${JSON.stringify(host.notices)}`);
+});
+
+test("el acceso público de personalización abre atajos sin inventar un comando ni guardar al cancelar",async t=>{
+ const {home,dispose}=fixtureHome();t.after(dispose);
+ const commands=new Map<string,(...args:any[])=>unknown>();
+ createAsenExtension({homeDir:()=>home,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})({
+  registerCommand(name,command){commands.set(name,command.handler);}
+ });
+ let choice:string|undefined,opened=0,session="keymaps-tui";
+ const ctx={cwd:home,mode:"tui",hasUI:true,
+  sessionManager:{getSessionId:()=>session},
+  ui:{notify(){},select:async(label:string,rows:string[])=>{
+   assert.equal(label,"Edit keybindings");assert.ok(rows.includes("Reset all to defaults"));opened++;return choice;
+  }}};
+ const customize=commands.get("asen-customize");assert.ok(customize);
+ assert.equal(commands.has("asen-keymaps"),false);
+ const before=readKeymaps(home);
+ const homeMenu=await customize("",ctx) as {customize_surfaces:Array<{name:string}>};
+ assert.ok(homeMenu.customize_surfaces.some(item=>item.name==="asen-customize keymaps"));
+ assert.ok(homeMenu.customize_surfaces.every(item=>item.name!=="asen-keymaps"));
+ assert.deepEqual(await customize("keymaps",ctx),{cancelled:true});
+ choice="Reset all to defaults";
+ assert.match(String(await customize("keymaps",ctx)),/requires confirmation/u);
+ const stale={...ctx,ui:{...ctx.ui,confirm:async()=>{session="otra-sesion";return true;}}};
+ await assert.rejects(async()=>customize("keymaps",stale),/panel session changed/u);
+ assert.match(String(await customize("keymaps",{...ctx,mode:"rpc"})),/requires interactive TUI/u);
+ assert.deepEqual(readKeymaps(home),before);
+ assert.equal(opened,3);
+});
+
+test("Alt+W abre el panel de trabajo de solo lectura y no envía el borrador",async t=>{
+ isolateKeymapEnv(t);
+ const {home,dispose}=fixtureHome();t.after(dispose);
+ const host=keymapHostPi();wiringExtensions(home)(host.pi as never);
+ const shortcut=host.shortcuts.find(row=>row.key==="alt+w");
+ assert.ok(shortcut);
+ assert.equal(keymapAction("panel")?.command,"asen-panel");
+ let opened=0;
+ const draft="Borrador sin enviar";
+ await shortcut.handler({cwd:home,mode:"tui",hasUI:true,sessionManager:{getSessionId:()=>"panel-key"},
+  ui:{getEditorText:()=>draft,setEditorText:()=>assert.fail("no editar el borrador"),
+   notify(){},confirm:()=>assert.fail("un panel de consulta no pide permisos"),
+   custom:async()=>{opened++;return undefined;}
+  }});
+ assert.equal(opened,1);
 });

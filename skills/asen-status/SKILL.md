@@ -24,7 +24,7 @@ Use before continuing, applying, verifying or archiving structured work when pha
 1. Resolve exact task/change and repository.
 2. Read authoritative artifact/evidence state.
 3. Compute dependency readiness and blockers.
-4. Return one bounded next-phase token plus reasons.
+4. Return one next-phase recommendation to the coordinator; do not dispatch or issue authorization.
 ## Output Contract
 Return task/change, artifact/evidence states, dependencies, blockers, notes and one next recommended phase.
 ## References

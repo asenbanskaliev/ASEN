@@ -151,3 +151,22 @@ Gentle Shell construyó un **automóvil de lujo con pantallas gigantes, tapizado
 ASEN construyó un **monoplaza de Fórmula 1**: chasis ultraligero de fibra de carbono, motor de precisión milimétrica, telemetría matemática exacta y frenos de seguridad inviolables.
 
 Con la integración de los 9 puntos de optimización y la adopción de las 4 leyes sistémicas, ASEN se consolida como la herramienta de desarrollo asistido por IA más rápida, económica, rigurosa y placentera para cualquier desarrollador profesional.
+
+
+### Panel nativo
+
+El [panel nativo de Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell/blob/main/docs/gentle-shell.md) funciona como una columna lateral cuando Pi permite componer el árbol en pantalla completa y hay ancho, y como una hoja a demanda cuando no lo hay. Es una referencia de organización y controles para [Nocturno](rediseño-nativo-pi.md), no una dependencia de ejecución ni una afirmación de paridad con su app de escritorio.
+
+### Páginas de escritorio como referencia visual
+
+La [aplicación de escritorio de Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell-gpui#files-git-and-terminals--the-repository-beside-the-agent) separa navegación y contenido para consultar archivos y cambios; la revisión puede ocupar toda la ventana. Su [control de agentes y perfiles](https://github.com/Gentleman-Programming/gentle-shell-gpui#agents-profiles-and-permissions--you-stay-in-charge) muestra modelo y esfuerzo por rol, y el [menú de perfiles de la integración con Herdr](https://github.com/Gentleman-Programming/gentle-shell/blob/main/docs/gentle-shell-desktop.md#chat-header) distingue el perfil de la sesión del predeterminado.
+
+ASEN adopta la jerarquía, no la aplicación: navegación lateral y detalle en terminal amplia, lectura en una columna en estrecho, cabecera de contexto y acciones de retorno visibles. No incorpora GPUI, pantallas externas, Fast, Git de escritura ni cambios de permiso. En Integraciones, aparecer en el inventario no equivale a estar conectado.
+
+## Contraste con Gentle Shell 5.3.0
+
+Referencia fija: [notas de la versión y procedencia](https://github.com/Gentleman-Programming/gentle-shell/releases/tag/v5.3.0), commit `60adce7084e6226b548570e258f5ed75db3668f6`. ASEN adopta distribución como paquete versionado de Pi y prueba el recorrido con registro npm local y tarball exacto. No añade postinstalación, sincronizador ni permisos para publicar. La primera publicación queda separada de GitHub Releases y requiere un nombre y una cuenta npm verificados, revisión del contenido público y un candidato aprobado.
+
+- Cancelación: distinguir la petición de parar del cierre observado del ejecutor. Un trabajo conserva su cupo mientras el ejecutor no confirme el fin; un estado histórico no acredita cierre ni ausencia de descendientes.
+- Sesiones: se añadieron regresiones del inventario acotado y de rechazo ante corrupción; no se amplió la cota ni se permite saltarse la comprobación consultando por ID. Linux comprobó 69/151/256 registros, no se proclama un resultado nativo en Windows.
+- No se migra una preferencia explícita de segundo plano, no se relajan los permisos Auto, no se lanzan servidores desde el verificador y no se importan componentes de Desktop/Tower. El arreglo de `nan/*` no corresponde a un proveedor de ASEN. El chat conserva el formateador de herramientas nativo de Pi.

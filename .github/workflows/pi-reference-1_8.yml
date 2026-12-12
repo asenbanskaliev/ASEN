@@ -1,0 +1,126 @@
+name: Compatibilidad exacta Pi 1.8.0 sin modelos
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/pi-reference-1_8.yml"
+      - "extensions/asen.ts"
+      - "src/runtime/ui/nocturno-*.ts"
+      - "src/runtime/ui/keymaps.ts"
+      - "src/runtime/ui/native-work-panel.ts"
+      - "src/runtime/ui/t11-native-rail.ts"
+      - "scripts/nocturno-*-pty.mjs"
+      - "registry/parity/pi-matrix/pi-1.8.0.package-lock.json"
+      - "scripts/pi-support-matrix.mjs"
+      - "scripts/pi-matrix-install-lock.mjs"
+      - "tests/pi-support-matrix.test.ts"
+      - "tests/flow-closure-evidence.test.ts"
+      - "scripts/flow-closure-report.ts"
+      - "src/runtime/agents/flow-closure-evidence.ts"
+      - "src/skills/**"
+      - "tests/nocturno-skills-page.test.ts"
+      - "tests/skill-incremental-audit.test.ts"
+permissions:
+  contents: read
+concurrency:
+  group: asen-pi-reference-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  referencia:
+    if: github.repository == 'asenbanskaliev/ASEN' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/asen-r3-host-diario-20261209'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      ASEN_PI_MATRIX_REFERENCE_VERSION: "1.8.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Confirmar SHA y comprobar el lock de referencia
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          npm ci --no-audit --no-fund
+          node --import tsx --test tests/pi-support-matrix.test.ts tests/nocturno-skills-page.test.ts tests/skill-incremental-audit.test.ts
+      - name: Comprobar Chat → Panel → Cambios con el Pi del lock local
+        timeout-minutes: 3
+        run: node scripts/nocturno-chat-panel-changes-pty.mjs
+      - name: Comprobar los cuatro modos y recorridos Nocturno con Pi 1.8.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --silent > pi18-package.txt
+          npm run verify:pi-matrix -- "$(cat pi18-package.txt)" pi18-evidence
+      - name: Conservar evidencia del ensayo por sistema
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: asen-pi18-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          path: pi18-evidence
+          if-no-files-found: warn
+          retention-days: 14
+
+  cierre-host-18:
+    name: Vincular Pi 1.8.0 al informe de cierre sin modelos
+    needs: [referencia]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      ASEN_PI_MATRIX_VERSION: "1.8.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Comprobar la revisión y el contrato de evidencia
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --import tsx --test tests/flow-closure-evidence.test.ts
+      - name: Recuperar los tres artefactos de esta misma ejecución
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          pattern: asen-pi18-*-${{ env.ASEN_EXPECTED_SHA }}
+          path: recibos-pi18
+      - name: Exigir doce celdas del candidato sin atribuirles aceptación
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --import tsx scripts/flow-closure-report.ts recibos-pi18 cierre-pi18.json
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import assert from "node:assert/strict";
+            const r=JSON.parse(readFileSync("cierre-pi18.json","utf8")), p=r.point18;
+            assert.equal(r.candidateSha,process.env.ASEN_EXPECTED_SHA);
+            assert.equal(p.piVersion,"1.8.0");
+            assert.equal(p.cellsObserved,12);
+            assert.equal(p.status,"evidence-ready-for-independent-audit");
+            assert.equal(p.authenticatedWriterSupported,false);
+            assert.equal(p.autonomousChildLaunchProven,false);
+            assert.equal(r.point16.status,"blocked");
+            assert.equal(r.point17.status,"blocked");
+            for(const point of [r.point16,r.point17,p])assert.equal(point.accepted,false);
+            assert.equal(r.globalFull,false);'
+      - name: Conservar el informe técnico de Pi 1.8 del candidato
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: asen-cierre-pi18-${{ env.ASEN_EXPECTED_SHA }}
+          path: cierre-pi18.json
+          if-no-files-found: warn
+          retention-days: 14

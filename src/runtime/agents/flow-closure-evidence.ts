@@ -3,11 +3,13 @@
  * estado GitHub omitido en aceptación final. */
 import {compareAgentFlowSeries,type AgentFlowSeriesPair} from "../../review/agent-flow-series-comparison.js";
 
+import {reviewModelIdentityKey,splitPiModelIdentity} from "../../review/model-identity.js";
+
 /** Versiones de Pi admitidas para la matriz de cierre. La matriz debe usar una
  * sola versión completa: mezclar celdas de versiones distintas no acredita
- * ningún host. La base fija hoy 1.6.0; 1.2.0 se conserva por los recibos
- * históricos ya auditados. */
-export const SUPPORTED_PI_MATRIX_VERSIONS=Object.freeze(["1.2.0","1.6.0"] as const);
+ * ningún host. 1.8.0 usa su carril de referencia exacto sin modelos.
+ * Se conservan 1.2.0 y 1.6.0 para el carril convencional. */
+export const SUPPORTED_PI_MATRIX_VERSIONS=Object.freeze(["1.2.0","1.6.0","1.8.0"] as const);
 const VERSION_ALTERNATION=SUPPORTED_PI_MATRIX_VERSIONS.map(v=>v.replace(/\./gu,"\\.")).join("|");
 const PI_MATRIX_RECEIPT=new RegExp(
  `^(?:[a-zA-Z0-9_-]+[/\\\\])?(?:linux|win32|darwin)-(?:${VERSION_ALTERNATION})-(?:tui|rpc|json|print)\\.json$`,"u");
@@ -66,7 +68,7 @@ export interface ClosurePoint {
 export interface FlowClosureReport {
  readonly schema:"asen.flow-closure.16-18/v1";
  readonly candidateSha:string;
- readonly point18:ClosurePoint&Readonly<{cellsObserved:number;cellsExpected:12;
+ readonly point18:ClosurePoint&Readonly<{cellsObserved:number;cellsExpected:12;piVersion:string|null;
   authenticatedWriterSupported:false;autonomousChildLaunchProven:false}>;
  readonly point17:ClosurePoint;
  readonly point16:ClosurePoint;
@@ -75,6 +77,14 @@ export interface FlowClosureReport {
 const text=(s:unknown,max=256):s is string=>
  typeof s==="string"&&s.length>0&&s.length<=max&&s===s.trim()&&
  !/[\u0000-\u001f\u007f]/u.test(s);
+/** Misma identidad conservadora que verifica Pi; un nombre de modelo sin
+ * proveedor o un marcador de ausencia no acredita un participante. */
+function witnessedModelKey(route:string|undefined):string|undefined{
+ const model=splitPiModelIdentity(route);
+ if(!model||model.provider==="unknown"||
+  /^(?:nvidia\/)*unknown$/iu.test(model.id))return;
+ return reviewModelIdentityKey(model);
+}
 const path=(s:unknown):s is string=>text(s,320)&&
  !s.startsWith("/")&&!s.includes("\\")&&
  s.split("/").every(x=>x!==""&&x!=="."&&x!=="..");
@@ -121,7 +131,7 @@ export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):F
   versions.add(row.version);
   if(keys.has(row.id))blockers.push("Celda Pi repetida");
   keys.add(row.id);
-  if(row.candidate!==sha||!DIGEST.test(row.artifactSha256))
+  if(row.candidate!==sha||typeof row.artifactSha256!=="string"||!DIGEST.test(row.artifactSha256))
    blockers.push("SHA o paquete Pi sin procedencia comprobable");
   const samePack=byPlatform.get(row.platform);
   if(samePack&&samePack!==row.artifactSha256)
@@ -141,7 +151,7 @@ export function inspectPiMatrix18(sha:string,rows:readonly PiMatrixEvidence[]):F
  const version=versions.size===1?[...versions][0]:undefined;
  if(version)for(const system of systems)for(const mode of modes)
   if(!keys.has(system+"-"+version+"-"+mode))blockers.push("Falta evidencia Pi en "+system+"/"+mode);
- return Object.freeze({...outcome(blockers),cellsObserved:keys.size,cellsExpected:12 as const,
+ return Object.freeze({...outcome(blockers),cellsObserved:keys.size,cellsExpected:12 as const,piVersion:version??null,
   authenticatedWriterSupported:false as const,autonomousChildLaunchProven:false as const});
 }
 /** Los hechos de un informe de agente siguen siendo alegaciones hasta verificar
@@ -162,7 +172,7 @@ export function inspectFlow17(sha:string,proof:FlowEndToEndWitness|null):Closure
   return outcome(["Faltan listas válidas de archivos autorizados o cambiados"]);
  for(const worker of [a,b]){
   if(!text(worker.taskId)||!text(worker.sessionId)||!text(worker.worktree,1024)||
-   !text(worker.modelActual)||worker.modelActual==="unknown"||
+   !witnessedModelKey(worker.modelActual)||
    worker.candidateSha!==sha||!Array.isArray(worker.authorizedPaths)||
    !Array.isArray(worker.changedPaths)||worker.authorizedPaths.length===0||
    worker.changedPaths.length===0||
@@ -188,8 +198,10 @@ export function inspectFlow17(sha:string,proof:FlowEndToEndWitness|null):Closure
     Math.max(a.startedAtMs,b.startedAtMs)>=Math.min(a.completedAtMs,b.completedAtMs))
   problems.push("No se observó ejecución simultánea");
  const review=proof.review;
- if(!review||!text(review.modelA)||!text(review.modelB)||
-  review.modelA===review.modelB||review.judgeAReceiptObserved!==true||
+ const judgeA=witnessedModelKey(review?.modelA),judgeB=witnessedModelKey(review?.modelB);
+ const authors=new Set([witnessedModelKey(a.modelActual),witnessedModelKey(b.modelActual)]);
+ if(!review||!judgeA||!judgeB||judgeA===judgeB||authors.has(judgeA)||authors.has(judgeB)||
+  review.judgeAReceiptObserved!==true||
   review.judgeBReceiptObserved!==true||review.verdictA!=="pass"||
   review.verdictB!=="pass"||review.unresolvedFindings!==0)
   problems.push("La doble revisión independiente no está acreditada");

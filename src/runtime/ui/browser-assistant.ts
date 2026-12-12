@@ -7,6 +7,8 @@ export type BrowserConsentOutcome="confirmed"|"cancelled"|"timeout";
 export interface BrowserConsentRequest{
  readonly title:string;
  readonly lines:readonly string[];
+ readonly facts?:readonly {readonly label:string;readonly value:string}[];
+ readonly confirmLabel?:string;
  readonly timeoutMs?:number;
  /** Receives the one-time loopback URL. Production callers print it and optionally open it. */
  readonly onUrl:(url:string)=>void;
@@ -35,7 +37,47 @@ export async function requestBrowserConsent(request:BrowserConsentRequest):Promi
     "content-security-policy":`default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'`});
    res.end(body);
   };
-  const page=()=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(request.title)}</title><style nonce="${nonce}">body{font:16px system-ui;margin:2rem auto;max-width:42rem}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem}</style></head><body><h1>${escapeHtml(request.title)}</h1><ul>${request.lines.map(line=>`<li>${escapeHtml(line)}</li>`).join("")}</ul><p id="s">Waiting for your decision.</p><button id="y">Confirm</button><button id="n">Cancel</button><script nonce="${nonce}">const d=a=>fetch("/${token}/"+a,{method:"POST",headers:{"x-asen-token":"${token}"}}).then(()=>{document.getElementById("s").textContent=a==="confirm"?"Confirmed. You can close this tab.":"Cancelled. You can close this tab."});document.getElementById("y").onclick=()=>d("confirm");document.getElementById("n").onclick=()=>d("cancel");</script></body></html>`;
+  const page=()=>`<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(request.title)}</title>
+<style nonce="${nonce}">
+:root{color-scheme:dark;background:#151a22;color:#e6edf3;font:16px/1.5 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+body{max-width:45rem;margin:0 auto;padding:clamp(1rem,5vw,3rem)}
+h1{font-size:clamp(1.5rem,5vw,2.1rem);margin:.2rem 0 1rem;line-height:1.2}
+.eyebrow{letter-spacing:.08em;font-size:.78rem;color:#a6bad1;text-transform:uppercase;margin:0}
+dl{margin:1.4rem 0;border-block:1px solid #47556a;padding:1rem 0;display:grid;gap:.85rem}
+dt{font-weight:650}dd{margin:0;color:#c0cddd;overflow-wrap:anywhere}
+code{font:inherit;font-family:ui-monospace,monospace}
+ul{padding-inline-start:1.2rem}li+li{margin-block-start:.45rem}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem}
+button{color:#e6edf3;background:#202936;border:1px solid #7891ad;border-radius:.32rem;font:inherit;padding:.45rem .95rem;min-height:44px}
+#y{background:#a4cbff;color:#151a22;font-weight:650}
+button:focus-visible{outline:2px solid #a4cbff;outline-offset:3px}
+button:disabled{opacity:.6}#s{color:#c0cddd;margin-block:1.4rem .8rem}
+</style></head>
+<body><main><p class="eyebrow">ASEN · Instalación administrada</p><h1>${escapeHtml(request.title)}</h1>
+<p>Revisa los datos antes de decidir. Esta página aún no ha aplicado el cambio.</p>
+${request.facts?.length?`<dl>${request.facts.map(({label,value})=>`<div><dt>${escapeHtml(label)}</dt><dd><code><bdi>${escapeHtml(value)}</bdi></code></dd></div>`).join("")}</dl>`:""}
+${request.lines.length?`<ul>${request.lines.map(line=>`<li>${escapeHtml(line)}</li>`).join("")}</ul>`:""}
+<p id="s" role="status">Esperando tu decisión.</p>
+<div class="actions"><button type="button" id="n" autofocus>Cancelar</button><button type="button" id="y">${escapeHtml(request.confirmLabel??"Confirmar")}</button></div>
+</main><script nonce="${nonce}">
+const s=document.getElementById("s"),y=document.getElementById("y"),n=document.getElementById("n");
+let sent=false;
+const d=async a=>{
+ if(sent)return;
+ sent=true;y.disabled=true;n.disabled=true;s.textContent="Enviando tu decisión…";
+ try{
+  const response=await fetch("/${token}/"+a,{method:"POST",headers:{"x-asen-token":"${token}"}});
+  if(!response.ok)throw new Error("failed");
+  s.textContent=a==="confirm"?"Confirmación recibida. Consulta el resultado en la terminal.":"Cancelación recibida. Puedes cerrar esta pestaña.";
+ }catch{
+  s.textContent="La página no pudo comprobar si llegó tu decisión. Consulta la terminal antes de repetir.";
+ }
+};
+y.onclick=()=>d("confirm");n.onclick=()=>d("cancel");
+</script></body></html>`;
   const server=createServer((req,res)=>{
    if(!hostOk(req)||settled){send(res,403,"Forbidden","text/plain");return;}
    const url=new URL(req.url??"/","http://127.0.0.1");

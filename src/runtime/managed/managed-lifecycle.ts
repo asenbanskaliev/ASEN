@@ -1,5 +1,5 @@
 import {randomUUID} from "node:crypto";
-import {access,constants,lstat,mkdir,open,readFile,rename,rmdir,unlink,writeFile} from "node:fs/promises";
+import {access,constants,lstat,mkdir,open,opendir,readFile,rename,rmdir,unlink,writeFile} from "node:fs/promises";
 import path from "node:path";
 import {createHash} from "node:crypto";
 import {
@@ -332,6 +332,21 @@ export async function uninstallManaged(request:Readonly<{prefix:string;confirmed
   if(quarantine)await rmdirIfEmpty(quarantine,retained);
   for(const entry of preserved)retained.push(entry);
   await rmdirIfEmpty(path.join(managedRoot,"staging"),retained);
+  // El recibo permite completar un segundo intento. Un archivo ajeno en la
+  // raíz también debe conservarlo; mirar como máximo hasta la primera entrada
+  // restante no reconocida, sin leerla ni entrar en ella.
+  if(retained.length===0){
+   const current=await lstat(managedRoot);
+   if(!current.isDirectory()||current.isSymbolicLink()||!sameUninstallIdentity(rootInfo,current))
+    return fail("FOREIGN_ROOT","Managed directory changed before receipt cleanup");
+   const metadata=new Set(["managed-versions.json","managed-install.json",".asen-maintenance.lock"]);
+   for await(const entry of await opendir(managedRoot)){
+    if(metadata.has(entry.name))continue;
+    retained.push(path.join(managedRoot,entry.name));break;
+   }
+   if(!sameUninstallIdentity(current,await lstat(managedRoot)))
+    return fail("FOREIGN_ROOT","Managed directory changed during receipt cleanup");
+  }
   // Ownership records are the only proof needed to resume, so they stay while anything remains.
   if(retained.length===0)for(const name of ["managed-versions.json","managed-install.json"])await unlink(path.join(managedRoot,name)).catch(error=>{if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;});
   if(retained.length===0)await clearJournal(prefix);

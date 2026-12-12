@@ -69,6 +69,30 @@ test("no reutiliza una sesión o un recibo entre clases o series",()=>{
   assert.throws(()=>reportR5Evidence(data),/reutilizados/);
  }
 });
+test("no escoge una mayoría cuando cambian fixture y oráculo entre repeticiones",()=>{
+ const data=dataset(),pair=plan.r5.series[0].nominalPairs[1];
+ for(const row of data.observations.filter(r=>pair.runs.some(run=>run.id===r.runId))){
+  row.inputDigest="f".repeat(64);row.oracleDigest="1".repeat(64);
+ }
+ const report=reportR5Evidence(data);
+ const [internal,external]=report.series;
+ assert.equal(internal.nominal.filter(p=>p.scenario===pair.scenario).length,3);
+ for(const row of internal.nominal.filter(p=>p.scenario===pair.scenario)){
+  assert.equal(row.status,"bloqueado");
+  assert.deepEqual(row.blockers,["repeticiones-no-comparables:inputDigest","repeticiones-no-comparables:oracleDigest"]);
+ }
+ assert.ok(internal.nominal.filter(p=>p.scenario!==pair.scenario).every(p=>!p.blockers.length));
+ assert.ok([...internal.resilience,...external.nominal,...external.resilience].every(p=>!p.blockers.length));
+ assert.deepEqual(reportR5Evidence({...data,observations:[...data.observations].reverse()}),report);
+});
+test("la deriva de entorno también invalida las tres repeticiones de resiliencia",()=>{
+ const data=dataset(),pair=plan.r5.series[1].resiliencePairs[1];
+ for(const row of data.observations.filter(r=>pair.runs.some(run=>run.id===r.runId)))row.platform="darwin";
+ const report=reportR5Evidence(data).series[1];
+ assert.ok(report.resilience.filter(p=>p.scenario===pair.scenario).every(p=>
+  p.status==="bloqueado"&&p.blockers.includes("repeticiones-no-comparables:platform")));
+ assert.ok(report.nominal.every(p=>!p.blockers.length));
+});
 test("la CLI opera por stdin, rechaza errores y nunca acredita el origen declarado",()=>{
  const script=fileURLToPath(new URL("../scripts/r5-e4-report.mjs",import.meta.url));
  const env=process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{};

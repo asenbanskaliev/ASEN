@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createNativeCommandPalette,type NativeCommandPaletteControls} from "../src/runtime/ui/native-command-palette.js";
 import type {RegisteredCommand} from "../src/runtime/ui/command-palette.js";
 import {visibleWidth} from "../src/runtime/responsive-layout.js";
-import type {TuiMouseEvent} from "@earendil-works/pi-tui";
+import {KeybindingsManager,TUI_KEYBINDINGS,type TuiMouseEvent} from "@earendil-works/pi-tui";
 const entry=(label:string,group="Work",name=label,description=""):Readonly<RegisteredCommand>=>Object.freeze({label,group,name,description,implemented:true});
 const entries=Object.freeze([entry("Alpha"),entry("Beta"),entry("Gamma","Inspect")]);
 const strip=(s:string)=>s.replace(/\x1b\[[0-9;]*m/gu,"");
@@ -65,7 +65,8 @@ test("interaction-local bindings replace defaults including disabling; Ctrl J/K 
  f.text();for(const s of ["\x1b[B","\r","\x1b","\x7f","\x15"])f.input(s);
  assert.equal(focus(f),"> Alpha");assert.deepEqual(f.results,[]);
  f.input("!");assert.equal(focus(f),"> Beta");f.input("\n");assert.equal(focus(f),"> Gamma");
- assert.match(f.text().at(-1)!,/host keys/u);
+ assert.match(f.text().at(-1)!,/Ctrl J\/K · Ver uso · No ejecuta/u);
+ assert.doesNotMatch(f.text().at(-1)!,/Intro|Esc/u);
 });
 test("stale scope rejects commands but permits safe teardown; disposed/completed stay inert and snapshot immutable",()=>{
  const before=JSON.stringify(entries);const f=fixture();f.input("\r");assert.deepEqual(f.results,[]);
@@ -115,4 +116,54 @@ test("expired scope cancels once without command authority, including custom/def
   f.input("\r");f.input(cancel);f.palette.dispose();f.input(cancel);f.palette.invalidate();
   assert.deepEqual(f.results,[undefined]);assert.equal(f.renders(),0);
  }
+});
+
+test("En ancho la paleta previsualiza la selección sin ejecutar ni consumir el espacio estrecho",()=>{
+ const f=fixture([entry("/inspeccionar","Trabajo","inspeccionar","Consultar el resumen"),entry("/ayuda","Trabajo","ayuda","Ver ejemplos")]);
+ assert.match(f.text(105).join("\n"),/Vista previa · No ejecuta · Consultar el resumen/u);
+ f.input("\x1b[B");
+ assert.match(f.text(105).join("\n"),/Vista previa · No ejecuta · Ver ejemplos/u);
+ assert.doesNotMatch(f.text(42).join("\n"),/Vista previa/u);
+ assert.deepEqual(f.results,[]);
+});
+
+test("Paleta mantiene visible qué hace Intro y que no ejecuta, aun con descripción larga",()=>{
+ const f=fixture([entry("/asen-demo","Consulta","asen-demo","Descripción muy extensa. ".repeat(20)) ],{keybindings:new KeybindingsManager(TUI_KEYBINDINGS)});
+ for(const height of [32,12,7,5,4]){
+  f.height(height);
+  for(const width of [160,105,58,42]){
+   const rows=f.text(width);
+   assert.ok(rows.length<=height&&rows.every(row=>visibleWidth(row)<=width),`${width} × ${height}`);
+   assert.match(rows.at(-1)!,/Intro: ver uso · No ejecuta · Esc/u);
+   if(width>=80&&height>=7)assert.match(rows.at(-2)!,/^Vista previa · No ejecuta · Descripción/u);
+  }
+ }
+ assert.deepEqual(f.results,[]);
+});
+
+
+test("La ayuda de Paleta cita la tecla de Pi observada y no promete teclas deshabilitadas",()=>{
+ const f=fixture(entries,{keybindings:new KeybindingsManager(TUI_KEYBINDINGS,{
+  "tui.select.confirm":"ctrl+e","tui.select.cancel":[],"tui.select.up":[],"tui.select.down":[],
+ })});
+ const footer=f.text(42).at(-1)!;
+ assert.match(footer,/ctrl\+e: ver uso · No ejecuta/u);
+ assert.doesNotMatch(footer,/Intro|Esc|↑↓/u);
+});
+
+test("Grafito: paleta opaca, inspector ancho y una columna compacta sin despachar",()=>{
+ const f=fixture([entry("/asen-status","Diagnóstico","asen-status","Inspecciona la sesión y el proyecto sin cambiar permisos. ".repeat(5))],{fullScreen:true});
+ f.height(18);
+ for(const width of [160,105,58,42]){
+  const rows=f.text(width),text=rows.join("\n");
+  assert.equal(rows.length,18);
+  assert.ok(rows.every(row=>visibleWidth(row)===width));
+  assert.match(text,/Paleta de comandos/u);
+  assert.match(text,/› Buscar/u);
+  assert.match(text,/No ejecuta/u);
+  assert.equal(text.includes("│"),width>=100);
+ }
+ f.text(160);
+ mouse(f,{x:135,y:3,width:160,height:18});assert.deepEqual(f.results,[]);
+ f.input("\r");assert.deepEqual(f.results,["/asen-status"]);
 });

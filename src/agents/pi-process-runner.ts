@@ -4,6 +4,7 @@ import {splitPiModelIdentity,reviewModelIdentityKey,inspectReviewIdentity,bindPi
 import {spawn,spawnSync,type ChildProcess,type ChildProcessWithoutNullStreams} from "node:child_process";import {delimiter,dirname,isAbsolute,join,resolve as resolvePath} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {performance} from "node:perf_hooks";
+import {StringDecoder} from "node:string_decoder";
 import {lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {homedir,tmpdir} from "node:os";
 import {createHash} from "node:crypto";
@@ -511,7 +512,6 @@ export class PiProcessRunner implements AgentRunner{
   const signal=runSignal&&this.options.signal?AbortSignal.any([runSignal,this.options.signal]):runSignal??this.options.signal;
 
   return new Promise(resolve=>{
-   const spawnStartedAt=performance.now();
    let child:ChildProcessWithoutNullStreams;
    try{
     const deadline=runnerStartDeadline(request);
@@ -600,18 +600,14 @@ export class PiProcessRunner implements AgentRunner{
     })();
    };
    const alive=()=>!settled&&!stopResult&&!signal?.aborted;
-   // Phase budget: every phase owns the same budget and is measured with a
-   // monotonic clock, so a wall-clock adjustment cannot extend a phase and a
-   // healthy fallback attempt is never killed by the previous attempt's time.
+   // Cada transición rearma el temporizador con el presupuesto de la fase nueva.
    let phase:PiRunnerPhase="spawn";
-   let phaseDeadline=spawnStartedAt+timeoutMs;
    let rpcFailure:string|undefined;
    const onPhaseTimeout=()=>{
     stop({id:request.id,ok:false,output:`pi process timed out after ${timeoutMs}ms (phase: ${phase})`});
    };
-   const armPhase=(next:PiRunnerPhase,startedAt?:number)=>{
+   const armPhase=(next:PiRunnerPhase)=>{
     phase=next;
-    phaseDeadline=(startedAt??performance.now())+timeoutMs;
     if(timer)clearTimeout(timer);
     timer=setTimeout(onPhaseTimeout,timeoutMs);
    };
@@ -637,8 +633,8 @@ export class PiProcessRunner implements AgentRunner{
     writeChain=next;
     return next;
    };
-   armPhase("spawn",spawnStartedAt);
-   child.once("spawn",()=>{armPhase("preflight",spawnStartedAt);});
+   armPhase("spawn");
+   child.once("spawn",()=>{armPhase("preflight");});
    const sendRpc=(payload:Record<string,unknown>,onIssued?:(id:string)=>void,beforeWrite?:()=>Promise<boolean>,stillOwned?:()=>boolean):Promise<Record<string,unknown>>=>{
     if(!alive())return Promise.resolve({success:false,error:"task is not running"});
     const id=`asen-fallback:${request.id}:${++rpcSequence}`;
@@ -774,13 +770,19 @@ export class PiProcessRunner implements AgentRunner{
     })().catch(()=>{fallbackInProgress=false;closeSettled(category);});
    };
    const onAbort=()=>{triedModels.clear();stop({id:request.id,ok:false,output:"pi process cancelled"});};
-   child.stdout.on("data",data=>{
+   const stdoutDecoder=new StringDecoder("utf8");
+   let trailingRecordBytes=0;
+   child.stdout.on("data",(data:Buffer)=>{
     // Tras solicitar parada, no procesar ni publicar sucesos que queden
     // en este mismo bloque de salida o lleguen mientras termina el hijo.
     if(stopResult||settled||signal?.aborted)return;
-    streamBytes+=Buffer.byteLength(data);
+    streamBytes+=data.length;
     if(streamBytes>maxStream){overflow=true;stop({id:request.id,ok:false,output:`pi stream exceeded ${maxStream} bytes`});return;}
-    buffer+=String(data);
+    // stdout puede cortar un carácter multibyte en cualquier bloque del pipe.
+    // La cota residual también cuenta los bytes que aún retiene el decodificador.
+    const lastNewline=data.lastIndexOf(0x0a);
+    trailingRecordBytes=lastNewline===-1?trailingRecordBytes+data.length:data.length-lastNewline-1;
+    buffer+=stdoutDecoder.write(data);
     let end;while((end=buffer.indexOf("\n"))>=0){
      if(stopResult||settled||signal?.aborted)return;
      const line=buffer.slice(0,end).trim();buffer=buffer.slice(end+1);
@@ -1017,7 +1019,7 @@ export class PiProcessRunner implements AgentRunner{
       void writeLine(JSON.stringify({id:request.id,type:"prompt",message})+"\n",true);
      }
     }
-    if(Buffer.byteLength(buffer)>maxRecord){overflow=true;stop({id:request.id,ok:false,output:`pi RPC record exceeded ${maxRecord} bytes`});}
+    if(trailingRecordBytes>maxRecord||Buffer.byteLength(buffer)>maxRecord){overflow=true;stop({id:request.id,ok:false,output:`pi RPC record exceeded ${maxRecord} bytes`});}
    });
    child.stderr.on("data",data=>{streamBytes+=Buffer.byteLength(data);if(streamBytes>maxStream){overflow=true;stop({id:request.id,ok:false,output:`pi stream exceeded ${maxStream} bytes`});return;}stderr=(stderr+String(data)).slice(-16_384);});
    // Un error posterior a spawn debe terminar también los descendientes,
@@ -1037,6 +1039,12 @@ export class PiProcessRunner implements AgentRunner{
       const envelope=responses[0];
       if(envelope.success!==true)return finish({id:request.id,ok:false,output:"pi correlated response failed"});
       if(settlementRequired&&!finalAgentSettled)return finish({id:request.id,ok:false,output:`pi child exited before final agent_settled${rpcFailure?` (${rpcFailure})`:""}`});
+      // El ACK sólo confirma recepción. En un Explorer de plan, no
+      // convertir una salida limpia sin fin de turno en evidencia duradera.
+      // Se conserva el cierre legacy sin agent_settled para Pi 1.2.
+      if(!settlementRequired&&request.role==="explorer"&&request.expectedPhase==="explore"&&
+         (!strictMessageEnd||!strictAgentEnd))
+       return finish({id:request.id,ok:false,output:"pi planned Explorer exited without a completed assistant turn"});
       // Sin fallback ni cierre estricto, el código de salida 0 de Pi no
       // convierte un mensaje terminal del proveedor con error en éxito.
       if(!settlementRequired&&lastAssistantFailure)
@@ -1053,7 +1061,7 @@ export class PiProcessRunner implements AgentRunner{
     });
    });
 
-   armPhase("preflight",spawnStartedAt);
+   armPhase("preflight");
 
    if(signal?.aborted)onAbort();
    else signal?.addEventListener("abort",onAbort,{once:true});

@@ -1,4 +1,44 @@
-# Inspect and stage an ASEN managed installation
+# Instalar, actualizar o desinstalar ASEN
+
+## Ya tengo Pi 1.8: añadir ASEN como paquete
+
+Esta es la vía directa para usar ASEN dentro de Pi. No necesita el comando `asen managed install` ni una entrega del instalador firmado. Usa sólo una copia de ASEN que hayas revisado y en la que confíes: Pi carga su extensión al arrancar. Por ahora es un candidato, no una versión estable publicada.
+
+Si puedes acceder al repositorio, Pi admite instalar por Git directamente. Sustituye `SHA_VERIFICADO` por el hash completo del candidato del [PR #201](https://github.com/asenbanskaliev/ASEN/pull/201) que quieras probar:
+
+```powershell
+pi install git:github.com/asenbanskaliev/ASEN@SHA_VERIFICADO
+```
+
+Así Pi se ocupa del clonado. Reinicia Pi y escribe `/asen-help`. `pi list` confirma el registro; `pi remove` con el mismo origen lo retira. Si necesitas trabajar con una copia local:
+
+1. Abre en PowerShell la carpeta del candidato clonado. Si todavía no preparaste esa copia, ejecuta `npm ci` y `npm run build` dentro de ella.
+2. Ejecuta `pi install "$($PWD.Path)"`. Pi registra la carpeta, no la copia. No la muevas después de instalar. En Bash, el equivalente es `pi install "$PWD"`.
+3. Abre `pi` y escribe `/asen-help` para comprobar que cargó. `pi list` confirma que está registrado, no que la extensión llegó a arrancar.
+
+Para retirarlo, desde la misma carpeta ejecuta `pi remove "$($PWD.Path)"` y reinicia Pi. Esto sólo quita el registro del paquete; no elimina esa copia ni los datos de ASEN. El instalador administrado que se describe debajo es una vía separada.
+
+## Primeros pasos
+
+ASEN sigue siendo un candidato en desarrollo. Esto describe el **instalador administrado**; no es una publicación estable ni instala un escritorio distinto de Pi.
+
+1. **Mira el plan**: `asen setup --dry-run --text`. Distingue el programa de la carpeta de datos y no instala nada. Sin `--text` conserva la salida JSON.
+2. **Instala desde una carpeta firmada** cuando tengas una entrega de confianza. Debe contener `asen-manifest.json`, `asen-manifest.sig.json` y la carpeta `package/` con el contenido firmado. Obtén y comprueba la clave pública por separado: no adoptes una clave sólo porque venga con el paquete.
+3. **Comprueba el estado** con `asen doctor`. Que el doctor termine no demuestra que Pi se pueda ejecutar: prueba luego el arranque en un proyecto de ejemplo.
+
+Comando de instalación (sustituye ambos valores por rutas absolutas, entre comillas si hay espacios):
+
+`asen managed install --bundle "RUTA_ABSOLUTA_ENTREGA" --trust-anchor "RUTA_ABSOLUTA_CLAVE_PUBLICA" --yes`
+
+También admite `--browser` en lugar de `--yes` para mostrar el plan y pedir confirmación en una página local. `--bundle` no permite combinar carpeta, URL y archivos separados, y no sustituye la verificación de firma. Con `managed upgrade` se usa la misma carpeta; `--stage-only` sólo prepara la versión. Para volver a una versión retenida, comprueba primero las versiones con `asen doctor` y usa `asen managed rollback --expected-current VERSION_ACTUAL --to VERSION_ANTERIOR --yes`.
+
+### Desinstalar conservando los datos
+
+1. Cierra las sesiones y ejecuta `asen managed uninstall --dry-run` para ver qué área puede retirar. Esta vista no comprueba archivos ni escribe.
+2. Si estás conforme, usa `asen managed uninstall --yes --text`. Se retira sólo software de la instalación administrada cuya propiedad e integridad se pueden comprobar. La configuración, los perfiles, las sesiones, la memoria y las instalaciones independientes se conservan.
+3. Si dice **Desinstalación parcial**, quedaron elementos que ASEN no borró, por ejemplo un archivo ajeno o cambiado. Lee el informe antes de intervenir. Con o sin `--text`, el código de salida es `1` si fue parcial y `0` si terminó o no había nada que retirar. Sin `--text` se mantiene el informe JSON con las rutas conservadas observadas, no un inventario completo. No borres la carpeta `.asen` para completar el proceso: comparte el espacio con los datos del usuario.
+
+## API de inventario y preparación
 
 ASEN exposes backend APIs for inventorying versions, bootstrapping the first version and staging additional inactive versions. These do **not** activate a version or make the `asen setup` command an installer.
 
@@ -93,8 +133,8 @@ No ejecuta el candidato ni el sondeo de versión, no cambia el selector y no cre
 Public commands (`src/runtime/lifecycle-cli.ts`, dispatched before the legacy parsers in `runAsen`):
 
 - `asen managed release keygen|manifest|sign …` produces an Ed25519 key pair, a manifest and a detached signature for a package directory.
-- `asen managed install|upgrade --trust-anchor <public-key> (--manifest M --signature S --package-root DIR | --source-url https://…) (--yes | --browser [--no-open] [--timeout-ms N])` installs or upgrades under `<home>/.asen`. `upgrade` also accepts `--expected-current V` and `--allow-downgrade`.
-- `asen managed rollback --to <version> --yes` and `asen managed uninstall --yes`.
+- `asen managed install|upgrade --trust-anchor <public-key> (--manifest M --signature S --package-root DIR | --bundle DIR | --source-url https://…) (--yes | --browser [--no-open] [--timeout-ms N])` installs or upgrades under `<home>/.asen`. `upgrade` also accepts `--expected-current V` and `--allow-downgrade`.
+- `asen managed rollback --expected-current <version> [--to <version>] --yes` and `asen managed uninstall --dry-run | --yes [--text]`.
 - `asen backup home --destination FILE [--skip-links]`, `asen backup verify --file FILE`, `asen restore home --backup FILE --target-home DIR [--target-config FILE] [--replace] --yes`.
 
 Trust model: authenticity comes only from a signature that verifies against the operator-supplied trust-anchor file; hashes inside the manifest prove integrity only. Network acquisition is HTTPS-only, bounded, rejects redirects and cleans `.part` files. Unsigned, tampered, truncated or wrong-signer packages are rejected before anything is staged. There is no PKI, key rotation or revocation.

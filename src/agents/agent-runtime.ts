@@ -80,7 +80,12 @@ export class AgentRuntime{
   if(input.role==="clarifier"&&input.skillSelection)throw new Error("clarifier dispatch cannot receive a skill phase");
   if(input.skillSelection&&input.skillSelection.phase!==requiredPhase)throw new Error(`${input.role} dispatch requires a ${requiredPhase}-phase skill selection`);
   const modelFallback=snapshotAgentModelFallback(input.modelFallback),request:AgentRequest={id:`agent-${randomUUID()}`,role:input.role,prompt:input.prompt,repository:input.session.projectId,isolationKey:input.session.sessionId,owner:input.owner??{kind:"user",id:`pi:${input.session.sessionId}`},...(input.model?{model:input.model}:{}),...(input.thinking?{thinking:input.thinking}:{}),...(modelFallback?{modelFallback}:{})};
-  if(input.skillSelection){request.skillContext=issueSkillContext(request.id,request.repository,undefined,input.skillSelection);request.skillPaths=selectSkills(request.skillContext).map(skill=>skill.path);}
+  if(input.skillSelection){
+   request.skillContext=issueSkillContext(request.id,request.repository,undefined,input.skillSelection);
+   request.skillPaths=selectSkills(request.skillContext).map(skill=>skill.path);
+   // El cierre de un Explorer enlazado puede desbloquear otra tarea.
+   if(input.role==="explorer"&&(input.onPrepared||input.onQueued))request.expectedPhase="explore";
+  }
   // Only unaffiliated ad-hoc Explorer work may reuse the identical active task.
   // Planned jobs and all reviewers/verifiers always retain unique identity.
   const adHoc=input.role==="explorer"&&!input.owner&&!input.skillSelection&&!input.onQueued&&!input.onPrepared&&!input.validateStart;

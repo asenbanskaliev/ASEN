@@ -10,7 +10,7 @@ import type {
 const exportKeys=["version","projectId","observations","relations","summaries","sessions","deletions"] as const;
 const itemKeys=["id","projectId","sessionId","kind","topic","content","createdAt","pinned","title","scope","toolName","topicKey","revisionCount","duplicateCount","lastSeenAt","updatedAt"] as const;
 const relationKeys=["id","sourceId","targetId","relation","projectId","createdAt","reviewedAt"] as const;
-const summaryKeys=["projectId","sessionId","content","createdAt"] as const;
+const summaryKeys=["projectId","sessionId","content","createdAt","sourceObservationIds"] as const;
 const sessionKeys=["projectId","sessionId","rootSessionId","parentSessionId","status"] as const;
 const deletionKeys=["id","projectId","deletedAt","mode","item"] as const;
 const memoryKinds=new Set(["observation","decision","summary","prompt"]);
@@ -42,8 +42,12 @@ function validRelation(value:unknown,projectId:string):value is MemoryRelation{
  return record(value)&&exactKeys(value,relationKeys)&&string(value.id,true)&&string(value.sourceId,true)&&string(value.targetId,true)&&
   typeof value.relation==="string"&&relationKinds.has(value.relation)&&value.projectId===projectId&&string(value.createdAt)&&optionalString(value.reviewedAt);
 }
+function validSummarySources(value:unknown):value is string[]|undefined{
+ return value===undefined||(Array.isArray(value)&&value.length>0&&value.length<=4000&&
+  Array.from(value).every(id=>string(id,true))&&new Set(value).size===value.length);
+}
 function validSummary(value:unknown,projectId:string):value is MemorySessionSummary{
- return record(value)&&exactKeys(value,summaryKeys)&&value.projectId===projectId&&string(value.sessionId,true)&&string(value.content)&&string(value.createdAt);
+ return record(value)&&exactKeys(value,summaryKeys)&&value.projectId===projectId&&string(value.sessionId,true)&&string(value.content)&&string(value.createdAt)&&validSummarySources(value.sourceObservationIds);
 }
 function validSession(value:unknown,projectId:string):value is MemorySessionState{
  return record(value)&&exactKeys(value,sessionKeys)&&value.projectId===projectId&&string(value.sessionId,true)&&string(value.rootSessionId,true)&&
@@ -72,12 +76,26 @@ export function validateMemoryImport(data:MemoryExport,sessions:MemorySessionSta
  const observationIds=new Set<string>();
  for(const item of data.observations){if(item.projectId!==data.projectId||!sessionIds.has(item.sessionId)||observationIds.has(item.id))throw new Error("Invalid memory import observation");observationIds.add(item.id);}
  for(const relation of data.relations)if(relation.projectId!==data.projectId||!observationIds.has(relation.sourceId)||!observationIds.has(relation.targetId))throw new Error("Invalid memory import relation");
- for(const summary of data.summaries)if(summary.projectId!==data.projectId||!sessionIds.has(summary.sessionId))throw new Error("Invalid memory import summary");
+ // Una copia con procedencia no es degradable al formato v1: un lector
+ // antiguo podría importar su texto y perder silenciosamente sus orígenes.
+ if((data.version===2)!==data.summaries.some(summary=>summary.sourceObservationIds!==undefined))
+  throw new Error("Invalid memory import summary provenance version");
+ const sessionsById=new Map(sessions.map(session=>[session.sessionId,session]));
+ const observationsById=new Map(data.observations.map(item=>[item.id,item]));
+ for(const summary of data.summaries){
+  if(summary.projectId!==data.projectId||!sessionIds.has(summary.sessionId))throw new Error("Invalid memory import summary");
+  if(!validSummarySources(summary.sourceObservationIds))throw new Error("Invalid memory import summary provenance");
+  if(summary.sourceObservationIds&&(sessionsById.get(summary.sessionId)?.status!=="ended"||summary.sourceObservationIds.some(id=>{
+   const source=observationsById.get(id);
+   return !source||source.sessionId!==summary.sessionId||source.scope!=="project"||source.toolName!=="asen_memory_save";
+  })))throw new Error("Invalid memory import summary provenance");
+ }
+
  for(const deletion of data.deletions??[]){if(deletion.projectId!==data.projectId||!deletion.id.trim()||!deletion.deletedAt.trim()||observationIds.has(deletion.id))throw new Error("Invalid memory import deletion");if(deletion.mode==="soft"&&(!deletion.item||deletion.item.id!==deletion.id||deletion.item.projectId!==data.projectId||!sessionIds.has(deletion.item.sessionId)))throw new Error("Invalid memory import deletion");if(deletion.mode==="hard"&&deletion.item)throw new Error("Invalid memory import deletion");}
 }
 
 export function validateProjectMemoryBackupExport(value:unknown,expectedProjectId:string):MemoryExport{
- if(!record(value)||!exactKeys(value,exportKeys)||value.version!==1||!string(value.projectId,true))throw new ProjectMemoryExportValidationError("invalid-export");
+ if(!record(value)||!exactKeys(value,exportKeys)||(value.version!==1&&value.version!==2)||!string(value.projectId,true))throw new ProjectMemoryExportValidationError("invalid-export");
  if(value.projectId!==expectedProjectId)throw new ProjectMemoryExportValidationError("project-mismatch");
  if(!Array.isArray(value.sessions)||!Array.isArray(value.observations)||!Array.isArray(value.relations)||!Array.isArray(value.summaries)||!Array.isArray(value.deletions))throw new ProjectMemoryExportValidationError("invalid-export");
  const projectId=value.projectId;
@@ -86,15 +104,21 @@ export function validateProjectMemoryBackupExport(value:unknown,expectedProjectI
  const relations=value.relations.map(relation=>{if(!validRelation(relation,projectId))throw new ProjectMemoryExportValidationError("invalid-export");return relation;});
  const summaries=value.summaries.map(summary=>{if(!validSummary(summary,projectId))throw new ProjectMemoryExportValidationError("invalid-export");return summary;});
  const deletions=value.deletions.map(deletion=>{if(!validDeletion(deletion,projectId))throw new ProjectMemoryExportValidationError("invalid-export");return deletion;});
- const typed:MemoryExport={version:1,projectId,observations,relations,summaries,sessions,deletions};
+ const typed:MemoryExport={version:value.version,projectId,observations,relations,summaries,sessions,deletions};
  try{validateMemoryImport(typed,sessions);}catch{throw new ProjectMemoryExportValidationError("invalid-export");}
  const sessionIds=new Set(sessions.map(session=>session.sessionId));
  if(sessionIds.size!==sessions.length)throw new ProjectMemoryExportValidationError("invalid-export");
  const bySession=new Map(sessions.map(session=>[session.sessionId,session]));
+ const liveContinuationParents=new Set<string>();
  for(const session of sessions){
   const root=bySession.get(session.rootSessionId);
   if(!root||root.rootSessionId!==root.sessionId||root.parentSessionId!==undefined||session.sessionId!==session.rootSessionId&&session.parentSessionId===undefined||session.parentSessionId!==undefined&&!sessionIds.has(session.parentSessionId)||hasCycle(session.sessionId,bySession))throw new ProjectMemoryExportValidationError("invalid-export");
   if(session.parentSessionId&&bySession.get(session.parentSessionId)?.rootSessionId!==session.rootSessionId)throw new ProjectMemoryExportValidationError("invalid-export");
+  // El almacén admite como máximo una continuación viva por sesión padre.
+  if(session.status==="live"&&session.parentSessionId!==undefined){
+   if(liveContinuationParents.has(session.parentSessionId))throw new ProjectMemoryExportValidationError("invalid-export");
+   liveContinuationParents.add(session.parentSessionId);
+  }
  }
  const observationIds=new Set(observations.map(item=>item.id));
  if(observationIds.size!==observations.length||observations.some(item=>!sessionIds.has(item.sessionId)))throw new ProjectMemoryExportValidationError("invalid-export");
@@ -128,11 +152,11 @@ function canonicalDeletion(deletion:MemoryDeletionMarker):MemoryDeletionMarker{
 export function canonicalProjectMemoryExport(data:MemoryExport):MemoryExport{
  if(!data.sessions||!data.deletions)throw new ProjectMemoryExportValidationError("invalid-export");
  return {
-  version:1,
+  version:data.version,
   projectId:data.projectId,
   observations:data.observations.map(canonicalItem),
   relations:data.relations.map(relation=>({id:relation.id,sourceId:relation.sourceId,targetId:relation.targetId,relation:relation.relation,projectId:relation.projectId,createdAt:relation.createdAt,...(relation.reviewedAt!==undefined?{reviewedAt:relation.reviewedAt}:{})})),
-  summaries:data.summaries.map(summary=>({projectId:summary.projectId,sessionId:summary.sessionId,content:summary.content,createdAt:summary.createdAt})),
+  summaries:data.summaries.map(summary=>({projectId:summary.projectId,sessionId:summary.sessionId,content:summary.content,createdAt:summary.createdAt,...(summary.sourceObservationIds?{sourceObservationIds:[...summary.sourceObservationIds]}:{})})),
   sessions:data.sessions.map(session=>({projectId:session.projectId,sessionId:session.sessionId,rootSessionId:session.rootSessionId,...(session.parentSessionId!==undefined?{parentSessionId:session.parentSessionId}:{}),status:session.status})),
   deletions:data.deletions.map(canonicalDeletion)
  };

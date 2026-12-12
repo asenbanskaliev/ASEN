@@ -53,7 +53,8 @@ for(const [percent,state] of [[0,"normal"],[79.999,"normal"],[80,"warning"],[94.
  test("context threshold uses unrounded percent: "+percent,()=>{
   const usage=Object.freeze({tokens:percent===null?null:100,contextWindow:1000,percent});
   const host=Object.freeze({getContextUsage:()=>usage});
-  assert.deepEqual(projectHostStatus(host),{...unavailable,context:{percent,state}});
+  assert.deepEqual(projectHostStatus(host),{...unavailable,context:{percent,state},
+   ...(percent!==null?{contextWindowUsage:{usedTokens:100,windowTokens:1000}}:{})});
   assert.deepEqual(usage,{tokens:percent===null?null:100,contextWindow:1000,percent});
  });
 }
@@ -157,4 +158,13 @@ test("G02 oculta la presión si falta la API pública y la marca desconocida si 
  assert.ok(extension.includes("const observeHostStatus=(ctx:CommandContext,settings:unknown)=>"),"captured undefined must not trigger a second settings read");
  assert.ok(extension.includes("const hostStatus=observeHostStatus(ctx,hostSettings());assertCurrent();"),"explicit panel inspection must capture settings once");
  assert.ok(extension.includes("(!pressureOnly&&hostStatusUI!==ctx.ui)||hostStatusClosed"),"a stale full refresh must not republish after ownership clears");
+});
+
+test("El par observado es independiente de compactación y omite recuentos no enteros o desconocidos",()=>{
+ const host={getContextUsage:()=>({tokens:128_500,contextWindow:1_200_000,percent:10.708})};
+ const value=projectHostStatus(host,undefined,()=>({compaction:{enabled:false}}));
+ assert.deepEqual(value.contextWindowUsage,{usedTokens:128_500,windowTokens:1_200_000});
+ assert.deepEqual(value.compactionPressure,{state:"off"});
+ for(const tokens of [null,NaN,-1,1.5,Number.MAX_SAFE_INTEGER+1])
+  assert.equal(projectHostStatus({getContextUsage:()=>({tokens,contextWindow:1_200_000,percent:0})}).contextWindowUsage,undefined);
 });

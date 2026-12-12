@@ -1,27 +1,21 @@
 # Comment examples
 
-Examples moved from the original `asen-comment-writer` Skill without changing their wording. Apply its language, evidence and permission rules before reuse.
+These are fictional drafts. Confirm the facts and any approval independently. For status or handoff without technical feedback, use the collaboration message skill instead.
 
 ### Request change
 
-```markdown
-Good approach overall. I'd split this into a separate commit because it mixes validation logic with UI wiring.
-
-That keeps the reviewer's focus narrower and makes rollback cleaner if the integration fails.
-```
+> El selector reemplaza el borrador cuando recupera un mensaje. ¿Puedes bloquear esa acción si el editor ya contiene texto? Así no se pierde lo que la persona estaba escribiendo.
 
 ### Approve with a note
 
-```markdown
-Approved. The scope is clear and the change is well-contained.
+Use this form only when the evidence supports approval and the reviewer can actually approve the stated scope.
 
-For the next PR, add links to the previous and following PRs so the chain stays navigable.
-```
+> Approved for the keyboard navigation change: the recorded trial shows that Esc returns focus to the editor. Non-blocking: a screenshot of the narrow layout would help the next reviewer.
 
 ### Ask for split
 
-```markdown
-This PR is large for one review (about 600 changed lines). Could we split it, or follow the repo's size policy if it allows one PR?
+> ¿Puedes enviar primero el ajuste de lectura con su prueba y dejar el rediseño de la vista para después? Así podemos revisar que el acceso a los datos no cambió sin revisar a la vez la presentación.
 
-Suggested order: foundation + tests first, then integration, then docs. That gives each review a clear start and end.
-```
+### Mark a suggestion as optional
+
+> Non-blocking: consider shortening the placeholder if the panel will also be used in a narrow terminal.

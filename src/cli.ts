@@ -22,7 +22,7 @@ export function resolveChildExit(code:number|null,signal:string|null|undefined):
  if(signal)return 1;
  return code??1;
 }
-import {createSetupMaintenancePlan} from "./runtime/managed/maintenance-plan.js";
+import {createSetupMaintenancePlan,renderSetupMaintenancePlan} from "./runtime/managed/maintenance-plan.js";
 import {ManagedVersionSelectionError,selectManagedVersion} from "./runtime/managed/managed-install.js";
 import {launchManagedSelectedVersion} from "./runtime/managed/managed-selected-launch.js";
 import {createManagedUpdatePreview} from "./runtime/managed/managed-update-preview.js";
@@ -96,7 +96,7 @@ export async function runAsen(argv=process.argv.slice(2),env:Record<string,strin
   stdout(renderStartupFlow().join("\n")+"\n");return 0;
  }
  if(parsed.command==="setup"){
-  if(parsed.commandArgs.some(argument=>argument!=="--dry-run"&&argument!=="--yes")){stderr("Unsupported ASEN setup arguments.\n");return 2;}
+  if(parsed.commandArgs.some(argument=>argument!=="--dry-run"&&argument!=="--yes"&&argument!=="--text")){stderr("Unsupported ASEN setup arguments.\n");return 2;}
   if(!parsed.commandArgs.includes("--dry-run")){stderr("ASEN setup execution is not available yet; use --dry-run to inspect the plan.\n");return 2;}
   const homeDirectory=(dependencies.homeDirectory??homedir)();let config;
   try{config=await readAsenLauncherConfig(homeDirectory);}catch{stderr("Unable to read ASEN launcher configuration\n");return 2;}
@@ -104,7 +104,7 @@ export async function runAsen(argv=process.argv.slice(2),env:Record<string,strin
   let plan;
   try{plan=createSetupMaintenancePlan({packageRoot,prefix:path.join(homeDirectory,".asen"),home:home.dir});}
   catch(error){stderr((error instanceof Error?error.message:"Unable to create ASEN setup preview")+"\n");return 2;}
-  stdout(JSON.stringify(plan,null,2)+"\n");return 0;
+  stdout(parsed.commandArgs.includes("--text")?renderSetupMaintenancePlan(plan):JSON.stringify(plan,null,2)+"\n");return 0;
  }
  if(update.kind==="preview"){
   const homeDirectory=(dependencies.homeDirectory??homedir)();

@@ -182,3 +182,13 @@ test("caducidad durante la segunda lectura y fallo de lectura bloquean el recibo
   await assert.rejects(verify(f.issue(value),WRITER),failedRead?/no disponible/u:/vigente/u);
  }
 });
+
+test("admite objetos Git SHA-256 sin aceptar formatos de objetos mezclados",async()=>{
+ const sha256Scope={...scope,baseRevision:"b".repeat(64),candidateRevision:"c".repeat(64),candidateTree:"d".repeat(64)};
+ const f=fixture();
+ const signed=f.issue({...body(),scope:sha256Scope});
+ assert.equal((await f.verify(signed,{purpose:WRITER,scope:sha256Scope})).writerAuthority,false);
+ const mixed={...sha256Scope,candidateTree:scope.candidateTree};
+ await assert.rejects(f.verify(f.issue({...body(),scope:mixed}),{purpose:WRITER,scope:mixed}),/Ámbito inválido/u);
+ assert.equal(f.calls(),1);
+});

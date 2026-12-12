@@ -2,6 +2,11 @@
   "name": "asen",
   "version": "0.1.0",
   "description": "Pi-native deterministic engineering harness",
+  "keywords": ["pi-package", "pi", "asen", "agent-harness"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/asenbanskaliev/ASEN.git"
+  },
   "license": "MIT",
   "type": "module",
   "files": [
@@ -29,6 +34,8 @@
     "audit:upstream-boundary": "node scripts/audit-upstream-boundary.mjs",
     "audit:ecosystem": "node scripts/ecosystem-baseline.mjs && node scripts/validate-ecosystem-claims.mjs",
     "audit:ecosystem-candidate": "node scripts/ecosystem-candidate-report.mjs",
+    "traspaso:candidato": "node scripts/candidate-handoff.mjs",
+    "evidencia:buscar": "node scripts/evidence-search.mjs",
     "release:check": "npm run typecheck && npm test && npm run audit:parity && npm run audit:skills && npm run audit:skill-parity && npm run audit:memory-parity && npm run audit:upstream-boundary && npm run audit:ecosystem && npm run build && npm run verify:pack && npm run audit:ef-plan",
     "prepack": "npm run build",
     "typecheck:strict": "tsc --noEmit -p tsconfig.strict.json",
@@ -45,6 +52,10 @@
     ],
     "skills": [
       "./skills"
+    ],
+    "themes": [
+      "./themes/ASEN-Nocturno.json",
+      "./themes/ASEN.json"
     ]
   },
   "peerDependencies": {

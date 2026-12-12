@@ -99,6 +99,15 @@ try{
  await mkdir(dataHome,{recursive:true});
  const personalData=path.join(dataHome,"t09-smoke-data.json");
  await writeFile(personalData,JSON.stringify({id:"t09-real-package",value:"preserve across HTTPS upgrade and rollback"})+"\n");
+ const config=path.join(home,".asen","config.json"),sqlitePath=path.join(dataHome,"memory.db");
+ const {DatabaseSync}=await import("node:sqlite");
+ const initialSqlite=new DatabaseSync(sqlitePath);
+ try{
+  initialSqlite.exec("CREATE TABLE entries(value TEXT NOT NULL); INSERT INTO entries VALUES('committed-before-package-upgrade');");
+ }finally{initialSqlite.close();}
+ const userFiles=[personalData,config,sqlitePath];
+ const readUserFiles=()=>Promise.all(userFiles.map(file=>readFile(file)));
+ const beforeUpgrade=await readUserFiles();
  recordPhase("signed-install","https-upgrade-rollback");
 
  // Exercise the public acquisition/update path with the real npm-packed product tree.
@@ -128,16 +137,16 @@ try{
   assert.equal(upgraded.status,"upgraded");assert.equal(upgraded.activeVersion,nextVersion);
   const upgradedCli=path.join(home,".asen","install","versions",nextVersion,"dist","cli.js");
   assert.equal(runEntry(upgradedCli,["--version"]).trim(),nextVersion);
-  assert.equal(JSON.parse(await readFile(personalData,"utf8")).value,"preserve across HTTPS upgrade and rollback");
+  assert.deepEqual(await readUserFiles(),beforeUpgrade,"la actualización no cambia los archivos de usuario byte a byte");
   const rolledBack=report(["managed","rollback","--expected-current",nextVersion,"--to",packageJson.version,"--yes"]);
   assert.equal(rolledBack.status,"rolled-back");
   assert.equal((await report(["doctor"])).managed.inspection.activeVersion,packageJson.version);
-  assert.equal(JSON.parse(await readFile(personalData,"utf8")).value,"preserve across HTTPS upgrade and rollback");
+  assert.deepEqual(await readUserFiles(),beforeUpgrade,"la vuelta atrás no cambia los archivos de usuario byte a byte");
  }finally{await releaseServer.close();}
  recordPhase("https-upgrade-rollback","sqlite-backup-restore");
 
- const sqlitePath=path.join(dataHome,"memory.db"),{DatabaseSync}=await import("node:sqlite"),liveSqlite=new DatabaseSync(sqlitePath);
- liveSqlite.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE entries(value TEXT NOT NULL); INSERT INTO entries VALUES('committed-before-packed-backup');");
+ const liveSqlite=new DatabaseSync(sqlitePath);
+ liveSqlite.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO entries VALUES('committed-before-packed-backup');");
  assert.ok((await stat(`${sqlitePath}-wal`)).size>0,"committed SQLite pages stay in the live WAL while the real packed CLI creates the backup");
  const backup=path.join(root,"home.backup");
  const made=report(["backup","home","--destination",backup]);
@@ -157,7 +166,7 @@ try{
  const restoredSqlite=new DatabaseSync(path.join(restoreHome,"memory.db"));
  try{
   assert.equal(restoredSqlite.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
-  assert.deepEqual(restoredSqlite.prepare("SELECT value FROM entries ORDER BY rowid").all().map(row=>row.value),["committed-before-packed-backup"]);
+  assert.deepEqual(restoredSqlite.prepare("SELECT value FROM entries ORDER BY rowid").all().map(row=>row.value),["committed-before-package-upgrade","committed-before-packed-backup"]);
  }finally{restoredSqlite.close();}
  recordPhase("sqlite-backup-restore","crash-recovery");
 
@@ -189,12 +198,28 @@ try{
  await assert.rejects(access(`${interruptedHome}.restore-owner.json`),{code:"ENOENT"},"packed recovery clears its marker after retry");
  recordPhase("crash-recovery","managed-uninstall");
 
+ const software=path.join(home,".asen","install"),selector=path.join(software,"current");
+ const before=await readUserFiles();
+ const selectedBefore=await readFile(selector);
+ const preview=run(["managed","uninstall","--dry-run"]);
+ assert.match(preview,/desinstalación · sin cambios/u);
+ assert.deepEqual(await readFile(selector),selectedBefore);
+ assert.deepEqual(await readUserFiles(),before);
+ const foreign=path.join(software,"nota-ajena.txt");await writeFile(foreign,"debe conservarse\n");
+ assert.throws(()=>run(["managed","uninstall","--yes"]),error=>{
+  assert.equal(error.status,1);
+  const partial=JSON.parse(String(error.stdout));
+  assert.equal(partial.status,"partial");assert.equal(partial.userDataTouched,false);
+  assert.match(String(error.stderr),/Desinstalación parcial/u);
+  return true;
+ });
+ assert.equal(await readFile(foreign,"utf8"),"debe conservarse\n");
+ assert.deepEqual(await readUserFiles(),before);
+ await rm(foreign); // Retira sólo el archivo creado por este fixture.
  const removed=report(["managed","uninstall","--yes"]);
- assert.equal(removed.status,"removed");
- assert.equal(removed.userDataTouched,false);
- await access(personalData);
- await access(path.join(home,".asen","config.json"));
- await assert.rejects(access(path.join(home,".asen","install")),{code:"ENOENT"});
+ assert.equal(removed.status,"removed");assert.equal(removed.userDataTouched,false);
+ assert.deepEqual(await readUserFiles(),before);
+ await assert.rejects(access(software),{code:"ENOENT"});
  recordPhase("managed-uninstall","complete");
  success=true;
  console.log(JSON.stringify({schema:"asen.t09-real-package-smoke/v1",status:"passed",packageVersion:packageJson.version,updatedVersion:nextVersion,trust:"ephemeral-explicit-ed25519-anchor-and-verified-loopback-tls",operations:["npm-packed-package","signed-install","metadata-doctor","installed-cli-version","real-package-https-upgrade","updated-cli-version","user-data-preserved-across-update","rollback-to-original","user-data-preserved-across-rollback","backup","active-sqlite-wal-backup","backup-verify","corrupt-restore-no-effects","clean-target-restore-recovery","sqlite-integrity-and-snapshot-time-data-restore","sigkill-during-staged-config-creation","staged-config-recovery-and-retry","managed-uninstall","user-data-preserved"]}));

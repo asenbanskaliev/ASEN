@@ -1,0 +1,202 @@
+name: NVIDIA smoke de solo lectura (PR 201)
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: asen-nvidia-smoke-pr201
+  cancel-in-progress: false
+jobs:
+  consultar:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.number == 201 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'work/asen-r3-host-diario-20261209' &&
+      github.base_ref == 'work/asen-flujo-integracion-sin-proveedores-20261209' &&
+      github.actor == 'asenbanskaliev' && github.run_attempt == 1 &&
+      github.event.label.name == format('asen-nv-{0}', github.event.pull_request.head.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+      SMOKE_RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Confirmar candidato, puertas y primer intento sin secretos
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import http.client, json, os, re
+          def require(condition, message):
+              if not condition: raise SystemExit(message)
+          sha = os.environ.get('CANDIDATE_SHA', '')
+          run_id = os.environ.get('SMOKE_RUN_ID', '')
+          require(re.fullmatch(r'[0-9a-f]{40}', sha) and re.fullmatch(r'[1-9][0-9]{0,17}', run_id),
+                  'SHA o ejecución no válidos.')
+          root = '/repos/asenbanskaliev/ASEN'
+          branch = 'work/asen-r3-host-diario-20261209'
+          def get(path):
+              conn = http.client.HTTPSConnection('api.github.com', timeout=10)
+              try:
+                  conn.request('GET', root + path, headers={'User-Agent':'ASEN-fixed-smoke-preflight','Accept':'application/vnd.github+json'})
+                  response = conn.getresponse()
+                  require(response.status == 200 and 'rel="next"' not in response.getheader('Link', ''),
+                          'Consulta GitHub incompleta; no se ejecutará.')
+                  payload = response.read(4000001)
+                  require(len(payload) <= 4000000, 'Respuesta de control excede la cota.')
+                  return json.loads(payload)
+              finally:
+                  conn.close()
+          def tied_to_candidate(run):
+              return run['head_branch'] == branch and (run['head_sha'] == sha or
+                  any(pr['number'] == 201 and pr['head']['sha'] == sha for pr in run.get('pull_requests', [])))
+          def inventory(path):
+              listing = get(path)
+              require(len(listing['workflow_runs']) == listing['total_count'], 'Inventario de ejecuciones incompleto.')
+              return listing['workflow_runs']
+          repo = get('')
+          require(repo['visibility'] == 'public' and repo['private'] is False, 'Sólo estándar y repositorio público.')
+          pull = get('/pulls/201')
+          require(pull['state'] == 'open' and pull['head']['sha'] == sha and
+                  pull['head']['repo']['full_name'] == 'asenbanskaliev/ASEN' and pull['head']['ref'] == branch and
+                  pull['base']['ref'] == 'work/asen-flujo-integracion-sin-proveedores-20261209' and
+                  any(label['name'] == 'asen-nv-' + sha for label in pull['labels']),
+                  'Cambió el candidato o se retiró la autorización exacta.')
+          this_run = get('/actions/runs/' + run_id)
+          workflow_id = this_run['workflow_id']
+          run_sha = this_run['head_sha']
+          require(type(workflow_id) is int and workflow_id > 0 and
+                  re.fullmatch(r'[0-9a-f]{40}', run_sha) and tied_to_candidate(this_run) and
+                  this_run['event'] == 'pull_request' and this_run['run_attempt'] == 1 and
+                  this_run['actor']['login'] == 'asenbanskaliev', 'La ejecución no coincide con la autorización del titular.')
+          filter_sha = '/actions/runs?event=pull_request&per_page=100&head_sha='
+          runs = inventory(filter_sha + sha)
+          if run_sha != sha: runs += inventory(filter_sha + run_sha)
+          history = inventory(f'/actions/workflows/{workflow_id}/runs?event=pull_request&per_page=100&branch={branch}')
+          require(any(run['id'] == int(run_id) for run in history), 'La ejecución no figura en su historial.')
+          for name in ('CI','Release Gate','Compatibilidad exacta Pi 1.8.0 sin modelos'):
+              matching = [run for run in runs if run.get('name') == name and tied_to_candidate(run)
+                          and run['created_at'] < this_run['created_at']]
+              require(matching, 'Falta la puerta del candidato: ' + name)
+              latest = max(matching, key=lambda run: run['id'])
+              require(latest['status'] == 'completed' and latest['conclusion'] == 'success' and
+                      latest['updated_at'] < this_run['created_at'], 'Puerta no aprobada antes de la autorización: ' + name)
+          for prior in history:
+              require(prior['workflow_id'] == workflow_id and prior['head_branch'] == branch, 'Historial no atribuible.')
+              if prior['id'] == int(run_id): continue
+              other_heads = [pr['head']['sha'] for pr in prior.get('pull_requests', []) if pr['number'] == 201]
+              if prior['id'] > int(run_id) and prior['status'] == 'queued': continue
+              require(prior['status'] == 'completed', 'Intento anterior en curso o incierto; no se repetirá.')
+              previous_sha = prior['head_sha']
+              if previous_sha != sha and sha not in other_heads:
+                  if other_heads and all(re.fullmatch(r'[0-9a-f]{40}', head) and head != sha for head in other_heads):
+                      continue
+                  # Sin instantánea del PR, sólo una ascendencia estricta demuestra
+                  # que este intento no pudo ejecutar el candidato actual.
+                  if not other_heads and re.fullmatch(r'[0-9a-f]{40}', previous_sha):
+                      comparison = get('/compare/' + previous_sha + '...' + sha)
+                      if (comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0 and
+                          type(comparison.get('ahead_by')) is int and comparison['ahead_by'] > 0 and
+                          comparison.get('base_commit', {}).get('sha') == previous_sha and
+                          comparison.get('merge_base_commit', {}).get('sha') == previous_sha):
+                          continue
+              jobs = get('/actions/runs/' + str(prior['id']) + '/jobs?per_page=100')
+              scoped = [job for job in jobs['jobs'] if job['name'] == 'consultar']
+              require(len(jobs['jobs']) == jobs['total_count'] and len(scoped) == 1,
+                      'Intento anterior no omitido o incierto; no se repetirá.')
+              job = scoped[0]
+              if job['conclusion'] == 'skipped': continue
+              # Sólo un fallo antes del paso que recibe la clave acredita cero
+              # llamadas. Fallos durante o después de ese paso no son repetibles.
+              steps = job.get('steps', [])
+              before = [step for step in steps if step.get('name') == 'Confirmar candidato, puertas y primer intento sin secretos']
+              provider = [step for step in steps if step.get('name') == 'Hacer una consulta NVIDIA de solo lectura (sin checkout)']
+              require(job['conclusion'] == 'failure' and len(before) == len(provider) == 1 and
+                      before[0].get('status') == provider[0].get('status') == 'completed' and
+                      before[0].get('conclusion') == 'failure' and provider[0].get('conclusion') == 'skipped',
+                      'Intento anterior no omitido o incierto; no se repetirá.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('approved=true\n')
+          PY
+      - name: Hacer una consulta NVIDIA de solo lectura (sin checkout)
+        if: steps.preflight.outputs.approved == 'true'
+        shell: bash
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, http.client, json, os, time
+          sha = os.environ['CANDIDATE_SHA']
+          gate = http.client.HTTPSConnection('api.github.com', timeout=10)
+          try:
+              gate.request('GET','/repos/asenbanskaliev/ASEN/pulls/201',headers={'User-Agent':'ASEN-fixed-smoke-final'})
+              response = gate.getresponse()
+              raw = response.read(262145)
+              if response.status != 200 or len(raw)>262144:
+                  raise SystemExit('No se pudo revalidar el candidato. Cero llamadas NVIDIA.')
+              pull=json.loads(raw)
+              if (pull['number'] != 201 or pull['state'] != 'open' or
+                  pull['head']['sha'] != sha or
+                  pull['head']['repo']['full_name'] != 'asenbanskaliev/ASEN' or
+                  pull['head']['repo']['private'] is not False or
+                  pull['head']['ref'] != 'work/asen-r3-host-diario-20261209' or
+                  pull['base']['repo']['full_name'] != 'asenbanskaliev/ASEN' or
+                  pull['base']['repo']['private'] is not False or
+                  pull['base']['ref'] != 'work/asen-flujo-integracion-sin-proveedores-20261209' or
+                  not any(label['name'] == 'asen-nv-' + sha for label in pull['labels'])):
+                  raise SystemExit('El candidato o la autorización cambiaron. Cero llamadas NVIDIA.')
+          finally:
+              gate.close()
+          key = os.environ.get('NVIDIA_API_KEY')
+          if not key: raise SystemExit('Credencial no disponible. Cero llamadas NVIDIA.')
+          model = 'nvidia/nemotron-3.5-lightning-30b-a3b'
+          prompt = ('Calcula sin herramientas el inventario final de una caja de prueba: '
+                    'había 28 fichas, se añadieron 19 y se retiraron 11. '
+                    'Devuelve sólo el número entero, sin explicación.')
+          expected = str(28 + 19 - 11)
+          body = json.dumps({'model':model,'messages':[{'role':'user','content':prompt}],
+                             'max_tokens':64,'temperature':0,'stream':False,
+                             'chat_template_kwargs':{'enable_thinking':False}})
+          assert len(body.encode('utf-8'))<=1024
+          evidence = {'schema':'asen.nvidia-smoke-read-only/v1','sha':sha,
+                      'run_id':os.environ['SMOKE_RUN_ID'],'fixture_sha256':hashlib.sha256(prompt.encode()).hexdigest(),
+                      'model_requested':model,'http':None,'model_identity_matches':False,
+                      'output_matches_oracle':False,'duration_ms':None,'total_tokens':None,
+                      'attempted_requests':0,'max_requests':1,'max_output_tokens':64,
+                      'billing_account_verified_by_workflow':False,'writer_ran':False,'pi_sent_prompt':False,
+                      'r3_accepted':False,'r4_accepted':False,'globalFull':False,'result':'blocked'}
+          conn = http.client.HTTPSConnection('integrate.api.nvidia.com',timeout=30)
+          start = time.monotonic()
+          try:
+              evidence['attempted_requests'] = 1
+              conn.request('POST','/v1/chat/completions',body,
+                           {'Authorization':'Bearer '+key,'Content-Type':'application/json'})
+              response = conn.getresponse()
+              evidence['http'] = response.status
+              if response.status == 200:
+                  raw = response.read(32769)
+                  if len(raw) > 32768: raise ValueError('oversize')
+                  observed = json.loads(raw)
+                  evidence['model_identity_matches'] = observed.get('model') in (model,model.split('/',1)[1])
+                  if len(observed['choices']) != 1: raise ValueError('choices')
+                  item = observed['choices'][0]
+                  message = item['message']
+                  text = message.get('content')
+                  evidence['output_matches_oracle'] = (item['finish_reason'] == 'stop' and not message.get('tool_calls') and
+                      isinstance(text,str) and text.strip() == expected)
+                  usage = observed.get('usage',{})
+                  tokens = usage.get('total_tokens') if isinstance(usage,dict) else None
+                  evidence['total_tokens'] = tokens if type(tokens) is int and tokens>=0 else None
+                  if evidence['model_identity_matches'] and evidence['output_matches_oracle']: evidence['result'] = 'pass'
+          except Exception:
+              evidence['result'] = 'blocked'
+          finally:
+              conn.close()
+              evidence['duration_ms'] = round((time.monotonic()-start)*1000)
+              print(json.dumps(evidence,sort_keys=True), flush=True)
+          if evidence['result'] != 'pass': raise SystemExit('Consulta no acreditada; no se repetirá.')
+          PY

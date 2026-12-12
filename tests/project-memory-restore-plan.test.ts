@@ -178,3 +178,24 @@ test("extra descriptions cannot become verified evidence or trigger network work
  try{const input={...good(),descriptions:{owner:"operator says owned",lifecycle:"operator says stopped",confirmation:"yes"},trusted:true,approved:true};const result=plan(input);assert.deepEqual(result,expected());assertSafeShape(result);assert.deepEqual(calls,[]);}
  finally{globalThis.fetch=originalFetch;}
 });
+
+test("restauración: 324 combinaciones de diarios, uso activo y proyectos ajenos siguen bloqueadas",async()=>{
+ const plan=await api(),states=["absent","present","unknown"] as const;
+ for(const stageWal of states)for(const stageShm of states)
+ for(const targetWal of states)for(const targetShm of states)
+ for(const active of [false,true])for(const foreign of [false,true]){
+  const input=good(),canary="proyecto-privado-de-prueba";
+  input.sidecars={stage:{wal:stageWal,shm:stageShm},target:{wal:targetWal,shm:targetShm}};
+  input.activeBindingCount=active?1:0;
+  input.foreignProjectIds=foreign?[canary]:[];
+  const blockers=[
+   ...(active?["active-bindings-present"]:[]),...(foreign?["foreign-projects-present"]:[]),
+   ...Object.entries(input.sidecars).flatMap(([location,sidecars])=>
+    Object.entries(sidecars).flatMap(([sidecar,state])=>state==="absent"?[]:[`${location}-${sidecar}-${state}`])),
+  ];
+  const result=plan(deepFreeze(input));
+  assert.deepEqual(result,expected(...blockers),JSON.stringify({sidecars:input.sidecars,active,foreign}));
+  assertSafeShape(result);
+  assert.ok(!JSON.stringify(result).includes(canary));
+ }
+});

@@ -14,6 +14,12 @@ The native Pi select/input primitives carry interaction. Offline Linux RPC choic
 
 `/asen-research-probe --url <absolute HTTP or HTTPS URL> [--execute]` performs an outbound `HEAD` diagnostic only after an explicit URL is supplied. Both HTTP and HTTPS are accepted. The optional legacy `--execute` flag is accepted for compatibility; it does not change the request or provide a separate permission gate. Missing or invalid arguments show guidance, and non-HTTP(S) URLs are refused. “Read-only” describes the diagnostic request, not an offline/no-network promise. Command discovery and palette navigation never invoke this diagnostic automatically.
 
+## Perfiles, permisos y agentes en Pi
+
+- **Perfiles:** en terminal ancho, la ficha muestra Rol, Modelo y Esfuerzo con el cambio antes/después. Clic en Modelo o Esfuerzo abre ese selector. Guardar sólo guarda el perfil; usarlo en esta sesión y hacerlo predeterminado siguen siendo acciones separadas. A menor ancho se conserva la ficha de una columna.
+- **Permisos de esta sesión:** `/asen-mode menu` y `/asen-yolo menu` muestran el modo actual y las cuatro opciones con su consecuencia. Cambiar requiere una confirmación aparte y que la sesión no haya cambiado. Si no está disponible el revisor independiente, Auto no puede activarse. Este menú no toca el predeterminado ni las guardas del Writer.
+- **Agentes:** en Nocturno / Pi 1.8, `/asen-agents` usa lista y ficha lateral en ancho suficiente. La ficha distingue el modelo solicitado del efectivo y no inventa tokens ni coste. Intro abre el detalle; la consulta no modifica el diario ni muestra conversación de otra sesión. Actividad sigue siendo el resumen.
+
 ## Focus presentation
 
 Interactive TUI startup applies ASEN's focus palette through a public `Theme` instance, not a saved theme name. Native menus and profile dialogs inherit those runtime colours; their actions, permissions and stored configuration do not change. The current light/dark appearance and colour mode are retained. Resolved colour copying does not preserve terminal-default/faint metadata or promise automatic appearance-following.
@@ -232,3 +238,57 @@ This API never selects or opens the live memory store, merges into an existing d
 The internal `planProjectMemoryRestore` API is a pure, conservative projection over explicitly supplied descriptive facts for a hypothetical dedicated-store replacement. It performs no filesystem, SQLite, extension, SDK, host or network work. Paths, physical identity, ownership, lifecycle, bindings, collisions and WAL/SHM labels are untrusted caller assertions; even complete-looking assertions cannot establish trusted evidence, a memory-specific maintenance lease, a pre-effect backup, rollback, extension rebind or human confirmation.
 
 Every result is therefore blocked, non-executable, unauthorized and requires revalidation. The bounded blocker list never echoes supplied paths, project identifiers, digests, receipt references or descriptions. This API is not an effectful restore, a consent request, an approval, or proof that a live target is safe. Restoring or replacing a live memory store remains unimplemented and requires separate trusted collection, rollback/rebind proof and explicit one-shot human maintenance consent.
+
+### Biblioteca de skills en Pi
+
+- `/asen-skill-registry` abre **Skills** en la TUI de Pi; también se llega con `/asen-integrations skills`. `/asen-skill-registry browse <texto>` permite filtrar desde el principio. En modo no interactivo `browse` devuelve un resumen sin rutas absolutas.
+- **Cargada por Pi** procede del inventario de comandos del anfitrión. **Sólo catálogo** procede de la última lectura del índice de disco; no prueba que se pueda ejecutar. **Sólo manual** se muestra al observar que la ruta exacta de Pi coincide con un archivo que declaró esa restricción. Si no se comprobó la ruta o el inventario es parcial, no se presupone activación ni modo.
+- Cuando los orígenes discrepan, la ficha distingue ambas rutas y marca el duplicado. Se reutiliza el catálogo observado: abrir, buscar, desplazarse y cerrar no activan la skill, no escanean el disco ni cambian el prompt. La ficha recorta rutas largas según el ancho de pantalla.
+- Intro o clic prepara `/skill:nombre` sólo si la ruta sigue publicada por Pi y el borrador está vacío. El borrador existente se respeta, el comando nunca se envía por seleccionar y no cambia ninguna autorización de los agentes hijos. `refresh` conserva su comportamiento anterior.
+
+### Auditoría de skills bajo demanda
+
+`/asen-skill-registry audit` comprueba documentos directos `skills/<nombre>/SKILL.md` del proyecto. Relee el contenido y las referencias Markdown locales en cada vuelta. Reutiliza sólo el análisis del texto cuando coinciden ruta, huella y versión de las reglas, en memoria y en la misma sesión/proyecto. No lee carpetas de otros agentes ni escribe archivos. `audit full` fuerza el análisis completo. Un resultado parcial no equivale a una auditoría limpia, y los avisos no sustituyen las pruebas de comportamiento ni la auditoría de CI.
+
+Comparación reproducible (Linux, Node 24, sin modelos): `node --import tsx scripts/bench-nocturno-skills.mts` mide la proyección de la paleta anterior y de la nueva página sobre la misma entrada, no el proceso completo de Pi. Con 200 filas, proyección p50 **3,02 → 0,82 ms** y p95 **5,58 → 1,61 ms**; la paleta anterior enseñaba hasta 64 filas y la nueva permite buscar en las 200. `node --import tsx scripts/bench-skill-audit.mts` alternó 70 pares medidos sobre 29 documentos reales: p50 **11,54 → 9,11 ms**, p95 **18,66 → 16,68 ms**, con los mismos 14 avisos de autoría. Ambos modos leen el disco y las referencias; la mejora es en reaperturas, no en frío.
+
+### Nocturno: Grafito editorial
+
+La paleta elegida mantiene **Tú** en una superficie más oscura (`#080D16`), gris frío para el área de trabajo, azul claro para el foco y tonos separados para estados. En truecolor, el texto tenue seleccionado sube de 3,79:1 a 5,09:1; el tema conserva fondos distintos para mensaje, panel y selección cuando Pi cuantiza a 256 colores. No instala extensiones, no cambia el fondo físico del emulador y respeta los temas elegidos explícitamente.
+
+Se compararon cuatro paletas con la misma conversación sintética en Pi 1.8 de Linux. Se verificaron la barra, el lateral y el editor a 144 columnas, y la reapertura del panel y la conservación del borrador a 58. Las propuestas alternativas no se registran como temas del paquete.
+
+En «Cambios», una vez abierto un diff, `[` y `]` saltan entre bloques y `l` alterna los números de línea. Los números representan el lado anterior/nuevo en ancho amplio; en estrecho se muestra la coordenada del lado de la línea. Por defecto están apagados: comparar texto no pierde columnas. Navegar no vuelve a leer ni cambia Git. No se numeran diffs sin rangos verificables.
+
+La revisión con ideas de [Delta](https://dandavison.github.io/delta/line-numbers.html) comprobó 98 coordenadas contra las dos versiones de un archivo en Git y siete saltos de bloque a 42, 58, 105, 130 y 160 columnas. Se conserva el índice al lado de un solo diff: no se añade una tercera columna. No se incorpora Delta como dependencia.
+
+[ast-grep real, versión 0.51.3](https://github.com/ast-grep/ast-grep/releases/tag/0.51.3) distinguió llamadas de texto en comentarios en un ensayo controlado, pero un patrón estructural simple encontró 7/16 casos positivos, frente a 8/16 de la expresión de texto; el primero tuvo 0 falsos positivos y la segunda 6. El escaneo de 372 archivos TS tuvo p95 de CLI de 1.542 ms frente a 25 ms de `rg` con expresión regular (procesos separados, caché de disco no vaciada). No se activa un escaneo AST ni se usa para excluir candidatos de la búsqueda actual.
+
+### Mando editorial (Nocturno en Pi 1.8.0, pantalla completa)
+
+Proyecto y rama a la izquierda; el control **Conductor** abre Perfiles y
+**Panel** abre la vista de trabajo. Ambos reutilizan los comandos existentes;
+es posible entrar sin ratón con `/asen-profiles` y `Alt+W` o `/asen-panel`.
+El estado indica «En curso» durante una ejecución y «Editando» sólo mientras
+Pi notifica una llamada `edit` o `write` del padre. La solicitud de autorización
+de un cambio de modelo se distingue de la actividad normal. El indicador no
+concede permisos. Una ruta alternativa observada se marca con `↪`.
+
+En una ventana estrecha se ocultan los detalles de rama y el contexto normal
+antes que una alerta. Se respetan los demás temas y las posiciones anteriores.
+
+El editor **Grafito enfocado** da contraste a `› Mensaje` cuando tiene
+foco y atenúa el marco al entrar en otra vista. Conserva el color que Pi
+asigne al nivel de pensamiento, las señales nativas de actividad y consola,
+y la longitud del campo. No usa un fondo propio ni cambia el pegado,
+el cursor, los atajos ni el editor instalado por otra extensión.
+
+**Inspector Grafito** pone el trabajo primero, seguido de Evidencia y
+Entorno, en el lateral ancho. Integraciones empieza plegada y Sesión abre la
+ficha sin repetir modelo ni contexto. «Pendiente de ti» sólo aparece si
+hay una solicitud de cambio de modelo pendiente; el panel no autoriza
+acciones. En estrecho, Panel abre la hoja sin restar ancho al editor.
+
+Las páginas usan una cabecera de una sola línea: título discreto a la
+izquierda y control de retorno a la derecha. Integraciones y Habilidades
+evitan las reglas decorativas para dejar más filas al contenido.

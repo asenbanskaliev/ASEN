@@ -18,15 +18,15 @@ const host=(cols=180,mode="fullscreen",withNode=true)=>{
  const ui={mode,terminal:{columns:cols},layoutRoot:root,requestRender(){}} as unknown as TUI;
  return {ui,node,root,original};
 };
-test("T11 reserva físicamente 50+3 columnas solo cuando el host tiene layout y pantalla >=140",()=>{
- assert.equal(ASEN_RAIL_BREAKPOINT,140);assert.equal(ASEN_RAIL_WIDTH,50);assert.equal(ASEN_RAIL_GAP,3);
+test("T11 reserva físicamente 45+3 columnas solo cuando el host tiene layout y pantalla >=140",()=>{
+ assert.equal(ASEN_RAIL_BREAKPOINT,140);assert.equal(ASEN_RAIL_WIDTH,45);assert.equal(ASEN_RAIL_GAP,3);
  const f=host();const rail=installAsenNativeRail(f.ui,fakeTheme,()=>snapshot);
  assert.equal(rail.hostSupported(),true);assert.equal(rail.active(),true);
  const wide=(f.root[NODE] as ()=>any)();
  assert.equal(wide.type,"hstack");assert.equal(wide.gap,3);
  assert.equal(wide.entries.length,2);
- assert.equal(wide.entries[0].grow,1);assert.equal(wide.entries[1].basis,50);
- assert.equal(wide.entries[1].minSize,50);
+ assert.equal(wide.entries[0].grow,1);assert.equal(wide.entries[1].basis,45);
+ assert.equal(wide.entries[1].minSize,45);
  assert.equal(wide.entries[0].component[NODE](),f.node,"Pi conserva su contenido nativo");
  (f.ui.terminal as {columns:number}).columns=139;
  assert.equal(rail.active(),false);
@@ -90,7 +90,7 @@ test("T11 Light retira el lateral y Power mantiene la reserva real",()=>{
  preset="light";h.refresh();assert.equal(h.active(),false);
  assert.equal((f.root[NODE] as ()=>any)().type,"vstack");
  preset="power";h.refresh();assert.equal(h.active(),true);
- assert.equal((f.root[NODE] as ()=>any)().entries[1].basis,50);
+ assert.equal((f.root[NODE] as ()=>any)().entries[1].basis,45);
  h.dispose();assert.equal(f.root[NODE],f.original);
 });
 
@@ -297,9 +297,9 @@ test("T11: sin observación viva, el lateral indica indisponibilidad en vez de c
  const scroll=(f.root[NODE] as ()=>any)().entries[1].component;
  const content=scroll[NODE]().component;
  const rows=content.render(50).join("\n");
- assert.match(rows,/TODOS · unavailable/);
- assert.match(rows,/JOBS · unavailable/);
- assert.match(rows,/AGENTS · unavailable/);
+ assert.match(rows,/TODOS(?: ≡)? +tareas \?/);
+ assert.match(rows,/JOBS(?: ⌁)? +procesos \?/);
+ assert.match(rows,/AGENTS(?: ◇)? +local \? · hijos \?/);
  assert.match(rows,/Actividad no disponible/);
  assert.doesNotMatch(rows,/No tasks in this session|No owned jobs|No agents|0 running/);
  h.dispose();
@@ -313,17 +313,85 @@ test("T11: el lateral derecho muestra actividad no disponible tras error y se re
  };
  const rail=installAsenNativeRail(f.ui,fakeTheme,()=>current);
  const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
- assert.match(content.render(50).join("\n"),/1 needs review/u);
+ assert.match(content.render(50).join("\n"),/1 por revisar/u);
  current=unavailableT11RailSnapshot();rail.refresh();
  const unknown=content.render(50).join("\n");
- assert.match(unknown,/TODOS · unavailable/u);
- assert.match(unknown,/REVIEW · unverified/u);
+ assert.match(unknown,/TODOS(?: ≡)? +tareas \?/u);
+ assert.match(unknown,/REVIEW(?: ◎)? +Sin verificar/u);
  assert.match(unknown,/Actividad no disponible/u);
- assert.doesNotMatch(unknown,/Tarea anterior|1 needs review|0\/0/u);
+ assert.doesNotMatch(unknown,/Tarea anterior|1 por revisar|0\/0/u);
  current={todos:[],agents:[],jobs:[],todosObserved:true,review:{pending:0}};
  rail.refresh();
  const fresh=content.render(50).join("\n");
- assert.match(fresh,/TODOS · 0\/0/u);
+ assert.match(fresh,/TODOS(?: ≡)? +0\/0/u);
  assert.doesNotMatch(fresh,/Actividad no disponible|Tarea anterior/u);
  rail.dispose();
+});
+
+
+test("Lateral editorial: seis títulos y contadores sin pies diagnósticos en reposo",()=>{
+ const f=host(160),current:AsenPanelSnapshot={...snapshot,changes:{branch:"dev",files:0},todosObserved:true};
+ const rail=installAsenNativeRail(f.ui,fakeTheme,()=>current);
+ const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const rows=content.render(50) as string[];
+ assert.equal(rows.filter(row=>row.trim()).length,6);
+ assert.match(rows.join("\n"),/TODOS(?: ≡)? +0\/0[\s\S]*JOBS(?: ⌁)? +0 activos[\s\S]*AGENTS(?: ◇)? +0 activos[\s\S]*CHANGES(?: ±)? +Sin cambios/u);
+ assert.doesNotMatch(rows.join("\n"),/\/asen-|Git state|Read-only|No (?:tasks|agents|owned jobs)/u);
+ assert.ok(rows.every(row=>visibleWidth(row)<=50));
+ rail.dispose();
+});
+
+test("Lateral editorial: un fallo de lectura degrada una vez sin repetir cifras ni detalle",()=>{
+ const f=host(160),current:AsenPanelSnapshot={...snapshot,todosObserved:true,agentFlowUnavailable:true};
+ const rail=installAsenNativeRail(f.ui,fakeTheme,()=>current);
+ const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const text=content.render(50).join("\n");
+ assert.equal((text.match(/hijos \?/gu)??[]).length,1);
+ assert.match(text,/TODOS(?: ≡)? +0\/0 locales/u);
+ assert.match(text,/AGENTS(?: ◇)? +0 local · hijos \?/u);
+ assert.match(text,/REVIEW(?: ◎)? +Sin pendientes local/u);
+ rail.dispose();
+});
+
+test("El bloque Sesión tintado reserva todas las celdas también con fg y bold ANSI",()=>{
+ const f=host(160);
+ const theme={
+  fg(_role:string,text:string){return "\x1b[38;2;169;184;255m"+text+"\x1b[39m";},
+  bold:(text:string)=>"\x1b[1m"+text+"\x1b[22m",
+  bg:(_role:string,text:string)=>"\x1b[48;2;23;28;40m"+text+"\x1b[49m",
+ } as never;
+ const rail=installAsenNativeRail(f.ui,theme,()=>snapshot,undefined,undefined,undefined,undefined,()=>"tinted",
+  ()=>({project:"/tmp/agenda/turno",branch:"demo"}));
+ const content=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const rows=(content.render(50) as string[]).filter(row=>row.includes("SESIÓN")||row.includes("Ruta"));
+ assert.equal(rows.length,2);
+ for(const row of rows){
+  assert.equal(visibleWidth(row),50,"medir escapes no debe comerse el relleno");
+  assert.match(row,/\x1b\[48;2;23;28;40m +\x1b\[49m$/u,"las celdas de relleno tienen fondo propio");
+ }
+ assert.match(rows[0]!,/SESIÓN · demo/u);
+ assert.match(rows[1]!,/Ruta …\/agenda\/turno/u);
+ rail.dispose();
+});
+
+test("Inspector Grafito ordena el trabajo, mantiene Entorno plegado y sólo anuncia decisiones reales",()=>{
+ const f=host();let needs=false,session=0;
+ const h=installAsenNativeRail(f.ui,fakeTheme,()=>snapshot,
+  undefined,undefined,undefined,undefined,undefined,undefined,{
+   active:()=>true,needsAttention:()=>needs,openSession:()=>{session++;},
+  });
+ const inner=(f.root[NODE] as ()=>any)().entries[1].component[NODE]().component;
+ const shown=()=>inner.render(50).join("\n");
+ const idle=shown();
+ assert.match(idle,/TRABAJO[\s\S]*▾ Plan[\s\S]*▾ Agentes[\s\S]*▾ Trabajos[\s\S]*EVIDENCIA[\s\S]*▾ Cambios[\s\S]*ENTORNO[\s\S]*▸ Integraciones/u);
+ assert.doesNotMatch(idle,/PENDIENTE DE TI|Revisar cambio de modelo/u);
+ needs=true;
+ const yes=shown();
+ assert.match(yes,/PENDIENTE DE TI[\s\S]*Revisar cambio de modelo[\s\S]*TRABAJO/u);
+ const y=yes.split("\n").findIndex((line:string)=>line.includes("Sesión"));
+ inner.handleMouse({type:"press",button:"left",y,x:5});
+ assert.equal(session,0);
+ inner.handleMouse({type:"click",button:"left",y,x:5});
+ assert.equal(session,1);
+ h.dispose();
 });

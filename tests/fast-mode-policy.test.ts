@@ -10,7 +10,7 @@ import {
  type ServiceTier,
 } from "../src/runtime/lifecycle/fast-mode-policy.js";
 
-const FAST_MODELS = ["gpt-5.6-luna","gpt-5.6-sol","gpt-5.6-terra","gpt-6-astra","gpt-6-sol","gpt-6-luna","gpt-6.1-sol","gpt-6.1-terra"];
+const FAST_MODELS = ["gpt-5.6-luna","gpt-5.6-sol","gpt-5.6-terra","gpt-6-astra","gpt-6-sol","gpt-6-luna","gpt-6.1-sol","gpt-6.1-terra","gpt-6.2-sol","gpt-6.2-astra"];
 
 test("isServiceTier accepts only the closed tier vocabulary", () => {
  for (const value of ["standard", "fast"]) assert.equal(isServiceTier(value), true);
@@ -19,7 +19,7 @@ test("isServiceTier accepts only the closed tier vocabulary", () => {
  }
 });
 
-test("the default config mirrors the v4.8.0 fast-model catalog", () => {
+test("La configuración inicial refleja el catálogo de referencia de Fast", () => {
  assert.deepEqual([...DEFAULT_FAST_MODE_CONFIG.fastModels].sort(), [...FAST_MODELS].sort());
  assert.equal(DEFAULT_FAST_MODE_CONFIG.defaultTier, "standard");
  assert.equal(Object.isFrozen(DEFAULT_FAST_MODE_CONFIG), true);

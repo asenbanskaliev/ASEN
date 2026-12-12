@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {mkdtempSync,readdirSync,readFileSync,rmSync,symlinkSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {mkdtempSync,readdirSync,readFileSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -91,4 +92,43 @@ test("foreign symlink and unsafe record cannot become session metadata",t=>{
  assert.throws(()=>new SharedSessionDirectory(target),/private and canonical/);
  const record=join(directory,readdirSync(directory)[0]!);
  assert.match(readFileSync(record,"utf8"),/asen.shared-session-directory/);
+});
+
+const fixturePath=(directory:string,projectId:string,sessionId:string)=>
+ join(directory,createHash("sha256").update(projectId).update("\0").update(sessionId).digest("hex")+".json");
+
+test("El descubrimiento admite más de 64 registros; conserva la cota ante expirados",t=>{
+ const root=mkdtempSync(join(tmpdir(),"asen-shared-session-capacity-"));
+ t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:20}));
+ const directory=join(root,"private"),writer=new SharedSessionDirectory(directory),reader=new SharedSessionDirectory(directory);
+ writer.publish(entry("viva"));writer.publish(entry("viva-ajena","project-b"));
+ for(let i=0;i<255;i++){
+  const sessionId="expirada-"+i,projectId=i%2?"project-a":"project-b";
+  writeFileSync(fixturePath(directory,projectId,sessionId),JSON.stringify({
+   schema:"asen.shared-session-directory/v1",entry:entry(sessionId,projectId),pid:process.pid,
+   owner:"fixture-expirado",expiresAt:"2000-01-01T00:00:00.000Z",
+  }),{mode:0o600});
+  if(i===66||i===148||i===253){
+   const count=i+3;
+   assert.equal(readdirSync(directory).length,count);
+   assert.deepEqual(reader.list("project-a").map(row=>row.sessionId),["viva"]);
+   assert.deepEqual(reader.list("project-b").map(row=>row.sessionId),["viva-ajena"]);
+   assert.equal(readdirSync(directory).length,count,"no se limpia implícitamente al consultar");
+  }
+ }
+ assert.equal(readdirSync(directory).length,257);
+ assert.throws(()=>reader.list("project-a"),/exceeds the directory limit/u);
+ assert.equal(readdirSync(directory).length,257);
+});
+
+test("Una sesión válida no oculta un registro ajeno ilegible",t=>{
+ const root=mkdtempSync(join(tmpdir(),"asen-shared-session-corrupt-"));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const directory=join(root,"private"),writer=new SharedSessionDirectory(directory),reader=new SharedSessionDirectory(directory);
+ writer.publish(entry("valida"));
+ assert.equal(reader.list("project-a")[0]?.sessionId,"valida");
+ const bad=fixturePath(directory,"project-b","ilegible");
+ writeFileSync(bad,'{no es JSON',{mode:0o600});
+ assert.throws(()=>reader.list("project-a"),SyntaxError);
+ assert.equal(readFileSync(bad,"utf8"),'{no es JSON');
 });

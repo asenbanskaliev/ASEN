@@ -31,6 +31,20 @@ test("T11: Pi real verifica 140 y seis tamaños, sin invadir el editor",{
  if(report.startupRecovery!==null)assert.deepEqual(report.startupRecovery,{
   kind:"native-windows-no-ready",attempts:2,failedSessionClosed:true,modelCalls:0
  });
+ assert.deepEqual(report.startup.map((entry:{session:string})=>entry.session),report.closedSessions);
+ assert.deepEqual(report.shutdown.map((entry:{session:string})=>entry.session),report.closedSessions);
+ for(const entry of report.startup){
+  if(report.startupRecovery!==null&&entry.session==="asen")continue;
+  assert.equal(entry.ready,true);
+  assert.ok(Number.isSafeInteger(entry.readyAfterMs)&&entry.readyAfterMs>0);
+  assert.deepEqual(entry.probeStages,["probe-module","probe-registered","session-start-hook","widget-installed"]);
+ }
+ for(const entry of report.shutdown){
+  if(report.startupRecovery!==null&&entry.session==="asen")continue;
+  assert.equal(entry.forced,false);
+  assert.equal(entry.exitCode,0);
+  assert.ok(entry.signal===null||entry.signal===0);
+ }
  assert.equal(report.interaction?.source,"native-pty-sgr");
  assert.equal(report.interaction?.folded,true);
  assert.equal(report.interaction?.focused,true);
@@ -44,8 +58,10 @@ test("T11: Pi real verifica 140 y seis tamaños, sin invadir el editor",{
  for(const row of report.narrowMatrix){
   assert.ok(row.width>0&&row.width<=row.columns,row.columns+" columnas: el editor sigue dentro");
   assert.equal(row.source,"fresh-pi-render","la geometría procede de un dibujo Pi posterior al cambio");
-  if(row.columns===140)assert.equal(row.rail,50,"exactamente 140 mantiene lateral");
-  else assert.notEqual(row.rail,50,"ningún lateral fijo debajo de 140 columnas");
+  if(row.columns===140){
+   assert.equal(row.type,"hstack","exactamente 140 mantiene lateral");
+   assert.equal(row.rail,45,"el panel compacto mide 45 columnas");
+  }else assert.notEqual(row.type,"hstack","ningún lateral fijo debajo de 140 columnas");
   if(Number.isSafeInteger(row.observedRows))assert.equal(row.observedRows,row.rows);
 
  }

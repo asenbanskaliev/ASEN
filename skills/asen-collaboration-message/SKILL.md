@@ -1,13 +1,13 @@
 ---
 name: asen-collaboration-message
-description: "Trigger: review comment, issue reply, repository message, async collaboration. Write concise, actionable human collaboration messages."
+description: "Trigger: async coordination, handoff, status update, relevo, aviso al equipo. Draft a concise message with one next action when needed."
 license: Apache-2.0
 metadata:
   author: ASEN
   version: "1.0.0"
 ---
 ## Activation Contract
-Activate for human repository and asynchronous collaboration messages, including review comments and issue replies. This Skill must not activate for UI copy, documentation, or source comments unless the message itself is requested.
+Activate for human repository and asynchronous collaboration messages: handoffs, status updates, and coordination. Use `asen-comment-writer` first for technical review feedback or issue replies, and `asen-issue-workflow` first for an issue operation. This Skill must not activate for UI copy, documentation, or source comments unless the message itself is requested.
 
 ## Hard Rules
 - Use the target-context language unless an explicit user language or tone override applies: English to English, Spanish to Spanish, and mixed context to the target-message language.
@@ -23,6 +23,7 @@ Activate for human repository and asynchronous collaboration messages, including
 ## Decision Gates
 | Situation | Action |
 | --- | --- |
+| Handoff or status update | Name the current state, the blocked or finished item, and the next step only if needed |
 | Required correction | State the defect, evidence, impact, and one required action |
 | Suggestion | Label it non-blocking and avoid preference pile-on |
 | Approval | State only approval actually held and its evidenced scope |

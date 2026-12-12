@@ -362,7 +362,7 @@ export function assertWorkspaceProjectionRepository(value:unknown):void{
  * bytes de la revisión ordinaria. Los archivos binarios y atributos especiales
  * se mantienen crudos; las discrepancias quedan bloqueadas por el ámbito. */
 function normalizeNativeGitText(root:string,candidate:Map<string,SourceEntry>,untracked:readonly string[]):void{
-  const {autocrlf}=checkoutEolSettings(root);
+  checkoutEolSettings(root); // Validar la configuración antes de usar la clasificación de Git.
   const eol=records(runGit(root,["ls-files","--eol","-z"]));
   // Las altas explícitas pueden no figurar en el índice, incluso si Git las ignora.
   // Consultar solo las rutas ya admitidas, nunca recorrer dependencias ajenas.
