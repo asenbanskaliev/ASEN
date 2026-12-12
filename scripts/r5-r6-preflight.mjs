@@ -5,6 +5,7 @@ const SHA=/^[0-9a-f]{40}$/u;
 const REFERENCE_SHA="ce64a9a708e50c0ca899c8023140e63f29f293e1";
 const REQUIRED_PI_VERSION="1.2.0";
 const OPTIONAL_PI_VERSION="1.6.0";
+const R6_SUPPORTED_VERSIONS=Object.freeze(["1.2.0","1.6.0","1.8.0"]);
 const SCENARIOS=Object.freeze(["directo","investigacion","varias-unidades"]);
 const RESILIENCE_SCENARIOS=Object.freeze(["cancelacion-controlada","fallo-controlado"]);
 const CONTEXT_SELECTOR="ASEN_CONTEXT_GUIDANCE_VARIANT";
@@ -78,14 +79,15 @@ function buildSeries(candidateSha,external){
   nominalPairs:pairs.slice(0,SCENARIOS.length*3),resiliencePairs:pairs.slice(SCENARIOS.length*3)};
 }
 
-export function buildR5R6Plan(candidateSha,limits){
+export function buildR5R6Plan(candidateSha,limits,r6Version=REQUIRED_PI_VERSION){
+ if(!R6_SUPPORTED_VERSIONS.includes(r6Version))throw new TypeError("Versión Pi no admitida para R6");
  if(typeof candidateSha!=="string"||candidateSha.length!==40||!SHA.test(candidateSha))throw new TypeError("Se requiere el SHA completo y exacto del candidato");
  const series=[buildSeries(candidateSha,false),buildSeries(candidateSha,true)];
  const r5Runs=series.reduce((count,row)=>count+2*(row.nominalPairs.length+row.resiliencePairs.length),0);
  const cellsFor=piVersion=>PLATFORMS.flatMap(platform=>MODES.map(mode=>({
   id:platform+"-"+piVersion+"-"+mode,platform,mode,piVersion,candidateSha
  })));
- const requiredCells=cellsFor(REQUIRED_PI_VERSION),optionalCells=cellsFor(OPTIONAL_PI_VERSION);
+ const requiredCells=cellsFor(r6Version),optionalCells=cellsFor(r6Version===OPTIONAL_PI_VERSION?REQUIRED_PI_VERSION:OPTIONAL_PI_VERSION);
  const spend=budget(limits,r5Runs,requiredCells.length);
  return {
   schema:"asen.r5-r6-preflight/v2",candidateSha,referenceSha:REFERENCE_SHA,
@@ -110,14 +112,23 @@ export function buildR5R6Plan(candidateSha,limits){
 }
 
 export function main(args){
- if(!Array.isArray(args)||!(args.length===1||args.length===3&&args[1]==="--limits-json"))
-  throw new TypeError("Uso: node scripts/r5-r6-preflight.mjs <sha-completo> [--limits-json '<cotas>']");
- let limits;
- if(args.length===3){
-  if(typeof args[2]!=="string"||args[2].length>4096)throw new TypeError("JSON de cotas no válido");
-  try{limits=JSON.parse(args[2]);}catch{throw new TypeError("JSON de cotas no válido");}
+ const usage="Uso: node scripts/r5-r6-preflight.mjs <sha-completo> [--limits-json '<cotas>'] [--pi-version <1.2.0|1.6.0|1.8.0>]";
+ if(!Array.isArray(args)||![1,3,5].includes(args.length))throw new TypeError(usage);
+ let limits,r6Version=REQUIRED_PI_VERSION;
+ const seen=new Set();
+ for(let i=1;i<args.length;i+=2){
+  const flag=args[i],value=args[i+1];
+  if(seen.has(flag))throw new TypeError(usage);
+  seen.add(flag);
+  if(flag==="--limits-json"){
+   if(typeof value!=="string"||value.length>4096)throw new TypeError("JSON de cotas no válido");
+   try{limits=JSON.parse(value);}catch{throw new TypeError("JSON de cotas no válido");}
+  }else if(flag==="--pi-version"){
+   if(!R6_SUPPORTED_VERSIONS.includes(value))throw new TypeError("Versión Pi no admitida para R6");
+   r6Version=value;
+  }else throw new TypeError(usage);
  }
- return buildR5R6Plan(args[0],limits);
+ return buildR5R6Plan(args[0],limits,r6Version);
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
