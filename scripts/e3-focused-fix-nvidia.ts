@@ -73,8 +73,36 @@ for(const id of ["nvidia/nemotron-3-ultra-550b-a55b","nvidia/nemotron-3.5-super-
  assert.equal(matchesJudgeIdentity(descriptor,"otro",id),false);
  assert.equal(matchesJudgeIdentity(descriptor,"nvidia",id+"-otro"),false);
 }
+// Diagnóstico de contrato acotado: nunca conservar texto ni razonamiento
+// del proveedor. Sólo los códigos fijos de errores del validador.
+function reviewContractDetail(message:string):string{
+ switch(message){
+  case "independent review response must be a plain object":return "response-not-object";
+  case "independent review response shape is invalid":return "response-shape";
+  case "Independent review response exceeds its bound":return "response-bound";
+  case "Independent review verdict is invalid":return "verdict-invalid";
+  case "Independent review summary is invalid":return "summary-invalid";
+  case "Independent review findings are invalid":return "findings-invalid";
+  case "Independent review findings must be dense":return "findings-not-dense";
+  case "Independent reviewer cannot pass with blocking findings":return "pass-with-blocking-findings";
+  case "Independent reviewer failure requires at least one finding":return "fail-without-findings";
+  case "Independent reviewer model identity unknown":return "identity-unknown";
+  case "Independent reviewer model identity mismatch":return "identity-mismatch";
+  case "Independent reviewer identity is invalid":return "identity-invalid";
+  case "Independent review message is invalid":return "message-invalid";
+  case "Independent review message content must be dense":return "message-content-not-dense";
+  case "Independent review message contains unsupported content":return "message-unsupported-content";
+  default:return /^finding \d+ (?:is invalid|shape is invalid|must be a plain object)$/u.test(message)?"finding-invalid":"unclassified";
+ }
+}
+// Los controles se ejecutan también en el recorrido sin proveedor.
+assert.equal(reviewContractDetail("Independent review summary is invalid"),"summary-invalid");
+assert.equal(reviewContractDetail("Independent reviewer failure requires at least one finding"),"fail-without-findings");
+assert.equal(reviewContractDetail("finding 0 shape is invalid"),"finding-invalid");
+assert.equal(reviewContractDetail("independent review response shape is invalid"),"response-shape");
+assert.equal(reviewContractDetail("Independent review respuesta privada: no copiar"),"unclassified");
 const offlineObservations=new Map<string,Map<string,string>>();
-const report={schema:"asen.e3.focused-fix/v1",sha:expected,mode:real?"REAL_NVIDIA":"OFFLINE_SIMULATION",fixture:"DETERMINISTIC_DEFECT_NOT_WRITER_OUTPUT",authorization:"TEST_HOST_CONSENT_ONLY",globalFull:false,autoMerge:false,autoRetry:false,costVerified:false,status:"BLOCKED",stage:"fixture",judgeModels:[] as string[],catalogModels:[] as string[],judgeCalls:0,judgeDiagnostics:[] as {model:string;result:string;providerMatches?:boolean;modelMatches?:boolean;responseMatches?:boolean;identityEvidence?:"requested-descriptor-only"|"provider-response-match";responseModel?:string;contentKinds?:string[]}[],failureCategory:"none",firstVerdicts:[] as string[],secondVerdicts:[] as string[],fixPlanSaved:false,defectReproduced:false,fixApproved:false,fixDispatched:false,fixStarted:false,fixSimulated:false,nativeFixModel:"unknown",nativeWriteStarts:0,nativeWriteEnds:0,nativeErrors:0,exactTreeScope:false,signedTests:false,finalTree:"unknown"};
+const report={schema:"asen.e3.focused-fix/v1",sha:expected,mode:real?"REAL_NVIDIA":"OFFLINE_SIMULATION",fixture:"DETERMINISTIC_DEFECT_NOT_WRITER_OUTPUT",authorization:"TEST_HOST_CONSENT_ONLY",globalFull:false,autoMerge:false,autoRetry:false,costVerified:false,status:"BLOCKED",stage:"fixture",judgeModels:[] as string[],catalogModels:[] as string[],judgeCalls:0,judgeDiagnostics:[] as {model:string;result:string;providerMatches?:boolean;modelMatches?:boolean;responseMatches?:boolean;identityEvidence?:"requested-descriptor-only"|"provider-response-match";responseModel?:string;contentKinds?:string[]}[],failureCategory:"none",failureDetail:"none",firstVerdicts:[] as string[],secondVerdicts:[] as string[],fixPlanSaved:false,defectReproduced:false,fixApproved:false,fixDispatched:false,fixStarted:false,fixSimulated:false,nativeFixModel:"unknown",nativeWriteStarts:0,nativeWriteEnds:0,nativeErrors:0,exactTreeScope:false,signedTests:false,finalTree:"unknown"};
 let agents:AgentRuntime|undefined,owner:{sessionId:string;projectId:string}|undefined;
 try{
  mkdirSync(project);mkdirSync(privateDir,{recursive:true,mode:0o700});
@@ -160,8 +188,7 @@ try{
    try{
     // Aclarar el contrato de salida sin proporcionar un veredicto ni
     // modificar los datos del candidato. El analizador estricto permanece.
-    const nano=physical(descriptor.id)==="nemotron-3-nano-omni-30b-a3b-reasoning";
-    const context=nano?{...ctx,systemPrompt:ctx.systemPrompt+" The final text must begin with an opening JSON object brace and end with its closing brace. No Markdown fences, preamble or trailing commentary. Keep the final answer concise; any reasoning must be separate from the final JSON."}:ctx;
+    const context={...ctx,systemPrompt:ctx.systemPrompt+" The final text must begin with an opening JSON object brace and end with its closing brace. No Markdown fences, preamble or trailing commentary. Keep the final answer concise; any reasoning must be separate from the final JSON. Use exactly the declared keys, no extra fields. Keep summary and finding descriptions nonempty and on one line, without control characters; finding IDs must contain no whitespace. A fail requires at least one finding. A pass cannot contain high or critical findings. Judge the supplied bytes independently; do not infer an expected verdict."};
     const stream=native.streamSimple(descriptor,context as never,{...options,maxRetries:0,reasoning:undefined} as never);
     for await(const event of stream){
      if(event.type==="error"){
@@ -332,13 +359,15 @@ try{
  if(!real)process.stderr.write(String(error)+"\n");
  // No registrar mensajes arbitrarios ni contenido de respuesta.
  const message=error instanceof Error?error.message:"";
+ const detail=reviewContractDetail(message);
+ report.failureDetail=detail;
  report.failureCategory=error instanceof SyntaxError?"invalid-json":
   message==="Independent reviewer call failed"?"provider-error":
   message==="Independent reviewer attempted non-text output"?"non-text-output":
   message==="Independent reviewer did not complete a bounded answer"?"incomplete-answer":
   message==="Independent reviewer returned no complete answer"?"missing-answer":
   message==="Identidad física del juez no coincide"?"model-identity-mismatch":
-  message.startsWith("Independent review")||message.startsWith("Independent reviewer")||/^finding \d+ is invalid$/u.test(message)?"review-contract":
+  detail!=="unclassified"||message.startsWith("Independent review")||message.startsWith("Independent reviewer")?"review-contract":
   error instanceof assert.AssertionError?"assertion-failed":"other";
  report.status="BLOCKED";
 }finally{
