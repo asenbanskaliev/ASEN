@@ -27,7 +27,9 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     res.end("data: [DONE]\n\n");
   };
   let checkingFinal = false;
-  const callId = "call_asen_r4_write_" + randomBytes(8).toString("hex");
+  const simulatedCallId = "call_asen_r4_write_" + randomBytes(8).toString("hex");
+  // El ID que se coteja con Pi procede de la respuesta validada, no del generador local.
+  let callId;
   // Modelo estrictamente local. El puente T06 no recibe credenciales ni
   // puede consultar NVIDIA desde el arnés de laboratorio.
   const simulated=(finish_reason,message)=>new Response(JSON.stringify({
@@ -36,7 +38,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     const body=JSON.parse(options.body);
     if(body.tool_choice==="none")return simulated("stop",{role:"assistant",content:contract.finalText});
     return simulated("tool_calls",{role:"assistant",tool_calls:[
-      {id:callId,type:"function",function:{name:"write",arguments:JSON.stringify({path:writePath,content})}}
+      {id:simulatedCallId,type:"function",function:{name:"write",arguments:JSON.stringify({path:writePath,content})}}
     ]});
   }});
   const server = createServer((req, res) => {
@@ -70,6 +72,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
           !body.messages.some(message => message?.role === "tool")) {
         const response=await exchange.proposal();
         if(!response.ok||counters.rejected!==0||!alternativeSelected()){reject(403);return;}
+        callId=response.toolCallId;
         counters.alternativeRequests++;
         counters.writeOffered++;
         const tool_calls=[{index:0,id:response.toolCallId,type:"function",
@@ -78,7 +81,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
         return;
       }
       const toolResults=body.messages.filter(message=>message?.role==="tool");
-      if (counters.alternativeRequests === 1 && !checkingFinal && toolResults.length===1 && toolResults[0].tool_call_id===callId) {
+      if (counters.alternativeRequests === 1 && !checkingFinal && typeof callId==="string" && toolResults.length===1 && toolResults[0].tool_call_id===callId) {
         // El cuerpo de Pi indica qué llamada terminó, pero no acredita la escritura.
         // Reservar primero: una continuación concurrente invalida el turno.
         checkingFinal = true;
@@ -106,7 +109,7 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     models: {providers: {[PROVIDER]: {baseUrl: "http://127.0.0.1:" + port + "/v1",
       apiKey: localKey, api: "openai-completions",
       models: [model("primary"), ...(offline ? [model("alternative")] : [])]}}},
-    writeCallId: callId,
+    get writeCallId(){return callId;},
     receipt: () => ({...counters}),
     exchangeReceipt:()=>({schema:"asen.r4.exchange-local/v1",...exchange.report(),
       syntheticOnly:true,durableReservation:false,realProviderRequests:0,globalFull:false}),
