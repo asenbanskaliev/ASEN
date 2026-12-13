@@ -40,8 +40,9 @@ export function inspectR4GitHubWebAuthorization({expected,raw,commit,branchSha,n
  * hechos de GitHub y su transporte autenticado. No abre NVIDIA ni otorga
  * permiso de envío. La protección contra borrado de la referencia debe
  * configurarse fuera del candidato antes de utilizarla en producción. */
-export async function reserveR4GitHubWebAuthorization({authorization,createExclusiveRef,clock=Date.now}={}){
+export async function reserveR4GitHubWebAuthorization({authorization,createExclusiveRef,readProtection,clock=Date.now}={}){
  if(typeof createExclusiveRef!=="function"||typeof clock!=="function")return blocked("reservation-unavailable");
+ if(typeof readProtection!=="function")return blocked("reservation-protection-unverified");
  let verified,notBefore,expiresAt;
  try{
   const expected={...authorization?.expected};
@@ -49,6 +50,9 @@ export async function reserveR4GitHubWebAuthorization({authorization,createExclu
   verified=inspectR4GitHubWebAuthorization({...authorization,expected,now:clock()});
  }catch{return blocked("invalid-authorization");}
  if(verified.status!=="owner-web-signature-observed")return verified;
+ let protection;
+ try{protection=inspectR4ReservationProtection(await readProtection());}catch{return blocked("reservation-protection-unverified");}
+ if(!protection)return blocked("reservation-protection-unverified");
  const ref="refs/tags/asen-r4-consumed/"+verified.candidateSha;
  // Una única creación, nunca consultar y después sobrescribir. El mismo
  // candidato comparte referencia incluso si cambia el ID de ejecución.
@@ -58,13 +62,18 @@ export async function reserveR4GitHubWebAuthorization({authorization,createExclu
  if(result?.status===422||result?.status===409)return blocked("reservation-conflict");
  if(result?.status!==201||result.ref!==ref||result.sha!==verified.authorizationSha)
   return blocked("reservation-uncertain");
+ // Un cambio de política durante la creación invalida el intento consumido.
+ let after;
+ try{after=inspectR4ReservationProtection(await readProtection());}catch{return blocked("reservation-protection-changed-consumed");}
+ if(!after||after.id!==protection.id||after.updatedAt!==protection.updatedAt)
+  return blocked("reservation-protection-changed-consumed");
  let now;
  try{now=clock();}catch{return blocked("reservation-uncertain");}
  if(!Number.isSafeInteger(now)||now<notBefore||now>=expiresAt)
   return blocked("reservation-expired-consumed");
  return Object.freeze({status:"reservation-observed",runId:verified.runId,attempt:1,
   candidateSha:verified.candidateSha,authorizationSha:verified.authorizationSha,
-  ref,durableReservation:true,canSend:false});
+  ref,protectionRuleId:protection.id,durableReservation:true,canSend:false});
 }
 
 /** Adaptador REST para el anfitrión confiable. No lee variables ni acepta
@@ -88,6 +97,41 @@ export function createR4GitHubExclusiveRef({token,fetcher=fetch}={}){
     size+=value.byteLength;if(size>16384)throw Error("Respuesta de reserva excedida");chunks.push(value);}
    const doc=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks,size)));
    return {status:201,ref:doc.ref,sha:doc.object?.sha};
+  }finally{void reader.cancel().catch(()=>{});}
+ };
+}
+
+
+/** Verifica la regla externa completa, no una lista incompleta ni un valor
+ * booleano suministrado por el candidato. El propietario conserva control
+ * administrativo; el proceso de ensayo no puede cambiar la regla. */
+export function inspectR4ReservationProtection(rule){
+ const refs=rule?.conditions?.ref_name;
+ if(!Number.isSafeInteger(rule?.id)||rule.id<=0||rule.name!=="asen-r4-reserva-inmutable"||
+    rule.target!=="tag"||rule.source_type!=="Repository"||rule.source!=="asenbanskaliev/ASEN"||
+    rule.enforcement!=="active"||!Array.isArray(rule.bypass_actors)||rule.bypass_actors.length!==0||
+    !Array.isArray(refs?.include)||refs.include.length!==1||refs.include[0]!=="refs/tags/asen-r4-consumed/*"||
+    !Array.isArray(refs.exclude)||refs.exclude.length!==0||!Array.isArray(rule.rules)||
+    !rule.rules.some(r=>r?.type==="deletion")||!rule.rules.some(r=>r?.type==="update")||
+    rule.rules.some(r=>r?.type==="creation")||
+    typeof rule.updated_at!=="string"||!Number.isFinite(Date.parse(rule.updated_at)))return null;
+ return Object.freeze({id:rule.id,updatedAt:rule.updated_at});
+}
+
+export function createR4GitHubProtectionReader({token,rulesetId,fetcher=fetch}={}){
+ if(typeof token!=="string"||!token||/[\r\n]/u.test(token)||typeof fetcher!=="function"||
+    !Number.isSafeInteger(rulesetId)||rulesetId<=0)throw Error("Falta configuración externa de protección R4");
+ return async()=>{
+  const response=await fetcher("https://api.github.com/repos/asenbanskaliev/ASEN/rulesets/"+rulesetId,{
+   method:"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000),
+   headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"}});
+  if(response.status!==200||!response.body){void response.body?.cancel().catch(()=>{});return null;}
+  const reader=response.body.getReader(),chunks=[];let size=0;
+  try{
+   for(;;){const {done,value}=await reader.read();if(done)break;
+    size+=value.byteLength;if(size>65536)throw Error("Respuesta de protección excedida");chunks.push(value);}
+   const doc=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks,size)));
+   return doc?.id===rulesetId?doc:null;
   }finally{void reader.cancel().catch(()=>{});}
  };
 }
