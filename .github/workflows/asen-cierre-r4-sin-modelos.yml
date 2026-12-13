@@ -58,6 +58,13 @@ jobs:
           fi
           node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4.json" --cleanup > /dev/null 2>&1 || status=$?
           node scripts/r4-ci-receipt.mjs "$RUNNER_TEMP/asen-r4.json" "$ASEN_EXPECTED_SHA" "$status" "${expected_pi[@]}"
+      - name: Comprobar el agente nativo con transporte separado simulado
+        if: github.head_ref == 'work/asen-estabilizacion-r4-pasarela-20261212'
+        env:
+          ASEN_R4_REQUIRE_PI_18: '1'
+        run: |
+          umask 077
+          node --import tsx scripts/r4-host-fixture-test.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4-host.json" --cleanup
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always() && github.head_ref == 'work/asen-cierre-30-20261208'
         with:
