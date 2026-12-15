@@ -79,7 +79,7 @@ test("R4 bloquea si la reserva no coincide o caduca antes de confirmarse",async(
  for(const kind of ["wrong-ref","wrong-sha","expired"]){
   let reads=0;
   const r=await reserveR4GitHubWebAuthorization({authorization:x,readProtection,
-   clock:()=>++reads===1?2000:kind==="expired"?3000:2000,
+   clock:()=>++reads<=2?2000:kind==="expired"?3000:2000,
    createExclusiveRef:async({ref,sha})=>({status:201,ref:kind==="wrong-ref"?"otra":ref,
     sha:kind==="wrong-sha"?"0".repeat(40):sha})});
   assert.equal(r.reason,kind==="expired"?"reservation-expired-consumed":"reservation-uncertain");
@@ -143,4 +143,13 @@ test("R4 obtiene la regla completa del ID fijado y rechaza otro ID o acceso dene
  assert.equal(await denied(),null);
  const other=createR4GitHubProtectionReader({token:"fixture-no-real",rulesetId:42,fetcher:async()=>new Response(JSON.stringify({...protection(),id:43}))});
  assert.equal(await other(),null);
+});
+
+test("R4 no crea la reserva si el permiso vence durante la lectura de protección",async()=>{
+ const x=fixture();let now=2000,calls=0;
+ const r=await reserveR4GitHubWebAuthorization({authorization:x,clock:()=>now,
+  readProtection:async()=>{now=x.expected.expiresAt;return protection();},
+  createExclusiveRef:async()=>{calls++;throw Error("No debe reservar");}});
+ assert.equal(r.reason,"reservation-expired-before-write");
+ assert.equal(r.canSend,false);assert.equal(calls,0);
 });

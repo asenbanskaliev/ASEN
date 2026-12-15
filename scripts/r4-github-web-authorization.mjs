@@ -53,6 +53,11 @@ export async function reserveR4GitHubWebAuthorization({authorization,createExclu
  let protection;
  try{protection=inspectR4ReservationProtection(await readProtection());}catch{return blocked("reservation-protection-unverified");}
  if(!protection)return blocked("reservation-protection-unverified");
+ // La lectura remota puede consumir toda la vigencia del permiso.
+ let beforeCreate;
+ try{beforeCreate=clock();}catch{return blocked("reservation-uncertain");}
+ if(!Number.isSafeInteger(beforeCreate)||beforeCreate<notBefore||beforeCreate>=expiresAt)
+  return blocked("reservation-expired-before-write");
  const ref="refs/tags/asen-r4-consumed/"+verified.candidateSha;
  // Una única creación, nunca consultar y después sobrescribir. El mismo
  // candidato comparte referencia incluso si cambia el ID de ejecución.

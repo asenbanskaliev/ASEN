@@ -6,7 +6,8 @@ import {R4_NVIDIA_CONTRACT as c,buildR4NvidiaFirstRequest} from "./r4-nvidia-req
 
 const callId="host_fixture_"+randomBytes(8).toString("hex");
 let count=0;
-const report=await runR4HostFixture(process.argv.slice(2),async(url,options)=>{
+const before=Object.fromEntries(["PI_CODING_AGENT_DIR","PI_OFFLINE","PI_SKIP_VERSION_CHECK"].map(k=>[k,process.env[k]]));
+const pending=runR4HostFixture(process.argv.slice(2),async(url,options)=>{
  assert.equal(url,c.endpoint);
  assert.equal(options.method,"POST");
  assert.equal(options.redirect,"error");
@@ -29,6 +30,11 @@ const report=await runR4HostFixture(process.argv.slice(2),async(url,options)=>{
  return new Response(JSON.stringify({model:c.model,choices:[{index:0,finish_reason:count===1?"tool_calls":"stop",message}]}),
   {headers:{"Content-Type":"application/json"}});
 });
+// No permitir otra ejecución mientras el arnés conserva el entorno del proceso.
+await assert.rejects(runR4HostFixture(process.argv.slice(2),async()=>{throw Error("Transporte inesperado");}),
+ /Ya hay una ejecución R4 activa/u);
+const report=await pending;
+for(const [key,value] of Object.entries(before))assert.equal(process.env[key],value);
 const pass=report?.status==="PASS"&&report.repo.baseRevision===process.env.ASEN_EXPECTED_SHA&&
  report.repo.cleanBefore===true&&report.repo.cleanAfter===true&&report.repo.headAfter===process.env.ASEN_EXPECTED_SHA&&
  report.launch?.piVersion==="1.8.0"&&report.providerMode==="host-transport-unverified"&&

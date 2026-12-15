@@ -281,10 +281,15 @@ function createReport(options){
 
 // El anfitrión puede aportar un transporte separado, nunca una clave de
 // NVIDIA. El CLI público permanece exclusivamente sintético.
+let hostFixtureActive=false;
 export async function runR4HostFixture(argv,hostTransport){
   if(typeof hostTransport!=="function"||Object.keys(process.env).some(k=>k.toUpperCase()==="NVIDIA_API_KEY"))
     throw Error("El arnés R4 no admite credenciales NVIDIA en su entorno");
-  return main(argv,hostTransport);
+  // El arnés cambia temporalmente process.env: sólo una ejecución por proceso.
+  if(hostFixtureActive)throw Error("Ya hay una ejecución R4 activa en este proceso");
+  hostFixtureActive=true;
+  try{return await main(argv,hostTransport);}
+  finally{hostFixtureActive=false;}
 }
 
 async function main(argv,hostTransport){
