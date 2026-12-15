@@ -193,8 +193,7 @@ try{
    try{
     // Aclarar el contrato de salida sin proporcionar un veredicto ni
     // modificar los datos del candidato. El analizador estricto permanece.
-    const nano=physical(descriptor.id)==="nemotron-3-nano-omni-30b-a3b-reasoning";
-    const context=nano?{...ctx,systemPrompt:ctx.systemPrompt+" The final text must begin with an opening JSON object brace and end with its closing brace. No Markdown fences, preamble or trailing commentary. Keep the final answer concise; any reasoning must be separate from the final JSON."}:ctx;
+    const context={...ctx,systemPrompt:ctx.systemPrompt+" The final text must begin with an opening JSON object brace and end with its closing brace. No Markdown fences, preamble or trailing commentary. Keep the final answer concise; any reasoning must be separate from the final JSON. Use exactly the declared keys, no extra fields. Keep summary and finding descriptions nonempty and on one line, without control characters; finding IDs must contain no whitespace. A fail requires at least one finding. A pass cannot contain high or critical findings. Judge the supplied bytes independently; do not infer an expected verdict."};
     const stream=native.streamSimple(descriptor,context as never,{...options,maxRetries:0,reasoning:undefined} as never);
     for await(const event of stream){
      if(event.type==="error"){
