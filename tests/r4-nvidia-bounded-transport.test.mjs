@@ -90,15 +90,18 @@ test("R4 cancela la espera del transporte aunque ignore la señal y descarta la 
  assert.equal((await gateway.proposal()).ok,false);
 });
 
-test("R4 aplica los 30 segundos también al cuerpo bloqueado y cancela su lector",async t=>{
+test("R4 aplica los 30 segundos también al cuerpo bloqueado y cancela su lector",{timeout:5_000},async t=>{
  const deadline=new AbortController();let entered,cancelled=0;
  const reading=new Promise(resolve=>{entered=resolve;});
  t.mock.method(AbortSignal,"timeout",ms=>{assert.equal(ms,30_000);return deadline.signal;});
- const gateway=createR4BoundedTransport({transport:async()=>new Response(new ReadableStream({
+ // Sin precarga: pull sólo se ejecuta cuando el lector pide datos.
+ const body=new ReadableStream({
   pull(){entered();return new Promise(()=>{});},cancel(){cancelled++;}
- }),{headers:{"Content-Type":"application/json"}})});
+ },{highWaterMark:0});
+ const gateway=createR4BoundedTransport({transport:async()=>new Response(body,{headers:{"Content-Type":"application/json"}})});
  const pending=gateway.proposal();
  await reading;
+ assert.equal(body.locked,true,"La lectura debe estar en curso antes de cancelar");
  deadline.abort();
  assert.equal((await pending).reason,"aborted");
  assert.equal(cancelled,1);
