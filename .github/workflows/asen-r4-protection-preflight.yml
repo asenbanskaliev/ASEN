@@ -1,0 +1,51 @@
+name: R4 comprobación externa sin proveedor
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'work/asen-r4-preflight-proteccion-20261215' &&
+      github.base_ref == 'work/asen-estabilizacion-r4-pasarela-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Validar el código y los casos negativos
+        run: |
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          node --test tests/r4-external-protection-preflight.test.mjs tests/r4-github-web-authorization.test.mjs
+      - name: Comprobar la regla real de GitHub sin acceso a NVIDIA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d "$RUNNER_TEMP/r4-protection.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          if ! timeout 30s gh api --paginate --slurp '/repos/asenbanskaliev/ASEN/rulesets?includes_parents=false&per_page=100' > "$dir/list.json" 2>/dev/null; then
+            echo '{"status":"blocked","reason":"github-evidence-unavailable","canSend":false,"realProviderRequests":0}'
+            exit 0
+          fi
+          selection="$(node scripts/r4-external-protection-preflight.mjs select "$dir/list.json")"
+          id="$(printf '%s' "$selection" | jq -r 'select(.status=="rule-selected") | .ruleId')"
+          if [[ -z "$id" ]]; then printf '%s\n' "$selection"; exit 0; fi
+          [[ "$id" =~ ^[1-9][0-9]*$ ]]
+          if ! timeout 15s gh api "/repos/asenbanskaliev/ASEN/rulesets/$id" > "$dir/detail.json" 2>/dev/null; then
+            echo '{"status":"blocked","reason":"github-evidence-unavailable","canSend":false,"realProviderRequests":0}'
+            exit 0
+          fi
+          node scripts/r4-external-protection-preflight.mjs inspect "$dir/list.json" "$dir/detail.json"
