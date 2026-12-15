@@ -216,3 +216,22 @@ test("R4 transporte de anfitrión rechaza el segundo envío si no hay comprobant
  assert.equal((await request(server,"alternative",{resultId:id})).status,403);
  assert.equal(sent,1);
 });
+
+test("R4 rechaza otra entrada activa y libera la exclusión cuando termina",()=>{
+ const entry=new URL("../scripts/r4-model-fallback.mjs",import.meta.url).href;
+ const env=Object.fromEntries(Object.entries(process.env)
+  .filter(([name])=>["path","home","userprofile","systemroot","windir","temp","tmp","tmpdir"].includes(name.toLowerCase())));
+ const program=`
+  import assert from "node:assert/strict";
+  import {runR4HostFixture} from ${JSON.stringify(entry)};
+  const transport=()=>{throw Error("No debe llamar al transporte");};
+  const first=runR4HostFixture(["--help"],transport);
+  await assert.rejects(runR4HostFixture(["--help"],transport),/Ya hay una ejecución R4 activa/u);
+  await first;
+  await runR4HostFixture(["--help"],transport);
+ `;
+ const result=spawnSync(process.execPath,["--import","tsx","--input-type=module","--eval",program],
+  {env,encoding:"utf8",timeout:20_000,windowsHide:true});
+ assert.ifError(result.error);
+ assert.equal(result.status,0,result.stderr);
+});

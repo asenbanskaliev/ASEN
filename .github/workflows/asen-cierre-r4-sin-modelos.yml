@@ -72,6 +72,36 @@ jobs:
           path: ${{ runner.temp }}/asen-r4.json
           retention-days: 7
           if-no-files-found: warn
+  r4-regresion-multiplataforma:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'work/asen-estabilizacion-r4-pasarela-20261212' &&
+      github.base_ref == 'work/asen-r3-host-diario-20261209'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Comprobar SHA exacto
+        run: node -e "const cp=require('node:child_process');if(cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==process.env.ASEN_EXPECTED_SHA)process.exit(1)"
+      - name: Instalar dependencias fijadas
+        run: npm ci --no-audit --no-fund
+      - name: Verificar caducidad, cancelación y exclusión mutua sin proveedor
+        run: >-
+          node --test tests/r4-github-web-authorization.test.mjs
+          tests/r4-nvidia-bounded-transport.test.mjs tests/r4-loopback-provider.test.mjs
   r4-contexto-futura-autorizacion:
     if: >-
       github.repository == 'asenbanskaliev/ASEN' &&
