@@ -51,11 +51,12 @@ export async function startInvestigationFixtureProvider(){
 function environment(root,agent,variant){return {PATH:process.env.PATH,HOME:root,USERPROFILE:root,TMPDIR:root,TMP:root,TEMP:root,
  PI_CODING_AGENT_DIR:agent,ASEN_CONTEXT_GUIDANCE_VARIANT:variant,ASEN_NO_SKILL_REGISTRY:'1',PI_OFFLINE:'1',PI_SKIP_VERSION_CHECK:'1',PI_TELEMETRY:'0',LANG:'C.UTF-8',LC_ALL:'C.UTF-8',TERM:'dumb',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_TERMINAL_PROMPT:'0'};}
 
-async function runRpc({cli,extension,project,home,agent,variant}){
+export async function runRpc({cli,extension,project,home,agent,variant}){
  const processArgs=[cli,'--mode','rpc','--no-extensions','--extension',extension,'--no-skills','--tools','read','--model',`${provider}/${model}`,'--thinking','off'];
  const child=spawn(process.execPath,processArgs,{cwd:project,env:environment(home,agent,variant),stdio:['pipe','pipe','pipe']});
  let buffer='',bytes=0,stderrBytes=0,answer='',modelValidated=false,starts=0,ends=0,exited=false,exitCode=null,problem=null;
  const reads=new Map(),finished=new Set(),pending=new Map();
+ const decoder=new TextDecoder('utf-8',{fatal:true});
  let resolveEnd,rejectEnd;
  const turnEnded=new Promise((ok,fail)=>{resolveEnd=ok;rejectEnd=fail;});void turnEnded.catch(()=>{});
  const fail=reason=>{if(problem)return;problem=reason;child.kill('SIGKILL');rejectEnd(Error(reason));for(const p of pending.values())p.reject(Error(reason));pending.clear();};
@@ -65,8 +66,10 @@ async function runRpc({cli,extension,project,home,agent,variant}){
  child.stderr.on('data',data=>{stderrBytes+=data.length;if(stderrBytes>maxBytes)fail('stderr-excesivo');});
  child.stdout.on('data',raw=>{
   bytes+=raw.length;if(bytes>maxBytes){fail('salida-excesiva');return;}
-  buffer+=raw.toString('utf8');if(buffer.length>maxBytes){fail('registro-excesivo');return;}
-  let i;while((i=buffer.indexOf('\n'))!==-1){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);let e;try{e=JSON.parse(line);}catch{continue;}
+  try{buffer+=decoder.decode(raw,{stream:true});}catch{fail('utf8-no-valido');return;}
+  if(buffer.length>maxBytes){fail('registro-excesivo');return;}
+  let i;while((i=buffer.indexOf('\n'))!==-1){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);let e;try{e=JSON.parse(line);}catch{fail('rpc-json-malformado');return;}
+   if(!e||typeof e!=='object'||Array.isArray(e)){fail('rpc-evento-no-valido');return;}
    if(e?.type==='response'){const p=pending.get(e.id);if(p){pending.delete(e.id);p.resolve(e);}}
    if(e?.type==='agent_start')starts++;
    if(e?.type==='tool_execution_start'){
@@ -89,20 +92,32 @@ async function runRpc({cli,extension,project,home,agent,variant}){
   child.stdin.write(JSON.stringify({id,type,...more})+'\n',error=>{if(error){pending.delete(id);failRequest(Error('envio-fallido'));}});
  });
  const started=performance.now();
+ let state,failure=null;
  try{
   const commands=await send('get_commands','r5:commands');assert.equal(commands.success,true);
   assert.ok(commands.data?.commands?.some(c=>c.name==='asen-status'&&c.source==='extension'),'extension-no-verificada');
-  const state=await send('get_state','r5:state');assert.equal(state.success,true);
+  state=await send('get_state','r5:state');assert.equal(state.success,true);
   assert.equal(state.data?.model?.provider,provider);assert.equal(state.data?.model?.id,model);
   const reply=await send('prompt','r5:prompt',{message:R5_INVESTIGATION_PROMPT});assert.equal(reply.success,true);
-  await turnEnded;assert.equal(problem,null);assert.equal(starts,1);assert.equal(ends,1);assert.equal(modelValidated,true);
-  const observed=gradeR5Investigation(project,{reads:[...finished].map(id=>reads.get(id)),answer});
-  return {observed,durationMs:Math.max(1,Math.ceil(performance.now()-started)),extensionLoaded:true,
-   sessionDigest:typeof state.data?.sessionId==='string'?hash(state.data.sessionId):null,agentStarts:starts,agentEnds:ends,stdoutBytes:bytes,stderrBytes};
- }finally{
+  await turnEnded;
+ }catch{failure=problem??'rpc-o-contrato-no-verificado';}
+ finally{
   if(!exited)child.stdin.end();let timer;await Promise.race([close,new Promise(ok=>{timer=setTimeout(()=>{child.kill('SIGKILL');ok();},5000);})]);clearTimeout(timer);clearTimeout(watchdog);
-  if(!exited||exitCode!==0)throw Error('pi-no-termino-naturalmente');
+  if(!exited||exitCode!==0)failure=problem??'pi-no-termino-naturalmente';
  }
+ // El primer agent_end no es el final del proceso: admitir sólo los eventos y disco
+ // observados una vez cerrado naturalmente stdout, stderr y el hijo.
+ try{buffer+=decoder.decode();}catch{failure??='utf8-no-valido';}
+ if(buffer.length)failure??='rpc-residuo-tras-cierre';
+ failure??=problem;
+ if(starts!==1||ends!==1||!modelValidated)failure??='ciclo-nativo-no-verificado';
+ if(failure){
+  const error=Error(failure);error.partial={reason:failure,agentStarts:starts,agentEnds:ends,readsStarted:reads.size,readsFinished:finished.size,
+   stdoutBytes:bytes,stderrBytes,naturalExit:exited&&exitCode===0};throw error;
+ }
+ const observed=gradeR5Investigation(project,{reads:[...finished].map(id=>reads.get(id)),answer});
+ return {observed,durationMs:Math.max(1,Math.ceil(performance.now()-started)),extensionLoaded:true,
+  sessionDigest:typeof state.data?.sessionId==='string'?hash(state.data.sessionId):null,agentStarts:starts,agentEnds:ends,stdoutBytes:bytes,stderrBytes};
 }
 
 export async function runInvestigationHost({host,output,candidate}){
@@ -126,11 +141,15 @@ export async function runInvestigationHost({host,output,candidate}){
    let row;
    try{
     writeFileSync(join(agent,'models.json'),JSON.stringify(broker.models),{flag:'wx',mode:0o600});
-    const native=await runRpc({cli,extension,project,home,agent,variant});const transport=broker.summary();
-    row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:null,synthetic:true,providerCalls:0,
+    const variantProbe=join(home,'variante-efectiva.json'),bridgeExtension=join(home,'r5-extension.ts');
+    // La extensión puente sólo recibe la variante efectiva seleccionada dentro del paquete real.
+    writeFileSync(bridgeExtension,`import {createPiExtension} from ${JSON.stringify(extension)};\nimport {writeFileSync} from 'node:fs';\nexport default createPiExtension({observeContextGuidanceVariant: variant=>writeFileSync(${JSON.stringify(variantProbe)},JSON.stringify(variant),{flag:'wx',mode:0o600})});\n`,{flag:'wx',mode:0o600});
+    const native=await runRpc({cli,extension:bridgeExtension,project,home,agent,variant});const transport=broker.summary();
+    const effective=JSON.parse(readFileSync(variantProbe,'utf8'));assert.equal(effective,variant);
+    row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:effective,synthetic:true,providerCalls:0,
      ...native,transport,passed:native.observed.passed&&transport.attempts===2&&transport.rejected===0};
-   }catch{row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:null,synthetic:true,providerCalls:0,
-    transport:broker.summary(),passed:false,reason:'pi-o-oraculo-no-verificado'};}
+   }catch(error){row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:null,synthetic:true,providerCalls:0,
+    transport:broker.summary(),passed:false,reason:'pi-o-oraculo-no-verificado',nativePartial:error?.partial??null};}
    finally{await broker.close();}
    rows.push(row);publishReceipt(join(output,variant+'.resultado.json'),row);
    if(!row.passed)break;

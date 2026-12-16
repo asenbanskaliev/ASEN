@@ -50,6 +50,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --ignore-scripts --no-audit --no-fund
+          node --import tsx --test tests/r5-context-guidance-observer.test.ts
           mkdir "$RUNNER_TEMP/r5-package" "$RUNNER_TEMP/r5-host"
           npm pack --pack-destination "$RUNNER_TEMP/r5-package"
           node --input-type=module -e 'import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {prepareLockedPiMatrixHost} from "./scripts/pi-matrix-install-lock.mjs";assert.ok(prepareLockedPiMatrixHost(process.env.RUNNER_TEMP+"/r5-host",process.env.RUNNER_TEMP+"/r5-package/asen-0.1.0.tgz",JSON.parse(readFileSync("package.json","utf8")),"1.2.0"))'
