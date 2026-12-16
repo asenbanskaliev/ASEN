@@ -1,9 +1,9 @@
 // Anfitrión de prueba Linux: la credencial vive en este proceso privilegiado.
 // Pi arranca como nobody, sin grupos adicionales, sin sudo y sin secreto.
 import {spawn,spawnSync} from "node:child_process";
-import {realpathSync} from "node:fs";
+import {realpathSync,readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {dirname,join} from "node:path";
-import {fileURLToPath} from "node:url";
 import {createR4RepeatableBroker,createR4RepeatableHttps} from "./r4-repeatable-broker.mjs";
 import {summarizeRepeatable} from "./r4-repeatable-live-summary.mjs";
 import {R4_NVIDIA_CONTRACT as c} from "./r4-nvidia-request.mjs";
@@ -23,11 +23,19 @@ const env={PATH:dirname(process.execPath)+":/usr/bin:/bin",HOME:home,TMPDIR:tmp,
  ASEN_R4_REQUIRE_PI_18:"1",ASEN_EXPECTED_SHA:sha,CI:"true",LANG:"C.UTF-8"};
 // La comprobación de la ruta también ocurre sin privilegios: no seguir rutas
 // que controla el proceso de prueba desde el anfitrión que posee la clave.
+let diskCheck="not-run";
+const diskProgram=readFileSync(new URL("./r4-repeatable-disk.mjs",import.meta.url));
+const diskHash=createHash("sha256").update(c.content).digest("hex");
 function verifyDisk(){
- const result=spawnSync("/usr/bin/setpriv",[...drop,process.execPath,
-  fileURLToPath(new URL("./r4-repeatable-disk.mjs",import.meta.url)),tmp],
-  {env,cwd:repo,stdio:"ignore",timeout:5000});
- return result.status===0&&!result.error;
+ // Pasar código fijo por stdin evita que el usuario de Pi necesite leer el
+ // checkout del anfitrión o pueda sustituir un archivo ejecutable.
+ const result=spawnSync("/usr/bin/setpriv",[...drop,process.execPath,"--input-type=module","-",
+  tmp,c.path,diskHash,String(Buffer.byteLength(c.content))],
+  {env,cwd:repo,input:diskProgram,stdio:["pipe","pipe","ignore"],encoding:"utf8",maxBuffer:2048,timeout:5000});
+ const code=result.stdout?.trim();
+ const known=["pass","identity","contract","tmp","root-count","root","worktree-parent","tree-count","tree","file","bytes","io"];
+ diskCheck=known.includes(code)?code:"helper-unavailable";
+ return result.status===0&&!result.error&&diskCheck==="pass";
 }
 const fake=async request=>{
  const proposal=request.body.tool_choice!=="none";
@@ -66,5 +74,5 @@ clearTimeout(timer);
 if(receiving){invalid=true;kill();await inFlight;}
 if(invalid||code!==0)kill();
 const summary=summarizeRepeatable(report,broker.summary(),sha,invalid?1:code,live,runId);
-console.log(JSON.stringify(summary));
+console.log(JSON.stringify({...summary,diskCheck}));
 process.exitCode=summary.status==="PASS"?0:1;
