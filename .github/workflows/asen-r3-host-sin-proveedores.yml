@@ -39,6 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          node_modules/.bin/tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --types node scripts/e3-focused-fix-nvidia.ts
           output="$(mktemp -d "$RUNNER_TEMP/asen-r3-focal.XXXXXX")"
           ASEN_E3_FOCUSED_REPORT="$output/recibo.json" node --import tsx scripts/e3-focused-fix-nvidia.ts --offline > "$output/salida.log"
-          node -e 'const r=require(process.argv[1]); if(r.sha!==process.env.ASEN_EXPECTED_SHA || r.status!=="PASS_OFFLINE_FOCUSED_FIX" || r.fixSimulated!==true || r.judgeCalls!==4 || r.exactTreeScope!==true || r.globalFull!==false) process.exit(1); console.log("R3 de laboratorio: dos jueces por árbol, corrección limitada y cero proveedores.");' "$output/recibo.json"
+          node -e 'const r=require(process.argv[1]); if(r.sha!==process.env.ASEN_EXPECTED_SHA || r.status!=="PASS_OFFLINE_FOCUSED_FIX" || r.fixSimulated!==true || r.judgeCalls!==4 || r.exactTreeScope!==true || r.signedTests!==true || r.globalFull!==false) process.exit(1); console.log("R3 de laboratorio: dos jueces por árbol, corrección limitada y cero proveedores.");' "$output/recibo.json"
