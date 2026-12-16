@@ -45,11 +45,13 @@ if(e.type==='prompt'){
  out({type:'message_end',message:{role:'assistant',provider:'asen-r5-fixture',model:'investigation',stopReason:'stop',content:[{type:'text',text:'{"ruta":"fixture/calculo.mjs","operacion":"Math.floor","observado":52,"esperado":53}'}]}});
  out({type:'agent_end'});
 }});
-r.on('close',()=>{${late==='event'?'out({type:"agent_start"});':late==='disk'?'writeFileSync("fixture/config.json","alterado");':''}});`);
+r.on('close',()=>{${late==='event'?'out({type:"agent_start"});':late==='disk'?'writeFileSync("fixture/config.json","alterado");':late==='malformed'?'console.log("{mal formado}");':late==='residue'?'process.stdout.write("residuo");':''}});`);
  return {cli,extension:cli,project,home,agent,variant:'anterior'};
 }
 test('la ventana posterior a agent_end se observa hasta el cierre natural',async t=>{
  const good=await runRpc(fakeChild(t,'none'));assert.equal(good.observed.passed,true);
- await assert.rejects(runRpc(fakeChild(t,'event')),/Expected values to be strictly equal/);
+ await assert.rejects(runRpc(fakeChild(t,'event')),e=>e.message==='ciclo-nativo-no-verificado'&&e.partial.agentStarts===2&&e.partial.naturalExit);
+ await assert.rejects(runRpc(fakeChild(t,'malformed')),e=>e.message==='rpc-json-malformado'&&e.partial.agentStarts===1);
+ await assert.rejects(runRpc(fakeChild(t,'residue')),e=>e.message==='rpc-residuo-tras-cierre'&&e.partial.naturalExit);
  const changed=await runRpc(fakeChild(t,'disk'));assert.equal(changed.observed.passed,false);assert.equal(changed.observed.unchanged,false);
 });
