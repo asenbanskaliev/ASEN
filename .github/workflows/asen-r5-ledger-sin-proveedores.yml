@@ -1,0 +1,67 @@
+name: R5 control de ejecución sin proveedores
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-r5-control-host-20261216' ||
+       (github.event.pull_request.number == 208 && github.head_ref == 'work/asen-candidato-integral-20261216' && github.base_ref == 'work/asen-r3-host-diario-20261209'))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Validar SHA exacto
+        run: node -e "if(require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==process.env.ASEN_EXPECTED_SHA)process.exit(1)"
+      - name: Verificar control R5 y plan sin modelos
+        run: node --test tests/r5-e4-ledger.test.mjs tests/r5-e4-report.test.mjs tests/r5-r6-preflight.test.mjs tests/r5-e4-investigation-fixture.test.mjs tests/r5-e4-investigation-host.test.mjs
+  investigacion-nativa:
+    needs: [validar]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Preparar paquete y Pi 1.2.0 exacto sin credenciales
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir "$RUNNER_TEMP/r5-package" "$RUNNER_TEMP/r5-host"
+          npm pack --pack-destination "$RUNNER_TEMP/r5-package"
+          node --input-type=module -e 'import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {prepareLockedPiMatrixHost} from "./scripts/pi-matrix-install-lock.mjs";assert.ok(prepareLockedPiMatrixHost(process.env.RUNNER_TEMP+"/r5-host",process.env.RUNNER_TEMP+"/r5-package/asen-0.1.0.tgz",JSON.parse(readFileSync("package.json","utf8")),"1.2.0"))'
+          (cd "$RUNNER_TEMP/r5-host"; npm ci --ignore-scripts --no-audit --no-fund)
+      - name: Ejecutar banco de investigación en Pi nativo con transporte local
+        shell: bash
+        run: node scripts/r5-e4-investigation-host.mjs "$RUNNER_TEMP/r5-host" "$RUNNER_TEMP/r5-investigacion" "$ASEN_EXPECTED_SHA"
+      - name: Conservar sólo recibos acotados del anfitrión
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: r5-investigacion-nativa-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/r5-investigacion/*.json
+          if-no-files-found: warn
+          retention-days: 30
