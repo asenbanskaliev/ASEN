@@ -4,6 +4,7 @@ import {parseR4NvidiaResponse,R4_NVIDIA_RESPONSE_MAX_BYTES as maxBytes} from "./
 
 const hash=createHash("sha256").update(c.content).digest("hex");
 const deny=()=>({status:502,payload:null});
+const discard=body=>{try{void body?.cancel().catch(()=>{});}catch{/* Ya se rechazó el cuerpo. */}};
 const envelope=(message,finish_reason,totalTokens)=>({
  model:c.model,choices:[{index:0,finish_reason,message}],
  ...(totalTokens===null?{}:{usage:{total_tokens:totalTokens}})
@@ -59,11 +60,16 @@ export function createR4RepeatableHttps(secret,fetcher=fetch){
    headers:{"Content-Type":"application/json",Accept:"application/json",Authorization:"Bearer "+secret},
    body:JSON.stringify(request.body),signal});
   const status=response.status,contentType=response.headers.get("content-type");
-  if(status!==200){await response.body?.cancel();return {status,contentType};}
-  if(!response.body)throw Error("Respuesta vacía");
-  const reader=response.body.getReader(),chunks=[];
+  // Desde que llegan las cabeceras, conservar el HTTP aun si el cuerpo
+  // no se puede validar. El analizador recibirá un cuerpo ausente y fallará.
+  const unvalidated={status,contentType};
+  if(status!==200){discard(response.body);return unvalidated;}
+  if(!response.body)return unvalidated;
+  let reader;
+  const chunks=[];
   let size=0;
   try{
+   reader=response.body.getReader();
    for(;;){
     const {done,value}=await reader.read();
     if(done)break;
@@ -71,7 +77,9 @@ export function createR4RepeatableHttps(secret,fetcher=fetch){
     if(size>maxBytes)throw Error("Respuesta demasiado grande");
     chunks.push(value);
    }
+   reader.releaseLock();reader=undefined;
    return {status,contentType,body:Buffer.concat(chunks,size)};
-  }finally{void reader.cancel().catch(()=>{});}
+  }catch{return unvalidated;}
+  finally{discard(reader);}
  };
 }

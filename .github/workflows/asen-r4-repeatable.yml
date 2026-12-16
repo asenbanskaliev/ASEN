@@ -12,11 +12,16 @@ jobs:
     if: >-
       github.repository == 'asenbanskaliev/ASEN' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'work/asen-r4-real-repetible-20261216' &&
-      github.base_ref == 'work/asen-r4-preflight-proteccion-20261215' &&
-      (github.event.action != 'labeled' ||
-       (github.actor == 'asenbanskaliev' && github.run_attempt == 1 &&
-        github.event.label.name == format('asen-r4-{0}', github.event.pull_request.head.sha)))
+      ((github.head_ref == 'work/asen-r4-real-repetible-20261216' &&
+        github.base_ref == 'work/asen-r4-preflight-proteccion-20261215' &&
+        (github.event.action != 'labeled' ||
+         (github.actor == 'asenbanskaliev' && github.run_attempt == 1 &&
+          github.event.label.name == format('asen-r4-{0}', github.event.pull_request.head.sha)))) ||
+       (github.event.action != 'labeled' &&
+        ((github.head_ref == 'work/asen-r4-recibos-repeticion-20261216' &&
+          github.base_ref == 'work/asen-r4-real-repetible-20261216') ||
+         (github.head_ref == 'work/asen-candidato-integral-20261216' &&
+          github.base_ref == 'work/asen-r3-host-diario-20261209'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -59,13 +64,13 @@ jobs:
           set -euo pipefail
           sudo -n "$(command -v node)" scripts/r4-repeatable-host.mjs --simulated "$ASEN_R4_SANDBOX" "$ASEN_EXPECTED_SHA" "$ASEN_RUN"
       - name: Comprobar permiso explícito y puertas del SHA exacto
-        if: github.event.action == 'labeled'
+        if: github.event.action == 'labeled' && github.head_ref == 'work/asen-r4-real-repetible-20261216'
         shell: bash
         run: |
           set -euo pipefail
           python3 scripts/r4-repeatable-preflight.py
       - name: Ejecutar NVIDIA real en el anfitrión aislado
-        if: github.event.action == 'labeled'
+        if: github.event.action == 'labeled' && github.head_ref == 'work/asen-r4-real-repetible-20261216'
         shell: bash
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
