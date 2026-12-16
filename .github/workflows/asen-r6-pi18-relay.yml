@@ -6,20 +6,24 @@ permissions:
   contents: read
 concurrency:
   group: asen-r6-pi18-relay-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   modos:
     if: >-
       github.repository == 'asenbanskaliev/ASEN' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'work/asen-r6-pi18-relay-20261216' &&
-      github.base_ref == 'work/asen-r4-real-repetible-20261216'
+      ((github.event.pull_request.number == 212 &&
+        github.head_ref == 'work/asen-r6-pi18-relay-20261216' &&
+        github.base_ref == 'work/asen-r4-real-repetible-20261216') ||
+       (github.event.pull_request.number == 208 &&
+        github.head_ref == 'work/asen-candidato-integral-20261216' &&
+        github.base_ref == 'work/asen-r3-host-diario-20261209'))
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 28
     env:
       ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
@@ -36,7 +40,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
-          node --test tests/r6-provider-relay.test.mjs
+          node --test tests/r6-provider-relay.test.mjs tests/r6-provider-authorization.test.mjs
       - name: Instalar paquete del candidato y Pi 1.8.0 desde lock exacto
         shell: bash
         run: |
@@ -47,6 +51,20 @@ jobs:
       - name: Cuatro procesos Pi reales sin proveedor externo
         shell: bash
         run: node scripts/r6-pi-modes.mjs --simulated "$RUNNER_TEMP/r6-host" "$RUNNER_TEMP/r6-evidence.json"
+      - name: Comprobar separación Linux del futuro anfitrión sin credenciales
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d /tmp/asen-r6-isolated.XXXXXXXX)"
+          trap 'sudo -n rm -rf -- "$dir"' EXIT
+          mkdir "$dir/repo" "$dir/host" "$dir/work" "$dir/home" "$dir/tmp"
+          cp -a "$GITHUB_WORKSPACE/." "$dir/repo/"
+          cp -a "$RUNNER_TEMP/r6-host/." "$dir/host/"
+          artifact="$(sha256sum "$RUNNER_TEMP/r6-host/asen-candidate.tgz" | cut -d' ' -f1)"
+          sudo -n chown -R 65534:65534 "$dir"
+          sudo -n chmod 700 "$dir" "$dir/home" "$dir/tmp"
+          sudo -n "$(command -v node)" scripts/r6-linux-isolated-host.mjs --simulated "$dir" "$ASEN_EXPECTED_SHA" "$artifact"
       - name: Conservar recibos sin datos de sesión ni credenciales
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

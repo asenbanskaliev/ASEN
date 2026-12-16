@@ -13,3 +13,11 @@ Existe un transporte NVIDIA acotado y probado con inyección: un único POST HTT
 - Obtener revisión independiente de esos controles y verificar las puertas del SHA. Conservar resultados reales por separado.
 
 No se alteran las puertas existentes ni el plan conjunto R5/R6.
+
+## Preparación independiente del proveedor
+
+El contrato `inspectR6Authorization` define las comprobaciones que necesitará un futuro lanzador confiable: PR #212 o #208, SHA exacto, etiqueta del propietario y primer intento, puertas CI y Release Gate, matriz simulada con pasos realmente completados, y un recibo externo de modalidad sin recargos de la cuenta (vigente durante 24 horas). El contrato devuelve siempre `authorizedToExecute:false`: los datos son una preparación, no la prueba de autenticidad del recibo económico. El futuro flujo real no existe ni recibe el secreto.
+
+Límites: una solicitud por celda, cuatro por plataforma, doce en total, 512 tokens de salida por solicitud (6.144 para las doce), sólo el modelo y entrada fijos. Ninguna herramienta. No se repiten celdas fallidas sin nueva decisión.
+
+En Linux se añade un anfitrión de ensayo **simulado**, separado mediante `setpriv` (uid/gid 65534, grupos eliminados, sin capacidades, no-new-privs), con proceso Pi sin variables de credenciales e IPC estricto. El anfitrión comprueba el recibo de una solicitud frente al observado del hijo. El ejecutable rechaza una clave NVIDIA en su entorno. No se ha implementado el equivalente para Windows ni macOS: ambos carriles deberán acreditar una identidad de sistema distinta, que no pueda leer el proceso del anfitrión con la clave; hasta entonces se mantienen bloqueados para proveedor real incluso con autorización.

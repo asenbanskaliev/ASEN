@@ -76,7 +76,8 @@ function observeJson(records){
 }
 const fileTree=(cwd,env)=>execFileSync("git",["status","--porcelain=v1","--untracked-files=all"],{cwd,env,encoding:"utf8"});
 
-async function runCell({mode,host,base,tarballSha}){
+export async function runCell({mode,host,base,tarballSha,hostTransport}){
+ assert.ok(MODES.includes(mode)&&(!hostTransport||typeof hostTransport==="function"));
  const root=join(base,mode),work=join(root,"work"),home=join(root,"home"),agent=join(root,"agent");
  for(const dir of [root,work,home,agent])mkdirSync(dir);
  const observation=join(root,"observation.json"),ready=join(root,"ready"),done=join(root,"done"),ack=join(root,"ack");
@@ -89,9 +90,9 @@ async function runCell({mode,host,base,tarballSha}){
   TMPDIR:root,TEMP:root,TMP:root,PI_CODING_AGENT_DIR:agent,ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
  const args=[cli,"--no-extensions","--extension",join(host,"node_modules","asen","extensions","asen.ts"),"--extension",probe,
   "--no-skills","--no-context-files","--no-prompt-templates","--no-builtin-tools","--no-tools","--provider",PROVIDER,"--model",LOCAL_MODEL,"--thinking","off"];
- const relay=await startRelay(simulatedResponse);
+ const relay=await startRelay(hostTransport??simulatedResponse);
  const record={schema:"asen.r6-pi-cell/v1",candidateSha:candidate(),platform:process.platform,mode,piVersion:PI_VERSION,artifactSha256:tarballSha,
-  simulated:true,realProviderRequests:0,globalFull:false,modeObserved:false,timedOut:false,signal:null,exitCode:null,treeUnchanged:false};
+  simulated:hostTransport?null:true,realProviderRequests:hostTransport?null:0,globalFull:false,modeObserved:false,timedOut:false,signal:null,exitCode:null,treeUnchanged:false};
  try{
   writeFileSync(join(agent,"models.json"),JSON.stringify(relay.models),{mode:0o600,flag:"wx"});
   writeFileSync(probe,buildProbe({observation,ready,done,ack}));
