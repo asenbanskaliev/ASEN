@@ -126,8 +126,12 @@ export async function runInvestigationHost({host,output,candidate}){
    let row;
    try{
     writeFileSync(join(agent,'models.json'),JSON.stringify(broker.models),{flag:'wx',mode:0o600});
-    const native=await runRpc({cli,extension,project,home,agent,variant});const transport=broker.summary();
-    row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:null,synthetic:true,providerCalls:0,
+    const variantProbe=join(home,'variante-efectiva.json'),bridgeExtension=join(home,'r5-extension.ts');
+    // La extensión puente sólo recibe la variante efectiva seleccionada dentro del paquete real.
+    writeFileSync(bridgeExtension,`import {createPiExtension} from ${JSON.stringify(extension)};\nimport {writeFileSync} from 'node:fs';\nexport default createPiExtension({observeContextGuidanceVariant: variant=>writeFileSync(${JSON.stringify(variantProbe)},JSON.stringify(variant),{flag:'wx',mode:0o600})});\n`,{flag:'wx',mode:0o600});
+    const native=await runRpc({cli,extension:bridgeExtension,project,home,agent,variant});const transport=broker.summary();
+    const effective=JSON.parse(readFileSync(variantProbe,'utf8'));assert.equal(effective,variant);
+    row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:effective,synthetic:true,providerCalls:0,
      ...native,transport,passed:native.observed.passed&&transport.attempts===2&&transport.rejected===0};
    }catch{row={candidate,pi:'1.2.0',variantRequested:variant,variantEffective:null,synthetic:true,providerCalls:0,
     transport:broker.summary(),passed:false,reason:'pi-o-oraculo-no-verificado'};}
