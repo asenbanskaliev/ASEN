@@ -92,6 +92,30 @@ test("R6 fija SHA, separa las celdas de aceptación y no programa P16 histórico
  assert.equal(globalFull,false);
 });
 
+test("R6 permite Pi 1.8.0 sin mezclar versiones ni cambiar la comparación R5",()=>{
+ const legacy=buildR5R6Plan(SHA,limits);
+ const current=buildR5R6Plan(SHA,limits,"1.8.0");
+ assert.deepEqual(current.r5,legacy.r5);
+ assert.equal(current.r6.requiredCells.length,12);
+ assert.ok(current.r6.requiredCells.every(c=>c.piVersion==="1.8.0"&&c.candidateSha===SHA));
+ assert.equal(new Set(current.r6.requiredCells.map(c=>c.id)).size,12);
+ assert.deepEqual(current.r6.optionalCells,legacy.r6.optionalCells);
+ assert.deepEqual(current.budget,legacy.budget);
+ assert.deepEqual(current.budgetIncludingOptionalR6,legacy.budgetIncludingOptionalR6);
+ assert.equal(current.r6.optionalCellsScheduled,false);
+ assert.equal(current.authorizedToExecute,false);
+ assert.equal(current.providerExperimentExecuted,false);
+ assert.equal(current.globalFull,false);
+ assert.deepEqual(main([SHA,"--pi-version","1.8.0","--limits-json",JSON.stringify(limits)]),current);
+ assert.deepEqual(main([SHA,"--limits-json",JSON.stringify(limits),"--pi-version","1.8.0"]),current);
+ const middle=buildR5R6Plan(SHA,limits,"1.6.0");
+ assert.ok(middle.r6.requiredCells.every(c=>c.piVersion==="1.6.0"));
+ assert.ok(middle.r6.optionalCells.every(c=>c.piVersion==="1.2.0"));
+ assert.throws(()=>main([SHA,"--pi-version","1.8.1"]),/Versión Pi no admitida/);
+ assert.throws(()=>main([SHA,"--pi-version","1.8.0","--pi-version","1.2.0"]),/Uso:/);
+ assert.throws(()=>buildR5R6Plan(SHA,limits,"1.8.0\n"),/Versión Pi no admitida/);
+});
+
 test("sin cotas verificables no inventa costes, y una estimación cero no concede permiso",()=>{
  assert.deepEqual(buildR5R6Plan(SHA).budget,{maximumRequests:null,maximumInputTokens:null,maximumOutputTokens:null,estimatedMaximumUsdMicros:null,pricingVerified:false});
  const zero={...limits,inputMicrosPerMillion:0,outputMicrosPerMillion:0,fixedMicrosPerRequest:0,fixedMicrosTotal:0};
