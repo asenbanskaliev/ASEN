@@ -51,7 +51,7 @@ export async function startInvestigationFixtureProvider(){
 function environment(root,agent,variant){return {PATH:process.env.PATH,HOME:root,USERPROFILE:root,TMPDIR:root,TMP:root,TEMP:root,
  PI_CODING_AGENT_DIR:agent,ASEN_CONTEXT_GUIDANCE_VARIANT:variant,ASEN_NO_SKILL_REGISTRY:'1',PI_OFFLINE:'1',PI_SKIP_VERSION_CHECK:'1',PI_TELEMETRY:'0',LANG:'C.UTF-8',LC_ALL:'C.UTF-8',TERM:'dumb',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_TERMINAL_PROMPT:'0'};}
 
-async function runRpc({cli,extension,project,home,agent,variant}){
+export async function runRpc({cli,extension,project,home,agent,variant}){
  const processArgs=[cli,'--mode','rpc','--no-extensions','--extension',extension,'--no-skills','--tools','read','--model',`${provider}/${model}`,'--thinking','off'];
  const child=spawn(process.execPath,processArgs,{cwd:project,env:environment(home,agent,variant),stdio:['pipe','pipe','pipe']});
  let buffer='',bytes=0,stderrBytes=0,answer='',modelValidated=false,starts=0,ends=0,exited=false,exitCode=null,problem=null;
@@ -89,20 +89,25 @@ async function runRpc({cli,extension,project,home,agent,variant}){
   child.stdin.write(JSON.stringify({id,type,...more})+'\n',error=>{if(error){pending.delete(id);failRequest(Error('envio-fallido'));}});
  });
  const started=performance.now();
+ let state;
  try{
   const commands=await send('get_commands','r5:commands');assert.equal(commands.success,true);
   assert.ok(commands.data?.commands?.some(c=>c.name==='asen-status'&&c.source==='extension'),'extension-no-verificada');
-  const state=await send('get_state','r5:state');assert.equal(state.success,true);
+  state=await send('get_state','r5:state');assert.equal(state.success,true);
   assert.equal(state.data?.model?.provider,provider);assert.equal(state.data?.model?.id,model);
   const reply=await send('prompt','r5:prompt',{message:R5_INVESTIGATION_PROMPT});assert.equal(reply.success,true);
-  await turnEnded;assert.equal(problem,null);assert.equal(starts,1);assert.equal(ends,1);assert.equal(modelValidated,true);
-  const observed=gradeR5Investigation(project,{reads:[...finished].map(id=>reads.get(id)),answer});
-  return {observed,durationMs:Math.max(1,Math.ceil(performance.now()-started)),extensionLoaded:true,
-   sessionDigest:typeof state.data?.sessionId==='string'?hash(state.data.sessionId):null,agentStarts:starts,agentEnds:ends,stdoutBytes:bytes,stderrBytes};
+  await turnEnded;
+
  }finally{
   if(!exited)child.stdin.end();let timer;await Promise.race([close,new Promise(ok=>{timer=setTimeout(()=>{child.kill('SIGKILL');ok();},5000);})]);clearTimeout(timer);clearTimeout(watchdog);
   if(!exited||exitCode!==0)throw Error('pi-no-termino-naturalmente');
  }
+ // El primer agent_end no es el final del proceso: admitir sólo los eventos y disco
+ // observados una vez cerrado naturalmente stdout, stderr y el hijo.
+ assert.equal(problem,null);assert.equal(starts,1);assert.equal(ends,1);assert.equal(modelValidated,true);
+ const observed=gradeR5Investigation(project,{reads:[...finished].map(id=>reads.get(id)),answer});
+ return {observed,durationMs:Math.max(1,Math.ceil(performance.now()-started)),extensionLoaded:true,
+  sessionDigest:typeof state.data?.sessionId==='string'?hash(state.data.sessionId):null,agentStarts:starts,agentEnds:ends,stdoutBytes:bytes,stderrBytes};
 }
 
 export async function runInvestigationHost({host,output,candidate}){

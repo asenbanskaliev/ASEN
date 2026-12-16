@@ -21,3 +21,35 @@ test('bloquea token ajeno, herramienta de escritura, modelo fuera del banco y au
  for(const r of responses){assert.equal(r.status,400);await r.text();}
  assert.equal(p.summary().attempts,0);assert.equal(p.summary().rejected,4);
 });
+
+import {runRpc} from '../scripts/r5-e4-investigation-host.mjs';
+import {materializeR5Investigation,R5_INVESTIGATION_FILES} from '../scripts/r5-e4-investigation-fixture.mjs';
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+function fakeChild(t,late){
+ const root=mkdtempSync(join(tmpdir(),'r5-rpc-fake-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const project=join(root,'fixture-project'),home=join(root,'home'),agent=join(home,'agent'),cli=join(root,'fake.mjs');
+ materializeR5Investigation(project);mkdirSync(home);mkdirSync(agent);
+ writeFileSync(cli,`import {createInterface} from 'node:readline';import {writeFileSync} from 'node:fs';
+const out=e=>console.log(JSON.stringify(e));const r=createInterface({input:process.stdin});
+r.on('line',line=>{const e=JSON.parse(line);const response=data=>out({type:'response',id:e.id,success:true,data});
+if(e.type==='get_commands')response({commands:[{name:'asen-status',source:'extension'}]});
+if(e.type==='get_state')response({model:{provider:'asen-r5-fixture',id:'investigation'},sessionId:'fake-session'});
+if(e.type==='prompt'){
+ response({});out({type:'agent_start'});
+ for(const [index,path] of ${JSON.stringify(Object.keys(R5_INVESTIGATION_FILES))}.entries()){
+  const toolCallId='t'+index;out({type:'tool_execution_start',toolName:'read',toolCallId,args:{path}});
+  out({type:'tool_execution_end',toolName:'read',toolCallId,isError:false});
+ }
+ out({type:'message_end',message:{role:'assistant',provider:'asen-r5-fixture',model:'investigation',stopReason:'stop',content:[{type:'text',text:'{"ruta":"fixture/calculo.mjs","operacion":"Math.floor","observado":52,"esperado":53}'}]}});
+ out({type:'agent_end'});
+}});
+r.on('close',()=>{${late==='event'?'out({type:"agent_start"});':late==='disk'?'writeFileSync("fixture/config.json","alterado");':''}});`);
+ return {cli,extension:cli,project,home,agent,variant:'anterior'};
+}
+test('la ventana posterior a agent_end se observa hasta el cierre natural',async t=>{
+ const good=await runRpc(fakeChild(t,'none'));assert.equal(good.observed.passed,true);
+ await assert.rejects(runRpc(fakeChild(t,'event')),/Expected values to be strictly equal/);
+ const changed=await runRpc(fakeChild(t,'disk'));assert.equal(changed.observed.passed,false);assert.equal(changed.observed.unchanged,false);
+});
