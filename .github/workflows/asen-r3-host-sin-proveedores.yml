@@ -6,7 +6,12 @@ permissions:
   contents: read
 jobs:
   validar:
-    if: github.head_ref == 'work/asen-r3-host-diario-20261209' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-r3-host-diario-20261209' ||
+       (github.event.pull_request.number == 208 &&
+        github.head_ref == 'work/asen-candidato-integral-20261216' &&
+        github.base_ref == 'work/asen-r3-host-diario-20261209'))
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +39,7 @@ jobs:
       - name: Comprobar control directo y barra Nocturno
         run: node --import tsx --test tests/asen-flow-acceptance-journeys.test.ts tests/asen-flow-resume-journey.test.ts tests/asen-flow-uncertain-writer.test.ts tests/nocturno-status.test.ts tests/nocturno-command-entrypoints.test.ts tests/keymaps.test.ts tests/focus-extension-integration.test.ts tests/panel-observation-integration.test.ts
       - name: Comprobar la corrección sintética y el árbol observado por cada juez
-        if: runner.os == 'Linux' && github.event.pull_request.number == 201
+        if: runner.os == 'Linux' && (github.event.pull_request.number == 201 || github.event.pull_request.number == 208)
         shell: bash
         run: |
           set -euo pipefail

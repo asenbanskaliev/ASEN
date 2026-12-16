@@ -26,7 +26,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   referencia:
-    if: github.repository == 'asenbanskaliev/ASEN' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/asen-r3-host-diario-20261209'
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-r3-host-diario-20261209' ||
+       (github.event.pull_request.number == 208 &&
+        github.head_ref == 'work/asen-candidato-integral-20261216' &&
+        github.base_ref == 'work/asen-r3-host-diario-20261209'))
     strategy:
       fail-fast: false
       matrix:
