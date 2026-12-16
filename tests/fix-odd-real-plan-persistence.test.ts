@@ -19,7 +19,7 @@ import type {StoredJudgmentFixProposal} from "../src/review/judgment-fix-proposa
 import type {AgentRuntime} from "../src/agents/agent-runtime.js";
 import type {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js";
 
-function fixture(t:TestContext){
+function fixture(t:TestContext,objectFormat:"sha1"|"sha256",pathCount:number){
  const scratch=process.platform==="win32"?(process.env.RUNNER_TEMP??tmpdir()):tmpdir();
  const base=realpathSync(mkdtempSync(join(scratch,"asen-fix-real-plan-")));
  t.after(()=>rmSync(base,{recursive:true,force:true}));
@@ -27,20 +27,22 @@ function fixture(t:TestContext){
  const git=(...args:string[])=>execFileSync("git",["-C",repo,...args],{
   env:isolatedGitEnvironment(),encoding:"utf8",stdio:["ignore","pipe","pipe"]
  }).trim();
- git("init","-q");git("config","user.name","ASEN prueba");
+ git("init","-q","--object-format="+objectFormat);git("config","user.name","ASEN prueba");
  git("config","user.email","asen@example.invalid");
- mkdirSync(join(repo,"src"));writeFileSync(join(repo,"src","fix.ts"),"original\n");
- git("add","src/fix.ts");git("commit","-qm","base");
- writeFileSync(join(repo,"src","fix.ts"),"cambio revisado\n");
+ const paths=["src/fix.ts",...Array.from({length:pathCount-1},(_,i)=>"src/fix"+String(i).padStart(3,"0")+".ts")];
+ mkdirSync(join(repo,"src"));
+ for(const path of paths)writeFileSync(join(repo,path),"original\n");
+ git("add","src");git("commit","-qm","base");
+ for(const path of paths)writeFileSync(join(repo,path),"cambio revisado\n");
  // Partir de la raíz que Git reconoce evita alias DOS del directorio temporal.
  const root=realpathSync(git("rev-parse","--show-toplevel")),tree=captureWorkspaceReviewProjection({
   repositoryRoot:root,intendedUntracked:[]
- },["src/fix.ts"]).candidateTree;
+ },paths).candidateTree;
  const sessionId="pi-revisión-real",requestId="juicio-fix",id=createHash("sha256")
   .update([requestId,sessionId,root,tree].join("\0")).digest("hex");
  const proposal:StoredJudgmentFixProposal={
   id,requestId,sessionId,repositoryRoot:root,
-  candidateRevision:tree,candidateTreeIdentity:tree,paths:["src/fix.ts"],
+  candidateRevision:tree,candidateTreeIdentity:tree,paths,
   status:"proposal-only",requiredAction:"new-odd-plan",
   modelRequested:"unknown",modelActual:"unknown",
   createdAt:"2026-11-16T00:00:00.000Z",
@@ -51,16 +53,17 @@ function fixture(t:TestContext){
  const instruction="Corregir el defecto de src/fix.ts, manteniendo el alcance revisado y añadiendo pruebas.";
  const raw=JSON.stringify({
   instruction,taskIdentity:"fix-"+id.slice(0,24),intent:"defect",
-  scope:{kind:"known",expectedPaths:["src/fix.ts"]},
-  writes:[{path:"src/fix.ts",changeKind:"behavior"}],
+  scope:{kind:"known",expectedPaths:paths},
+  writes:paths.map(path=>({path,changeKind:"behavior"})),
   riskOperations:[],session:{estimatedMinutes:30,continuation:false},
   testing:{kind:"required"},review:{kind:"dual_explicit",estimatedMinutes:10},
   unresolvedDecisions:[]
  });
- return {base,root,git,tree,id,sessionId,raw,draft};
+ return {base,root,git,tree,id,sessionId,raw,draft,paths};
 }
-test("T04/T08 almacena un ODD real con origen Fix, sin ejecutar agentes",async t=>{
- const f=fixture(t),observed=inspectLiveFixCandidate(f.draft);
+for(const [objectFormat,pathCount] of [["sha1",1],["sha256",65]] as const){
+test(`T04/T08 almacena un ODD real con origen Fix (${objectFormat}, ${pathCount} rutas), sin ejecutar agentes`,async t=>{
+ const f=fixture(t,objectFormat,pathCount),observed=inspectLiveFixCandidate(f.draft);
  assert.equal(observed.matchedSource,true);
  validateFreshFixOddRequest(f.draft,f.raw);
  const candidate={id:"fix-nuevo",repository:f.root,
@@ -121,7 +124,9 @@ test("T04/T08 almacena un ODD real con origen Fix, sin ejecutar agentes",async t
  assert.equal(snapshot.scope.candidateTree,f.tree);
  assert.equal(snapshot.scope.candidateRevision,candidate.revision);
  assert.equal(snapshot.scope.baseRevision,candidate.revision);
- assert.deepEqual(snapshot.scope.writePaths,["src/fix.ts"]);
+ assert.deepEqual(snapshot.scope.writePaths,f.paths);
+ assert.equal(snapshot.scope.candidateRevision.length,objectFormat==="sha256"?64:40);
+ assert.equal(snapshot.scope.candidateTree.length,objectFormat==="sha256"?64:40);
  assert.equal((await readScope()).scope.planDigest,snapshot.scope.planDigest);
  await assert.rejects(readFixWriterConsentSnapshot({...scopeInput,expectedTodoId:"todo-ajeno"}),/Todo Fix/u);
  const {publicKey,privateKey}=generateKeyPairSync("ed25519");
@@ -146,6 +151,13 @@ test("T04/T08 almacena un ODD real con origen Fix, sin ejecutar agentes",async t
  assert.equal(asks,0);
  assert.equal(starts,0);
  assert.deepEqual((await store.list(identity)).find(row=>row.taskId===worker.taskId),worker);
+ if(objectFormat==="sha256"){
+  const declined=await dispatchNextPlanTask(input);
+  assert.equal(declined.status,"blocked");
+  assert.equal(asks,1,"El recibo amplio tampoco sustituye la confirmación Writer");
+  assert.equal(starts,0);
+  return;
+ }
 
  // Un anfitrión sin proveedor compone el lector real con el diario durable.
  const journalDir=join(f.base,"diario-host");mkdirSync(journalDir,{mode:0o700});
@@ -205,3 +217,4 @@ test("T04/T08 almacena un ODD real con origen Fix, sin ejecutar agentes",async t
  assert.equal(asks,2);
  assert.equal(starts,0,"No se ejecuta Writer sobre una versión distinta de la aceptada");
 });
+}
