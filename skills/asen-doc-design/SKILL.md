@@ -1,6 +1,6 @@
 ---
 name: asen-doc-design
-description: "Trigger: technical docs, architecture docs, review guides, onboarding, contributor docs. Design human-facing documentation for fast action."
+description: "Trigger: technical guide, onboarding, review guide, guía técnica. Write human-facing docs with a quick path to action and verification."
 license: Apache-2.0
 metadata:
   author: ASEN
@@ -16,6 +16,7 @@ Activate for human-facing technical, architecture, review, onboarding, and contr
 - Provide an actionable checklist or reusable template when readers must perform or verify steps.
 - Use tables only when they reduce comparison effort or ambiguity.
 - Do not bury decisions in background, force recall, invent claims, or leave scope and verification implicit.
+- Use the repository template if one applies. When it does not, prefer a title that states the reader outcome rather than the topic.
 
 ## Decision Gates
 | Situation | Action |
@@ -27,9 +28,9 @@ Activate for human-facing technical, architecture, review, onboarding, and contr
 
 ## Execution Steps
 1. Name the audience, reader task, desired outcome, and scope boundary.
-2. Draft the outcome first, then the quick path, ordered details, and optional depth.
+2. Draft the title and outcome first, then the quick path with an observable result; move ordered detail and exceptions below it.
 3. Chunk related information and signpost each section by reader need.
-4. Add the review path and any checklist or template required for action.
+4. Add the review path and any checklist or template required for action. If work is already chained, link the adjoining reviews; do not create new PRs merely to fill the guide.
 5. Validate commands, claims, links, and reader-task usability against repository evidence.
 
 ## Output Contract

@@ -117,6 +117,19 @@ test("public theme applies the unrounded context tone without changing plain com
  assert.deepEqual(await f.panel("status"),["ASEN │ selected p/m · high │ responding ? │ ctx 80% warning │ cost/sub ? │ integrations reported"]);
 });
 
+test("la ficha Sesión es aditiva y no cambia el comando de estado",async t=>{
+ const f=await fixture(t);
+ const compact=await f.panel("status");
+ assert.equal(compact.length,1);
+ assert.match(compact[0]!,/selected p\/m/u);
+ const session=await f.panel("session");
+ assert.equal(session[0],"Sesión ASEN · solo lectura");
+ assert.ok(session.includes("Modelo elegido: p/m"));
+ assert.ok(session.includes("Contexto: 80% · 80/100"));
+ assert.ok(session.includes("Uso de sesión: no observado"));
+ assert.deepEqual(await f.panel("status"),compact);
+});
+
 test("the composed host row carries the observed detached workspace changes segment",async t=>{
  const {spawnSync}=await import("node:child_process");
  const f=await fixture(t);

@@ -3,23 +3,30 @@
  * La API interna es experimental: si no está disponible, no se modifica Pi.
  * Jamás ejecuta tareas, concede permisos ni inventa datos de modelos.
  */
-import {ScrollView,getKeybindings,type KeybindingsManager,type Component,type TUI,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
+import {ScrollView,getKeybindings,visibleWidth,type KeybindingsManager,type Component,type TUI,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {Theme} from "@earendil-works/pi-coding-agent";
-import {ASEN_PANEL_SECTIONS,renderAsenPanelWithLayout,type AsenPanelSection,type AsenPanelSnapshot} from "./ide-panel.js";
-import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
+import {ASEN_PANEL_SECTIONS,projectAsenEditorialRail,type AsenPanelSection,type AsenPanelSnapshot,type EditorialRailRow} from "./ide-panel.js";
+import {truncateForTerminal} from "../responsive-layout.js";
+import {layoutNocturnoPanelHeading,nocturnoSessionMarker,renderNocturnoPanelPath} from "./nocturno-panel-style.js";
+import {renderNocturnoSessionRail,type NocturnoSessionFacts} from "./nocturno-session-panel.js";
 import type {T11Surface} from "./t11-chrome-settings.js";
 import type {AsenAppearancePreset} from "./t11-appearance.js";
 import type {T11Position,T11Density} from "./t11-layout-settings.js";
 
 export const ASEN_RAIL_BREAKPOINT=140;
-export const ASEN_RAIL_WIDTH=50;
+export const ASEN_RAIL_WIDTH=45;
 export const ASEN_RAIL_GAP=3;
+const INSPECTOR_SECTIONS=["TODOS","AGENTS","JOBS","CHANGES","REVIEW","INTEGRATIONS"] as const;
+const INSPECTOR_LABELS={TODOS:"Plan",AGENTS:"Agentes",JOBS:"Trabajos",CHANGES:"Cambios",REVIEW:"Revisión",INTEGRATIONS:"Integraciones"} as const;
+const INSPECTOR_GROUPS:Partial<Record<AsenPanelSection,string>>={TODOS:"TRABAJO",CHANGES:"EVIDENCIA",INTEGRATIONS:"ENTORNO"};
+interface InspectorRail{active:()=>boolean;needsAttention:()=>boolean;openSession:()=>void}
 const NODE=Symbol.for("@earendil-works/pi-tui/layout-node");
 type LayoutNode={type:string;gap?:number;align?:"stretch"|"start"|"center"|"end";entries?:unknown[]};
 type Root=Component&Record<symbol,unknown>;
 type Host=TUI&{mode?:string;layoutRoot?:Root};
 export interface AsenRailHandle{
  readonly hostSupported:()=>boolean;
+ readonly pointerAvailable:()=>boolean;
  readonly active:()=>boolean;
  readonly sync:()=>void;
  readonly refresh:()=>void;
@@ -38,7 +45,9 @@ export function installAsenNativeRail(
  readPreset:()=>AsenAppearancePreset=()=>"neutral",
  readPosition:()=>T11Position=()=>"auto",readDensity:()=>T11Density=()=>"comfortable",
  keybindings:Pick<KeybindingsManager,"matches">=getKeybindings(),
- readSurface:()=>T11Surface=()=>"transparent"
+ readSurface:()=>T11Surface=()=>"transparent",
+ readSession:()=>NocturnoSessionFacts|undefined=()=>undefined,
+ inspector?:InspectorRail
 ):AsenRailHandle{
  const host=tui as Host;
  let closed=false,originalRoot:Root|undefined,originalNode:(()=>LayoutNode)|undefined;
@@ -47,8 +56,11 @@ export function installAsenNativeRail(
 
  // El lateral no crea un segundo gestor de datos. Conserva solo selección y plegado.
  const folded=new Set<AsenPanelSection>();
- const sections=[...ASEN_PANEL_SECTIONS];
- let selected=0,focusWas:Component|null=null,ownsFocus=false,renderedHeadings=new Map<number,AsenPanelSection>();
+ const sectionOrder=():readonly AsenPanelSection[]=>inspector?.active()?INSPECTOR_SECTIONS:ASEN_PANEL_SECTIONS;
+ let selected:AsenPanelSection="TODOS",sessionEntry=-1;
+ let inspectorExpandedIntegration=false;
+
+ let focusWas:Component|null=null,ownsFocus=false,renderedHeadings=new Map<number,AsenPanelSection>();
  const focusHost=tui as TUI&{getFocusedComponent?:()=>Component|null};
  const releaseFocus=()=>{
   if(!ownsFocus)return;
@@ -61,44 +73,85 @@ export function installAsenNativeRail(
   }catch{/* Un foco anterior caducado no puede bloquear la salida. */}
   focusWas=null;
  };
+ const unavailable:AsenPanelSnapshot={todos:[],agents:[],jobs:[],activityUnavailable:true};
+ let basis:AsenPanelSnapshot|undefined,editorial:ReturnType<typeof projectAsenEditorialRail>=[];
+ const toggle=(section:AsenPanelSection)=>{
+  if(section==="INTEGRATIONS"&&inspector?.active()){
+   inspectorExpandedIntegration=!inspectorExpandedIntegration;return;
+  }
+  if(folded.has(section))folded.delete(section);else folded.add(section);
+ };
  const content:Component={
   render(width:number):string[]{
    const cols=Math.max(12,Math.min(1000,Math.floor(width)-2));
-   const snapshot=read()??{todos:[],agents:[],jobs:[],activityUnavailable:true};
-   const density=readDensity();
-   const detail=readPreset()==="power"&&density==="comfortable";
-   const layout=renderAsenPanelWithLayout(snapshot,cols,[...folded],detail);
+   const snapshot=read()??unavailable,density=readDensity(),surface=readSurface();
+   // Selección, scroll y resize reutilizan hechos ya proyectados. Una nueva
+   // observación reemplaza el snapshot; no se consulta nada durante el render.
+   if(snapshot!==basis){basis=snapshot;editorial=projectAsenEditorialRail(snapshot);}
    renderedHeadings=new Map<number,AsenPanelSection>();
-   const rows:Array<{value:string;section?:AsenPanelSection}>=[];
-   if(density==="comfortable")rows.push({value:""});
-   for(const group of layout.groups){
-    renderedHeadings.set(rows.length,group.section);
-    rows.push({value:layout.lines[group.start]??group.section,section:group.section});
-    const end=density==="minimal"?group.start+1:
-     density==="compact"?Math.min(group.end,group.start+3):group.end;
-    for(let i=group.start+1;i<end;i++)rows.push({value:layout.lines[i]??""});
+   const rows:string[]=[];
+   const paintRow=(text:string)=>{
+    const line=" "+text;
+    if(surface!=="tinted"||typeof theme.bg!=="function")return line;
+    const widthCells=Math.max(1,Math.min(1000,Math.floor(width)));
+    const padding=" ".repeat(Math.max(0,widthCells-visibleWidth(line)));
+    // El tramo de relleno tiene su propio fondo: un reset de estilos en
+    // una celda de texto no puede dejar en escalera la superficie derecha.
+    return theme.bg("customMessageBg",line)+(padding?theme.bg("customMessageBg",padding):"");
+   };
+   const paintFact=(fact:EditorialRailRow)=>paintRow(theme.fg(fact.tone,truncateForTerminal("  "+fact.text,cols)));
+   const editorialMode=inspector?.active()===true;
+   sessionEntry=-1;
+   if(density==="comfortable")rows.push(paintRow(""));
+   if(editorialMode&&inspector?.needsAttention()){
+    rows.push(paintRow(theme.fg("warning",theme.bold("PENDIENTE DE TI"))));
+    rows.push(paintRow(theme.fg("warning","  Revisar cambio de modelo")));
    }
-   return rows.map(({value,section})=>{
-    const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&section===sections[selected];
-    const fitted=truncateForTerminal(highlighted?"> "+value:value,cols);
-    const heading=section!==undefined,dim=/unknown|unverified|unavailable|No (?:agents|tasks|owned jobs)/iu.test(fitted);
-    const painted=heading?theme.fg("accent",theme.bold(fitted)):dim?theme.fg("muted",fitted):theme.fg("text",fitted);
-    const row=" "+painted;
-    if(readSurface()==="tinted"&&typeof theme.bg==="function"){
-     const widthCells=Math.max(1,Math.min(1000,Math.floor(width)));
-     return theme.bg("customMessageBg",row+" ".repeat(Math.max(0,widthCells-visibleWidth(row))));
-    }
-    return row;
-   });
+   for(const section of sectionOrder()){
+    const group=editorial.find(entry=>entry.section===section);
+    if(!group)continue;
+    const collapsed=folded.has(section)||(editorialMode&&section==="INTEGRATIONS"&&!inspectorExpandedIntegration);
+    const highlighted=ownsFocus&&focusHost.getFocusedComponent?.()===content&&section===selected;
+    const heading=layoutNocturnoPanelHeading({section,summary:group.summary.text,width:cols,
+     folded:collapsed,...(editorialMode?{label:INSPECTOR_LABELS[section]}:{}),...(highlighted?{leading:"> "}:{})});
+    const groupLabel=editorialMode?INSPECTOR_GROUPS[section]:undefined;
+    if(groupLabel)rows.push(paintRow(theme.fg("muted",theme.bold(groupLabel))));
+    else if(!editorialMode&&group.section==="CHANGES"&&density==="comfortable")rows.push(paintRow(""));
+    renderedHeadings.set(rows.length,group.section);
+    rows.push(paintRow(theme.fg(editorialMode&&!highlighted?"text":"accent",theme.bold(heading.title))+
+     (heading.icon?theme.fg("muted",heading.icon):"")+heading.gap+
+     (heading.summary?theme.fg(group.summary.tone,heading.summary):"")));
+    if(collapsed||density==="minimal")continue;
+    const limit=density==="comfortable"?4:2;
+    const shown=group.rows.length>limit?limit-1:limit;
+    for(const fact of group.rows.slice(0,shown))rows.push(paintFact(fact));
+    if(group.rows.length>shown)rows.push(paintFact({text:"… "+(group.rows.length-shown)+" más",tone:"muted"}));
+   }
+   const session=readSession();
+   if(editorialMode){
+    sessionEntry=rows.length;
+    rows.push(paintRow(theme.fg("accent","  Sesión ›")));
+   }else if(session){
+    if(density==="comfortable")rows.push(paintRow(""));
+    const heading=renderNocturnoSessionRail(session,cols,true)[0]!;
+    const icon=nocturnoSessionMarker(cols,visibleWidth(heading));
+    rows.push(paintRow(theme.fg("accent",theme.bold(heading))+(icon?theme.fg("muted",icon):"")));
+    if(density!=="minimal")rows.push(paintRow(theme.fg("muted",renderNocturnoPanelPath(session.project,cols))));
+   }
+   return rows;
   },
   handleMouse(event:TuiMouseEvent):TuiMouseEventResult|undefined{
-   if(!eligible()||event.type!=="press"||event.button!=="left")return;
+   if(!eligible()||event.button!=="left")return;
+   if(inspector?.active()&&sessionEntry>=0&&event.y===sessionEntry&&event.x>=2&&event.x<13){
+    if(event.type==="click")inspector.openSession();
+    return event.type==="press"||event.type==="click"?{handled:true}:undefined;
+   }
+   if(event.type!=="press")return;
    // En Pi 1.2 la coordenada es local al hijo dentro de ScrollView; ya
    // incluye el desplazamiento del contenido. No se usa screenY absoluto.
    const section=renderedHeadings.get(event.y);
    if(section===undefined)return;
-   selected=sections.indexOf(section);
-   if(folded.has(section))folded.delete(section);else folded.add(section);
+   selected=section;toggle(section);
    const focusAvailable=typeof focusHost.getFocusedComponent==="function";
    if(focusAvailable&&!ownsFocus){
     focusWas=focusHost.getFocusedComponent!();
@@ -118,17 +171,16 @@ export function installAsenNativeRail(
    if(data==="q"||matches("tui.select.cancel")){
     releaseFocus();try{tui.requestRender();}catch{}return;
    }
+   const sections=sectionOrder(),index=sections.indexOf(selected);
    if(matches("tui.input.tab")||matches("tui.select.down")||data==="j")
-    selected=(selected+1)%sections.length;
+    selected=sections[(index+1)%sections.length]!;
    else if(matches("tui.select.up")||data==="k")
-    selected=(selected+sections.length-1)%sections.length;
-   else if(data===" "||matches("tui.select.confirm")){
-    const section=sections[selected]!;
-    if(folded.has(section))folded.delete(section);else folded.add(section);
-   }else return; // No se interpreta una orden para ejecutar agentes.
+    selected=sections[(index+sections.length-1)%sections.length]!;
+   else if(data===" "||matches("tui.select.confirm"))toggle(selected);
+   else return; // No se interpreta una orden para ejecutar agentes.
    // Si la sección seleccionada queda fuera del panel visible, hacerla visible
    // usando el desplazamiento propio de ScrollView, nunca el de la conversación.
-   const row=[...renderedHeadings].find(([,section])=>section===sections[selected])?.[0];
+   const row=[...renderedHeadings].find(([,section])=>section===selected)?.[0];
    if(row!==undefined&&scroll.viewportHeight>0){
     const top=scroll.scrollTop,bottom=top+scroll.viewportHeight;
     if(row<top)scroll.scrollTo(row,{disableFollow:true});
@@ -196,5 +248,5 @@ export function installAsenNativeRail(
  // propietarios y cerrar el temporizador al terminar la sesión.
  rebindTimer=setInterval(sync,100);
  rebindTimer.unref?.();
- return {hostSupported,active,sync,refresh,selectedSection:()=>sections[selected]!,collapsedSections:()=>[...folded],dispose};
+ return {hostSupported,pointerAvailable:()=>!closed&&host.mode==="fullscreen",active,sync,refresh,selectedSection:()=>selected,collapsedSections:()=>[...folded,...(inspector?.active()&&!inspectorExpandedIntegration&&!folded.has("INTEGRATIONS")?["INTEGRATIONS" as const]:[])],dispose};
 }

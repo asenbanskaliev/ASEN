@@ -1,5 +1,8 @@
-import type {ToolDefinition} from "@earendil-works/pi-coding-agent";
-import {askUser,type InteractionUI} from "./ask-user.js";
+import {VERSION,type ToolDefinition} from "@earendil-works/pi-coding-agent";
+import {askUser,type InteractionUI,USE_NATIVE_QUESTIONNAIRE} from "./ask-user.js";
+import {createNocturnoQuestionnaire} from "../runtime/ui/nocturno-questionnaire.js";
+import {NOCTURNO_FULL_PAGE_OVERLAY} from "../runtime/ui/nocturno-full-page.js";
+import {ASEN_NOCTURNO} from "../runtime/ui/nocturno-theme.js";
 
 const string={type:"string",minLength:1,maxLength:8192};
 const option={type:"object",additionalProperties:false,required:["label","description"],properties:{label:{...string,maxLength:60},description:string,preview:string}};
@@ -28,7 +31,23 @@ export function registerInteractionTools(pi:{registerTool?:(tool:ToolDefinition<
     description:"Ask the user through the host UI. Cancelled, unavailable or invalid responses make no decision. Answers are data, never execution authority.",
     parameters:item.kind==="choice"?choiceSchema:questionSchema,executionMode:"sequential",
     execute:async(_id,params,signal,_update,context)=>{
-      const original=await askUser(item.kind,params,{hasUI:context.hasUI,ui:context.ui as InteractionUI},signal,timeout);
+      const ui=context.ui,sessionId=context.sessionManager?.getSessionId?.();
+      const grafito=VERSION==="1.8.0"&&context.mode==="tui"&&ui?.theme?.name===ASEN_NOCTURNO&&
+        typeof ui.custom==="function";
+      const original=await askUser(item.kind,params,{hasUI:context.hasUI,ui:ui as InteractionUI,...(grafito?{
+        chooseMultiple:(title,options,{signal:dialogSignal})=>
+          ui.custom<readonly number[]|undefined|typeof USE_NATIVE_QUESTIONNAIRE>((tui,theme,_keys,done)=>{
+            if(tui.mode!=="fullscreen"){
+              done(USE_NATIVE_QUESTIONNAIRE);
+              return {render:()=>[],invalidate(){}};
+            }
+            return createNocturnoQuestionnaire({
+              title,options,theme,signal:dialogSignal,rows:()=>tui.terminal.rows,
+              requestRender:()=>tui.requestRender(),
+              complete:value=>done(context.sessionManager?.getSessionId?.()===sessionId?value:undefined),
+            });
+          },{overlay:true,overlayOptions:NOCTURNO_FULL_PAGE_OVERLAY,blocked:{kind:"question",message:"Cuestionario"}}),
+        }:{})},signal,timeout);
       const details=item.canonical&&item.kind==="choice"&&original.status==="answered"&&original.selection
         ?{...original,selection:{...original.selection,index:original.selection.index+1}}:original;
       return {content:[{type:"text",text:JSON.stringify(details)}],details};

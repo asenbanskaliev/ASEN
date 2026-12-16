@@ -6,7 +6,13 @@ permissions:
   contents: read
 jobs:
   r4-loopback:
-    if: github.head_ref == 'work/asen-cierre-30-20261208' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-cierre-30-20261208' ||
+        (github.event.pull_request.number == 201 &&
+         github.head_ref == 'work/asen-r3-host-diario-20261209' &&
+         github.base_ref == 'work/asen-flujo-integracion-sin-proveedores-20261209'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
@@ -23,14 +29,62 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           npm ci --no-audit --no-fund
+      - name: Instalar Pi 1.8.0 con el lock de referencia
+        if: github.event.pull_request.number == 201
+        run: |
+          host_dir="$(mktemp -d "$RUNNER_TEMP/asen-r4-pi18.XXXXXX")"
+          cp registry/parity/pi-matrix/pi-1.8.0.package-lock.json "$host_dir/package-lock.json"
+          node -e 'const fs=require("node:fs"),dir=process.argv[1];const lock=require(dir+"/package-lock.json");fs.writeFileSync(dir+"/package.json",JSON.stringify({...lock.packages[""],private:true,overrides:require("./package.json").overrides}));' "$host_dir"
+          npm ci --prefix "$host_dir" --ignore-scripts --no-audit --no-fund
+          printf 'PI_EXECUTABLE=%s\n' "$host_dir/node_modules/.bin/pi" >> "$GITHUB_ENV"
       - name: Verificar el proveedor sintético local
-        run: node --test tests/r4-loopback-provider.test.mjs
+        run: >-
+          node --test tests/r4-loopback-provider.test.mjs tests/r4-ci-receipt.test.mjs
+          tests/r4-writer-gateway.test.mjs tests/r4-nvidia-request.test.mjs tests/r4-nvidia-response.test.mjs
+          tests/r4-nvidia-exchange.test.mjs tests/r4-signed-run-grant.test.mjs tests/r4-nvidia-bounded-transport.test.mjs
+          tests/r4-github-web-authorization.test.mjs tests/r4-github-run-context.test.mjs
       - name: Ejecutar Pi con alternativa sintética y sin secretos
-        run: node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4.json" --cleanup
+        env:
+          R4_PR: ${{ github.event.pull_request.number }}
+        run: |
+          umask 077
+          status=0
+          expected_pi=()
+          if [[ "$R4_PR" == 201 ]]; then
+            export ASEN_R4_REQUIRE_PI_18=1
+            expected_pi=(1.8.0)
+          fi
+          node --import tsx scripts/r4-model-fallback.mjs --repo "$GITHUB_WORKSPACE" --report "$RUNNER_TEMP/asen-r4.json" --cleanup > /dev/null 2>&1 || status=$?
+          node scripts/r4-ci-receipt.mjs "$RUNNER_TEMP/asen-r4.json" "$ASEN_EXPECTED_SHA" "$status" "${expected_pi[@]}"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
+        if: always() && github.head_ref == 'work/asen-cierre-30-20261208'
         with:
           name: r4-simulado-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/asen-r4.json
           retention-days: 7
           if-no-files-found: warn
+  r4-contexto-futura-autorizacion:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.number == 201 &&
+      github.head_ref == 'work/asen-r3-host-diario-20261209' &&
+      github.base_ref == 'work/asen-flujo-integracion-sin-proveedores-20261209'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Identificar el SHA y la ejecución para una futura autorización R4
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          node scripts/r4-github-run-context.mjs "$(git rev-parse HEAD^{tree})"

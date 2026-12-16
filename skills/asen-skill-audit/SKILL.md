@@ -1,13 +1,13 @@
 ---
 name: asen-skill-audit
-description: "Trigger: audit skills, improve skills, normalize skill contracts. Audit safely while preserving intent and activation."
+description: "Trigger: audit skills, audita las skills, skill findings. Report defects and ambiguities; no edits by default."
 license: Apache-2.0
 metadata:
   author: ASEN
   version: "1.0.0"
 ---
 ## Activation Contract
-Activate for auditing, refactoring, normalizing, or improving an existing Skill contract. Default to audit-only. Do not modify files unless the user explicitly requests safe apply work. Read `docs/skill-style-guide.md` and use `.asen/skill-registry.md` as the exact project registry path.
+Use when the requested deliverable is findings or proposed wording for an existing Skill. Default to audit-only. Route an explicit request to apply editorial changes to an existing Skill through `asen-skill-improver`; when Audit itself is explicitly selected for safe apply, keep its existing bounded corrections gate. A request to review or recommend changes alone does not permit edits. Read `docs/skill-style-guide.md` and use `.asen/skill-registry.md` as the exact project registry path.
 
 ## Hard Rules
 - Preserve author intent, meaningful behavior, activation semantics, prohibitions, and output obligations.
@@ -26,7 +26,8 @@ Activate for auditing, refactoring, normalizing, or improving an existing Skill 
 | Tutorial form or body budget hides rules | Recommend movement to the appropriate local support directory |
 | Branching is hidden in prose | Report the gate and propose a compact decision row |
 | Rule is ambiguous or conflicts with intent | Stop correction and record the ambiguity |
-| Safe apply was explicitly requested | Correct only evidenced defects and preserve behavior |
+| Audit only, or intent to apply is unclear | Return findings and proposed wording; do not edit |
+| Audit was explicitly chosen for safe apply | Correct only evidenced defects with explicit permission; preserve behavior |
 | Runtime behavior changed | Recommend registry refresh and behavioral verification |
 
 ## Execution Steps

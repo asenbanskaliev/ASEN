@@ -11,9 +11,9 @@ import {renderT11CompactFallback} from "../src/runtime/ui/m1-readonly-rail.js";
 function baseTheme(){
  const fgNames="accent border borderAccent borderMuted success error warning muted dim text thinkingText scrollbarTrack scrollbarThumb searchMatchText userMessageText customMessageText customMessageLabel toolTitle toolOutput mdHeading mdLink mdLinkUrl mdCode mdCodeBlock mdCodeBlockBorder mdQuote mdQuoteBorder mdHr mdListBullet toolDiffAdded toolDiffRemoved toolDiffContext syntaxComment syntaxKeyword syntaxFunction syntaxVariable syntaxString syntaxNumber syntaxType syntaxOperator syntaxPunctuation thinkingOff thinkingMinimal thinkingLow thinkingMedium thinkingHigh thinkingXhigh thinkingMax bashMode".split(" ");
  const bgNames:ThemeBg[]=["selectedBg","searchMatchBg","userMessageBg","customMessageBg","toolPendingBg","toolSuccessBg","toolErrorBg"];
- return new Theme(Object.fromEntries(fgNames.map(k=>[k,"#ABCDEF"])) as Record<Exclude<ThemeToken,ThemeBg>,string>,Object.fromEntries(bgNames.map(k=>[k,"#203040"])) as Record<ThemeBg,string>,"truecolor",{name:"fixture",appearance:"dark"});
+ return new Theme(Object.fromEntries(fgNames.map(k=>[k,"#ABCDEF"])) as Record<Exclude<ThemeToken,ThemeBg>,string>,Object.fromEntries(bgNames.map(k=>[k,"#203040"])) as Record<ThemeBg,string>,"truecolor",{name:"system",appearance:"dark"});
 }
-async function fixture(t:TestContext){
+async function fixture(t:TestContext,{allowFullscreenFooter=false}={}){
  // Portable default; this session supplies its explicitly owned audit root.
  const scratch=path.resolve(process.env.ASEN_TEST_ROOT??".cache");
  await mkdir(scratch,{recursive:true});
@@ -23,22 +23,29 @@ async function fixture(t:TestContext){
  const prior=new Map(Object.keys(isolated).map(k=>[k,process.env[k]]));
  for(const [key,value] of Object.entries(isolated)){if(key!=="ASEN_NO_SKILL_REGISTRY")await mkdir(value,{recursive:true});process.env[key]=value;}
  const commands=new Map<string,any>(),events=new Map<string,Function[]>(),statuses=new Map<string,string|undefined>(),widgets=new Map<string,string[]|undefined>(),themeWrites:unknown[]=[],headers:any[]=[];
- let current=baseTheme(),effects=0,rejectTheme=false;
- const pi={registerCommand(name:string,command:any){commands.set(name,command);},registerTool(){},on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},getFlag(){return false;},getCommands(){return [];},getAllTools(){return [];},setModel(){effects++;return false;},sendMessage(){effects++;}};
+ const footerCalls:("instalar"|"restaurar")[]=[];
+ let footer:{dispose?():void}|undefined,current=baseTheme(),effects=0,rejectTheme=false;
+ let settings:unknown={};
+ const pi={registerCommand(name:string,command:any){commands.set(name,command);},registerTool(){},on(name:string,fn:Function){events.set(name,[...(events.get(name)??[]),fn]);},getFlag(){return false;},getSettings(){return settings;},getCommands(){return [];},getAllTools(){return [];},setModel(){effects++;return false;},sendMessage(){effects++;}};
  const ui:any={get theme(){return current;},notify(){},setStatus(k:string,v:string|undefined){statuses.set(k,v);},setWidget(k:string,v:string[]|undefined){widgets.set(k,v);},
   setTheme(value:unknown){themeWrites.push(value);assert.ok(value instanceof Theme,"only runtime instances, never persisted names");if(rejectTheme)return {success:false,error:"unavailable"};current=value;return {success:true};},
-  setHeader(factory:any){headers.push(factory);},setFooter(){effects++;},confirm(){effects++;return false;},
+  setHeader(factory:any){headers.push(factory);},
+  setFooter(factory:((...args:any[])=>{dispose?():void})|undefined){
+   footerCalls.push(factory?"instalar":"restaurar");footer?.dispose?.();
+   footer=factory?.({},current,{getGitBranch:()=>null,getExtensionStatuses:()=>new Map()});
+  },
+  confirm(){effects++;return false;},
  };
  const ctx:any={cwd:project,mode:"tui",hasUI:true,model:{provider:"p",id:"m"},thinkingLevel:"high",getContextUsage:()=>({tokens:20,contextWindow:100,percent:20}),sessionManager:{getSessionId:()=>"focus-session"},ui};
  createAsenExtension({homeDir:()=>home,packageRoot:root,registryLifecycle:{watch:()=>({close(){}})},autoAdvancePlans:false,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})(pi);
  const emit=async(name:string)=>{for(const fn of events.get(name)??[])await fn({},ctx);};
- t.after(async()=>{try{await emit("session_shutdown");assert.equal(effects,0,"no model, consent, message or footer/root replacement");}finally{for(const [key,value] of prior){if(value===undefined)delete process.env[key];else process.env[key]=value;}}});
- return {ctx,commands,emit,themeWrites,headers,statuses,widgets,theme:()=>current,rejectTheme(){rejectTheme=true;}};
+ t.after(async()=>{try{await emit("session_shutdown");assert.equal(effects,0,"no model, consent or message effects");if(!allowFullscreenFooter)assert.deepEqual(footerCalls,[],"un host no fullscreen no sustituye el pie");}finally{for(const [key,value] of prior){if(value===undefined)delete process.env[key];else process.env[key]=value;}}});
+ return {ctx,commands,emit,themeWrites,headers,statuses,widgets,footerCalls,theme:()=>current,rejectTheme(){rejectTheme=true;},setSettings(value:unknown){settings=value;}};
 }
-test("public TUI startup applies an in-memory focus theme and truthful compact header without changing host facts",async t=>{
+test("public TUI startup applies an in-memory Nocturno theme and truthful compact header without changing host facts",async t=>{
  const f=await fixture(t),original=f.theme(),before=JSON.stringify(original.colors);
  await f.emit("session_start");
- assert.equal(f.themeWrites.length,1);assert.equal(f.theme().name,"asen-focus");
+ assert.equal(f.themeWrites.length,1);assert.equal(f.theme().name,"ASEN-Nocturno");
  assert.equal(JSON.stringify(original.colors),before,"base theme stays intact");
  assert.equal(f.headers.length,1);
  const header=f.headers[0]({setLayoutRoot(){assert.fail("must not take host transcript root");}},f.theme());
@@ -49,7 +56,7 @@ test("public TUI startup applies an in-memory focus theme and truthful compact h
   if(width===160){assert.match(lines.join("\n"),/π ASEN/u);assert.ok(lines.join("\n").includes("v"+version));assert.ok(lines.join("\n").includes("Pi "+VERSION));assert.doesNotMatch(lines.join("\n"),/p\/m|responding|cost/u);}
  }
  const status=stripTerminalSequences(f.statuses.get("asen:host")??"");
- assert.equal(status,"! hijos no disponibles · modelo p/m · high · ctx 20% · respuesta ? · coste/uso ? · /asen-panel",
+ assert.equal(status,"! hijos no disponibles · modelo p/m · high · ctx 20% · compact. ? · respuesta ? · /asen-panel",
   "Antes de leer los diarios hijos no se debe inventar que hay cero Workers");
  assert.doesNotMatch(status,/0 (?:Workers|hijos)|aceptado|PASS/iu);
  assert.equal(f.ctx.model.provider,"p");
@@ -66,12 +73,20 @@ test("non-TUI and missing optional UI support retain previous startup/status beh
  f.ctx.mode="tui";f.ctx.hasUI=true;delete f.ctx.ui.setTheme;delete f.ctx.ui.setHeader;
  await f.emit("session_start");assert.deepEqual(f.themeWrites,[]);assert.deepEqual(f.headers,[]);
 });
-test("a refused runtime theme preserves the existing header and does not invent success",async t=>{
+test("el inicio conserva la elección explícita de tema y mantiene la cabecera",async t=>{
+ const f=await fixture(t),original=f.theme();
+ f.setSettings({theme:"system"});
+ await f.emit("session_start");
+ assert.deepEqual(f.themeWrites,[]);
+ assert.equal(f.theme(),original);
+ assert.equal(f.headers.length,1);
+});
+test("a refused runtime theme preserves the theme and still installs the independent header",async t=>{
  const f=await fixture(t),original=f.theme();f.rejectTheme();
  await f.emit("session_start");
- assert.equal(f.themeWrites.length,1);assert.equal(f.theme(),original);assert.deepEqual(f.headers,[]);
+ assert.equal(f.themeWrites.length,1);assert.equal(f.theme(),original);assert.equal(f.headers.length,1);
 });
-test("public panel command receives the actual theme and live floored overlay height",async t=>{
+test("el panel conserva el tema y reserva las filas de chat con altura dinámica",async t=>{
  const f=await fixture(t),terminal={rows:17},options:unknown[]=[];
  let closes=0,painted=0;
  const theme=f.theme(),fg=theme.fg.bind(theme);
@@ -82,7 +97,7 @@ test("public panel command receives the actual theme and live floored overlay he
   for(const rows of [17,7,3,2,1,20]){
    terminal.rows=rows;
    const lines=panel.render(80);
-   assert.ok(lines.length<=Math.max(1,Math.floor(rows*.9)),"actual terminal height "+rows);
+   assert.ok(lines.length<=Math.max(1,rows-7),"actual terminal height "+rows);
    assert.ok(lines.every((s:string)=>visibleWidth(stripTerminalSequences(s))<=80));
   }
   assert.ok(painted>0,"public factory theme must reach the renderer");
@@ -91,7 +106,7 @@ test("public panel command receives the actual theme and live floored overlay he
  };
  const result=await f.commands.get("asen-panel").handler("",f.ctx);
  assert.match(String(result),/closed/u);assert.equal(closes,1);
- assert.deepEqual(options,[{overlay:true,overlayOptions:{width:"100%",maxHeight:"90%"}}]);
+ assert.deepEqual(options,[{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:7}}}]);
 });
 
 test("T11: Pi sin lateral nativo no dibuja falsa columna encima del editor",async t=>{
@@ -114,4 +129,43 @@ test("T11: Pi sin lateral nativo no dibuja falsa columna encima del editor",asyn
    assert.match(line,/\/asen-panel$/u,"El comando no se recorta con actividad observada");
   }
  }
+});
+
+test("fullscreen top separa identidad, contexto y alertas del pie; recolocar es reversible",async t=>{
+ const f=await fixture(t,{allowFullscreenFooter:VERSION==="1.8.0"}),host={mode:"fullscreen",requestRender(){redraws++;}};
+ let redraws=0,header:any;
+ f.ctx.ui.setHeader=(factory:any)=>{header=factory(host,f.theme());};
+ await f.emit("session_start");
+ const headerText=()=>header.render(105).map(stripTerminalSequences).join("\n");
+ const status=()=>stripTerminalSequences(f.statuses.get("asen:host")??"");
+ assert.match(headerText(),/project.*Modelo p\/m.*Contexto 20%/u);
+ assert.doesNotMatch(headerText(),/Coste|Listo para empezar/u);
+ assert.match(status(),/hijos no disponibles.*\/asen-panel/u);
+ assert.doesNotMatch(status(),/p\/m|ctx 20%|coste\/uso/u);
+ assert.deepEqual(f.footerCalls,VERSION==="1.8.0"?["instalar"]:[],"sólo Pi fullscreen compatible instala el pie");
+ const before=redraws;
+ await f.emit("model_select");
+ assert.equal(redraws,before,"un evento sin cambios no solicita redibujar el encabezado");
+ f.ctx.model.id="m-nuevo";
+ await f.emit("model_select");
+ assert.equal(redraws,before+1,"un cambio visible solicita sólo un redibujado");
+ assert.match(headerText(),/Modelo p\/m-nuevo/u);
+ await f.commands.get("asen-mode").handler("yolo",f.ctx);
+ assert.match(status(),/modo YOLO/u,"el aviso del modo permanece en el pie");
+ assert.doesNotMatch(headerText(),/YOLO/u);
+ for(const placement of ["split","below-input"]){
+  const customize=f.commands.get("asen-customize");
+  await customize.handler("header "+placement,f.ctx);
+  assert.equal(headerText(),placement==="split"?"π ASEN":"");
+  assert.match(status(),/modelo p\/m-nuevo/u);
+  const moved=f.widgets.get("asen:t11-chrome")?.map(stripTerminalSequences).join("\n");
+  assert.match(moved??"",/Pi /u);
+ }
+ await f.commands.get("asen-customize").handler("header top",f.ctx);
+ assert.match(headerText(),/Modelo p\/m-nuevo/u);
+ assert.doesNotMatch(status(),/p\/m-nuevo/u);
+ assert.equal(f.widgets.get("asen:t11-chrome"),undefined);
+ await Promise.resolve();
+ assert.deepEqual(f.footerCalls,VERSION==="1.8.0"?["instalar","restaurar","instalar"]:[],
+  "al cambiar disposición se restaura el pie y sólo top lo vuelve a instalar");
 });

@@ -1,20 +1,20 @@
 ---
 name: asen-skill-registry
-description: "Trigger: refresh, index, or discover installed Skills. Generate the deterministic ASEN registry and report exact paths and diagnostics."
+description: "Trigger: refresh skill registry, actualizar registro de skills, index installed skills. Report exact paths and diagnostics."
 license: Apache-2.0
 metadata:
   author: ASEN
   version: "1.0.0"
 ---
 ## Activation Contract
-Activate to refresh, index, or discover installed project, user, and global Skills, including after installation, removal, movement, rename, or content change. Activate before work that needs a fresh discoverable index. Must not activate for candidate-bound static Skill authority or arbitrary code changes; those use their already issued exact paths and applicable workflow contracts.
+Activate to refresh, index, or discover installed project, user, and global Skills after installation, removal, movement, rename, or content change, or when work needs a fresh index. Must not activate for candidate-bound static Skill authority or arbitrary code changes; use the exact paths already issued by those workflow contracts.
 
 ## Hard Rules
 Use `.asen/skill-registry.md` and its schema-1 cache. Keep each `SKILL.md` authoritative; index trigger metadata and exact canonical paths without replacing source contracts. Discover recursively. Apply project > user > global precedence, configured order within each scope, then canonical lexical order; the first accepted name wins.
 
 Diagnose invalid metadata, missing sources, excluded names, duplicate names, unreadable paths, and paths outside-source without aborting other discovery. Treat a successful empty registry as valid. Use a deterministic fingerprint that invalidates for add, remove, move, content, source-order, and registry tampering. Resolve and report exact canonical paths; unknown names fail closed.
 
-Forbid injecting discovered dynamic paths into candidate-bound static authority. Never guess a Skill, silently retain stale entries, or rewrite source Skills.
+Separate disk discovery, observed Pi session capability, and candidate authorization. A disk match proves only indexing. For session inspection use `/asen-skill-registry browse` and report missing Pi evidence; do not infer authorization from either view. Forbid injecting discovered dynamic paths into candidate-bound static authority. Never guess a Skill, silently retain stale entries, or rewrite source Skills.
 
 ## Decision Gates
 | Situation | Action |
@@ -23,6 +23,7 @@ Forbid injecting discovered dynamic paths into candidate-bound static authority.
 | Any input or integrity mismatch | Regenerate registry and cache deterministically. |
 | Optional memory mirror available | Attempt it on hit and miss; failure never blocks successful local generation. |
 | Requested name is unknown or ambiguous | Fail closed and report the unresolved ambiguity. |
+| Asked what Pi exposes now | Report Pi evidence separately from the disk index; do not infer permission. |
 
 ## Execution Steps
 1. Canonicalize configured sources and scan them recursively in precedence order.

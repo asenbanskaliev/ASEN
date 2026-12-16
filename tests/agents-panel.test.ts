@@ -66,7 +66,7 @@ test("sorts copied lifecycle events without mutating any input",()=>{
  assert.deepEqual(value,before);assert.deepEqual(rows[0]?.history.map(event=>event.revision),[1,2]);
  assert.notEqual(rows[0]?.history,owned.history);assert.notEqual(rows[0]?.owner,owned.owner);
 });
-import {renderAgentFollowTail,selectAgentFollowTail,type AgentFollowQuery} from "../src/runtime/ui/agents-panel.js";
+import {describeAgentJournalEntry,renderAgentFollowTail,selectAgentFollowTail,type AgentFollowQuery} from "../src/runtime/ui/agents-panel.js";
 import type {AgentNoticeRow} from "../src/runtime/agents/agent-notification-journal.js";
 import {visibleWidth} from "../src/runtime/responsive-layout.js";
 
@@ -110,4 +110,12 @@ test("M2-02 follow fails closed without a trusted identity and states an empty t
  const out=renderAgentFollowTail([],followQuery,80);
  assert.ok(out.some(row=>row.includes("No agent notification journal entries")));
  assert.ok(!out.some(row=>/acknowledged|delivered/iu.test(row)));
+});
+
+test("El Diario separa resultado terminado de entrega incierta y no promete reenvío",()=>{
+ const unsure=describeAgentJournalEntry({state:"completed",delivery:"attempted"});
+ assert.deepEqual(unsure.lines,["Estado del agente: Terminado","Aviso al Orquestador: entrega incierta",
+  "No sabemos si Pi lo encoló.","No se reenvía automáticamente."]);
+ assert.match(describeAgentJournalEntry({state:"failed",delivery:"enqueued"}).lines.join(" "),/Fallido.*en cola.*no prueba que se leyera/u);
+ assert.match(describeAgentJournalEntry({state:"cancelled",delivery:"acknowledged"}).lines.join(" "),/Cancelado.*no prueba que el modelo lo procesara/u);
 });

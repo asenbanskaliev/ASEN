@@ -246,13 +246,31 @@ export function renderAsenPanelSection(snapshot:AsenPanelSnapshot,section:AsenPa
  }
  return Object.freeze(out.map(value=>fit("  "+value,width)));
 }
+/** Resumen del lateral: inventario observado, no prueba de conexión. */
+function renderIntegrationPanelSummary(snapshot:AsenPanelSnapshot,width:number):readonly string[]{
+ const inspection=snapshot.integrationInspection;
+ const summarize=(inventory:NonNullable<AsenPanelSnapshot["integrationInspection"]>["commands"])=>{
+  if(inventory.state==="unavailable")return "?";
+  if(inventory.state==="empty")return "0";
+  if(inventory.limited&&!inventory.entries.length)return "parcial";
+  return (inventory.limited?"≥":"")+inventory.entries.length;
+ };
+ const summary=inspection
+  ?`Comandos: ${summarize(inspection.commands)} · Herram.: ${summarize(inspection.tools)}`
+  :snapshot.integrationStates?.length?"Integraciones reportadas":"Inventario sin observar";
+ const detail=width>=32?"Ver detalle · /asen-integrations":"/asen-integrations";
+ return Object.freeze([fit("  "+summary,width),fit(width>=20?"  "+detail:detail,width)]);
+}
+function renderPanelOverviewSection(snapshot:AsenPanelSnapshot,section:AsenPanelSection,width:number,detail:boolean){
+ return section==="INTEGRATIONS"?renderIntegrationPanelSummary(snapshot,width):renderAsenPanelSection(snapshot,section,width,detail);
+}
 export function renderAsenPanel(snapshot:AsenPanelSnapshot,width=72,collapsed:readonly AsenPanelSection[]=[],detail=false):readonly string[]{
  if(!Number.isSafeInteger(width)||width<12||width>1000)throw new Error("Invalid ASEN panel width");
  const lines:string[]=[];
  for(const section of ASEN_PANEL_SECTIONS){
   const open=!collapsed.includes(section);
   lines.push(fit((open?"▾ ":"▸ ")+section+" · "+count(snapshot,section),width));
-  if(open)lines.push(...renderAsenPanelSection(snapshot,section,width,detail));
+  if(open)lines.push(...renderPanelOverviewSection(snapshot,section,width,detail));
  }
  return Object.freeze(lines);
 }
@@ -273,11 +291,113 @@ export function renderAsenPanelWithLayout(snapshot:AsenPanelSnapshot,width=72,co
   const open=!collapsed.includes(section);
   const start=lines.length;
   lines.push(fit((open?"▾ ":"▸ ")+section+" · "+count(snapshot,section),width));
-  if(open)lines.push(...renderAsenPanelSection(snapshot,section,width,detail));
+  if(open)lines.push(...renderPanelOverviewSection(snapshot,section,width,detail));
   groups.push({section,start,end:lines.length});
  }
  return Object.freeze({lines:Object.freeze(lines),groups:Object.freeze(groups),loose:Object.freeze(loose)});
 }
+export interface EditorialRailRow{
+ readonly text:string;
+ readonly tone:"text"|"muted"|"warning";
+}
+export interface EditorialRailSection{
+ readonly section:AsenPanelSection;
+ readonly summary:EditorialRailRow;
+ readonly rows:readonly EditorialRailRow[];
+}
+/** El lateral diario no es un volcado del inspector. Las seis secciones
+ * conservan su detalle en el panel; aquí sólo entra actividad accionable. */
+export function projectAsenEditorialRail(snapshot:AsenPanelSnapshot):readonly EditorialRailSection[]{
+ const localMissing=snapshot.activityUnavailable===true;
+ const childMissing=localMissing||snapshot.agentFlowUnavailable===true;
+ const flow=childMissing?undefined:snapshot.agentFlow?.overview;
+ const partial=!childMissing&&snapshot.agentFlow?.limited===true;
+ const row=(text:string,tone:EditorialRailRow["tone"]="text"):EditorialRailRow=>({text,tone});
+ const label=(text:string,max=100)=>fit(sanitizeTerminalText(text).replace(/\s+/gu," ").trim(),max);
+ const section=(name:AsenPanelSection,summary:EditorialRailRow,rows:readonly EditorialRailRow[]=[]):EditorialRailSection=>({section:name,summary,rows});
+ const childBadge=childMissing?" · hijos ?":partial?" · hijos parcial":"";
+ const priority=(state:string)=>({
+  blocked:0,failed:0,interrupted:0,timed_out:0,flooded:0,succeeded:1,running:2,queued:3,planned:4,
+ } as Record<string,number>)[state]??9;
+ const stateLabel=(state:string)=>({
+  interrupted:"interrumpido",failed:"falló",timed_out:"agotó plazo",flooded:"salida limitada",
+  running:"en marcha",queued:"en cola",
+ } as Record<string,string>)[state]??"estado ?";
+ const ordered=<T,>(items:readonly T[],state:(item:T)=>string)=>[...items].sort((a,b)=>priority(state(a))-priority(state(b)));
+
+ // Se muestran primero bloqueos y resultados pendientes, después trabajo vivo.
+ const todoKnown=!localMissing&&(snapshot.todosObserved===true||snapshot.todos.length>0);
+ const todos=todoKnown?snapshot.todos:[];
+ const open=ordered(todos.filter(todo=>unfinishedTodo.has(todo.current.state)),todo=>todo.current.state);
+ const done=todos.filter(todo=>todo.current.state==="done").length;
+ const todoBlocked=open.filter(todo=>todo.current.state==="blocked").length;
+ const todoText=todoKnown?(todoBlocked?"! "+todoBlocked+" bloq. · ":"")+done+"/"+todos.length+
+  (childMissing||flow?.totalTasks?" locales":""):"tareas ?";
+ const todoRows=open.map(todo=>{
+  const state=todo.current.state;
+  const prefix=state==="blocked"?"! ":state==="succeeded"?"◇ ":glyph(state)+" ";
+  return row(prefix+label(todo.title,240),state==="blocked"||state==="succeeded"?"warning":"text");
+ });
+ if(localMissing)todoRows.push(row("Actividad no disponible","muted"));
+ if(flow?.totalTasks)todoRows.push(row("↳ "+(partial?"≥":"")+flow.totalTasks+" tareas hijas vinculadas","muted"));
+
+ const jobs=localMissing?[]:snapshot.jobs;
+ const jobRows=ordered(jobs.filter(job=>isObservedActiveJob(job)||priority(job.state)===0),job=>job.state)
+  .map(job=>row((priority(job.state)===0?"! ":job.state==="running"?"◐ ":"○ ")+label(job.id)+" · "+stateLabel(job.state)+
+   ("recoveredAt" in job?" (hist.)":""),priority(job.state)===0?"warning":"text"));
+ const failedJobs=jobs.filter(job=>priority(job.state)===0).length;
+ const activeJobs=jobs.filter(isObservedActiveJob).length;
+
+ const agents=localMissing?[]:snapshot.agents;
+ const agentRows=ordered(agents.filter(agent=>priority(agent.state)<=3),agent=>agent.state)
+  .map(agent=>row((priority(agent.state)===0?"! ":agent.state==="running"?"◐ ":"○ ")+label(agent.role)+" · "+stateLabel(agent.state),
+   priority(agent.state)===0?"warning":"text"));
+ const failedAgents=agents.filter(agent=>priority(agent.state)===0).length;
+ const activeAgents=agents.filter(agent=>agent.state==="running").length;
+ const blockedChildren=flow?.stages.blocked??0;
+ const agentAttentions=failedAgents+blockedChildren+(flow?.stages["launch-unverified"]??0);
+ const childAgents=flow?.tasks.filter(task=>task.workerObserved==="active"||task.workerObserved==="queued").length??0;
+ const childAgentRows:EditorialRailRow[]=[];
+ for(const task of flow?.tasks??[]){
+  if(task.stage==="blocked"||task.stage==="launch-unverified")
+   childAgentRows.push(row("! Hijo "+label(task.taskId)+" · "+(task.stage==="blocked"?"bloqueado":"inicio sin verificar"),"warning"));
+ }
+ if(childAgents)agentRows.push(row("↳ "+(partial?"≥":"")+childAgents+" hijos observados activos o en cola","muted"));
+
+ const changes=snapshot.changes,files=changes?.files;
+ const gitKnown=typeof files==="number"&&Number.isSafeInteger(files)&&files>=0;
+ const gitText=gitKnown
+  ?(files===0?"Sin cambios":files+" archivos")+(changes?.lastInspected?" (últ.)":""):"Git ?";
+ const unsafeChanges=flow?.tasks.filter(task=>task.changeEvidence==="out-of-scope"||task.changeEvidence==="head-diverged").length??0;
+ const review=derivePanelReview(snapshot),childReviews=flow?.stages["manual-review-required"]??0;
+ const localReview=childMissing||partial||childReviews>0;
+ const reviewText=(review.known?(review.pending?review.pending+" por revisar"+(localReview?" aquí":""):
+  "Sin pendientes"+(localReview?" locales":"")):"Sin verificar")+
+  (childReviews?" · "+(partial?"≥":"")+childReviews+" hijas":"");
+ const inspection=snapshot.integrationInspection;
+ const inventoryStates=inspection?[inspection.commands.state,inspection.tools.state]:[];
+ const observedInventory=inventoryStates.some(state=>state!=="unavailable");
+ const inventory=inspection?
+  !observedInventory?"Sin observar":inventoryStates.includes("unavailable")||
+   inspection.commands.limited||inspection.tools.limited?"Parcial":"Inventario":
+  snapshot.integrationStates?.length?snapshot.integrationStates.length+" reportadas":"Sin observar";
+ // La proyección compartida conserva mínimos (≥) y fuentes desconocidas (?).
+ // Aquí sólo se toma su contador, nunca la indicación del comando de detalle.
+ const inventoryRows=observedInventory?[row(renderIntegrationPanelSummary(snapshot,1000)[0]!.trim(),"muted")]:[];
+ return [
+  section("TODOS",row(todoText,todoBlocked?"warning":"muted"),todoRows),
+  section("JOBS",row(localMissing?"procesos ?":(failedJobs?"! "+failedJobs+" incid. · ":"")+activeJobs+" activos",
+   failedJobs?"warning":"muted"),jobRows),
+  section("AGENTS",row((localMissing?"local ?":(agentAttentions?"! "+(partial?"≥":"")+agentAttentions+" incid. · ":"")+
+   activeAgents+((flow?.totalTasks??0)>0||childMissing?" local":" activos"))+childBadge,agentAttentions?"warning":"muted"),
+   [...childAgentRows,...agentRows]),
+  section("CHANGES",row(gitText,"muted"),unsafeChanges?
+   [row("! "+(partial?"≥":"")+unsafeChanges+" worktrees con desviaciones","warning")]:[]),
+  section("REVIEW",row(reviewText,review.pending||childReviews?"warning":"muted")),
+  section("INTEGRATIONS",row(inventory,"muted"),inventoryRows),
+ ];
+}
+
 export function renderAsenWorkRow(snapshot:AsenPanelSnapshot,width=80):string|undefined{
  // No reutilizar cuentas antiguas tras una lectura fallida de la sesión.
  if(snapshot.activityUnavailable)return fit("! actividad no disponible · /asen-panel",width);

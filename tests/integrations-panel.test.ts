@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {inspectIntegrationProfiles} from "../src/runtime/ui/integration-profile-inspection.js";
-import {integrationPanel} from "../src/runtime/ui/integrations-panel.js";
+import {integrationPage,integrationPanel} from "../src/runtime/ui/integrations-panel.js";
+import {visibleWidth} from "../src/runtime/responsive-layout.js";
 
 test("integrations panel reports unavailable truthfully", () => {
  const result = inspectIntegrationProfiles({});
@@ -28,4 +29,23 @@ test("integrations panel continues rejecting invalid content widths without chan
 test("integrations panel clips controls", () => {
  const rows = integrationPanel(inspectIntegrationProfiles({}), 48);
  assert.ok(rows.every(row => row.length <= 48 || row.endsWith("…")));
+});
+
+test("la portada diferencia inventario parcial, vacío y lectura fallida", () => {
+ const entries=Array.from({length:40},(_,i)=>({name:`tool-${i}`}));
+ const partial=inspectIntegrationProfiles({getAllTools:()=>entries,getCommands:()=>[]});
+ const cover=integrationPage(partial,58).join("\n");
+ assert.match(cover,/Comandos +0 reportados/u);
+ assert.match(cover,/Herramientas +≥32 · parcial/u);
+ assert.match(cover,/Perfiles +sin lectura/u);
+ const invalid=inspectIntegrationProfiles({getAllTools:()=>[{name:"\x1b[31m"}]});
+ assert.match(integrationPage(invalid,58).join("\n"),/parcial · sin filas visibles/u);
+ for(let columns=1;columns<=160;columns++){
+  for(const destination of [undefined,"comandos","herramientas","perfiles"] as const){
+   for(const row of integrationPage(partial,columns,destination)){
+    assert.ok(visibleWidth(row)<=columns,`columna ${columns}, fila ${row}`);
+    assert.doesNotMatch(row,/[\p{Cc}\p{Cf}]/u);
+   }
+  }
+ }
 });

@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {openWorkspaceReview,readWorkspaceReviewEvidence,closeWorkspaceReview} from "../src/review/workspace-review-session.js";
 import {runJudgmentDay,isIssuedJudgmentDayReport} from "../src/review/judgment-day.js";
-import {proposeJudgmentFixHandoff} from "../src/review/odd-agent-review-flow.js";
+import {proposeJudgmentFixHandoff,readJudgmentFixFindingFingerprints} from "../src/review/odd-agent-review-flow.js";
 import type {PiReviewRegistry,PiReviewerModel} from "../src/review/pi-model-reviewer.js";
 
 const author={provider:"author",id:"coder"},a={provider:"free",id:"judge-a"},b={provider:"free",id:"judge-b"};
@@ -21,14 +21,14 @@ function fixture(t:TestContext){
  return {workspace,evidence:readWorkspaceReviewEvidence(workspace)};
 }
 
-function registry(second:"pass"|"fail"="pass",first:"pass"|"fail"="pass"){
+function registry(second:"pass"|"fail"="pass",first:"pass"|"fail"="pass",firstDescription="An observed concern"){
  const calls:{id:string;prompt:string;hasTools:boolean}[]=[];
  const value:PiReviewRegistry={
   getAvailable:()=>[author,a,b],hasConfiguredAuth:model=>model.provider==="free",
   streamSimple:(model:PiReviewerModel,context)=>{
    calls.push({id:model.id,prompt:context.systemPrompt,hasTools:"tools" in context});
    const verdict=model.id==="judge-b"?second:first;
-   const findings=verdict==="fail"?[{id:"F1",severity:"high",path:"code.ts",description:"An observed concern"}]:[];
+   const findings=verdict==="fail"?[{id:"F1",severity:"high",path:"code.ts",description:model.id==="judge-a"?firstDescription:"An observed concern"}]:[];
    const text=JSON.stringify({verdict,summary:"Reviewed exact candidate",findings});
    return (async function*(){yield {type:"done" as const,reason:"stop" as const,message:{content:[{type:"text",text}],role:"assistant",provider:model.provider}};})();
   }
@@ -209,3 +209,32 @@ test("la diversidad de fabricante opt-in acepta fabricantes distintos",async t=>
 });
 
 
+
+test("R3 fija cada hallazgo rojo sin entregar texto ni mezclar informes genuinos",async t=>{
+ const {workspace,evidence}=fixture(t),models=registry("fail","fail");
+ try{
+  const args={registry:models.value,author,judgeA:a,judgeB:b,evidence,requirements:"Inspect"};
+  const report=await runJudgmentDay(args),other=await runJudgmentDay(args);
+  const handoff=proposeJudgmentFixHandoff({report,evidence});
+  const manifest=readJudgmentFixFindingFingerprints(handoff,report);
+  assert.ok(manifest);
+  assert.equal(manifest.status,"source-only");
+  assert.equal(manifest.writerAuthority,false);
+  assert.equal(manifest.acceptance,"not-accepted");
+  assert.deepEqual(manifest.findings.map(row=>[row.judge,row.ordinal]),[["jd-judge-a",1],["jd-judge-b",1]]);
+  assert.notEqual(manifest.findings[0]!.digest,manifest.findings[1]!.digest,"el mismo F1 de dos jueces no se confunde");
+  assert.deepEqual(readJudgmentFixFindingFingerprints(handoff,report),manifest);
+  const changed=await runJudgmentDay({...args,registry:registry("fail","fail","Otro hallazgo del mismo juez").value});
+  const newHandoff=proposeJudgmentFixHandoff({report:changed,evidence});
+  const newManifest=readJudgmentFixFindingFingerprints(newHandoff,changed);
+  assert.notEqual(newManifest?.findings[0]?.digest,manifest.findings[0]?.digest);
+  assert.equal(newManifest?.findings[1]?.digest,manifest.findings[1]?.digest,"cambiar un hallazgo no altera otro");
+  assert.notEqual(newManifest?.digest,manifest.digest);
+  assert.match(manifest.digest,/^[a-f0-9]{64}$/u);
+  assert.doesNotMatch(JSON.stringify(manifest),/An observed concern|F1|code\.ts|free\/judge/u);
+  assert.equal(Reflect.set(manifest.findings[0]!,"digest","0".repeat(64)),false);
+  assert.throws(()=>readJudgmentFixFindingFingerprints(handoff,{...report}),/exacto/u);
+  assert.throws(()=>readJudgmentFixFindingFingerprints(handoff,other),/exacto/u);
+  assert.throws(()=>readJudgmentFixFindingFingerprints({...handoff},report),/exacto/u);
+ }finally{closeWorkspaceReview(workspace);}
+});

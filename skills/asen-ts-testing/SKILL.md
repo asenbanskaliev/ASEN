@@ -17,7 +17,7 @@ No Jest, Vitest, Mocha, or `expect()`.
 
 | Command | Scope | When |
 |---|---|---|
-| `npm run check:fast` | typecheck + 4 unit tests | Before every commit |
+| `npm run check:fast` | typecheck + 4 focused test files | Before every commit |
 | `npm test` | all tests, sharded | Full validation |
 | `npm run check` | typecheck + tests + all audits | Pre-push / CI gate |
 | `node --import tsx --test tests/foo.test.ts` | single file | While writing |
@@ -30,6 +30,7 @@ No Jest, Vitest, Mocha, or `expect()`.
 - Always register cleanup with `t.after(async () => rm(home, { recursive: true, force: true }))`.
 - Never share mutable state between top-level `test()` calls.
 - Never use `process.env.HOME` or hardcoded paths inside tests.
+- A fast check does not replace the focal test for the changed behavior; a host double does not prove behavior in real Pi. Only the TDD contract decides whether RED/GREEN lineage is required.
 
 ## Decision Gates
 

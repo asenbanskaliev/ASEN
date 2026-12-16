@@ -12,7 +12,8 @@ Use for high/unknown risk or whenever independent review is explicitly required.
 - Freeze exact repository and candidate revision.
 - Reviewer is read-only and independent from the writer when independence is required.
 - Findings bind to the exact candidate.
-- Corrective mutation creates a new candidate and invalidates prior review authority.
+- Corrective mutation creates a new candidate and invalidates stale review evidence.
+- A review verdict is evidence, not permission to correct, accept, publish, merge, or release. When acceptance is required, keep the human decision separate.
 ## Decision Gates
 | Situation | Action |
 | --- | --- |

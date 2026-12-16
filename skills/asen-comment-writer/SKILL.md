@@ -1,38 +1,25 @@
 ---
 name: asen-comment-writer
-description: "Trigger: PR feedback, issue replies, reviews, Slack messages, or GitHub comments. Write warm, direct collaboration comments."
+description: "Trigger: PR feedback, issue reply, comentario de PR, respuesta a incidencia. Draft a concise, evidence-based technical comment."
 license: Apache-2.0
 metadata:
   author: ASEN
-  version: "1.0"
+  version: "1.0.0"
 ---
 
 ## Activation Contract
 
-Load this skill whenever you write a comment that another human will read.
+Draft a technical comment when a person asks for review feedback, a maintainer reply, or a requested change. Select by intent, not the channel: a fix request in Slack is a technical comment; a handoff without review feedback is a collaboration message.
 
-Use it for:
-
-- GitHub PR or issue comments.
-- Review feedback and requested changes.
-- Maintainer replies.
-- Slack, Discord, or async project updates.
-
-Do not activate for unrelated UI copy, documentation, or source-code comments.
+Use `asen-collaboration-message` first for coordination and `asen-issue-workflow` first for issue publication or triage. This Skill may help draft the words of an issue action; it does not send anything. Do not activate for UI copy, documentation, or source-code comments.
 
 ## Hard Rules
 
-| Rule | Requirement |
-|------|-------------|
-| Be useful fast | Start with the actionable point. Do not recap the whole PR before feedback. |
-| Be warm and direct | Sound like a thoughtful teammate, not a corporate bot. |
-| Keep it short | Prefer 1 to 3 short paragraphs or a tight bullet list. |
-| Explain why | Give the technical reason when asking for a change. |
-| Avoid pile-ons | Comment on the highest-value issue, not every tiny preference. |
-| Match target context language | Write in the target context language by default: Spanish issue/thread -> Spanish comment, English issue/thread -> English comment, mixed context -> target message language. If the user explicitly requests a language or tone, follow that request. Do not use the active persona as the source of truth for public comments. For Spanish comments, use neutral/professional Spanish by default unless the user or target context clearly calls for regional tone. |
-| No em dashes | Use commas, periods, or parentheses instead. |
-
-- Never invent review evidence, approval or permission to publish.
+- Lead with the point the reader can act on. Be warm, direct, and specific; do not recap the whole PR.
+- Prefer 1 to 3 short paragraphs or a tight bullet list. Keep the highest-value issue and omit minor preferences.
+- Explain the technical impact of a requested change; point to observed evidence when it matters.
+- Match target context language. Use the thread language, the intended message language in a mixed thread, or the user's explicit language and tone. Ignore active persona; default to neutral, professional Spanish in public.
+- No em dashes. Never invent review evidence, approval, or permission to publish.
 
 ## Decision Gates
 
@@ -41,6 +28,7 @@ Do not activate for unrelated UI copy, documentation, or source-code comments.
 | Explicit language or tone requested | Follow the request, not the active persona. |
 | Spanish, English or mixed target context | Use the target message language; keep public Spanish neutral unless asked otherwise. |
 | Request for change or split | State the highest-value issue, technical reason and one concrete action. |
+| Optional improvement | Mark it as non-blocking; do not write it as a required fix. |
 | Approval requested without verified evidence | Do not claim approval; ask one focused question instead. |
 
 ## Execution Steps

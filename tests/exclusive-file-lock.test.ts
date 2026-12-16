@@ -167,6 +167,17 @@ test("a stale dead-process lock is recovered",async()=>{
  assert.equal(await withExclusiveFileLock(target,async()=>"locked"),"locked");
 });
 
+test("una transacción que no reclama huérfanos preserva el candado y no entra",async t=>{
+ const directory=await mkdtemp(path.join(tmpdir(),"asen-lock-conservar-")),target=path.join(directory,"data.json"),lock=target+".lock";
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const original=JSON.stringify({pid:2147483647,token:"dead",createdAt:Date.now()-60000});
+ await writeFile(lock,original);
+ await assert.rejects(withExclusiveFileLock(target,async()=>assert.fail("no ha adquirido el candado"),500,undefined,{recoverStale:false}),
+  /candado de preferencias huérfano/u);
+ assert.equal(await readFile(lock,"utf8"),original);
+ assert.deepEqual(readdirSync(directory),[path.basename(lock)]);
+});
+
 test("a live process lock is never stolen",async()=>{
  const directory=await mkdtemp(path.join(tmpdir(),"asen-lock-live-")),target=path.join(directory,"data.json"),lock=`${target}.lock`;
  const content=JSON.stringify({pid:process.pid,token:"live",createdAt:Date.now()-60000});await writeFile(lock,content);

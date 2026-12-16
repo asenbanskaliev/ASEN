@@ -1,13 +1,16 @@
 import type {Theme} from "@earendil-works/pi-coding-agent";
-import type {KeybindingsManager,TuiMouseEvent,TuiMouseEventResult} from "@earendil-works/pi-tui";
+import {wrapTextWithAnsi,type KeybindingsManager,type TuiMouseEvent,type TuiMouseEventResult} from "@earendil-works/pi-tui";
 import type {RegisteredCommand} from "./command-palette.js";
 import {CURATED_PALETTE_GROUPS,COMMAND_SHORTCUT_HINTS} from "./command-catalog.js";
-import {truncateForTerminal,visibleWidth} from "../responsive-layout.js";
+import {sanitizeTerminalText,truncateForTerminal,visibleWidth} from "../responsive-layout.js";
+
+import {paintNocturnoPageChrome,renderNocturnoFullPage} from "./nocturno-full-page.js";
 
 export interface NativeCommandPaletteControls{
  readonly availableRows:()=>number;
+ readonly fullScreen?:boolean;
  readonly theme?:Pick<Theme,"fg"|"bg"|"bold">;
- readonly keybindings?:Pick<KeybindingsManager,"matches">;
+ readonly keybindings?:Pick<KeybindingsManager,"matches">&Partial<Pick<KeybindingsManager,"getKeys">>;
  readonly requestRender:()=>void;
  /** Manual guidance only: return the original discovery label, never execute it. */
  readonly complete:(label:string|undefined)=>void;
@@ -79,25 +82,33 @@ export function createNativeCommandPalette(entries:readonly Entry[],controls:Nat
   if(finished||disposed||(label!==undefined&&!current()))return;
   finished=true;frame=undefined;cache=undefined;visibleSelection=false;controls.complete(label);
  };
+ const listWidth=(width:number,height:number)=>controls.fullScreen&&width>=100&&height>=9?Math.floor(width*.53):width;
  const render=(width:number):string[]=>{
   const cols=size(width),height=size(controls.availableRows());
   lastWidth=cols;visibleSelection=false;frame=undefined;
   if(disposed||finished)return [];
-  const paint=(text:string,role:"text"|"accent"|"muted"="text",bold=false,focus=false)=>{
-   const plain=truncateForTerminal(text,cols);
-   const theme=controls.theme;
-   if(!theme)return plain;
-   const styled=theme.fg(role,bold?theme.bold(plain):plain);
-   return focus?theme.bg("selectedBg",styled):styled;
+  const full=controls.fullScreen===true,nav=listWidth(cols,height),split=nav<cols;
+  const theme=controls.theme;
+  const plainTheme={bg:(_role:unknown,text:string)=>text,fg:(_role:unknown,text:string)=>text,bold:(text:string)=>text};
+  const paint=(text:string,role:"text"|"accent"|"muted"="text",bold=false,focus=false,limit=cols)=>{
+   const plain=truncateForTerminal(text,limit);
+   const fit=full?plain+" ".repeat(limit-visibleWidth(plain)):plain;
+   if(!theme)return fit;
+   const styled=theme.fg(role,bold?theme.bold(fit):fit);
+   return focus?theme.bg("selectedBg",styled):full?theme.bg("customMessageBg",styled):styled;
   };
-  if(!current())return [paint("Commands scope changed","muted")];
-  if(cols<4||height<4)return [paint("Esc close","muted")];
+  const page=(lines:string[])=>full?renderNocturnoFullPage(lines,cols,height,theme??plainTheme):lines;
+  const heading=full?paintNocturnoPageChrome(" Paleta de comandos",cols>=34?"[Esc · Volver]":"",cols,theme??plainTheme):
+   paint(controls.notice?`Commands · ${controls.notice}`:"Commands","accent",true);
+  if(!current())return page([paint(full?" La sesión cambió. Vuelve a abrir la Paleta.":"Commands scope changed","muted")]);
+  if(cols<4||height<4)return page([paint(full?" Esc Volver":"Esc close","muted")]);
   if(cache?.width===cols&&cache.height===height&&cache.theme===controls.theme){
    visibleSelection=items.length>0;
    frame={width:cols,height:cache.lines.length,budget:height,model:items,selected,hits:cache.hits};
    return [...cache.lines];
   }
-  const budget=height-3;
+  const preview=(split||!full&&height>=7&&cols>=80)?items[selected]:undefined;
+  const budget=height-3-(preview&&!full?1:0);
   const selectedRow=rows.findIndex(row=>"entry" in row&&row.index===selected);
   // Reserve both indicators only when they leave at least one actual row.
   const scrolling=rows.length>budget,indicators=scrolling&&budget>=3;
@@ -108,24 +119,43 @@ export function createNativeCommandPalette(entries:readonly Entry[],controls:Nat
   top=Math.max(0,top);
   const end=Math.min(rows.length,top+windowSize);
   const body:string[]=[],hits:Hit[]=[];
-  if(indicators&&top>0)body.push(paint(`↑ ${top} more`,"muted"));
+  if(indicators&&top>0)body.push(paint(full?` ↑ ${top} anteriores`:`↑ ${top} more`,"muted",false,false,nav));
   for(const row of rows.slice(top,end)){
-   if("heading" in row)body.push(paint(row.heading,"accent",true));
+   if("heading" in row)body.push(paint(row.heading,"accent",true,false,nav));
    else{
     const focus=row.index===selected;
     const shortcut=COMMAND_SHORTCUT_HINTS.get(row.entry.name);
-    const displayLabel=shortcut?`${row.entry.label}  [${shortcut}]`:row.entry.label;
-    if(visibleWidth(truncateForTerminal("  "+displayLabel,cols))>2)hits.push({y:2+body.length,index:row.index});
-    body.push(paint((focus?"> ":"  ")+displayLabel,focus?"accent":"text",false,focus));
-    if(focus)visibleSelection=visibleWidth(truncateForTerminal("> "+displayLabel,cols))>2;
+    const item=split?"/"+row.entry.name:row.entry.label;
+    const displayLabel=shortcut?`${item}  [${shortcut}]`:item;
+    if(visibleWidth(truncateForTerminal("  "+displayLabel,nav))>2)hits.push({y:2+body.length,index:row.index});
+    body.push(paint((focus?"> ":"  ")+displayLabel,focus?"accent":"text",false,focus,nav));
+    if(focus)visibleSelection=visibleWidth(truncateForTerminal("> "+displayLabel,nav))>2;
    }
   }
-  if(!items.length)body.push(paint("No commands match","muted"));
-  if(indicators&&end<rows.length)body.push(paint(`↓ ${rows.length-end} more`,"muted"));
-  const host=!!controls.keybindings;
-  const hint=host?"host keys · Ctrl K/J move · manual selection":"↑/↓ move · Enter select · Esc close";
+  if(!items.length)body.push(paint(full?" No hay coincidencias":"No commands match","muted",false,false,nav));
+  if(indicators&&end<rows.length)body.push(paint(full?` ↓ ${rows.length-end} más`:`↓ ${rows.length-end} more`,"muted",false,false,nav));
+  const host=controls.keybindings;
+  const confirm=host?host.getKeys?.("tui.select.confirm")[0]:"enter";
+  const cancel=host?host.getKeys?.("tui.select.cancel")[0]:"escape";
+  const name=(key:string)=>key==="enter"?"Intro":key==="escape"?"Esc":key;
+  const label=confirm?name(confirm)+": ver uso":"Ver uso";
+  const withCancel=label+" · No ejecuta"+(cancel?" · "+name(cancel):"");
+  const arrows=!host||(host.getKeys?.("tui.select.up").includes("up")&&host.getKeys?.("tui.select.down").includes("down"));
+  const navigation=arrows?"↑↓":"Ctrl J/K";
+  const fullHint=navigation+" · "+withCancel;
+  const hint=visibleWidth(fullHint)<=cols?fullHint:visibleWidth(withCancel)<=cols?withCancel:"Ver uso · No ejecuta";
   const more=scrolling&&!indicators?`${top>0?"↑ ":""}${end<rows.length?"↓ ":""}more · `:"";
-  const lines=[paint(controls.notice?`Commands · ${controls.notice}`:"Commands","accent",true),paint(query?`› ${query}`:"› Search","muted"),...body,paint(more+hint,"muted")];
+  const footer=visibleWidth(more+hint)<=cols?more+hint:hint;
+  const bodyLines=full?Array.from({length:budget},(_,i)=>body[i]??paint("","text",false,false,nav)):body;
+  if(split){
+   const extent=cols-nav-1;
+   const description=sanitizeTerminalText(preview?.description||"Sin descripción pública.");
+   const info=[" No ejecuta",...(preview?[" /"+preview.name,"",...wrapTextWithAnsi(description,extent-2).map(line=>" "+line)]:[" Nada seleccionado."])];
+   for(let i=0;i<bodyLines.length;i++)
+    bodyLines[i]+=paint("│","muted",false,false,1)+paint(info[i]??"",i===0?"accent":"text",i===0,false,extent);
+  }
+  const lines=page([heading,paint(query?`› ${query}`:full?"› Buscar":"› Search","muted"),...bodyLines,
+   ...(preview&&!full?[paint("Vista previa · No ejecuta · "+(preview.description||"/"+preview.name),"muted")]:[]),paint(footer,"muted")]);
   cache={width:cols,height,theme:controls.theme,lines,hits};
   frame={width:cols,height:lines.length,budget:height,model:items,selected,hits};
   return [...lines];
@@ -158,7 +188,7 @@ export function createNativeCommandPalette(entries:readonly Entry[],controls:Nat
   const painted=frame;
   if(!current()||!painted||painted.width!==event.width||painted.height!==event.height||
    painted.budget!==size(controls.availableRows())||painted.model!==items||painted.selected!==selected){frame=undefined;return;}
-  if(!Number.isInteger(event.x)||!Number.isInteger(event.y)||event.x<0||event.x>=painted.width)return;
+  if(!Number.isInteger(event.x)||!Number.isInteger(event.y)||event.x<0||event.x>=listWidth(painted.width,painted.budget))return;
   const hit=painted.hits.find(hit=>hit.y===event.y);
   if(!hit)return;
   if(event.type==="move"&&event.button==="none"){

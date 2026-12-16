@@ -35,6 +35,9 @@ type WorktreeContext={
   select?:(title:string,options:string[],preferences?:{signal?:AbortSignal})=>Promise<string|undefined>};
 };
 type WorktreeCommand={description:string;handler:(args:string|undefined,ctx:WorktreeContext)=>Promise<unknown>};
+type WorktreeAuditView=Readonly<{preview:boolean;batches:readonly Readonly<{
+ id:string;state:string;sourceHead:string;folders:number;present:number;inspected:number;withChanges:number;outOfScope:number;
+}>[];validate:()=>void}>;
 function currentHead(root:string){
  const head=execFileSync("git",["-C",root,"rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:2000,windowsHide:true}).trim();
  if(!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(head))throw new Error("Worktree source needs a pinned exact Git HEAD");
@@ -55,6 +58,8 @@ function readRequest(value:string):{parentDir:string;units:readonly ParallelWork
 export function registerParallelWorktreeCommand(
  register:(name:string,command:WorktreeCommand)=>void,
  options?:{journalFile?:string;sessionLinksFile?:string;planClaimsFile?:string;observationFile?:string;supervisorClaimsFile?:string;
+  canShowAudit?:(ctx:WorktreeContext)=>boolean;
+  showAudit?:(ctx:WorktreeContext,summary:WorktreeAuditView)=>Promise<void>;
   testIntegratedCandidate?:(candidate:NativeIntegrationCandidate,context:WorktreeContext,validate:()=>void,signal?:AbortSignal)=>Promise<unknown>;
   reviewIntegratedCandidate?:(candidate:NativeIntegrationCandidate,context:WorktreeContext,validate:()=>void,signal?:AbortSignal)=>Promise<unknown>;
   reviewIntegratedCandidateDual?:(candidate:NativeIntegrationCandidate,context:WorktreeContext,validate:()=>void,signal?:AbortSignal)=>Promise<unknown>;
@@ -84,7 +89,8 @@ export function registerParallelWorktreeCommand(
    const cancelled=()=>ctx.signal?.aborted===true||toolSignal?.aborted===true;
    const raw=args?.trim()??"";
    const integrationMatch=/^(integration(?:-test|-review-dual|-review|-continue|-auto-dual|-auto)?|prepare-native|collect)(?: ([0-9a-f-]{36}))?$/u.exec(raw);
-   const action=integrationMatch?.[1]??raw;
+   const wantsAudit=(!raw||raw==="status"||raw==="review")&&options?.showAudit&&options.canShowAudit?.(ctx)===true;
+   const action=wantsAudit&&!raw?"status":integrationMatch?.[1]??raw;
    if(action!=="prepare-native"&&action!=="prepare"&&action!=="prepare-todos"&&action!=="prepare-auto"&&action!=="attach"&&action!=="attach-plan"&&action!=="plan-todo"&&action!=="supervise"&&action!=="collect"&&action!=="integration"&&action!=="integration-test"&&action!=="integration-review"&&action!=="integration-review-dual"&&action!=="integration-continue"&&action!=="integration-auto"&&action!=="integration-auto-dual"&&action!=="status"&&action!=="review"){
     ctx.ui.notify(usage,"info");return usage;
    }
@@ -477,7 +483,12 @@ export function registerParallelWorktreeCommand(
      const unavailable={status:"unavailable" as const,reason:"Worktree journal or owned Pi session unavailable"};
      ctx.ui.notify(unavailable.reason,"warning");return unavailable;
     }
-    const root=realpathSync(path.resolve(ctx.cwd));
+    const root=realpathSync(path.resolve(ctx.cwd)),manager=ctx.sessionManager,ui=ctx.ui,cwd=ctx.cwd;
+    const validate=()=>{
+     if(cancelled()||ctx.sessionManager!==manager||manager?.getSessionId?.()!==id||ctx.ui!==ui||ctx.cwd!==cwd||realpathSync(path.resolve(cwd))!==root)
+      throw Error("Cambió la sesión o el proyecto de la consulta");
+    };
+    if(wantsAudit)validate();
     const records=await new ParallelTodoWorktreeJournal(options.journalFile).list({sessionId:id,projectId:root});
     const rows=options.loadTodos?await options.loadTodos({sessionId:id,projectId:root}):[];
     const linked=options.sessionLinksFile?await new ParallelChildSessionJournal(
@@ -563,6 +574,16 @@ export function registerParallelWorktreeCommand(
       })
      }))}:{})
     };
+    if(wantsAudit&&options.showAudit){
+     validate();
+     await options.showAudit(ctx,{preview:action==="review",validate,batches:auditRows.map(row=>({
+      id:row.batchId,state:row.state,sourceHead:row.sourceHead,folders:row.tasks.length,present:row.tasks.filter(task=>task.worktreePresent).length,
+      inspected:row.tasks.filter(task=>task.changes.sourceVerified).length,
+      withChanges:row.tasks.reduce((n,task)=>n+task.changes.changedPaths.length,0),
+      outOfScope:row.tasks.reduce((n,task)=>n+task.changes.outOfScopePaths.length,0),
+     }))});
+     return result;
+    }
     ctx.ui.notify(JSON.stringify(result,null,2),"info");return result;
    }
    const automatic=action==="prepare-auto";

@@ -40,9 +40,9 @@ async function fixture(t:TestContext){
  });
  createAsenExtension({homeDir:()=>home,packageRoot:root,registryLifecycle:{watch:()=>({close(){}})},
   autoAdvancePlans:false,enableAgentRuntime:false,enableTodoRuntime:false,enableWorkspaceRuntime:false,enableMemoryRuntime:false})(pi as any);
- return {async render(width:number):Promise<string[]>{
+ return {async render(width:number,args?:string,ui=false):Promise<string[]>{
   Object.defineProperty(process.stdout,"columns",{value:width,writable:true,configurable:true});
-  return await commands.get("asen-integrations").handler(undefined,ctx);
+  return await commands.get("asen-integrations").handler(args,ui?{...ctx,mode:"tui",hasUI:true}:ctx);
  }};
 }
 
@@ -58,6 +58,25 @@ test("public integrations keeps existing normal-width inventory and unknown conn
  assert.deepEqual(rows.slice(0,4),normalRows);
  assert.match(rows.at(-1)!,/^Perfil activo default: inherited-global · persistencia en proceso$/u);
  assert.doesNotMatch(rows.join("\n"),/connected|healthy|ejecución confirmada/u);
+});
+
+test("en TUI la portada no vuelca el inventario; cada sección abre sólo sus filas",async t=>{
+ const f=await fixture(t);
+ const cover=(await f.render(58,undefined,true)).join("\n");
+ assert.match(cover,/Integraciones\nConexión: sin verificar/u);
+ assert.match(cover,/Comandos +1 observados/u);
+ assert.match(cover,/Herramientas +1 observados/u);
+ assert.doesNotMatch(cover,/lookup|mcp__docs|top-level/u);
+ const tools=(await f.render(58,"herramientas",true)).join("\n");
+ assert.match(tools,/Integraciones \/ Herramientas/u);
+ assert.match(tools,/lookup · mcp__docs/u);
+ assert.match(tools,/Registrado · unknown\/user\/package/u);
+ assert.doesNotMatch(tools,/top-level|conectad[oa]/u);
+ const commands=(await f.render(58," COMANDOS ",true)).join("\n");
+ assert.match(commands,/inspect/u);
+ assert.doesNotMatch(commands,/lookup/u);
+ assert.match((await f.render(58,"perfiles",true)).join("\n"),/Sesión: default/u);
+ assert.match((await f.render(58,"no válido",true)).join("\n"),/^Uso:/u);
 });
 
 test("public integrations renders positive narrow widths with the existing host reserve and no effects",async t=>{

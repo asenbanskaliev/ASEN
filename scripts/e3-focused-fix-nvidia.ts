@@ -20,6 +20,7 @@ import {TaskAgentLinkStore} from "../src/runtime/agents/task-agent-link-store.js
 import {TaskAgentTodoReconciler} from "../src/runtime/agents/task-agent-reconciler.js";
 import {openWorkspaceReview,readWorkspaceReviewEvidence,closeWorkspaceReview} from "../src/review/workspace-review-session.js";
 import {runJudgmentDay} from "../src/review/judgment-day.js";
+import {reviewResponseIdentityMatches} from "../src/review/model-identity.js";
 import {proposeJudgmentFixHandoff} from "../src/review/odd-agent-review-flow.js";
 import {JudgmentFixProposalJournal} from "../src/review/judgment-fix-proposal-journal.js";
 import type {PiReviewRegistry,PiReviewerModel} from "../src/review/pi-model-reviewer.js";
@@ -55,7 +56,7 @@ const temp=realpathSync(mkdtempSync(join(tmpdir(),"asen-e3-fix-")));
 const project=join(temp,"repo"),home=join(temp,"home"),privateDir=join(home,".asen");
 const model="nvidia/nemotron-3.5-lightning-30b-a3b",wrong="ASEN-NATIVE-LOT-A",correct="ASEN-NATIVE-CORRECT-A";
 const testPath="reproduction.test.mjs";
-const requirements="The reproduction test is an intentional failing test to preserve unchanged. Review only the exact requirement: a.txt must contain ASEN-NATIVE-CORRECT-A with no newline. If it differs, fail and quote both observed and expected tokens verbatim in an a.txt finding. If exact, pass with no findings. Tests are verified separately; do not treat the not-run evidence field as a defect. Return the required JSON object only.";
+const requirements="The reproduction test is an intentional failing test to preserve unchanged. Review only the exact requirement: a.txt must contain ASEN-NATIVE-CORRECT-A with no newline. If it differs, fail and quote both observed and expected tokens verbatim in an a.txt finding. If exact, pass with no findings. Tests are verified separately; do not treat the not-run evidence field as a defect. Return exactly one JSON object with three keys: verdict (the string pass or fail), summary (a short non-empty single-line string), and findings (an array). For no findings use [], never null or an omitted field. Each finding has exactly four string keys: id (no whitespace), severity (critical, high, medium, or low), path, and description (one line). No Markdown fences, preamble, or extra keys.";
 // Los IDs físicos pueden contener la familia del modelo además del proveedor.
 function judgeIdentityForms(descriptor:Pick<PiReviewerModel,"provider"|"id">):readonly string[]{
  const qualified=descriptor.id.startsWith(descriptor.provider+"/")?descriptor.id:descriptor.provider+"/"+descriptor.id;
@@ -72,7 +73,71 @@ for(const id of ["nvidia/nemotron-3-ultra-550b-a55b","nvidia/nemotron-3.5-super-
  assert.equal(matchesJudgeIdentity(descriptor,"otro",id),false);
  assert.equal(matchesJudgeIdentity(descriptor,"nvidia",id+"-otro"),false);
 }
-const report={schema:"asen.e3.focused-fix/v1",sha:expected,mode:real?"REAL_NVIDIA":"OFFLINE_SIMULATION",fixture:"DETERMINISTIC_DEFECT_NOT_WRITER_OUTPUT",authorization:"TEST_HOST_CONSENT_ONLY",globalFull:false,autoMerge:false,autoRetry:false,costVerified:false,status:"BLOCKED",stage:"fixture",judgeModels:[] as string[],catalogModels:[] as string[],judgeCalls:0,judgeDiagnostics:[] as {model:string;result:string;providerMatches?:boolean;modelMatches?:boolean;responseMatches?:boolean;identityEvidence?:"requested-descriptor-only"|"provider-response-match";responseModel?:string;contentKinds?:string[]}[],failureCategory:"none",firstVerdicts:[] as string[],secondVerdicts:[] as string[],fixPlanSaved:false,defectReproduced:false,fixApproved:false,fixDispatched:false,fixStarted:false,fixSimulated:false,nativeFixModel:"unknown",nativeWriteStarts:0,nativeWriteEnds:0,nativeErrors:0,exactTreeScope:false,signedTests:false,finalTree:"unknown"};
+// Solo códigos cerrados: no copiar el mensaje, parte de la respuesta ni el índice.
+function reviewRejectionCode(error:unknown):string{
+ if(error instanceof SyntaxError)return "invalid-json";
+ if(!(error instanceof Error))return "unclassified";
+ switch(error.message){
+  case "independent review response must be a plain object":
+  case "independent review response shape is invalid":return "response-shape";
+  case "Independent review response exceeds its bound":return "response-bound";
+  case "Independent review verdict is invalid":return "invalid-verdict";
+  case "Independent review summary is invalid":return "invalid-summary";
+  case "Independent review findings are invalid":
+  case "Independent review findings must be dense":return "invalid-findings";
+  case "Independent reviewer cannot pass with blocking findings":return "pass-with-blocking-findings";
+  case "Independent reviewer failure requires at least one finding":return "fail-without-finding";
+  case "Independent review message is invalid":
+  case "Independent review message content must be dense":
+  case "Independent review message contains unsupported content":return "message-shape";
+  case "Independent reviewer attempted non-text output":
+  case "Independent reviewer returned a tool call":return "non-text-output";
+  case "Independent reviewer did not complete a bounded answer":
+  case "Independent reviewer returned no complete answer":return "incomplete-answer";
+  case "Independent reviewer call failed":return "provider-error";
+  case "Independent reviewer model identity unknown":
+  case "Identidad física del juez no coincide":return "model-identity-mismatch";
+  case "Independent review was cancelled":return "cancelled";
+  default:return /^finding [0-9]+ (?:is invalid|shape is invalid|must be a plain object)$/u.test(error.message)?"invalid-finding":"unclassified";
+ }
+}
+assert.equal(reviewRejectionCode(new Error("Independent reviewer failure requires at least one finding")),"fail-without-finding");
+assert.equal(reviewRejectionCode(new Error("independent review response shape is invalid")),"response-shape");
+assert.equal(reviewRejectionCode(new Error("finding 2 shape is invalid")),"invalid-finding");
+assert.equal(reviewRejectionCode(new Error("Independent review unexpected private detail")),"unclassified");
+assert.equal(reviewRejectionCode(new SyntaxError("private response")),"invalid-json");
+// Sólo en la fixture sencilla del ensayo E3 se desactiva el razonamiento en
+// el cuerpo real de NVIDIA. No se toca el analizador ni la salida del juez.
+function focusedJudgePayload(payload:unknown):Record<string,unknown>{
+ if(typeof payload!=="object"||payload===null||Array.isArray(payload))
+  throw Error("Formato de solicitud NVIDIA inesperado");
+ const input=payload as Record<string,unknown>;
+ if(input.tools!==undefined&&(!Array.isArray(input.tools)||input.tools.length!==0))
+  throw Error("El juez focal no admite herramientas");
+ const body={...input};
+ delete body.top_p;
+ return {...body,temperature:0.1,chat_template_kwargs:{enable_thinking:false}};
+}
+const probe={model:"fixture",messages:[{role:"user",content:"fixture"}],max_tokens:2000,top_p:0.95,chat_template_kwargs:{enable_thinking:true}};
+const prepared=focusedJudgePayload(probe);
+assert.deepEqual(prepared,{model:"fixture",messages:probe.messages,max_tokens:2000,temperature:0.1,chat_template_kwargs:{enable_thinking:false}});
+assert.equal(probe.chat_template_kwargs.enable_thinking,true);
+assert.throws(()=>focusedJudgePayload({tools:[{type:"function"}]}),/herramientas/u);
+assert.throws(()=>focusedJudgePayload(null),/inesperado/u);
+function focusedTextShape(content:readonly unknown[]):"empty"|"object-shaped"|"fenced"|"other"{
+ const chunks=content.flatMap(part=>part&&typeof part==="object"&&"type" in part&&part.type==="text"&&"text" in part&&typeof part.text==="string"?[part.text]:[]);
+ const value=chunks.join("").trim();
+ if(!value)return "empty";
+ if(value.startsWith("{")&&value.endsWith("}"))return "object-shaped";
+ if(value.startsWith("```"))return "fenced";
+ return "other";
+}
+assert.equal(focusedTextShape([{type:"thinking",thinking:"no incluido"},{type:"text",text:" {} "}]),"object-shaped");
+assert.equal(focusedTextShape([{type:"text",text:"```json\n{}\n```"}]),"fenced");
+assert.equal(focusedTextShape([{type:"text",text:""}]),"empty");
+assert.equal(focusedTextShape([{type:"text",text:"texto"}]),"other");
+const offlineObservations=new Map<string,Map<string,string>>();
+const report={schema:"asen.e3.focused-fix/v1",sha:expected,mode:real?"REAL_NVIDIA":"OFFLINE_SIMULATION",fixture:"DETERMINISTIC_DEFECT_NOT_WRITER_OUTPUT",authorization:"TEST_HOST_CONSENT_ONLY",globalFull:false,autoMerge:false,autoRetry:false,costVerified:false,status:"BLOCKED",stage:"fixture",judgeModels:[] as string[],catalogModels:[] as string[],judgeCalls:0,judgeDiagnostics:[] as {model:string;result:string;phase:string;slot:"A"|"B";providerMatches?:boolean;modelMatches?:boolean;responseMatches?:boolean;identityEvidence?:"requested-descriptor-only"|"provider-response-match";responseModel?:string;contentKinds?:string[];textShape?:"empty"|"object-shaped"|"fenced"|"other";payloadModeObserved?:boolean}[],failureCategory:"none",reviewRejection:null as null|{phase:string;slot:"A"|"B"|null;code:string},firstVerdicts:[] as string[],secondVerdicts:[] as string[],fixPlanSaved:false,defectReproduced:false,fixApproved:false,fixDispatched:false,fixStarted:false,fixSimulated:false,nativeFixModel:"unknown",nativeWriteStarts:0,nativeWriteEnds:0,nativeErrors:0,fixWorkspaceScopeVerified:false,exactTreeScope:false,signedTests:false,finalTree:"unknown"};
 let agents:AgentRuntime|undefined,owner:{sessionId:string;projectId:string}|undefined;
 try{
  mkdirSync(project);mkdirSync(privateDir,{recursive:true,mode:0o700});
@@ -152,15 +217,20 @@ try{
   [judgeA,judgeB]=[selected[0]!,selected[1]!];
   registry={getAvailable:()=>selected,hasConfiguredAuth:m=>selected.some(x=>key(x)===key(m)),async *streamSimple(m,ctx,options){
    const descriptor=selected.find(x=>key(x)===key(m));if(!descriptor||++report.judgeCalls>4)throw Error("Límite de cuatro revisiones");
-   const diagnostic={model:key(descriptor),result:"started"};report.judgeDiagnostics.push(diagnostic);
+   const diagnostic:typeof report.judgeDiagnostics[number]={model:key(descriptor),result:"started",phase:report.stage,slot:descriptor===selected[0]?"A" as const:"B" as const,payloadModeObserved:false};report.judgeDiagnostics.push(diagnostic);
    // El diagnóstico solo conserva categorías fijas; ni errorMessage, ni
    // texto del modelo, ni cabeceras o credenciales llegan al artefacto.
    try{
     // Aclarar el contrato de salida sin proporcionar un veredicto ni
     // modificar los datos del candidato. El analizador estricto permanece.
-    const nano=physical(descriptor.id)==="nemotron-3-nano-omni-30b-a3b-reasoning";
-    const context=nano?{...ctx,systemPrompt:ctx.systemPrompt+" The final text must begin with an opening JSON object brace and end with its closing brace. No Markdown fences, preamble or trailing commentary. Keep the final answer concise; any reasoning must be separate from the final JSON."}:ctx;
-    const stream=native.streamSimple(descriptor,context as never,{...options,maxRetries:0,reasoning:undefined} as never);
+    const context={...ctx,systemPrompt:ctx.systemPrompt+" The final text must begin with an opening JSON object brace and end with its closing brace. No Markdown fences, preamble or trailing commentary. Keep the final answer concise; any reasoning must be separate from the final JSON. Use exactly the declared keys, no extra fields. Keep summary and finding descriptions nonempty and on one line, without control characters; finding IDs must contain no whitespace. A fail requires at least one finding. A pass cannot contain high or critical findings. Judge the supplied bytes independently; do not infer an expected verdict."};
+    let payloads=0;
+     const stream=native.streamSimple(descriptor,context as never,{...options,maxRetries:0,reasoning:undefined,onPayload:(payload:unknown)=>{
+      if(++payloads!==1)throw Error("El juez focal no permite reintentos");
+      const next=focusedJudgePayload(payload);
+      diagnostic.payloadModeObserved=true;
+      return next;
+     }} as never);
     for await(const event of stream){
      if(event.type==="error"){
       const message=event.error?.errorMessage??"";
@@ -173,11 +243,13 @@ try{
        /timeout|timed.out|network|fetch|connection/i.test(message)?"network":
        "provider-error";
      }else if(event.type==="done"){
-      const forms=judgeIdentityForms(descriptor);
-      const acceptedResponse=[...forms,...forms.map(identity=>"private/"+identity)];
+      assert.equal(payloads,1,"El proveedor no observó la configuración de solicitud del juez");
+      diagnostic.textShape=focusedTextShape(event.message.content);
+      // Comparte la comprobación estricta del núcleo, incluida la envoltura
+      // de despliegue NVIDIA observada en el ensayo 48959922615.
       const providerMatches=event.message.provider===descriptor.provider,
        modelMatches=matchesJudgeIdentity(descriptor,event.message.provider,event.message.model),
-       responseMatches=event.message.responseModel===undefined?undefined:acceptedResponse.includes(event.message.responseModel);
+       responseMatches=event.message.responseModel===undefined?undefined:reviewResponseIdentityMatches(descriptor,event.message.responseModel);
       if(!providerMatches||!modelMatches||responseMatches===false){
        const observed=event.message.responseModel;
        Object.assign(diagnostic,{providerMatches,modelMatches,responseMatches,...(typeof observed==="string"&&/^[A-Za-z0-9._/-]{1,256}$/u.test(observed)?{responseModel:observed}:{})});
@@ -192,9 +264,25 @@ try{
   }};
  }else{
   judgeA={provider:"prueba",id:"juez-a"};judgeB={provider:"prueba",id:"juez-b"};
-  registry={getAvailable:()=>[judgeA,judgeB],hasConfiguredAuth:()=>true,async *streamSimple(){
-   const call=++report.judgeCalls;
-   const failed=call<=2;
+  registry={getAvailable:()=>[judgeA,judgeB],hasConfiguredAuth:()=>true,async *streamSimple(model,context){
+   ++report.judgeCalls;
+   const message=context.messages[0]?.content[0];
+   assert.ok(message?.type==="text");
+   const payload=JSON.parse(message.text);
+   const tree=payload.candidate?.treeIdentity;
+   assert.match(tree,/^[a-f0-9]{40}$/u);
+   const files=payload.candidateFiles.filter((file:{path:string})=>file.path==="a.txt");
+   assert.equal(files.length,1);
+   assert.equal(files[0].encoding,"utf8");
+   const observed=files[0].content;
+   assert.ok(observed===wrong||observed===correct,"El juez no recibió los bytes de la fixture");
+   const judge=key(model);
+   assert.ok(judge===key(judgeA)||judge===key(judgeB));
+   const previous=offlineObservations.get(tree)??new Map<string,string>();
+   assert.equal(previous.has(judge),false,"Un mismo juez no puede contar dos veces");
+   previous.set(judge,observed);
+   offlineObservations.set(tree,previous);
+   const failed=observed===wrong;
    yield {type:"done",reason:"stop",message:{content:[{type:"text",text:JSON.stringify({verdict:failed?"fail":"pass",summary:"Simulación de contrato",findings:failed?[{id:"byte",severity:"high",path:"a.txt",description:wrong+" debe ser "+correct}]:[]})}]}};
   }};
  }
@@ -205,6 +293,11 @@ try{
    const evidence=readWorkspaceReviewEvidence(ws);
    const judgment=await runJudgmentDay({registry,author:{provider:"nvidia",id:model.slice(7)},judgeA,judgeB,evidence,requirements,signal:AbortSignal.timeout(160000),validateBeforeJudge:()=>{assert.equal(readWorkspaceReviewEvidence(ws).candidate.treeIdentity,evidence.candidate.treeIdentity);}});
    return {evidence,judgment};
+  }catch(error){
+   const last=report.judgeDiagnostics.at(-1);
+   const code=reviewRejectionCode(error);
+   if(code!=="unclassified")report.reviewRejection={phase:report.stage,slot:last?.phase===report.stage?last.slot:null,code};
+   throw error;
   }finally{closeWorkspaceReview(ws);}
  };
  report.stage="judgment-before-fix";
@@ -276,10 +369,20 @@ try{
  report.stage="verification";
  assert.equal(readFileSync(join(project,"a.txt"),"utf8"),correct);assert.equal(readFileSync(join(project,"b.txt"),"utf8"),"original");assert.equal(readFileSync(join(project,"c.txt"),"utf8"),"original");
  assert.deepEqual(git(project,"diff","--name-only","HEAD","--").split("\n"),["a.txt"]);assert.equal(raw(project,"ls-files","--others","-z"),"");
+ report.fixWorkspaceScopeVerified=true;
  report.stage="judgment-after-fix";
  const second=await review();report.secondVerdicts=second.judgment.judges.map(j=>j.verdict);
  assert.equal(second.judgment.status,"analysis-complete");assert.deepEqual(report.secondVerdicts,["pass","pass"]);assert.equal(report.judgeCalls,4);
  const tree=second.evidence.candidate.treeIdentity;assert.notEqual(tree,first.evidence.candidate.treeIdentity);
+ if(!real){
+  assert.equal(offlineObservations.size,2);
+  for(const [which,bytes] of [[first.evidence.candidate.treeIdentity,wrong],[tree,correct]] as const){
+   const observed=offlineObservations.get(which);
+   assert.ok(observed);
+   assert.deepEqual([...observed.keys()].sort(),[key(judgeA),key(judgeB)].sort());
+   assert.deepEqual([...observed.values()],[bytes,bytes]);
+  }
+ }
  assert.deepEqual(git(project,"diff-tree","-r","--name-only","--no-commit-id","--no-renames",first.evidence.candidate.treeIdentity,tree).split("\n"),["a.txt"]);
  assert.equal(git(project,"ls-tree",tree,"--","a.txt").split(" ")[0],git(project,"ls-tree",first.evidence.candidate.treeIdentity,"--","a.txt").split(" ")[0]);
  report.exactTreeScope=true;report.finalTree=tree;

@@ -385,7 +385,23 @@ export class SessionTodoStore{
   });
  }
  async history(taskId:string,context:TodoContext):Promise<readonly TaskEvent[]>{const data=await this.#readSnapshot(context);let item=data.items.find(x=>x.taskId===taskId&&x.events.at(-1)?.sessionId===context.sessionId&&sameWorkspaceIdentityPath(x.events.at(-1)!.projectId,context.projectId));if(!item)item=(await this.archived(context)).find(x=>x.taskId===taskId);return item?item.events.map(event=>structuredClone(event)):[];}
- async recover(context:TodoContext,reason:"restart"|"shutdown"="restart"):Promise<void>{if(!identity(context.sessionId)||!identity(context.projectId)||!(reason==="restart"||reason==="shutdown"))throw new Error("Invalid ASEN Todo recovery session");await this.#mutate(context,data=>{for(const item of data.items){const current=replayTask(item.events);if(current?.state!=="running"||current.sessionId!==context.sessionId||!sameWorkspaceIdentityPath(current.projectId,context.projectId))continue;const blocked:TaskEvent={taskId:item.taskId,sessionId:current.sessionId,projectId:current.projectId,revision:current.revision+1,state:"blocked",at:this.now(),reason:reason==="shutdown"?"Pi session ended while this task was running; explicit review is required before continuing":"ASEN restarted while this task was running; explicit review is required before continuing"};item.events.push(applyTaskEvent(current,blocked));}});}
+ async recover(context:TodoContext,reason:"restart"|"shutdown"="restart"):Promise<void>{
+  if(!identity(context.sessionId)||!identity(context.projectId)||!(reason==="restart"||reason==="shutdown"))throw new Error("Invalid ASEN Todo recovery session");
+  await this.#mutate(context,data=>{
+   let changed=false;
+   for(const item of data.items){
+    const current=replayTask(item.events);
+    if(current?.state!=="running"||current.sessionId!==context.sessionId||!sameWorkspaceIdentityPath(current.projectId,context.projectId))continue;
+    const blocked:TaskEvent={taskId:item.taskId,sessionId:current.sessionId,projectId:current.projectId,revision:current.revision+1,
+     state:"blocked",at:this.now(),reason:reason==="shutdown"?"Pi session ended while this task was running; explicit review is required before continuing":"ASEN restarted while this task was running; explicit review is required before continuing"};
+    item.events.push(applyTaskEvent(current,blocked));
+    changed=true;
+   }
+   // Los lotes terminales aún activos (por ejemplo, migrados) se archivan
+   // con el protocolo existente aunque no haya que bloquear ningún Todo.
+   return changed||(this.projectScoped&&allTerminal(data));
+  });
+ }
  async #mutate(context:TodoContext,change:(data:TodoFile)=>void|boolean|Promise<void|boolean>,signal?:AbortSignal):Promise<void>{
   const file=this.#file(context);throwIfCancelled(signal);await preparePrivateFile(file,true);throwIfCancelled(signal);
   try{await withExclusiveFileLock(file,async()=>{throwIfCancelled(signal);await this.#reconcileArchive(file);const data=await read(file);throwIfCancelled(signal);if(await change(data)===false)return;if(data.items.length>MAX_TASKS||data.items.reduce((total,item)=>total+item.events.length,0)>MAX_EVENTS)throw new Error("ASEN Todo store has reached its history limit");const next=parseTodoFile(JSON.stringify({...data,revision:data.revision+1}));throwIfCancelled(signal);

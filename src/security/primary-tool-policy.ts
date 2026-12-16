@@ -94,18 +94,32 @@ export function createPrimaryToolPolicyHandler(options:PrimaryModeOptions={}):Pr
   if(!sameTurn())return denied("permission or delegation turn changed during policy admission");
   const autoRequested=mode==="auto";
   let confirmationRejected=false;
-  const autoAllowed=async()=>{
-   if(!options.reviewAuto)return false;
+  // El mensaje es fijo y separado de los argumentos, del resultado del
+  // revisor y del consentimiento. Una negativa nunca abre otro carril.
+  const checkAuto=async():Promise<ToolCallEventResult|undefined>=>{
+   const refuse=(message:string)=>denied("Auto: "+message+" La acción sigue bloqueada.");
+   if(!options.reviewAuto)return refuse("no hay un revisor independiente disponible.");
    const name=event.toolName,id=event.toolCallId,input=event.input,cwd=context.cwd,signal=context.signal;
    let before:string;
-   try{before=JSON.stringify(input);if(before.length>8192)return false;}catch{return false;}
    try{
-    if(await options.reviewAuto(event,context)!==true)return false;
-    return event.toolName===name&&event.toolCallId===id&&event.input===input&&
+    before=JSON.stringify(input);
+    if(before.length>8192)return refuse("no se pudo fijar la acción exacta dentro del límite de revisión.");
+   }catch{return refuse("no se pudo fijar la acción exacta para revisarla.");}
+   try{
+    const allowed=await options.reviewAuto(event,context);
+    if(allowed!==true){
+     if(signal?.aborted===true)return refuse("la acción se canceló.");
+     const isTui=context.hasUI===true&&(context as ExtensionContext&{mode?:string}).mode==="tui";
+     const guide=isTui?" Si el alcance era ambiguo, puedes aclararlo en un mensaje directo en Pi. El revisor sigue siendo obligatorio.":"";
+     return refuse("el revisor independiente no confirmó que la acción esté autorizada."+guide);
+    }
+    const current=event.toolName===name&&event.toolCallId===id&&event.input===input&&
      JSON.stringify(event.input)===before&&context.cwd===cwd&&context.signal===signal&&
-     signal?.aborted!==true&&options.getMode?.(context)==="auto"&&
-     options.modeEpoch?.()===startEpoch;
-   }catch{return false;}
+     signal?.aborted!==true&&options.getMode?.(context)==="auto"&&options.modeEpoch?.()===startEpoch;
+    if(current)return undefined;
+    if(signal?.aborted===true)return refuse("la acción se canceló.");
+    return refuse("la acción o su contexto cambió mientras se revisaba.");
+   }catch{return refuse("no se pudo verificar el resultado del revisor independiente.");}
   };
   try{
    const toolName=event.toolName;
@@ -122,7 +136,7 @@ export function createPrimaryToolPolicyHandler(options:PrimaryModeOptions={}):Pr
    }
    if(!fileTools.has(toolName)&&!shellTools.has(toolName)){
     if(consentTools.has(toolName))return sameTurn()?undefined:denied("tool call outlived its original turn"); // Native UI owns the decision.
-    if(autoRequested&&!(await autoAllowed()))return denied("Auto independent review is unavailable or denied");
+    if(autoRequested){const refusal=await checkAuto();if(refusal)return refusal;}
     return sameTurn()?undefined:denied("tool call outlived its original turn");
    }
    const input=event.input;
@@ -136,7 +150,7 @@ export function createPrimaryToolPolicyHandler(options:PrimaryModeOptions={}):Pr
     if(toolName==="asen_background_start"&&(Object.hasOwn(input,"args")||Object.keys(input).some(key=>key!=="command"&&key!=="timeoutMs"&&key!=="monitor")))return denied("unsupported background command shape");
     const decision=classifyNormalShellCommand(command);
     if(decision.action==="deny")return denied("destructive shell command");
-    if(autoRequested&&!(await autoAllowed()))return denied("Auto independent review is unavailable or denied");
+    if(autoRequested){const refusal=await checkAuto();if(refusal)return refusal;}
     // Delivery and conflict-marker controls run BEFORE pass/YOLO/Super YOLO
     // shortcuts. The only existing no-review exception remains the strictly
     // scoped, human-selected YOLO routine feature-branch delivery contract.
@@ -195,7 +209,7 @@ export function createPrimaryToolPolicyHandler(options:PrimaryModeOptions={}):Pr
    }
    if(toolName==="grep"||toolName==="find"||toolName==="ls")try{await assertSafeTraversal(toolName,canonical);}catch{return denied("safe directory traversal cannot be established");}
    if(event.toolName!==toolName||event.toolCallId!==toolCallId||event.input!==input||(input as {path?:unknown}).path!==rawPath||context.cwd!==cwd||context.signal!==signal||signal?.aborted)return denied("file call identity or path drift");
-   if(autoRequested&&!(await autoAllowed()))return denied("Auto independent review is unavailable or denied");
+   if(autoRequested){const refusal=await checkAuto();if(refusal)return refusal;}
    return sameTurn()?undefined:denied("tool call outlived its original turn");
   }catch(error){
    // A failed native consent dialog belongs to the host and must propagate unchanged.

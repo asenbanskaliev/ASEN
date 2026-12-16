@@ -458,3 +458,22 @@ test("G02 mantiene visible el umbral de compactación en una fila ancha saturada
  assert.ok(visibleWidth(row)<=140);
  assert.match(row,/! compact\. 100%/u);
 });
+
+
+test("Integraciones en el lateral limita la vista a inventario y detalle, incluso en modo completo",()=>{
+ const inspection=inspectIntegrationProfiles({
+  getCommands:()=>Array.from({length:60},(_,i)=>({name:`command-${i}`,source:"extension"})),
+  getAllTools:()=>{throw Error("lectura no disponible");}
+ });
+ const data=snapshot({integrationInspection:inspection,permission:"auto"});
+ const overview=renderAsenPanel(data,48,[],true);
+ const section=overview.slice(overview.findIndex(line=>line.includes("▾ INTEGRATIONS")));
+ assert.equal(section.length,3,"título y dos filas, no un inventario");
+ assert.match(section[1]!,/Comandos: ≥32 · Herram\.: \?/u);
+ assert.match(section[2]!,/\/asen-integrations/u);
+ assert.doesNotMatch(section.join("\n"),/command-0|Agent profile|permissions|connection/u);
+ const detail=renderAsenPanelSection(data,"INTEGRATIONS",120,true).join("\n");
+ assert.match(detail,/command-31/u);
+ assert.match(detail,/Tools: unavailable/u);
+ for(const width of [12,22,32,48])assert.ok(renderAsenPanel(data,width).every(line=>visibleWidth(line)<=width));
+});

@@ -127,6 +127,11 @@ async function openReceiptKey(path:string):Promise<Buffer>{
  throw new Error("Invalid ASEN agent receipt key");
 }
 async function write(file:string,value:AgentStoreFile):Promise<void>{await preparePrivateFile(file,true);await atomicWriteText(file,`${JSON.stringify(value)}\n`);}
+// Una reapertura puede ocurrir después de un ajuste hacia atrás del reloj.
+ // No deducir una hora de caída: conservar el último límite observado.
+function recoveryTimestamp(record:PublicAgentRecord,observed:string):string{
+ return Date.parse(observed)<Date.parse(record.updatedAt)?record.updatedAt:observed;
+}
 function event(record:PublicAgentRecord,revision:number):AgentStateEvent{return {id:record.id,revision,state:record.state,at:record.updatedAt,...(record.summary!==undefined?{summary:record.summary.slice(0,MAX_OUTPUT)}:{})};}
 function sameIdentity(record:PublicAgentRecord,input:Omit<PublicAgentRecord,"state"|"updatedAt">):boolean{return record.id===input.id&&record.role===input.role&&record.owner.kind===input.owner.kind&&record.owner.id===input.owner.id&&record.sessionId===input.sessionId&&record.projectId===input.projectId;}
 
@@ -149,7 +154,7 @@ export class PersistentAgentStore implements AgentLifecycleSink{
       initial=parseAgentStore(raw,receiptKey,true);
       for(const entry of initial.entries){
        if(entry.record.state!=="completed"||entry.result)continue;
-       const recovered=recoverAgentLifecycleRecords([entry.record],now())[0]!;
+       const recovered=recoverAgentLifecycleRecords([entry.record],recoveryTimestamp(entry.record,now()))[0]!;
        entry.record={...recovered,summary:"Unverified completion after restart; explicit review is required"};
        entry.events.push(event(entry.record,entry.events.length+1));
       }
@@ -276,13 +281,30 @@ export class PersistentAgentStore implements AgentLifecycleSink{
   return !!updated;
  }
  async #move(id:string,state:Exclude<PublicAgentRecord["state"],"queued"|"completed">,summary:string|undefined,at:string):Promise<void>{let updated:PublicAgentRecord|undefined;await this.#mutate(data=>{const entry=data.entries.find(x=>x.record.id===id);if(!entry)throw new Error("Agent lifecycle record does not exist");updated=moveAgent(entry.record,state,at,summary);entry.record=updated;entry.events.push(event(updated,entry.events.length+1));});if(updated)this.#records.set(id,structuredClone(updated));}
- async #mutate(change:(data:AgentStoreFile)=>void,signal?:AbortSignal):Promise<void>{throwIfCancelled(signal);await preparePrivateFile(this.path,true);throwIfCancelled(signal);try{await withExclusiveFileLock(this.path,async()=>{throwIfCancelled(signal);const data=await read(this.path,this.#receiptKey);throwIfCancelled(signal);change(data);if(data.entries.length>MAX_RECORDS)throw new Error("ASEN agent store has reached its record limit");const next=parseAgentStore(JSON.stringify({...data,revision:data.revision+1}),this.#receiptKey);throwIfCancelled(signal);
+ async #mutate(change:(data:AgentStoreFile)=>void|false,signal?:AbortSignal):Promise<void>{throwIfCancelled(signal);await preparePrivateFile(this.path,true);throwIfCancelled(signal);try{await withExclusiveFileLock(this.path,async()=>{throwIfCancelled(signal);const data=await read(this.path,this.#receiptKey);throwIfCancelled(signal);if(change(data)===false&&await preparePrivateFile(this.path))return;if(data.entries.length>MAX_RECORDS)throw new Error("ASEN agent store has reached its record limit");const next=parseAgentStore(JSON.stringify({...data,revision:data.revision+1}),this.#receiptKey);throwIfCancelled(signal);
    // After the atomic write begins, let it finish or fail; the destination changes only at rename.
    await write(this.path,next);
   },30000,signal);}catch(error){throwIfCancelled(signal);throw error;}}
- async #recover():Promise<void>{let recovered:PublicAgentRecord[]|undefined;await this.#mutate(data=>{const at=this.now();for(const entry of data.entries){const record=entry.record,source=waitingOf(record);if((source==="running"||source==="queued"||source==="waiting")&&entry.request.ownerProcessId!==undefined&&processIsAlive(entry.request.ownerProcessId))continue;if(source==="running"||source==="queued"){const next=source==="running"?recoverAgentLifecycleRecords([record],at)[0]!:transitionAgent(record,"interrupted",at,"Queued task was not dispatched before process restart; explicit authorization required to resume");entry.record=next;entry.events.push(event(next,entry.events.length+1));}
- else if(source==="waiting"){const next=moveAgent(record,"interrupted",at,"Waiting agent lost its pending question during process restart; explicit authorization required to resume");entry.record=next;entry.events.push(event(next,entry.events.length+1));}
-  }recovered=data.entries.map(x=>x.record);});for(const record of recovered??[])this.#records.set(record.id,structuredClone(record));}
+ async #recover():Promise<void>{
+  let recovered:PublicAgentRecord[]|undefined;
+  await this.#mutate(data=>{
+   const observed=this.now();let changed=false;
+   for(const entry of data.entries){
+    const record=entry.record,source=waitingOf(record);
+    if(source!=="queued"&&source!=="running"&&source!=="waiting")continue;
+    if(entry.request.ownerProcessId!==undefined&&processIsAlive(entry.request.ownerProcessId))continue;
+    const at=recoveryTimestamp(record,observed);
+    const next=source==="running"?recoverAgentLifecycleRecords([record],at)[0]!:
+     source==="queued"?transitionAgent(record,"interrupted",at,"Queued task was not dispatched before process restart; explicit authorization required to resume"):
+     moveAgent(record,"interrupted",at,"Waiting agent lost its pending question during process restart; explicit authorization required to resume");
+    entry.record=next;entry.events.push(event(next,entry.events.length+1));changed=true;
+   }
+   recovered=data.entries.map(x=>x.record);
+   // Ante una reapertura sin cambios no reemplazar un diario ya existente.
+   if(!changed)return false;
+  });
+  for(const record of recovered??[])this.#records.set(record.id,structuredClone(record));
+ }
  /** Returns a request that is safe to resume; authority-bearing requests always need fresh admission. */
  resumable(entry:AgentStoreEntry):AgentRequest|undefined{
   const {request,record}=entry;if(record.state!=="interrupted")return undefined;

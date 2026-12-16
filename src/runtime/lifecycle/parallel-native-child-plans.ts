@@ -2,7 +2,7 @@ import {open} from "node:fs/promises";
 import path from "node:path";
 import {preparePrivateFile} from "../../io/private-file.js";
 import {sameWorkspaceIdentityPath} from "../workspace-store.js";
-import {bindParallelSourceTodos,type SourceTodoRow} from "../agents/parallel-todo-bindings.js";
+import {bindParallelSourceTodos} from "../agents/parallel-todo-bindings.js";
 import {ParallelTodoWorktreeJournal} from "../agents/parallel-todo-journal.js";
 import {ParallelChildSessionJournal} from "../agents/parallel-todo-session-links.js";
 import {ParallelChildPlanClaimJournal} from "../agents/parallel-child-plan-claims.js";

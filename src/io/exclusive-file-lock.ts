@@ -63,7 +63,10 @@ function createAndClaimSync(lock:string,token:string):void{
 }
 
 /** A bounded cross-process lock for small private JSON transactions. */
-export async function withExclusiveFileLock<T>(target:string,operation:()=>Promise<T>,timeoutMs=30000,signal?:AbortSignal):Promise<T>{
+export async function withExclusiveFileLock<T>(
+ target:string,operation:()=>Promise<T>,timeoutMs=30000,signal?:AbortSignal,
+ options:Readonly<{recoverStale?:boolean}>={},
+):Promise<T>{
  validateTimeout(timeoutMs);
  const lock=`${target}.lock`,token=randomUUID(),deadline=Date.now()+timeoutMs;let held=false,sawContention=false,createRaceRetried=false,inspectionPermissionError:NodeJS.ErrnoException|undefined;
  while(!held){
@@ -83,6 +86,7 @@ export async function withExclusiveFileLock<T>(target:string,operation:()=>Promi
    try{
     const raw=await readFile(lock,"utf8");
     if(staleDeadOwner(raw)){
+     if(options.recoverStale===false)throw new Error("Un candado de preferencias huérfano impide guardar; no se ha cambiado el archivo");
      const before=await stat(lock),again=await readFile(lock,"utf8");
      if(raw===again){const after=await stat(lock);if(before.ino===after.ino&&before.mtimeMs===after.mtimeMs)await rm(lock,{force:true});}
     }

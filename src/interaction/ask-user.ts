@@ -7,6 +7,9 @@ export interface InteractionUI {
 type Option={label:string;description:string;value?:string;preview?:string};
 type Question={question:string;header:string;options:Option[];multiSelect?:boolean};
 type Choice={question:string;options:Option[];allowCustomResponse?:boolean};
+export const USE_NATIVE_QUESTIONNAIRE=Symbol("native questionnaire");
+type MultipleChoice=(title:string,options:readonly Option[],opts:{signal:AbortSignal;timeout:number})=>
+  Promise<readonly number[]|undefined|typeof USE_NATIVE_QUESTIONNAIRE>;
 type Outcome={status:string;selection?:{value:string;label:string;index:number};customResponse?:string;answers?:unknown[]};
 const active=new WeakSet<object>();
 const CUSTOM="Other",DONE="Done";
@@ -56,7 +59,7 @@ function validate(value:any,kind:"choice"|"question"):Choice|{questions:Question
 class Interrupted extends Error {constructor(readonly status:"cancelled"|"timeout"){super(status);}}
 
 /** Public Pi UI primitives support both TUI and interactive RPC; unavailable print hosts fail closed. */
-export async function askUser(kind:"choice"|"question",params:unknown,context:{hasUI?:boolean;ui?:InteractionUI},signal?:AbortSignal,timeout=60000):Promise<Outcome> {
+export async function askUser(kind:"choice"|"question",params:unknown,context:{hasUI?:boolean;ui?:InteractionUI;chooseMultiple?:MultipleChoice},signal?:AbortSignal,timeout=60000):Promise<Outcome> {
   let input:Choice|{questions:Question[]};try{input=validate(snapshot(params),kind);}catch{return {status:"invalid"};}
   if(!Number.isSafeInteger(timeout)||timeout<1||timeout>60000)return {status:"invalid"};
   if(signal?.aborted)return {status:"cancelled"};
@@ -92,6 +95,19 @@ export async function askUser(kind:"choice"|"question",params:unknown,context:{h
         if(selected===CUSTOM)answers.push({questionIndex,question:question.question,kind:"custom",answer:await custom(),selected:[]});
         else {const index=labels.indexOf(selected);if(index<0)return {status:"invalid_response"};answers.push({questionIndex,question:question.question,kind:"single",answer:question.options[index]!.label,selected:[]});}
       }else{
+        const chooseMultiple=context.chooseMultiple;
+        if(chooseMultiple){
+          const picked=await dialog(()=>chooseMultiple(title,question.options,opts));
+          if(picked===undefined)return {status:"cancelled"};
+          if(picked!==USE_NATIVE_QUESTIONNAIRE){
+            if(!Array.isArray(picked)||picked.length>labels.length||
+              Array.from(picked).some(index=>!Number.isInteger(index)||index<0||index>=labels.length)||new Set(picked).size!==picked.length)
+              return {status:"invalid_response"};
+            answers.push({questionIndex,question:question.question,kind:"multi",answer:null,
+              selected:question.options.filter((_o,index)=>picked.includes(index)).map(o=>o.label)});
+            continue;
+          }
+        }
         const selected=new Set<number>();let complete=false;
         for(let round=0;round<32;round++){
           const toggles=labels.map((label,index)=>`${selected.has(index)?"[x]":"[ ]"} ${label}`);

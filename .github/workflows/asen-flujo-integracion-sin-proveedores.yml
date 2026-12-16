@@ -27,9 +27,9 @@ jobs:
         run: |
           node -e "if(require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==process.env.ASEN_EXPECTED_SHA)process.exit(1)"
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Comprobar tipos
+        run: npm run typecheck
       - name: Consentimiento ligado al plan real y recuperación de avisos del padre
-        run: |
-          npm run typecheck
-          node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/agent-rpc-tui-handoff.test.ts
+        run: node --import tsx --test tests/fix-odd-real-plan-persistence.test.ts tests/fix-run-consent.test.ts tests/agent-rpc-tui-handoff.test.ts
       - name: Pasarela R4 sintética e informe R5 sin llamadas a modelos
         run: node --test tests/r4-writer-gateway.test.mjs tests/r5-e4-report.test.mjs

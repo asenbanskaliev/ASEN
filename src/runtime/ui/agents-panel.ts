@@ -98,6 +98,22 @@ export function selectAgentFollowTail(rows:readonly AgentNoticeRow[],query:Agent
   .slice(-limit));
 }
 
+const diaryAgentState={
+ completed:"Terminado",failed:"Fallido",cancelled:"Cancelado",
+} as const;
+const diaryNoticeDelivery={
+ pending:["pendiente","Todavía no se registró un intento de entrega."],
+ attempted:["entrega incierta","No sabemos si Pi lo encoló.","No se reenvía automáticamente."],
+ enqueued:["en cola","Pi lo aceptó en cola; no prueba que se leyera."],
+ acknowledged:["acusado por el Orquestador","El acuse no prueba que el modelo lo procesara."],
+} as const;
+
+/** Etiquetas de sólo lectura: el estado del agente no es el del aviso. */
+export function describeAgentJournalEntry(row:Pick<AgentNoticeRow,"state"|"delivery">){
+ const state=diaryAgentState[row.state], [delivery,...notes]=diaryNoticeDelivery[row.delivery];
+ return {state,lines:["Estado del agente: "+state,"Aviso al Orquestador: "+delivery,...notes]};
+}
+
 /** Renders the journal tail verbatim; queueing is never presented as delivery, acknowledgement or consumption, and Follow grants nothing. */
 export function renderAgentFollowTail(rows:readonly AgentNoticeRow[],query:AgentFollowQuery,width=100):readonly string[]{
  if(!Number.isSafeInteger(width)||width<12||width>1000)throw new Error("Invalid agent follow width");

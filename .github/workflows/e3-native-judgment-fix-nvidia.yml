@@ -5,6 +5,7 @@ on:
     types: [labeled]
     branches:
       - integration/megatanda-b-consolidada-20261124
+      - work/asen-flujo-integracion-sin-proveedores-20261209
 
 permissions:
   contents: read
@@ -16,8 +17,12 @@ jobs:
     if: >-
       github.repository == 'asenbanskaliev/ASEN' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.pull_request.head.ref == 'feat/megatanda-b-jueces-fix-real-20261124' ||
-       github.event.pull_request.head.ref == 'feat/refuerzo-b-identidad-modelos-20261124') &&
+      ((github.event.pull_request.base.ref == 'integration/megatanda-b-consolidada-20261124' &&
+        (github.event.pull_request.head.ref == 'feat/megatanda-b-jueces-fix-real-20261124' ||
+         github.event.pull_request.head.ref == 'feat/refuerzo-b-identidad-modelos-20261124')) ||
+       (github.event.pull_request.number == 201 &&
+        github.event.pull_request.base.ref == 'work/asen-flujo-integracion-sin-proveedores-20261209' &&
+        github.event.pull_request.head.ref == 'work/asen-r3-host-diario-20261209')) &&
       github.event.label.name == format('asen-e3-{0}', github.event.pull_request.head.sha) &&
       github.actor == 'asenbanskaliev' &&
       github.run_attempt == 1
@@ -25,7 +30,7 @@ jobs:
       group: e3-native-judgment-fix-${{ github.event.pull_request.head.sha }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 50
     env:
       ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
@@ -60,10 +65,33 @@ jobs:
           done <<< "$previous"
           # No usar el verde de otro commit. Los ensayos con credenciales
           # se admiten solo tras CI y Release Gate de esta revisión.
-          runs=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/runs?head_sha=$ASEN_EXPECTED_SHA&event=pull_request&per_page=100" --jq '.workflow_runs[] | [.name,.status,.conclusion] | @tsv')
-          for required in 'CI' 'Release Gate'; do
-            printf '%s\n' "$runs" | awk -F '\t' -v name="$required" '$1==name && $2=="completed" && $3=="success" { ok=1 } END { exit !ok }'
+          required=('CI' 'Release Gate')
+          max_checks=1
+          if [[ "$ASEN_PR_NUMBER" == 201 ]]; then
+            required+=('Compatibilidad exacta Pi 1.8.0 sin modelos' 'R3 anfitrión de evidencias sin proveedores')
+            max_checks=60
+          fi
+          # La etiqueta solicita el ensayo; las puertas del SHA exacto deben
+          # terminar antes de abrir el secreto. Nunca se consulta otro SHA.
+          ready=false
+          for ((i=0;i<max_checks;i++)); do
+            test "$(gh api "/repos/asenbanskaliev/ASEN/pulls/$ASEN_PR_NUMBER" --jq .head.sha)" = "$ASEN_EXPECTED_SHA"
+            test "$(gh api "/repos/asenbanskaliev/ASEN/pulls/$ASEN_PR_NUMBER" --jq '.labels[].name' | grep -Fx "$ASEN_APPROVAL_LABEL")" = "$ASEN_APPROVAL_LABEL"
+            runs=$(gh api --paginate "/repos/asenbanskaliev/ASEN/actions/runs?head_sha=$ASEN_EXPECTED_SHA&event=pull_request&per_page=100" --jq ".workflow_runs[] | select(.id < $ASEN_WORKFLOW_RUN) | [.id,.name,.status,.conclusion] | @tsv")
+            ready=true
+            for name in "${required[@]}"; do
+              latest=$(printf '%s\n' "$runs" | awk -F '\t' -v name="$name" '$2==name' | sort -t $'\t' -k1,1nr | sed -n '1p')
+              if [[ -z "$latest" ]]; then ready=false; continue; fi
+              IFS=$'\t' read -r gate_id gate_name gate_status gate_result <<< "$latest"
+              if [[ "$gate_status" == completed && "$gate_result" != success ]]; then
+                echo "Puerta del candidato no superada: $name"; exit 1
+              fi
+              if [[ "$gate_status" != completed ]]; then ready=false; fi
+            done
+            if [[ "$ready" == true ]]; then break; fi
+            if (( i+1 < max_checks )); then sleep 25; fi
           done
+          test "$ready" = true || { echo "Puertas pendientes; cero llamadas NVIDIA"; exit 1; }
           echo "approved=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         if: steps.marker.outputs.approved == 'true'
@@ -79,8 +107,17 @@ jobs:
           node_modules/.bin/tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --types node scripts/e3-focused-fix-nvidia.ts
           ASEN_E3_FOCUSED_REPORT="$RUNNER_TEMP/e3-focused/offline.json" node --import tsx scripts/e3-focused-fix-nvidia.ts --offline
           node --import tsx --test tests/dispatcher.test.ts tests/odd-unit-partition.test.ts tests/parallel-worktree-command.test.ts tests/native-partition-flow.test.ts tests/pi-model-reviewer.test.ts
-          npm install -g --ignore-scripts tsx@4.23.15 @earendil-works/pi-coding-agent@1.2.0
-          test "$(pi --version | tr -d '\r')" = "1.2.0"
+          if [[ "${{ github.event.pull_request.number }}" == 201 ]]; then
+            host_dir="$(mktemp -d "$RUNNER_TEMP/asen-e3-pi18.XXXXXX")"
+            cp registry/parity/pi-matrix/pi-1.8.0.package-lock.json "$host_dir/package-lock.json"
+            node -e 'const fs=require("node:fs"),dir=process.argv[1];const lock=require(dir+"/package-lock.json");fs.writeFileSync(dir+"/package.json",JSON.stringify({...lock.packages[""],private:true,overrides:require("./package.json").overrides}));' "$host_dir"
+            npm ci --prefix "$host_dir" --ignore-scripts --no-audit --no-fund
+            test "$("$host_dir/node_modules/.bin/pi" --version | tr -d '\r')" = "1.8.0"
+            printf '%s\n' "$host_dir/node_modules/.bin" >> "$GITHUB_PATH"
+          else
+            npm install -g --ignore-scripts tsx@4.23.15 @earendil-works/pi-coding-agent@1.2.0
+            test "$(pi --version | tr -d '\r')" = "1.2.0"
+          fi
       - name: Ejecutar dos jueces, Fix real y segunda revisión sobre defecto sintético
         if: steps.marker.outputs.approved == 'true'
         shell: bash
@@ -102,7 +139,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
           test -z "$(git -c core.fsmonitor=false status --porcelain=v1 --untracked-files=all)"
           # Dos revisiones de 160 s, tres fases del Fix de 110 s y margen de preparación.
-          timeout 780s tsx scripts/e3-focused-fix-nvidia.ts --real
+          timeout 780s node --import tsx scripts/e3-focused-fix-nvidia.ts --real
       - name: Guardar recibo sin credenciales ni datos del proveedor
         if: always() && steps.marker.outputs.approved == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

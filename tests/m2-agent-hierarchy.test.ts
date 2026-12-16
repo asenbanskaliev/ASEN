@@ -79,3 +79,23 @@ test("M2 hierarchy refresh keeps the prior snapshot when replacement bindings ar
  assert.match(after,new RegExp(rootId.slice(0,24),"u"));
  assert.equal(before.some(line=>line.includes(rootId.slice(0,24))),true);
 });
+
+test("Grafito muestra el agente seleccionado en dos columnas sin inventar su consumo",()=>{
+ const at="2026-12-10T12:00:00.000Z";
+ const one={record:{id:"lector",role:"explorer",state:"running" as const,sessionId:"s",projectId:"/no-mostrar-en-vista",
+  owner:{kind:"user" as const,id:"u"},createdAt:at,updatedAt:at,summary:"NO PUBLICAR TEXTO"},history:[],spec:{model:"nvidia/modelo-prueba"}};
+ const two={...one,record:{...one.record,id:"revisor",role:"reviewer",state:"completed" as const},spec:{model:"/ruta/privada"}};
+ let current=true,rows=24;
+ const ui=createNativeM2Navigator({kind:"agents",agents:[one,two]},{grafito:true,requestRender(){},close(){},terminalRows:()=>rows,stillCurrent:()=>current});
+ const render=(columns:number)=>ui.render(columns).join("\n");
+ assert.match(render(105),/explorer.*lector.*SELECCIONADO/u);
+ assert.match(render(105),/Modelo solicitado: nvidia\/modelo-prueba/u);
+ assert.match(render(105),/Tokens y coste: no observados/u);
+ ui.handleInput("j");
+ assert.match(render(160),/reviewer · Terminado/u);
+ assert.doesNotMatch(render(160),/ruta\/privada|NO PUBLICAR|no-mostrar-en-vista/u);
+ rows=14;
+ assert.doesNotMatch(render(42),/SELECCIONADO|nvidia/u);
+ ui.handleInput("\r");assert.match(render(42),/AGENT · reviewer/u);
+ current=false;assert.doesNotMatch(render(105),/lector|revisor|ruta\/privada/u);
+});

@@ -1,6 +1,6 @@
 ---
 name: asen-delivery-chain
-description: "Trigger: chained or stacked PRs, review slices, reviewer-load control, or candidates that exceed or risk the complete 400-line or roughly 60-minute review budget."
+description: "Trigger: split an oversized PR, plan stacked PRs, limit review load. Choose one delivery strategy by change size, review time and dependencies."
 license: Apache-2.0
 metadata:
   author: ASEN
@@ -10,13 +10,18 @@ metadata:
 Activate when a candidate or review slice exceeds or risks 400 complete changed lines, review time reaches or risks about 60 minutes, generated artifacts push complete scope over budget, or the user requests chained or stacked PRs, review slices, or reviewer-load control. Exclude ordinary focused under-budget branch or PR delivery and commit-only planning.
 
 ## Hard Rules
+### Slicing and complete cost
 - Make one honest slicing pass. Slice by cohesive deliverable behavior and rollback boundary; keep tests and docs with their behavior. Never slice by file type or delete, compress, or restyle evidence to fit.
 - Budget each slice at exactly 400 complete additions plus deletions and roughly 60 review minutes. Path-bound generated artifacts retain SHA and classification evidence and count in complete budgets and the complete snapshot; never use them to hide authored lines.
+
+### Base, dependencies and authority
 - Require an exact explicit integration branch; never infer a default. Preserve one selected strategy throughout.
 - Validate the exact ordered commit partition, bases, dependencies, clean expected-versus-observed diff paths, and complete verification, docs, rollback, start, end, follow-up, and out-of-scope evidence. Reject cycles, forward dependencies, and polluted child diffs. Mark the current slice with 📍 in every dependency diagram.
 - Planning grants no publication, merge, or readiness authority. Keep delivery actions pending separate exact authority.
 
 ## Decision Gates
+Choose by landing independence, then verify every slice.
+
 | Situation | Action |
 | --- | --- |
 | Focused, under both budgets, and no chain request | Select `single` |

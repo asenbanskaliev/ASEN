@@ -1310,7 +1310,14 @@ test("T06/T07 /asen-panel de producción relee diarios, dos sesiones hijas y cam
     const pane=factory({terminal:{rows:90},requestRender(){renders++;}},null,null,()=>{closed++;});
     before=pane.render(140).join("\n");
     assert.match(before,/Worktree Workers: 1 active observed/u);
-    assert.match(before,/Cross-session ODD: linked/u);
+    assert.match(before,/Linked source Todos: 2/u);
+    assert.doesNotMatch(before,/Cross-session ODD: linked/u);
+    // El panel conserva un resumen breve; el estado detallado se consulta en Integraciones.
+    for(let i=0;i<5;i++)pane.handleInput("\t");
+    pane.handleInput("\r");
+    const detail=pane.render(140).join("\n");
+    assert.match(detail,/Cross-session ODD: linked flow observed · actual child model unknown/u);
+    pane.handleInput("\u007f");
     const child=f.getChildObservations("child-pi-1");
     writeFileSync(join((await f.sessions.listSource(f.identity)).find(x=>x.childSessionId==="child-pi-1")!.childProjectId,"backend.txt"),"salida por Worker hijo\n");
     f.setChildObservations("child-pi-1",

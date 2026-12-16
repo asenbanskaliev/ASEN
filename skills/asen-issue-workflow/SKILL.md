@@ -1,13 +1,13 @@
 ---
 name: asen-issue-workflow
-description: "Trigger: create, draft, triage, comment on, approve, report bugs, or request features in issues. Prepare evidence-bound issue actions."
+description: "Trigger: draft or create an issue, triage issue, publish issue comment, approve issue; preparar incidencia. Verify target and evidence."
 license: Apache-2.0
 metadata:
   author: ASEN
   version: "1.0.0"
 ---
 ## Activation Contract
-Activate for creating, drafting, triaging, commenting on, or approving issues, including bug reports and feature requests. Do not activate for ordinary pull-request or branch delivery, generic documentation, or collaboration messages unrelated to an issue.
+Activate for creating, drafting, triaging, commenting on, or approving issues, including bug reports and feature requests. For wording alone, use the comment Skill; for posting the result, use this workflow. Do not activate for ordinary pull-request or branch delivery, generic documentation, or collaboration messages unrelated to an issue.
 
 ## Hard Rules
 - Require the exact `[HOST/]OWNER/REPO`, repository policy, and authoritative YAML Issue Form before preparing a mutation. Preserve every required control and its declared order.
@@ -29,12 +29,12 @@ Activate for creating, drafting, triaging, commenting on, or approving issues, i
 | Confirmed publication needs a later comment or label action | Require fresh exact-action authority and all post-publication preconditions |
 
 ## Execution Steps
-1. Resolve the exact target, policy, authoritative form, permitted actions, and label rules.
-2. Gather complete open-and-closed duplicate evidence and record the duplicate decision.
-3. Validate exact answers in form order, materialize the candidate, apply only reviewed redactions, and privacy-scan the final material.
-4. Validate declared labels against the current inventory, permission, protected-label rules, and size-exception rationale.
-5. If authorized, execute one publication or comment attempt and one readback; never retry an uncertain write.
-6. For a later label change, pre-read exact state, bind the immutable baseline, mutate once atomically, and read back once.
+1. Confirm target, form, policy, and permitted actions.
+2. Check open and closed issues; record the duplicate decision.
+3. Review answers in form order, redact, and scan the final draft.
+4. Compare requested labels with policy, inventory, and authority.
+5. With authority, attempt once and read back once; never retry an uncertain write.
+6. For later labels, bind the baseline, apply once atomically, and read back.
 
 ## Output Contract
 Return the exact target, selected form, duplicate decision and evidence, reviewed material, publication or mutation attempt and readback, final `confirmed`, `no_write`, or `unknown` outcome, and unresolved authority or missing facts.

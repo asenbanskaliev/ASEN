@@ -34,7 +34,7 @@ test("La skill de mejora usa el registro propio de ASEN sin rutas heredadas",asy
  const body=skill.slice(skill.indexOf("## Activation Contract"));
  const words=(body.match(/[\p{L}\p{N}]+/gu)??[]).length;
  assert.ok(words>=180&&words<=450,"La skill de mejora excede el objetivo de palabras: "+words);
- assert.equal((skill.match(/\.asen\/skill-registry\.md/gu)??[]).length,2);
+ assert.match(skill,/treat `\.asen\/skill-registry\.md` only as a disk index/u);
  assert.doesNotMatch(skill,/\.atl(?:\/|\\|\b)/u);
  assert.match(skill,/skills\/asen-skill-registry\/SKILL\.md/u);
  const target=await read("skills/asen-skill-registry/SKILL.md");

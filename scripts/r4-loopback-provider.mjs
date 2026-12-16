@@ -1,15 +1,16 @@
 import {createServer} from "node:http";
 import {randomBytes} from "node:crypto";
 import {once} from "node:events";
+import {createR4BoundedTransport} from "./r4-nvidia-bounded-transport.mjs";
+import {R4_NVIDIA_CONTRACT as contract} from "./r4-nvidia-request.mjs";
 
 export const PROVIDER = "asen-r4-fixture";
 export const PRIMARY = PROVIDER + "/primary";
 export const OFFLINE_ALTERNATIVE = PROVIDER + "/alternative";
-// Modelo fijo; la ejecución real necesita una puerta de autorización externa.
-export const NVIDIA_ALTERNATIVE = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 const MAX_BODY_BYTES = 192_000;
 
-export async function startR4Loopback({offline, writePath, content, primarySelected, alternativeSelected}) {
+export async function startR4Loopback({offline, writePath, content, primarySelected, alternativeSelected, observeExactWrite}) {
+  if(writePath!==contract.path||content!==contract.content)throw new Error("Caso R4 fuera del contrato");
   const localKey = randomBytes(32).toString("hex");
   const counters = {primary429: 0, alternativeRequests: 0, writeOffered: 0, finalResponses: 0, rejected: 0};
   const reply = (res, status, message) => {
@@ -25,10 +26,23 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     }
     res.end("data: [DONE]\n\n");
   };
-  const callId = "call_asen_r4_write";
+  let checkingFinal = false;
+  const callId = "call_asen_r4_write_" + randomBytes(8).toString("hex");
+  // Modelo estrictamente local. El puente T06 no recibe credenciales ni
+  // puede consultar NVIDIA desde el arnés de laboratorio.
+  const simulated=(finish_reason,message)=>new Response(JSON.stringify({
+    model:contract.model,choices:[{index:0,finish_reason,message}]}),{headers:{"Content-Type":"application/json"}});
+  const exchange=createR4BoundedTransport({transport:async(_url,options)=>{
+    const body=JSON.parse(options.body);
+    if(body.tool_choice==="none")return simulated("stop",{role:"assistant",content:contract.finalText});
+    return simulated("tool_calls",{role:"assistant",tool_calls:[
+      {id:callId,type:"function",function:{name:"write",arguments:JSON.stringify({path:writePath,content})}}
+    ]});
+  }});
   const server = createServer((req, res) => {
     const reject = (status) => {
       counters.rejected++;
+      exchange.abort();
       reply(res, status, "Solicitud ajena a la secuencia cerrada de R4");
     };
     void (async () => {
@@ -54,17 +68,27 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
       }
       if (counters.alternativeRequests === 0 && body.tools?.some(tool => tool?.function?.name === "write") &&
           !body.messages.some(message => message?.role === "tool")) {
+        const response=await exchange.proposal();
+        if(!response.ok||counters.rejected!==0||!alternativeSelected()){reject(403);return;}
         counters.alternativeRequests++;
         counters.writeOffered++;
-        const tool_calls = [{index: 0, id: callId, type: "function",
-          function: {name: "write", arguments: JSON.stringify({path: writePath, content})}}];
+        const tool_calls=[{index:0,id:response.toolCallId,type:"function",
+          function:{name:"write",arguments:JSON.stringify({path:response.path,content:response.content})}}];
         emit(res, "write", [[{role: "assistant", tool_calls}, null], [{}, "tool_calls"]]);
         return;
       }
-      if (counters.alternativeRequests === 1 && body.messages.some(message => message?.role === "tool" && message.tool_call_id === callId)) {
+      const toolResults=body.messages.filter(message=>message?.role==="tool");
+      if (counters.alternativeRequests === 1 && !checkingFinal && toolResults.length===1 && toolResults[0].tool_call_id===callId) {
+        // El cuerpo de Pi indica qué llamada terminó, pero no acredita la escritura.
+        // Reservar primero: una continuación concurrente invalida el turno.
+        checkingFinal = true;
+        const observed=await observeExactWrite?.(callId);
+        if (counters.rejected!==0 || !alternativeSelected()) { reject(403); return; }
+        const final=await exchange.final(observed);
+        if(!final.ok||counters.rejected!==0||!alternativeSelected()){reject(403);return;}
         counters.alternativeRequests++;
         counters.finalResponses++;
-        emit(res, "done", [[{role: "assistant", content: "Escritura de prueba terminada."}, null], [{}, "stop"]]);
+        emit(res, "done", [[{role: "assistant", content: contract.finalText}, null], [{}, "stop"]]);
         return;
       }
       reject(403);
@@ -82,7 +106,10 @@ export async function startR4Loopback({offline, writePath, content, primarySelec
     models: {providers: {[PROVIDER]: {baseUrl: "http://127.0.0.1:" + port + "/v1",
       apiKey: localKey, api: "openai-completions",
       models: [model("primary"), ...(offline ? [model("alternative")] : [])]}}},
+    writeCallId: callId,
     receipt: () => ({...counters}),
+    exchangeReceipt:()=>({schema:"asen.r4.exchange-local/v1",...exchange.report(),
+      syntheticOnly:true,durableReservation:false,realProviderRequests:0,globalFull:false}),
     close: async () => { const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       server.closeAllConnections(); await closed; }
   };

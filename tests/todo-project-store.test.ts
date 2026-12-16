@@ -51,4 +51,82 @@ test("project-scoped Todo recovers an interrupted archive transaction without re
  await writeFile(activeFile,archiveRaw);await writeFile(`${activeFile}.archive-pending.json`,JSON.stringify({schema:"asen.todo-archive-transaction/v1",archiveFile:archiveName,sha256:createHash("sha256").update(archiveRaw).digest("hex"),revision:snapshot.revision}));
  const recovered=await SessionTodoStore.openProjectScoped(root,path.join(home,".asen","todos.json"));await recovered.recover(identity);
  assert.deepEqual(await recovered.list(identity),[]);assert.equal((await recovered.archived(identity))[0]?.current.state,"done");await assert.rejects(()=>stat(`${activeFile}.archive-pending.json`),{code:"ENOENT"});
+ assert.equal(JSON.parse(await readFile(activeFile,"utf8")).revision,snapshot.revision+1,"sólo avanza la reconciliación del archivo ya publicado");
+});
+
+test("recuperar al cerrar y reabrir sin tareas propias en marcha no reescribe los datos",async t=>{
+ const home=await mkdtemp(path.join(process.cwd(),".tmp-todo-recover-noop-"));t.after(()=>rm(home,{recursive:true,force:true}));
+ const projectId=await realpath(home),identity={projectId,sessionId:"local"},foreign={projectId,sessionId:"otra"};
+ const root=path.join(home,".asen","todos"),legacy=path.join(home,".asen","todos.json"),
+  active=todoProjectStorageFile(root,projectId),store=await SessionTodoStore.openProjectScoped(root,legacy);
+ await store.add("Conservar planificada",identity);
+ const cancelled=await store.add("Conservar cancelada",identity);
+ await store.update(cancelled.taskId,identity,1,"cancelled","Ejemplo cancelado");
+ const unrelated=await store.add("No bloquear la tarea de otra sesión",foreign);
+ await store.update(unrelated.taskId,foreign,1,"running");
+ const before=await readFile(active);
+ await store.recover(identity,"shutdown");
+ assert.deepEqual(await readFile(active),before,"cerrar no cambia bytes ni revisión");
+ const reopened=await SessionTodoStore.openProjectScoped(root,legacy);
+ await reopened.recover(identity);
+ assert.deepEqual(await readFile(active),before,"reabrir no cambia bytes ni revisión");
+ assert.deepEqual((await reopened.list(identity)).map(row=>row.current.state),["planned","cancelled"]);
+ assert.equal((await reopened.list(foreign))[0]?.current.state,"running");
+});
+
+test("el primer bloqueo de la misma tarea se registra una sola vez aunque compitan dos recuperaciones",async t=>{
+ const home=await mkdtemp(path.join(process.cwd(),".tmp-todo-recover-race-"));t.after(()=>rm(home,{recursive:true,force:true}));
+ const projectId=await realpath(home),identity={projectId,sessionId:"carrera"},root=path.join(home,".asen","todos"),
+  legacy=path.join(home,".asen","todos.json"),active=todoProjectStorageFile(root,projectId);
+ const a=await SessionTodoStore.openProjectScoped(root,legacy),b=await SessionTodoStore.openProjectScoped(root,legacy);
+ const row=await a.add("Lectura en marcha",identity);
+ await a.update(row.taskId,identity,1,"running");
+ const before=JSON.parse(await readFile(active,"utf8"));
+ await Promise.all([a.recover(identity,"shutdown"),b.recover(identity,"restart")]);
+ const after=JSON.parse(await readFile(active,"utf8"));
+ assert.equal(after.revision,before.revision+1);
+ const history=await b.history(row.taskId,identity);
+ assert.deepEqual(history.map(event=>event.state),["planned","running","blocked"]);
+ assert.equal(history.at(-1)?.revision,3);
+ assert.match(history.at(-1)?.reason??"",/explicit review is required/);
+ const bytes=await readFile(active);
+ await b.recover(identity,"restart");
+ assert.deepEqual(await readFile(active),bytes);
+});
+
+test("recuperar mantiene el archivo histórico de lotes terminales que llegaron por migración",async t=>{
+ const home=await mkdtemp(path.join(process.cwd(),".tmp-todo-recover-archive-"));t.after(()=>rm(home,{recursive:true,force:true}));
+ const projectId=await realpath(home),identity={projectId,sessionId:"terminal"},root=path.join(home,".asen","todos"),
+  legacy=path.join(home,".asen","todos.json"),active=todoProjectStorageFile(root,projectId);
+ const old=await SessionTodoStore.open(legacy),task=await old.add("Tarea terminal migrada",identity);
+ await old.update(task.taskId,identity,1,"cancelled","Motivo conservado");
+ const store=await SessionTodoStore.openProjectScoped(root,legacy);
+ assert.equal((await store.list(identity))[0]?.current.state,"cancelled","la migración escribe un lote terminal aún activo");
+ await store.recover(identity);
+ assert.deepEqual(await store.list(identity),[]);
+ const archived=await store.archived(identity);
+ assert.equal(archived.length,1);assert.equal(archived[0]?.taskId,task.taskId);
+ assert.equal(archived[0]?.current.reason,"Motivo conservado");
+ const empty=await readFile(active);
+ await store.recover(identity,"shutdown");
+ assert.deepEqual(await readFile(active),empty,"el lote ya archivado no se vuelve a escribir");
+ assert.equal((await store.archived(identity)).length,1);
+});
+
+test("una transacción sin archivo publicado se reconcilia sin alterar las tareas; un marcador corrupto se conserva",async t=>{
+ const home=await mkdtemp(path.join(process.cwd(),".tmp-todo-pending-unpublished-"));t.after(()=>rm(home,{recursive:true,force:true}));
+ const projectId=await realpath(home),identity={projectId,sessionId:"prueba-marcador"},root=path.join(home,".asen","todos");
+ const store=await SessionTodoStore.openProjectScoped(root,path.join(home,".asen","todos.json"));
+ const task=await store.add("Plan en espera de una decisión",identity);
+ const active=todoProjectStorageFile(root,projectId),marker=active+".archive-pending.json",before=await readFile(active);
+ await writeFile(marker,JSON.stringify({schema:"asen.todo-archive-transaction/v1",archiveFile:"archive-1-000000000000.json",sha256:"0".repeat(64),revision:1}));
+ await store.recover(identity);
+ await assert.rejects(()=>stat(marker),{code:"ENOENT"});
+ assert.deepEqual(await readFile(active),before);
+ assert.deepEqual(await store.archived(identity),[]);
+ assert.equal((await store.list(identity))[0]?.taskId,task.taskId);
+ await writeFile(marker,"\n{incompleto");
+ await assert.rejects(store.recover(identity),/transaction marker is corrupt/u);
+ assert.equal(await readFile(marker,"utf8"),"\n{incompleto");
+ assert.deepEqual(await readFile(active),before);
 });

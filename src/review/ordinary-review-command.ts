@@ -8,7 +8,7 @@ import {REVIEW_LENSES} from "./review-lens-contracts.js";
 import {consolidatePiLensReviews} from "./review-results.js";
 import {selectAdaptiveReviewLenses} from "./review-lens-selection.js";
 import {runJudgmentDay} from "./judgment-day.js";
-import {projectOddReviewHandoff,proposeJudgmentFixHandoff,type ScopedOddTodo,type JudgmentFixHandoff} from "./odd-agent-review-flow.js";
+import {projectOddReviewHandoff,proposeJudgmentFixHandoff,readJudgmentFixFindingFingerprints,type ScopedOddTodo,type JudgmentFixHandoff} from "./odd-agent-review-flow.js";
 import type {StoredJudgmentFixProposal} from "./judgment-fix-proposal-journal.js";
 import {draftOddFromStoredFix} from "./judgment-fix-odd-draft.js";
 import {inspectFixOddRecovery} from "./judgment-fix-odd-recovery.js";
@@ -28,7 +28,7 @@ import {prepareReviewPanelDescriptor,renderReviewPanel} from "../runtime/ui/revi
 import {createNativeRddControl,type NativeRddControl,type NativeRddObservation} from "./native-rdd-control.js";
 import type {ReviewLens,ReviewRiskInput} from "./review-risk.js";
 import {assessReviewPolicy,type ReviewAssessmentPolicyResult} from "./review-assessment-policy.js";
-import {loadEvidenceAuthorization,assertEvidenceAuthorization,consumeEvidenceAuthorization,writeEvidenceReport} from "./evidence-authorization.js";
+import {loadEvidenceAuthorization,assertEvidenceAuthorization,consumeEvidenceAuthorization,writeEvidenceReport,evidenceAuthorizationStorageDir,type EvidenceAuthorizationEnvironment} from "./evidence-authorization.js";
 
 interface CandidateReviewComponent{render(width:number):string[];invalidate():void;handleInput(data:string):void}
 interface CandidateReviewBindings{matches(data:string,action:"tui.select.cancel"|"tui.select.confirm"):boolean}
@@ -81,6 +81,14 @@ async function showPreparedReviewCandidate(context:ReviewCommandContext,checkout
 interface BoundOddReview{
  readonly writeSurfaces:readonly string[];readonly requirements:string;
  readonly revalidate:()=>Promise<void>;
+ readonly evidenceEnvironment:EvidenceAuthorizationEnvironment;
+}
+function captureEvidenceEnvironment():EvidenceAuthorizationEnvironment{
+ const authorization=process.env.ASEN_EVIDENCE_AUTHORIZATION;
+ // La ruta y el almacén, incluido el valor por defecto, no se vuelven a
+ // obtener del entorno mutable después de ceder control a una ruta o juez.
+ return Object.freeze({ASEN_EVIDENCE_AUTHORIZATION:authorization,
+  ASEN_STORAGE_DIR:process.env.ASEN_STORAGE_DIR||(authorization?evidenceAuthorizationStorageDir({}):undefined)});
 }
 interface CorrectionState{
  readonly request:CorrectionRequest;readonly repository:string;readonly sessionId:string;readonly priorRevision:string;readonly priorReviewerId:string;
@@ -179,10 +187,11 @@ async function assessWorkspaceReviewRisk(nativeRdd:NativeRddControl,context:Revi
  return Object.freeze({risk:reviewRiskFromNativeAssessment(observation),policy:verificationAdviceFromNativeAssessment(observation)});
 }
 async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeRddControl,correctionId?:string,fourR=false,resolveLensRoute?:(context:ReviewCommandContext,lens:ReviewLens|"jd-judge-a"|"jd-judge-b"|"jd-fix-agent")=>Promise<RouteChoice|undefined>,adaptive=false,judgmentDay=false,boundOdd?:BoundOddReview,persistFixProposal?:(context:ReviewCommandContext,proposal:JudgmentFixHandoff)=>Promise<{id:string}>):Promise<unknown>{
+ const evidenceEnvironment=boundOdd?.evidenceEnvironment??captureEvidenceEnvironment();
  const sessionId=context.sessionManager?.getSessionId?.(),registry=context.modelRegistry,author=context.model;
  // Owner-declared evidence is loaded before the UI guard: a present declaration
  // is authoritative for this run and is never silently downgraded to a dialog.
- const declaredEvidence=judgmentDay&&!correctionId?await loadEvidenceAuthorization(process.env):undefined;
+ const declaredEvidence=judgmentDay&&!correctionId?await loadEvidenceAuthorization(evidenceEnvironment):undefined;
  const interactiveSelect=context.ui.select,interactiveEditor=context.ui.editor,interactiveConfirm=context.ui.confirm;
  // Evidence mode never opens these dialogs; the interactive path keeps them.
  const selectDialog=(title:string,options:string[],opts?:{signal?:AbortSignal})=>interactiveSelect?interactiveSelect(title,options,opts):Promise.resolve(undefined);
@@ -392,7 +401,7 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
     untrackedPaths:evidence.repositoryState.intendedUntracked
    });
    assertContextCurrent();await assertOddCurrent();assertReviewSessionOpen(workspace.session);
-   const consumed=await consumeEvidenceAuthorization(declaredEvidence,process.env,context.signal);
+   const consumed=await consumeEvidenceAuthorization(declaredEvidence,evidenceEnvironment,context.signal);
    declaredAuthorization={authorizationId:consumed.authorizationId,mode:"evidence-declared"};
   }
   const consent=declaredAuthorization?true:await confirmDialog(judgmentDay?"Autorizar dos jueces independientes Judgment Day?":fourR?"Autorizar cuatro solicitudes de revisión 4R?":adaptive?`Autorizar ${selectedLenses.length} revisiones proporcionales?`:"Enviar el diff al modelo revisor?",[
@@ -451,7 +460,10 @@ async function runWorkspaceReview(context:ReviewCommandContext,nativeRdd:NativeR
    closeWorkspace();
    revalidateWorkspaceReviewProjection(workspace.projection,{repositoryRoot:workspace.projection.repositoryRoot,intendedUntracked:workspace.projection.intendedUntracked});
    assertContextCurrent();
-   if(declaredAuthorization)await writeEvidenceReport(process.env,result);
+   if(declaredAuthorization){
+    const redFindingFingerprints=readJudgmentFixFindingFingerprints(fixHandoff,report);
+    await writeEvidenceReport(evidenceEnvironment,redFindingFingerprints?{...result,redFindingFingerprints}:result);
+   }
    context.ui.notify(JSON.stringify(result,null,2),report.status==="analysis-complete"?"info":"error");
    return result;
   }
@@ -718,10 +730,11 @@ export function registerOrdinaryReviewCommand(register:(name:string,command:Revi
   if(oddMatch){
    if(!readOddTodos)return Promise.resolve({status:"unavailable",reason:"ODD Todo store is not enabled"});
    return (async()=>{
+    const evidenceEnvironment=captureEvidenceEnvironment();
     const manager=context.sessionManager,sessionId=manager?.getSessionId?.(),cwd=context.cwd;
     // Declared evidence also unlocks a Judgment Day Todo review without UI;
     // every other Todo mode keeps the interactive requirement.
-    const todoEvidence=oddMatch[2]==="judgment-day"?await loadEvidenceAuthorization(process.env):undefined;
+    const todoEvidence=oddMatch[2]==="judgment-day"?await loadEvidenceAuthorization(evidenceEnvironment):undefined;
     if(!sessionId||!cwd||context.signal?.aborted||(!todoEvidence&&!context.hasUI))
      throw new Error("ODD review needs the active Pi UI session");
     const projectId=realpathSync(cwd),identity={sessionId,projectId};
@@ -768,7 +781,7 @@ export function registerOrdinaryReviewCommand(register:(name:string,command:Revi
       oddMatch[2]==="adaptive",oddMatch[2]==="judgment-day",{
       writeSurfaces:result.writeSurfaces,
       requirements:(current.description??current.title).slice(0,2048),
-      revalidate
+      revalidate,evidenceEnvironment
      },oddMatch[2]==="judgment-day"?fixProposals?.record:undefined);
     }
     context.ui.notify(JSON.stringify(result,null,2),result.status==="blocked"?"error":"info");

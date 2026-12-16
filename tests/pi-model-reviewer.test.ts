@@ -199,6 +199,26 @@ test("B+ la declaración con prefijo ajeno no une identidades distintas",async()
 });
 
 
+test("E3 admite sólo el prefijo de despliegue NVIDIA observado y conserva el modelo exacto",async()=>{
+ const {inspectReviewIdentity,reviewResponseIdentityMatches,reviewModelIdentityKey}=await import("../src/review/model-identity.js");
+ const selected={provider:"nvidia",id:"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"};
+ const uuid="0142e19d-9bae-43b3-8ff8-d1423f3358c3";
+ const deployed=uuid+"/"+selected.id;
+ const metadata={provider:selected.provider,model:selected.id,responseModel:deployed};
+ assert.equal(inspectReviewIdentity(selected,selected,metadata).status,"declared-match");
+ assert.equal(reviewResponseIdentityMatches(selected,deployed),true);
+ assert.equal(reviewResponseIdentityMatches(selected,"private/"+selected.id),true);
+ for(const wrong of ["arbitrario/"+selected.id,uuid+"/nvidia/otro",uuid+"/"+selected.id+"-otro",
+  uuid+"/nemotron-3-nano-omni-30b-a3b-reasoning",uuid+"/private/"+selected.id,
+  uuid+"/nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"]){
+  assert.equal(reviewResponseIdentityMatches(selected,wrong),false);
+  assert.throws(()=>inspectReviewIdentity(selected,selected,{...metadata,responseModel:wrong}),/identity mismatch/u);
+ }
+ assert.throws(()=>inspectReviewIdentity(selected,selected,{...metadata,model:deployed}),/identity mismatch/u);
+ assert.throws(()=>inspectReviewIdentity(selected,selected,{...metadata,provider:"otro"}),/identity mismatch/u);
+ assert.notEqual(reviewModelIdentityKey(selected),reviewModelIdentityKey({...selected,id:deployed}));
+ assert.equal(reviewResponseIdentityMatches({provider:"otro",id:selected.id},deployed),false);
+});
 test("P01 no ofrece modelos independientes si la identidad autora explícita es inválida",()=>{
  let queries=0;const catalog:PiReviewRegistry={getAvailable(){queries++;return [reviewer];},hasConfiguredAuth(){return true;},streamSimple(){throw Error("sin proveedor");}};
  for(const invalid of [{provider:"",id:"author"},{provider:"nvidia",id:"a/../b"},{provider:"nvidia/alias",id:"a"}])assert.deepEqual(availableIndependentPiReviewers(catalog,invalid),[]);

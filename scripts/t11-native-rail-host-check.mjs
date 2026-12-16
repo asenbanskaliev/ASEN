@@ -7,6 +7,9 @@ import {appendFileSync,chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,r
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
+// Contrato visual independiente del valor que devuelve ASEN.
+const expectedRail=45,expectedGap=3;
 const repo=dirname(dirname(fileURLToPath(import.meta.url)));
 const expected=process.env.ASEN_EXPECTED_SHA;
 assert.match(expected??"",/^[a-f0-9]{40}$/u);
@@ -40,7 +43,8 @@ git(project,"add","README.md");git(project,"commit","-qm","base prueba T11");
 const report={schema:"asen.t11.native-rail/v1",sha:expected,piVersion:pi.version,
  modelCalls:0,nvidiaCalls:0,baselineWidth:null,withRailWidth:null,realReservation:null,
  wideTree:null,narrowTree:null,restored:false,bottomTree:null,bottomAt139:null,bottomRestored:false,interaction:null,
- chromeRender:null,narrowMatrix:[],lastFailure:null,startupRecovery:null,closedSessions:[],globalFull:false,result:"NOT_VERIFIED"};
+ chromeRender:null,narrowMatrix:[],lastFailure:null,startupRecovery:null,closedSessions:[],
+ startup:[],shutdown:[],globalFull:false,result:"NOT_VERIFIED"};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const until=async(fn,msg,timeout=25000)=>{const start=Date.now();while(Date.now()-start<timeout){if(fn())return;await sleep(150);}throw Error(msg);};
 const read=file=>{try{return readFileSync(file,"utf8").split("\n").filter(Boolean).map(JSON.parse);}catch{return [];}};
@@ -48,17 +52,24 @@ const samples=(rows,cols)=>rows.filter(row=>row.kind==="render"&&row.columns===c
 async function run(label,withAsen,resize,interaction=false){
  const path=join(temp,label);mkdirSync(path);
  const ready=join(path,"ready"),stop=join(path,"stop"),records=join(path,"measure.jsonl"),probe=join(path,"probe.ts");
+ const lifecycle=join(path,"startup.jsonl");
  const lines=[
   'import {appendFileSync,existsSync,writeFileSync} from "node:fs";',
   'const out='+JSON.stringify(records)+';',
   'const ready='+JSON.stringify(ready)+';',
   'const stop='+JSON.stringify(stop)+';',
+  'const lifecycle='+JSON.stringify(lifecycle)+';',
+  'const mark=stage=>appendFileSync(lifecycle,JSON.stringify(stage)+String.fromCharCode(10));',
+  'mark("probe-module");',
   'const NODE=Symbol.for("@earendil-works/pi-tui/layout-node");',
   'let count=0;',
   'export default function(pi){',
+  ' mark("probe-registered");',
   ' pi.on("project_trust",()=>({trusted:"yes",remember:false}));',
-  ' pi.on("before_agent_start",()=>{throw Error("El ensayo T11 prohíbe modelos");});',
+  ' const denyModel=()=>{throw Error("El ensayo T11 prohíbe modelos");};',
+  ' pi.on("before_agent_start",denyModel);pi.on("before_provider_request",denyModel);',
   ' pi.on("session_start",(_event,ctx)=>{',
+  '  mark("session-start-hook");',
   '  ctx.ui.setWidget("t11:width",(tui)=>({',
   '   render(width){',
   '    if(count++<2500){',
@@ -81,6 +92,7 @@ async function run(label,withAsen,resize,interaction=false){
   '    return ["ASEN T11 medida nativa"];',
   '   },invalidate(){}',
   '  }),{placement:"aboveEditor"});',
+  '  mark("widget-installed");',
   '  writeFileSync(ready,"ok");',
   '  const interval=setInterval(()=>{if(existsSync(stop)){clearInterval(interval);clearTimeout(safety);ctx.shutdown();}},100);',
   '  const safety=setTimeout(()=>{clearInterval(interval);ctx.shutdown();},90000);',
@@ -88,18 +100,21 @@ async function run(label,withAsen,resize,interaction=false){
   '}'
  ];
  writeFileSync(probe,lines.join("\n")+"\n");
- const env={...process.env,HOME:home,USERPROFILE:home,PI_CODING_AGENT_DIR:join(path,"agent"),
-  ASEN_NO_SKILL_REGISTRY:"1",PI_TELEMETRY:"0",TERM:"xterm-256color",COLORTERM:"",NO_COLOR:"1",FORCE_COLOR:"0"};
- for(const key of Object.keys(env))if(key.startsWith("GIT_")||/(?:KEY|TOKEN|PASSWORD|SECRET|CREDENTIAL)/iu.test(key))delete env[key];
+ const env={...createPiVerifierEnvironment(process.env),HOME:home,USERPROFILE:home,PI_CODING_AGENT_DIR:join(path,"agent"),
+  ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color",COLORTERM:"",NO_COLOR:"1",FORCE_COLOR:"0"};
  const opts=["--no-extensions",...(withAsen?["--extension",join(repo,"extensions","asen.ts")]:[]),
   "--extension",probe,"--no-skills","--no-builtin-tools","--tui-mode","fullscreen","--provider","openai","--model","gpt-4o"];
- const terminal=spawn(process.execPath,[binary,...opts],{cwd:project,env,cols:180,rows:40,name:"xterm-256color"});
- let exited=false,output="",stage="inicio";
- terminal.onExit(()=>{exited=true;});
- terminal.onData(data=>{output=(output+data).slice(-18000);});
+ const startedAt=performance.now(),terminal=spawn(process.execPath,[binary,...opts],{cwd:project,env,cols:180,rows:40,name:"xterm-256color"});
+ let exit,readyAfterMs=null,exited=false,output="",outputBytes=0,stage="inicio",measured=false;
+ terminal.onExit(observation=>{exit=observation;exited=true;});
+ terminal.onData(data=>{outputBytes+=Buffer.byteLength(data);output=(output+data).slice(-18000);});
+ const startup=()=>({session:label,ready:existsSync(ready),readyAfterMs,outputBytes,probeStages:read(lifecycle).filter(
+  row=>["probe-module","probe-registered","session-start-hook","widget-installed"].includes(row))});
  try{
   await until(()=>existsSync(ready)||exited,label+": inicio no observado");
   assert.equal(exited,false,label+": Pi terminó al iniciar");
+  readyAfterMs=Math.round(performance.now()-startedAt);
+  assert.deepEqual(startup().probeStages,["probe-module","probe-registered","session-start-hook","widget-installed"]);
   stage="primer-render-180";
   await until(()=>samples(read(records),180).length>=1||exited,label+": faltan dibujos a 180 columnas");
   assert.equal(exited,false,label+": Pi salió durante el dibujo");
@@ -132,12 +147,13 @@ async function run(label,withAsen,resize,interaction=false){
    terminal.write("\x1b");
    await until(()=>read(records).slice(clicked).some(row=>row.todosClosed&&!row.railFocus),
     label+": Escape no devolvió el foco del lateral al editor");
+   measured=true;
    return {wide,small:[],restored:[],interaction:{
     source:"native-pty-sgr",x:before.mouseX,y:before.mouseY,
     folded:true,focused:true,focusRestored:true
    }};
   }
-  if(!resize)return {wide,small:[],restored:[]};
+  if(!resize){measured=true;return {wide,small:[],restored:[]};}
   stage="139x40";terminal.resize(139,40);
   await until(()=>samples(read(records),139).length>0||exited,label+": no hubo dibujo a 139");
   assert.equal(exited,false,label+": Pi salió al redimensionar");
@@ -159,8 +175,13 @@ async function run(label,withAsen,resize,interaction=false){
      row.kind==="render"&&row.columns===columns&&
      (!Number.isSafeInteger(row.rows)||row.rows===rows)).at(-1);
     assert.ok(actual,label+": medición ausente en "+stage);
-    if(columns===140)assert.equal(actual.rail,50,"El lateral debe existir a exactamente 140 columnas");
-    else assert.notEqual(actual.rail,50,"Lateral derecho no permitido bajo 140 columnas");
+    if(columns===140){
+     assert.equal(actual.type,"hstack","El lateral debe existir a exactamente 140 columnas");
+     assert.equal(actual.rail,expectedRail);
+    }else{
+     assert.notEqual(actual.type,"hstack","Lateral derecho no permitido bajo 140 columnas");
+     assert.notEqual(actual.rail,expectedRail);
+    }
     assert.ok(Number.isSafeInteger(actual.width)&&actual.width>0&&actual.width<=columns,
      "Anchura nativa de conversación inválida a "+stage);
     // Si el host declara filas fiables también deben coincidir; null no se inventa.
@@ -175,6 +196,7 @@ async function run(label,withAsen,resize,interaction=false){
   stage="180x40 restauración";terminal.resize(180,40);
   await until(()=>read(records).filter(row=>row.kind==="render"&&row.columns===180).length>before||exited,label+": no redibujó al volver a 180");
   assert.equal(exited,false,label+": Pi salió al ampliar");
+  measured=true;
   return {wide,small,restored:samples(read(records),180),chromeRender,narrowMatrix};
  }catch(error){
   const recent=read(records).filter(row=>row.kind==="render").slice(-8)
@@ -183,13 +205,25 @@ async function run(label,withAsen,resize,interaction=false){
   throw Error(label+": fase "+stage+": "+String(error)+"; mediciones "+JSON.stringify(recent));
  }
  finally{
-  writeFileSync(stop,"ok");
-  for(let i=0;i<40&&!exited;i++)await sleep(100);
-  if(!exited){
-   terminal.kill();
-   await until(()=>exited,label+": cierre del proceso Pi no confirmado",5000);
-  }
-  report.closedSessions.push(label);
+  report.startup.push(startup());
+  let forced=false;
+  try{
+   writeFileSync(stop,"ok");
+   for(let i=0;i<40&&!exited;i++)await sleep(100);
+   if(!exited){
+    forced=true;
+    if(process.platform==="win32"){
+     // node-pty.kill() launches an AttachConsole helper. A host stalled
+     // before its probe can have no console yet; signal only our own Pi PID.
+     assert.ok(Number.isSafeInteger(terminal.pid)&&terminal.pid>0&&terminal.pid!==process.pid);
+     try{process.kill(terminal.pid,"SIGTERM");}catch(error){if(error?.code!=="ESRCH")throw error;}
+    }else terminal.kill();
+    await until(()=>exited,label+": cierre del proceso Pi no confirmado",5000);
+   }
+   report.closedSessions.push(label);
+   if(measured)assert.ok(!forced&&exit?.exitCode===0&&(exit.signal==null||exit.signal===0),
+    label+": medición sin cierre limpio de Pi");
+  }finally{report.shutdown.push({session:label,forced,exitCode:exit?.exitCode??null,signal:exit?.signal??null});}
  }
 }
 try{
@@ -213,11 +247,11 @@ try{
  Object.assign(report,{baselineWidth:base.width,withRailWidth:wide.width,realReservation:base.width-wide.width,
   wideTree:{mode:wide.mode,type:wide.type,gap:wide.gap,count:wide.count,rail:wide.rail,rootHookName:wide.rootHookName,hasRootHook:wide.hasRootHook,themeName:wide.themeName,themeConstructor:wide.themeConstructor},
   narrowTree:{mode:narrow.mode,type:narrow.type,gap:narrow.gap,count:narrow.count,rail:narrow.rail,rootHookName:narrow.rootHookName,hasRootHook:narrow.hasRootHook},
-  restored:restored.type==="hstack"&&restored.rail===50,narrowMatrix:actual.narrowMatrix});
+  restored:restored.type==="hstack"&&restored.rail===expectedRail,narrowMatrix:actual.narrowMatrix});
  assert.equal(wide.type,"hstack","El host debe dividir el ancho");
- assert.equal(wide.gap,3);assert.equal(wide.count,2);assert.equal(wide.rail,50);
- assert.ok(base.width-wide.width>=51&&base.width-wide.width<=55,"Debe reservar cerca de 53 columnas reales");
- assert.notEqual(narrow.rail,50,"El panel fijo debe desaparecer bajo 140 columnas");
+ assert.equal(wide.gap,expectedGap);assert.equal(wide.count,2);assert.equal(wide.rail,expectedRail);
+ assert.ok(Math.abs(report.realReservation-(expectedRail+expectedGap))<=2,"La reserva real debe corresponder al panel más su separación");
+ assert.notEqual(narrow.type,"hstack","El panel fijo debe desaparecer bajo 140 columnas");
  assert.equal(report.restored,true,"El lateral debe reaparecer al ampliar");
  const interaction=await run("asen-interaction",true,false,true);
  assert.equal(interaction.interaction?.source,"native-pty-sgr");

@@ -18,6 +18,7 @@ export interface HostStatusProjection {
  readonly respondingModel: {readonly provider:string;readonly model:string} | null;
  readonly effectiveThinking: string | null;
  readonly context: {readonly percent:number|null;readonly state:"normal"|"warning"|"error"|"unknown"};
+ readonly contextWindowUsage?:Readonly<{usedTokens:number;windowTokens:number}>;
  readonly compactionPressure?:CompactionPressure;
  readonly cost: "unavailable";
  readonly subscription: "unavailable";
@@ -56,17 +57,22 @@ export function projectHostStatus(host:HostStatusInput={},response?:HostResponse
   const getUsage=host.getContextUsage;
   return typeof getUsage==="function"?getUsage.call(host):undefined;
  });
- const percent=observe(()=>{
+ const contextObservation=observe(()=>{
   if(!record(usage))return null;
   const tokens=usage.tokens,window=usage.contextWindow;
   if(typeof tokens!=="number"||!Number.isFinite(tokens)||tokens<0||
    typeof window!=="number"||!Number.isFinite(window)||window<=0)return null;
-  const value=usage.percent;
-  return typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=100?value:null;
+  const percent=usage.percent;
+  if(typeof percent!=="number"||!Number.isFinite(percent)||percent<0||percent>100)return null;
+  const counts=Number.isSafeInteger(tokens)&&Number.isSafeInteger(window)?
+   {usedTokens:tokens,windowTokens:window}:undefined;
+  return {percent,counts};
  });
+ const percent=contextObservation?.percent??null;
  return {
   selectedModel,respondingModel,effectiveThinking,
   context:{percent,state:percent===null?"unknown":percent>=95?"error":percent>=80?"warning":"normal"},
+  ...(contextObservation?.counts?{contextWindowUsage:contextObservation.counts}:{}),
   ...(readSettings?{compactionPressure:projectCompactionPressure({settings:observe(readSettings),model:observe(()=>host.model),usage})}:{}),
   // Assistant-only totals omit other usage categories and are not billing evidence.
   cost:"unavailable",subscription:"unavailable",quota:"unavailable",

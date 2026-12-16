@@ -25,6 +25,6 @@ Use before non-trivial implementation when intent and boundaries must be made ex
 3. Name affected areas, dependencies and risks.
 4. Define rollback and success criteria.
 ## Output Contract
-Return intent, scope, exclusions, approach, affected areas, risks, rollback, dependencies and success criteria.
+Return intent, scope, exclusions, approach, affected areas, risks, rollback, dependencies and success criteria, preserving their existing references when available.
 ## References
 None.

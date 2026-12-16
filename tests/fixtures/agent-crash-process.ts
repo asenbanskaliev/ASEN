@@ -1,8 +1,8 @@
 import {PersistentAgentStore} from "../../src/runtime/agents/agent-store.js";
 
 const [file, mode, parentId, sessionArg, projectArg, taskArg] = process.argv.slice(2);
-if (!file || !["running", "pair", "continue-running"].includes(mode ?? "")) throw new Error("Expected store path and a supported crash mode");
-const { store } = await PersistentAgentStore.open(file, () => mode === "continue-running" ? "2026-10-10T10:00:02.000Z" : "2026-10-10T10:00:00.000Z");
+if (!file || !["running", "pair", "pair-with-waiting", "continue-running"].includes(mode ?? "")) throw new Error("Expected store path and a supported crash mode");
+const { store } = await PersistentAgentStore.open(file, () => mode === "continue-running" || mode === "pair-with-waiting" ? "2026-10-10T10:00:02.000Z" : "2026-10-10T10:00:00.000Z");
 const sessionId = sessionArg && sessionArg !== "-" ? sessionArg : "session-crash", projectId = projectArg && projectArg !== "-" ? projectArg : "/repo", taskId = taskArg && taskArg !== "-" ? taskArg : "crash-recovery-task";
 if (mode === "continue-running") {
   if (!parentId) throw new Error("Expected parent task ID");
@@ -20,10 +20,18 @@ const request = {
   isolationKey: sessionId,
   owner: { kind: "user" as const, id: `pi:${sessionId}` },
 };
-if (mode === "pair") {
+if (mode === "pair" || mode === "pair-with-waiting") {
   const queued = { ...request, id: "queued-before-crash" };
   await store.enqueue(queued, queued.owner);
 }
 await store.enqueue(request, request.owner);
-await store.running(request.id, "2026-10-10T10:00:01.000Z");
+if (mode === "pair-with-waiting") {
+  const waiting = { ...request, id: "waiting-before-crash" };
+  await store.enqueue(waiting, waiting.owner);
+  await store.running(waiting.id, "2026-10-10T10:00:02.000Z");
+  if (!await store.askQuestion(waiting.id, sessionId, projectId, "¿Continuar con la inspección?")) throw new Error("No se registró la pregunta");
+  await store.running(request.id, "2026-10-10T10:00:02.000Z");
+} else {
+  await store.running(request.id, "2026-10-10T10:00:01.000Z");
+}
 process.exit(0);

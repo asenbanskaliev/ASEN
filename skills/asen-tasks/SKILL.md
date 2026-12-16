@@ -12,6 +12,7 @@ Use before multi-step implementation or whenever work must be divided into bound
 - Every task is specific, actionable, verifiable and small enough for one bounded work unit.
 - Order tasks by dependency.
 - Keep tests with the behavior they prove.
+- A task plan grants no dispatch or write authority.
 - Forecast review size; split independent behavior or rollback boundaries before coding.
 ## Decision Gates
 | Situation | Action |
@@ -25,6 +26,6 @@ Use before multi-step implementation or whenever work must be divided into bound
 3. Group them into dependency-ordered work units.
 4. Attach verification and rollback boundary to each unit.
 ## Output Contract
-Return ordered tasks, dependencies, work-unit boundaries, verification obligations and workload risks.
+Return ordered tasks, dependencies, work-unit boundaries and workload risks. Include the rollback boundary and verification obligation per unit, preserving existing scenario references when available.
 ## References
 None.

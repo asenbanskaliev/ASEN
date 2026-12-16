@@ -38,8 +38,9 @@
  */
 import {execFileSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,lstatSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
+import {setTimeout as wait} from "node:timers/promises";
 import {dirname,isAbsolute,join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {Dispatcher} from "../src/agents/dispatcher.js";
@@ -53,14 +54,16 @@ import {issueSkillContext} from "../src/skills/context.js";
 import {selectSkills} from "../src/skills/registry.js";
 import {checkoutEolSettings,isolatedGitEnvironment} from "../src/runtime/agents/git-isolated-environment.js";
 import {validateParallelWorkerUnits} from "../src/runtime/agents/parallel-worktrees.js";
-import {sameWorkspaceIdentityPath} from "../src/runtime/workspace-store.js";
+import {parseWorkspaceFile,sameWorkspaceIdentityPath} from "../src/runtime/workspace-store.js";
 import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt-validator.js";
 import {classifyAssistantError,shouldFallback} from "../src/runtime/lifecycle/model-fallback-policy.js";
+import {correlateNativeR4Write} from "./r4-native-write-evidence.mjs";
+import {R4_NVIDIA_CONTRACT as contract} from "./r4-nvidia-request.mjs";
 import {PRIMARY,OFFLINE_ALTERNATIVE,startR4Loopback} from "./r4-loopback-provider.mjs";
 
 const DEFAULT_TIMEOUT_MS=240_000;
 const MAX_TIMEOUT_MS=1_800_000;
-const WRITE_PATH="r4-model-fallback.txt";
+const WRITE_PATH=contract.path;
 const TASK_ID="r4-writer";
 const SESSION_ID="r4-session";
 const SKILL_PATH_PATTERN=/^skills\/asen-[a-z-]+\/SKILL\.md$/u;
@@ -228,9 +231,9 @@ function assistantFailures(output){
 function verifyWrite(root,content){
   const target=join(root,WRITE_PATH);
   const present=existsSync(target);
-  const observedBytes=present?readFileSync(target,"utf8"):null;
+  const observedBytes=present?readFileSync(target):null;
   const changed=changedPaths(root);
-  const exactBytes=present&&observedBytes===content;
+  const exactBytes=present&&observedBytes.equals(Buffer.from(content,"utf8"));
   const exactScope=changed.length===1&&changed[0]===WRITE_PATH;
   return {
     path:WRITE_PATH,
@@ -330,7 +333,7 @@ async function main(){
     mkdirSync(attributionDir,{recursive:true,mode:0o700});
     if(pathInside(base,root)||pathInside(root,base))
       stop("scratch-overlaps-source","The scratch directory must not overlap the source repository");
-    scratch={base,worktreeParent,attributionDir,token:randomUUID().replace(/-/gu,"").slice(0,8).toUpperCase()};
+    scratch={base,worktreeParent,attributionDir};
     report.scratch=base;
 
     // One detached worktree, created exactly as the parallel batch does:
@@ -357,7 +360,7 @@ async function main(){
       stop("worktree-dirty","The new worktree is not clean at the pinned revision");
     report.worktree={root:worktreeRoot,baseRevision,sourceRoot:root,writeSurface:WRITE_PATH};
 
-    const content=`ASEN-R4-${scratch.token}`;
+    const content=contract.content;
     const candidate={
       id:TASK_ID,repository:worktreeRoot,revision:baseRevision,createdAt:new Date().toISOString()
     };
@@ -405,13 +408,41 @@ async function main(){
     const state={
       pid:null,startedAt:null,finishedAt:null,exitCode:null,signal:null,stderr:null,
       selections:[],selectedPrimary:false,consents:[],switches:[],invalidRequests:[],
-      writeStarts:[],writeEnds:0,writeErrors:0,toolErrors:0
+      writeStarts:[],writeEnds:0,writeErrors:0,toolErrors:0,nativeWrites:[]
     };
 
+    const attributionFile=join(scratch.attributionDir,`${TASK_ID}.json`);
+    const workerId=`${TASK_ID}:worker`;
+    const inspectWrite=callId=>{
+      const write=verifyWrite(worktreeRoot,content);
+      write.headPinned=git(worktreeRoot,"rev-parse","HEAD")===baseRevision;
+      let attribution;
+      try{
+        const meta=lstatSync(attributionFile);
+        if(meta.isFile()&&meta.size>0&&meta.size<=16_384)
+          attribution=parseWorkspaceFile(new TextDecoder("utf-8",{fatal:true}).decode(readFileSync(attributionFile)));
+      }catch{/* Un recibo ausente, inválido o ilegible no acredita autoría. */}
+      write.native=correlateNativeR4Write({events:state.nativeWrites,pid:state.pid,callId,
+        attribution,expected:{agentId:workerId,sessionId:SESSION_ID,path:WRITE_PATH,worktree:worktreeRoot},
+        samePath:sameWorkspaceIdentityPath});
+      return write;
+    };
     loopback=await startR4Loopback({offline:true,writePath:WRITE_PATH,content,
       primarySelected:()=>state.selectedPrimary,
       alternativeSelected:()=>state.switches.length===1&&state.switches[0].to===options.fallback&&
-        state.consents.length===1&&state.consents[0].approved});
+        state.consents.length===1&&state.consents[0].approved,
+      async observeExactWrite(callId){
+        // El resultado HTTP y los eventos stdout viajan por canales distintos.
+        const deadline=performance.now()+1500;
+        while(state.nativeWrites.length<2&&performance.now()<deadline)await wait(15);
+        if(state.nativeWrites.length!==2||state.finishedAt!==null||state.toolErrors!==0)return null;
+        const write=inspectWrite(callId);
+        if(!write.exactBytes||!write.exactScope||!write.headPinned||!write.native.rpcMatched||
+          !write.native.attributionMatched||gitStatus(root).trim()!==""||git(root,"rev-parse","HEAD")!==baseRevision)return null;
+        // Sólo salen datos ya cotejados en el anfitrión; no se copia el resultado de Pi.
+        return {id:state.nativeWrites[1].toolCallId,starts:state.writeStarts.length,
+          successfulEnds:state.writeEnds-state.writeErrors,changedPaths:write.changedPaths,observedSha256:write.observedSha256};
+      }});
     const config=join(scratch.base,"agent");
     mkdirSync(config,{mode:0o700});
     writeFileSync(join(config,"models.json"),JSON.stringify(loopback.models),{mode:0o600,flag:"wx"});
@@ -421,12 +452,20 @@ async function main(){
 
     const launch=piLaunch(packageRoot);
     report.launch={kind:launch.kind,command:launch.command===process.execPath?"node":launch.command};
+    if(process.env.ASEN_R4_REQUIRE_PI_18==="1"){
+      // Medir el mismo ejecutable que arrancará el Writer, con la configuración
+      // aislada y sin credenciales del proveedor. No inferir del lock.
+      if(process.platform==="win32"||launch.kind!=="explicit-executable")throw new Error("R4 Pi 1.8 requiere un ejecutable explícito en Linux");
+      const piVersion=execFileSync(launch.command,["--version"],{encoding:"utf8",timeout:5000,maxBuffer:16384}).trim();
+      if(piVersion!=="1.8.0")throw new Error("R4 no observó Pi 1.8.0");
+      report.launch.piVersion=piVersion;
+    }
     const runner=new PiProcessRunner({
       command:launch.command,
       ...(launch.rpcArgs?{rpcArgs:launch.rpcArgs}:{}),
       policyRoot:packageRoot,
       requireChildModelBeforePrompt:true,
-      attributionFile:join(scratch.attributionDir,`${TASK_ID}.json`),
+      attributionFile,
       exactWriteReceipt:{path:WRITE_PATH,fileSha256:sha256(content)},
       timeoutMs:options.timeoutMs,
       maxOutputBytes:1_000_000,
@@ -439,6 +478,9 @@ async function main(){
         state.stderr=boundedStderr(details.stderr);
       },
       onToolExecution:event=>{
+        if(event.toolName==="write"&&state.nativeWrites.length<3)
+          state.nativeWrites.push({...event,afterSwitch:state.switches.length===1&&state.switches[0].to===options.fallback&&
+            state.consents.length===1&&state.consents[0].approved===true});
         if(event.type==="tool_execution_end"&&event.isError)state.toolErrors++;
         if(event.toolName==="write"&&event.type==="tool_execution_start"){
           state.writeStarts.push(Date.now());
@@ -486,7 +528,7 @@ async function main(){
     ].join("\n");
 
     const request={
-      id:`${TASK_ID}:worker`,role:"worker",repository:worktreeRoot,isolationKey:SESSION_ID,
+      id:workerId,role:"worker",repository:worktreeRoot,isolationKey:SESSION_ID,
       candidate,writeSurfaces:[WRITE_PATH],skillContext,skillPaths,writerAdmission,
       model:options.primary,thinking:"off",
       modelFallback:{chain:[{model:options.fallback}]},
@@ -498,8 +540,7 @@ async function main(){
     try{result=await dispatcher.dispatch(request);}
     catch(error){result={id:request.id,ok:false,output:error instanceof Error?error.message:String(error)};}
 
-    const write=verifyWrite(worktreeRoot,content);
-    write.headPinned=git(worktreeRoot,"rev-parse","HEAD")===baseRevision;
+    const write=inspectWrite(loopback.writeCallId);
     report.write=write;
     report.dispatch={
       ok:result.ok===true,
@@ -552,7 +593,7 @@ async function main(){
       categorySource:primaryFailureCategory?"policy:classifyAssistantError":"policy:onModelFallback",
       authorized:false,
       durationMs:state.startedAt===null?null:primaryEnd-state.startedAt,
-      wrote:state.writeStarts.some(at=>at<=primaryEnd)
+      wrote:state.nativeWrites.some(event=>event.type==="tool_execution_start"&&!event.afterSwitch)
     });
     report.switch.primaryCategory=primaryCategory;
 
@@ -606,6 +647,9 @@ async function main(){
       problems.push({code:"loopback-sequence",detail:`429: ${http.primary429}, rechazos: ${http.rejected}`});
     if(http.alternativeRequests!==2||http.writeOffered!==1||http.finalResponses!==1)
       problems.push({code:"offline-alternative-sequence"});
+    const exchange=loopback.exchangeReceipt();
+    if(exchange.phase!=="complete"||exchange.reservedRequests!==2||exchange.realProviderRequests!==0)
+      problems.push({code:"offline-provider-contract"});
     if(state.switches.length>1)
       problems.push({code:"multiple-model-switches",detail:`${state.switches.length} switches observed`});
     if(state.consents.length!==1||!state.consents[0].approved)
@@ -625,6 +669,8 @@ async function main(){
     if(!write.exactScope)
       problems.push({code:"write-scope-violation",detail:`changed [${write.changedPaths.join(", ")}]`});
     if(!write.headPinned)problems.push({code:"worktree-head-changed"});
+    if(!write.native.rpcMatched)problems.push({code:"native-write-rpc-not-correlated"});
+    if(!write.native.attributionMatched)problems.push({code:"native-write-attribution-not-correlated"});
     if(state.writeStarts.length!==1||state.writeEnds!==1)
       problems.push({code:"write-count",detail:`starts ${state.writeStarts.length}, ends ${state.writeEnds}`});
     if(state.writeErrors>0||state.toolErrors>0)
@@ -643,6 +689,7 @@ async function main(){
       try{await loopback.close();}
       catch{problems.push({code:"loopback-cleanup-failed"});}
       report.controlledFailure=loopback.receipt();
+      report.providerExchange=loopback.exchangeReceipt();
     }
     for(const [name,value] of [["PI_CODING_AGENT_DIR",previousPiConfig],["PI_OFFLINE",previousPiOffline],["PI_SKIP_VERSION_CHECK",previousPiVersionCheck]]){
       if(value===undefined)delete process.env[name];else process.env[name]=value;

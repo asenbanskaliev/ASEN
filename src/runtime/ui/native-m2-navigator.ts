@@ -25,6 +25,7 @@ export interface M2NavigatorControls {
  close:()=>void;
  terminalRows:()=>number;
  stillCurrent:()=>boolean;
+ grafito?:boolean;
  keybindings?:Pick<KeybindingsManager,"matches">;
  refresh?:()=>Promise<M2NavigatorSource>;
  stop?:(target:M2AgentStopTarget)=>Promise<boolean>;
@@ -157,8 +158,16 @@ export function createNativeM2Navigator(source:M2NavigatorSource,controls:M2Navi
   if(closeOnly)return [fit(width<5?"q":"Close",width)];
   const cols=width-1,chosenRows=filtered();
   selected=Math.max(0,Math.min(selected,chosenRows.length-1));
-  const kind=source.kind==="agents"?"AGENTS":"JOBS";
-  const heading=fit("ASEN "+kind+" · "+(attentionOnly?"attention":"all")+" · "+chosenRows.length+"/"+rows.length+" (snapshot)",cols);
+  const kind=source.kind==="agents"?"AGENTS":"JOBS",grafito=controls.grafito&&source.kind==="agents";
+  const counts=grafito?rows.reduce((total,row)=>{
+   if(state(row)==="running")total.running++;
+   else if(state(row)==="queued")total.queued++;
+   else if(state(row)==="completed"||state(row)==="failed"||state(row)==="cancelled")total.closed++;
+   return total;
+  },{running:0,queued:0,closed:0}):undefined;
+  const heading=counts?fit("Agentes · Esta sesión · "+counts.running+" en ejecución · "+counts.queued+" en espera · "+counts.closed+" cerrados"+
+   (attentionOnly?" · Filtro: atención":""),cols):
+   fit("ASEN "+kind+" · "+(attentionOnly?"attention":"all")+" · "+chosenRows.length+"/"+rows.length+" (snapshot)",cols);
   const chosen=chosenRows[selected];
   const details:string[]=detail&&chosen?
    chosen.kind==="agent"?
@@ -179,16 +188,37 @@ export function createNativeM2Navigator(source:M2NavigatorSource,controls:M2Navi
   scroll=Math.max(0,Math.min(scroll,Math.max(0,fitted.length-maxRows)));
   if(!detail&&selected>=scroll+maxRows)scroll=selected-maxRows+1;
   if(!detail&&selected<scroll)scroll=selected;
-  const body=fitted.slice(scroll,scroll+maxRows).map(line=>fit(" "+line,width));
+  let body=fitted.slice(scroll,scroll+maxRows).map(line=>fit(" "+line,width));
+  if(controls.grafito&&source.kind==="agents"&&chosen?.kind==="agent"&&!detail&&cols>=95&&terminalRows>=12){
+   const left=Math.min(43,Math.floor(cols*.36)),right=cols-left-3;
+   const cell=(value:string,n:number)=>{const clipped=fit(value,n);return clipped+" ".repeat(Math.max(0,n-visibleWidth(clipped)));};
+   const record=chosen.data.record,spec=chosen.data.spec;
+   const model=typeof spec?.model==="string"&&/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.:@+-]{0,80}$/iu.test(spec.model)
+    ?spec.model:"No observado";
+   const status={queued:"En espera",running:"En ejecución",interrupted:"Interrumpido",cancelled:"Cancelado",
+    failed:"Fallido",completed:"Terminado"}[record.state]??"No observado";
+   const preview=[" SELECCIONADO", " "+clean(record.role)+" · "+status,
+    " Modelo solicitado: "+model, " Modelo efectivo: no observado",
+    " Tokens y coste: no observados",""," Intro · abrir historial y detalle"];
+   const window=chosenRows.slice(scroll,scroll+maxRows).map((row,idx)=>{
+    if(row.kind!=="agent")return label(row);
+    const record=row.data.record,depth=Math.min(row.hierarchy?.depth??0,4);
+    const badge={running:"●",queued:"○",completed:"✓",failed:"!",interrupted:"!",cancelled:"×"}[record.state]??"·";
+    return (scroll+idx===selected?"› ":"  ")+" ".repeat(depth)+(depth?"↳":"")+badge+" "+clean(record.role)+" · "+clean(record.id);
+   });
+   body=Array.from({length:Math.min(maxRows,Math.max(window.length,preview.length))},(_,i)=>
+    cell(" "+(window[i]??""),left)+" │ "+cell(preview[i]??"",right));
+  }
   const canStop=!refreshPending&&!stopPending&&!!stopTarget();
   const help=detail?(chosen?.kind==="agent"?
    (canStop?"s: stop · ":"")+"ACK is not model consumption · Backspace: list · q: close":
    (canStop?"s: stop · ":"")+(controls.stopJob?"Stop via owned live ASEN registry · Backspace: list · q: close":"Stop via ownership-checked background tool · Backspace: list · q: close")):
    "j/k: select · Enter: inspect · Tab: attention/all · "+(canStop?"s: stop · ":"")+"q: close";
-  const refreshHelp=controls.refresh&&!stopPending?"r: refresh · ":"";
+  const refreshHelp=controls.refresh&&!stopPending?(grafito?"r Actualizar · ":"r: refresh · "):"";
+  const instructions=grafito&& !detail?"↑↓ o j/k elegir · Intro detalle · Tab atención · "+(canStop?"s detener · ":"")+"Esc salir":help;
   const status=refreshPending?"Refreshing snapshot":stopPending?"Requesting Stop":refreshFailed?"Refresh unavailable; snapshot retained":
    stopStatus==="requested"?"Stop requested; lifecycle state remains authoritative":stopStatus==="unavailable"?"Stop unavailable; snapshot retained":"";
-  const result=[heading,...body,...(status?[fit(status,cols)]:[]),fit(refreshHelp+help,cols)];
+  const result=[heading,...body,...(status?[fit(status,cols)]:[]),fit(refreshHelp+instructions,cols)];
   if(result.some(row=>visibleWidth(row)>width))throw Error("M2 width overflow");
   return result;
  };

@@ -33,11 +33,17 @@ export const WINDOWS_PROCESS_TESTS=Object.freeze([
  // La guarda de marcadores falla abierta al agotar su presupuesto de 5 s bajo
  // carga; se conserva ese presupuesto y se serializa la creación de repos Git.
  "tests/delivery-conflict-markers.test.ts",
+ // En Windows, ECO-06 agotó el plazo de git add al preparar su fixture.
+ // Conserva los 10 s y aísla el trabajo de disco del grupo ordinario.
+ "tests/eco06-interrupted-writer.test.ts",
  // Reinicia un Pi nativo headless completo: 76 s aislado, sensible a la carga.
  "tests/ef604-native-pi-headless-restart.test.ts",
  // Despacha un Worker real y espera la aceptación independiente: conserva sus
  // plazos estrictos fuera de un chunk compartido.
  "tests/extension-runtime-commands.test.ts",
+ // T11 abre varias terminales Pi/ConPTY; mantén su plazo y oráculo
+ // nativos sin compartir procesos concurrentes del grupo ordinario.
+ "tests/t11-native-rail-host.test.ts",
 ]);
 
 // Spawn-heavy Pi RPC fixtures have strict *existing* timeouts: isolate the test

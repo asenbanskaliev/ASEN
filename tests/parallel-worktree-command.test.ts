@@ -187,3 +187,21 @@ test("Preparación exacta confirmada crea únicamente las dos carpetas de su pla
  assert.equal(repeated.status,"blocked");
  assert.equal(f.calls.length,1);
 });
+
+test("Abrir la página de carpetas consulta, no confirma ni crea carpetas",async t=>{
+ const f=fixture(t),before=f.git("worktree","list","--porcelain");
+ const journal=join(f.parent,"lotes.json");
+ let run!:Parameters<Parameters<typeof registerParallelWorktreeCommand>[0]>[1]["handler"];
+ const views:boolean[]=[];
+ registerParallelWorktreeCommand((_name,cmd)=>{run=cmd.handler;},{
+  journalFile:journal,canShowAudit:ctx=>ctx.mode==="tui"&&ctx.hasUI===true,
+  showAudit:async(_ctx,view)=>{view.validate();views.push(view.preview);assert.deepEqual(view.batches,[]);},
+ });
+ const result=await run("",f.ctx) as {status:string;grantsAuthority:boolean};
+ assert.equal(result.status,"audit-only");assert.equal(result.grantsAuthority,false);
+ assert.equal((await run("review",f.ctx) as {status:string}).status,"review-preview");
+ assert.deepEqual(views,[false,true]);assert.equal(f.notices.length,0);assert.equal(f.calls.length,0);
+ assert.equal(f.git("worktree","list","--porcelain"),before);assert.equal(existsSync(journal),false);
+ f.ctx.hasUI=false;assert.match(String(await run("",f.ctx)),/Uso:/u);
+ assert.deepEqual(views,[false,true]);
+});

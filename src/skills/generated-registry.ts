@@ -35,6 +35,7 @@ export interface RefreshSkillRegistryResult {
  persistence:SkillRegistryPersistence;
  entries:SkillRegistryEntry[];
  skipped:SkillSkipDiagnostic[];
+ manualOnlyPaths?:readonly string[];
 }
 interface RegistryCache {schemaVersion:1;sourceFingerprint:string;registrySha256:string;entries:SkillRegistryEntry[];skipped:SkillSkipDiagnostic[]}
 
@@ -181,5 +182,5 @@ export async function refreshSkillRegistry(options:RefreshSkillRegistryOptions):
   await write(cachePath,`${JSON.stringify(next,null,2)}\n`);
  }
  const persistence=await persist(options.mirror,options.projectId,content!);
- return {path:registryPath,count:scan.entries.length,cache:cacheStatus,persistence,entries:scan.entries,skipped:scan.skipped};
+ return {path:registryPath,count:scan.entries.length,cache:cacheStatus,persistence,entries:scan.entries,skipped:scan.skipped,...(scan.manualOnlyPaths?.length?{manualOnlyPaths:scan.manualOnlyPaths}:{})};
 }

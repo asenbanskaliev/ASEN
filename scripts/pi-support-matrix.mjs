@@ -8,6 +8,7 @@ import {createHash} from "node:crypto";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
 import {prepareDarwinPtyHelper} from "./pi-matrix-pty-helper.mjs";
 import {cleanupMatrixWorkspace} from "./pi-matrix-cleanup.mjs";
+import {prepareLockedPiMatrixHost} from "./pi-matrix-install-lock.mjs";
 
 const piPackageName="@earendil-works/pi-coding-agent";
 const piInstallTimeoutMs=600_000;
@@ -53,6 +54,16 @@ export function supplementalPiVersions(env=process.env){
  return versions;
 }
 
+// Ensayo de referencia separado: ni sustituye ni repite las celdas del cierre.
+export function matrixReferenceVersion(env=process.env){
+ const version=env.ASEN_PI_MATRIX_REFERENCE_VERSION;
+ if(version===undefined)return undefined;
+ assert.equal(version,"1.8.0","La prueba de referencia exige Pi 1.8.0 exacto");
+ assert.ok(env.ASEN_PI_MATRIX_EXTRA_VERSION===undefined&&env.ASEN_PI_MATRIX_EXTRA_VERSIONS===undefined,
+  "No combinar la referencia con ensayos adicionales");
+ return version;
+}
+
 export function planPiSupportMatrix(metadata,additionalVersions=[]){
  const versions=piVersionAnchors(metadata,additionalVersions);
  return ["linux","win32","darwin"].flatMap(platform=>versions.flatMap(version=>
@@ -89,21 +100,32 @@ export function validateCellObservation(cell,result){
  }
 }
 
-async function runCell(cell,cli,packageRoot,root){
- const work=join(root,cell.id);mkdirSync(work);
- const observation=join(work,"observation.json"),probe=join(work,"probe.ts"),ready=join(work,"tui-ready"),ack=join(work,"tui-ack");
- const primary=join(packageRoot,"extensions","asen.ts");
- writeFileSync(probe,`import {writeFileSync,readFileSync} from 'node:fs';
+export function buildMatrixProbe({observation,ready,ack,primary}){
+ return `import {writeFileSync,readFileSync} from 'node:fs';
  export default function(pi){
   let modelCalls=0;
+  const themeFile=${JSON.stringify(observation+".theme")};
+  const emptyTheme={themeAtStart:null,themeAfterNew:null};
+  const readTheme=()=>{
+   try{return JSON.parse(readFileSync(themeFile,"utf8"));}
+   catch(error){if(error?.code==="ENOENT")return undefined;throw error;}
+  };
   pi.on('before_agent_start',()=>{modelCalls++;throw Error('Matrix forbids model calls');});
   const observe=(ctx,shutdownObserved)=>{
    writeFileSync(${JSON.stringify(observation)},JSON.stringify({mode:ctx.mode,hasUI:ctx.hasUI,
     commands:pi.getCommands().filter(c=>c.source==='extension'&&c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),
-    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved}));
+    tools:pi.getAllTools().filter(c=>c.sourceInfo.path===${JSON.stringify(primary)}).map(c=>c.name),modelCalls,shutdownObserved,...(readTheme()??emptyTheme)}));
   };
   pi.on('session_shutdown',(_event,ctx)=>observe(ctx,true));
-  pi.on('session_start',(_event,ctx)=>{
+  pi.on('session_start',(event,ctx)=>{
+   if(ctx.mode==='tui'){
+    const theme=ctx.ui.theme?.name??null;
+    // Pi vuelve a cargar la extensión en /new; el testigo de arranque
+    // pertenece al proceso observado, no a una instancia de la sonda.
+    const seen=readTheme();
+    if(event?.reason==='new')writeFileSync(themeFile,JSON.stringify({...(seen??emptyTheme),themeAfterNew:theme}));
+    else if(!seen)writeFileSync(themeFile,JSON.stringify({...emptyTheme,themeAtStart:theme}));
+   }
    observe(ctx,false);
    if(ctx.mode==='tui'){
     writeFileSync(${JSON.stringify(ready)},"ready");
@@ -113,7 +135,66 @@ async function runCell(cell,cli,packageRoot,root){
     const safety=setTimeout(()=>{clearInterval(pulse);ctx.shutdown();},15000);
    }
   });
- }`);
+ }`;
+}
+
+/** La matriz vincula el paquete externo al SHA antes de invocar la PTY. */
+export function bindPackagedPtyReceipt(receipt,{candidate,version,platform,input,slug,artifactSha256}){
+ if(slug==="nocturno-chat-panel-changes"){
+  assert.equal(receipt.checkoutHead,candidate,"El recorrido debe verificar el checkout que lo ejecuta");
+  assert.equal(receipt.head,null,"El recorrido autónomo no atribuye un paquete externo al checkout");
+ }else assert.equal(receipt.head,candidate);
+ assert.equal(receipt.pi,version);
+ assert.equal(receipt.platform,platform);
+ assert.equal(receipt.result,"PASS");
+ assert.equal(receipt.modelCalls,0);
+ if(input)assert.equal(receipt.input,input);
+ if(slug==="nocturno-settings-page")assert.deepEqual(receipt.events,[
+  "ajustes-a-pantalla-completa-105","teclado-clic-cancelar-y-guardar-58",
+  "diagnostico-local-solo-lectura-raton-58-y-42",
+  "estilo-explica-opciones-y-cancela","permisos-desde-ajustes-cancela-a-42-sin-escrituras",
+  "permisos-oculto-a-32-vuelve-a-cancelar",
+  "datos-privados-no-salen-del-almacen",
+  "retirar-cabecera-devuelve-pie-propio","retirar-cabecera-preserva-pie-ajeno",
+ ]);
+ if(slug==="nocturno-skills"){
+  assert.deepEqual(receipt.scenarios,["manual-duplicada-y-catalogo","catalogo-no-insertable-y-escape",
+   "borrador-sin-enviar","raton-y-58x15","auditoria-incremental"]);
+  assert.equal(receipt.persistedChanges,0);
+ }
+ if(slug==="nocturno-changes-page")assert.deepEqual(receipt.events,[
+  "misma-ruta-en-worktrees-separados","clic-ancho-una-vista","bloques-y-numeros-alternables-sin-escrituras",
+  "raiz-y-archivo-largo-visibles-a-42","teclado-estrecho-devuelve-borrador-y-cursor",
+ ]);
+ if(slug==="nocturno-history"){
+  assert.deepEqual(receipt.dimensions,{cols:110,rows:32});
+  assert.deepEqual(receipt.commands,["Datos > buscar > vista previa > recuperar"]);
+  assert.equal(receipt.keyboardAndMouse,true);
+  assert.equal(receipt.gitUnchanged,true);
+  assert.equal(receipt.persistenceUnchanged,true);
+ }
+ if(slug==="nocturno-command-queries"){
+  assert.deepEqual(receipt.commands,[
+   "/asen-help asen-status","/asen-help zz-no-existe","/asen-commands asen-help","/asen-status","/asen-doctor",
+   "/asen-todos","/asen-todos history","/asen-continue","/asen-banner","/asen-presentation status","/asen-telemetry",
+   "/asen","/asen-mode status","/asen-language show","/asen-yolo status","/asen-usage telemetry preview",
+   "/asen-stats --by-day","/asen-flow-metrics","/asen-worktrees","/asen-worktrees review","/asen-changes","/asen-agent-inspect agente-que-no-existe",
+   "/asen-agent-follow diario-prueba","/asen-agent-follow diario-prueba","/asen-job-inspect trabajo-que-no-existe","/asen-research-probe","/asen-palette",
+  ]);
+  assert.equal(receipt.diaryVisits,2);
+  assert.equal(receipt.paletteFullscreen,true);
+  assert.equal(receipt.paletteDispatches,0);
+  assert.equal(receipt.gitUnchanged,true);
+  assert.equal(receipt.persistenceUnchanged,true);
+ }
+ return {...receipt,head:candidate,artifactSha256};
+}
+
+async function runCell(cell,cli,packageRoot,root){
+ const work=join(root,cell.id);mkdirSync(work);
+ const observation=join(work,"observation.json"),probe=join(work,"probe.ts"),ready=join(work,"tui-ready"),ack=join(work,"tui-ack");
+ const primary=join(packageRoot,"extensions","asen.ts");
+ writeFileSync(probe,buildMatrixProbe({observation,ready,ack,primary}));
  const args=[cli,"--no-extensions","--extension",primary,"--extension",probe,
   "--no-skills","--no-builtin-tools","--provider","openai","--model","gpt-4o"];
  if(cell.mode==="print")args.push("--print");
@@ -121,6 +202,8 @@ async function runCell(cell,cli,packageRoot,root){
  const env={...createPiVerifierEnvironment(process.env),HOME:work,USERPROFILE:work,
   PI_CODING_AGENT_DIR:join(work,"agent"),ASEN_NO_SKILL_REGISTRY:"1",TERM:"xterm-256color"};
  let log="",timedOut=false,exitCode,signal=null,keyboardAcknowledged=false;
+ const checkWelcome=cell.mode==="tui"&&(cell.version==="1.6.0"||cell.version==="1.8.0");
+ let welcomeObserved=false,welcomeBeforeNew=false,startupMarkObserved=false;
  let rpcReplies=[],rpcMalformed=false,rpcTrailingOutput="";
  if(cell.mode==="tui"){
   prepareDarwinPtyHelper();
@@ -129,15 +212,21 @@ async function runCell(cell,cli,packageRoot,root){
   await new Promise((done,reject)=>{
    const timer=setTimeout(()=>{timedOut=true;child.kill();},60_000);
    const finalTimer=setTimeout(()=>reject(Error("PTY cleanup unconfirmed")),65_000);
-   let sent=false;
+   let sent=false,newRequested=false;
    const sendKeyboard=setInterval(()=>{
     if(!sent&&existsSync(ready)){
      sent=true;
-     setTimeout(()=>{try{child.write("/asen-changes\r");}catch{/* Natural-exit and keyboard admission still fail. */}},1500);
+     setTimeout(()=>{try{newRequested=checkWelcome;child.write(checkWelcome?"/new\r":"/asen-changes\r");}catch{/* Natural-exit and keyboard admission still fail. */}},1500);
     }
    },100);
    child.onData(data=>{
     log=(log+data).slice(-1_000_000);
+    if(checkWelcome&&!newRequested&&log.includes("¿Qué quieres hacer?"))welcomeBeforeNew=true;
+    if(checkWelcome&&!newRequested&&log.includes("PI Shell"))startupMarkObserved=true;
+    if(checkWelcome&&newRequested&&!welcomeBeforeNew&&!welcomeObserved&&log.includes("¿Qué quieres hacer?")){
+     welcomeObserved=true;
+     setTimeout(()=>{try{child.write("/asen-changes\r");}catch{/* La salida natural y el comando siguen siendo obligatorios. */}},100);
+    }
     if(!keyboardAcknowledged&&log.includes("Current Git state")&&log.includes("Session-attributed changes:")){
      keyboardAcknowledged=true;writeFileSync(ack,"ack");
     }
@@ -184,32 +273,46 @@ async function runCell(cell,cli,packageRoot,root){
  try{observed=JSON.parse(readFileSync(observation,"utf8"));}
  catch{observed={mode:null,hasUI:null,commands:[],tools:[],modelCalls:null};}
  assert.ok(!log.includes('"type":"agent_start"'),"host must not start an agent");
- return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
+ return {...observed,...(cell.mode==="tui"?{keyboardCommandObserved:keyboardAcknowledged,...(checkWelcome?{welcomeObserved,welcomeBeforeNew,startupMarkObserved}:{})}:{}),...(cell.mode==="rpc"?{rpc:rpcMalformed?{responseCount:rpcReplies.length,correlated:false}:observeMatrixRpcReply(rpcReplies,"matrix-state",rpcTrailingOutput)}:{}),exitCode,signal,timedOut,logSha256:createHash("sha256").update(log).digest("hex"),log};
 }
 
+/** Completar diagnósticos independientes nunca admite una matriz parcial. */
+export function assertPiSupportResult(results,expected,ptyFailures){
+ assert.equal(results.length,expected,"Faltan celdas reales de compatibilidad");
+ const failures=[...results.filter(row=>row.result!=="PASS").map(row=>row.id),...ptyFailures];
+ assert.deepEqual(failures,[],"Fallaron celdas reales o recorridos PTY; consultar sus recibos");
+}
 export async function main({tarball=process.argv[2],output=process.argv[3],candidate=process.env.ASEN_EXPECTED_SHA}={}){
  assert.match(candidate??"",/^[a-f0-9]{40}$/);
+ // La versión adicional solo se prueba cuando una ejecución concreta la solicita.
+ // No sustituye el Pi principal ni se usan proveedores o modelos.
+ const reference=matrixReferenceVersion();
+ const additionalVersions=reference?[reference]:supplementalPiVersions();
+ const versions=reference?[reference]:piVersionAnchors(packageMetadata(),additionalVersions);
  assert.equal(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),candidate);
  execFileSync("git",["diff","--exit-code","HEAD"],{stdio:"pipe"});
  assert.ok(tarball&&output,"Usage: pi-support-matrix.mjs <tarball> <output-directory>");
- const artifact=resolve(tarball),out=resolve(output);mkdirSync(out,{recursive:true});
- const artifactSha256=createHash("sha256").update(readFileSync(artifact)).digest("hex");
+ const out=resolve(output);
+ const artifactSha256=createHash("sha256").update(readFileSync(resolve(tarball))).digest("hex");
  const baseline=JSON.parse(readFileSync(new URL("../registry/parity/ecosystem-sources-v1.json",import.meta.url),"utf8"));
- const root=mkdtempSync(join(tmpdir(),"asen-pi-matrix-"));
- const results=[];
- // La versión adicional solo se prueba cuando una ejecución concreta la solicita.
- // No sustituye el Pi principal ni se usan proveedores o modelos.
- const additionalVersions=supplementalPiVersions();
- const versions=piVersionAnchors(packageMetadata(),additionalVersions);
+ const results=[],ptyFailures=[];
  const npmCli=process.env.npm_execpath;
  assert.ok(npmCli,"Run through npm run verify:pi-matrix");
+ mkdirSync(out,{recursive:true});
+ const root=mkdtempSync(join(tmpdir(),"asen-pi-matrix-"));
  try{
   const packed=JSON.parse(execFileSync(process.execPath,[npmCli,"pack","--json","--pack-destination",root],{encoding:"utf8",timeout:90_000}));
-  const expected=createHash("sha256").update(readFileSync(join(root,packed[0].filename))).digest("hex");
+  const artifact=join(root,packed[0].filename);
+  const expected=createHash("sha256").update(readFileSync(artifact)).digest("hex");
   assert.equal(artifactSha256,expected,"Tarball must match the clean exact candidate checkout");
   for(const version of versions){
-   const host=join(root,version);mkdirSync(host);writeFileSync(join(host,"package.json"),'{"private":true}');
-   execFileSync(process.execPath,[npmCli,"install","--no-audit","--no-fund","--package-lock=false",artifact,`@earendil-works/pi-coding-agent@${version}`],{cwd:host,stdio:"inherit",timeout:piInstallTimeoutMs});
+   const host=join(root,version);mkdirSync(host);
+   const locked=prepareLockedPiMatrixHost(host,artifact,packageMetadata(),version);
+   assert.ok(!reference||locked,"La referencia Pi requiere un lock exacto");
+   if(!locked)writeFileSync(join(host,"package.json"),'{"private":true}');
+   const install=locked?["ci","--ignore-scripts","--no-audit","--no-fund"]:
+    ["install","--no-audit","--no-fund","--package-lock=false",artifact,`@earendil-works/pi-coding-agent@${version}`];
+   execFileSync(process.execPath,[npmCli,...install],{cwd:host,stdio:"inherit",timeout:piInstallTimeoutMs});
    const peer=join(host,"node_modules","@earendil-works","pi-coding-agent");
    const metadata=JSON.parse(readFileSync(join(peer,"package.json"),"utf8"));assert.equal(metadata.version,version);
    const cli=join(peer,typeof metadata.bin==="string"?metadata.bin:metadata.bin.pi);
@@ -217,17 +320,111 @@ export async function main({tarball=process.argv[2],output=process.argv[3],candi
     let record={...cell,candidate,sourceCommit:baseline.commit,artifactSha256,result:"FAIL"};
     try{const observation=await runCell(cell,cli,join(host,"node_modules","asen"),root);
      writeFileSync(join(out,`${cell.id}.log`),observation.log);delete observation.log;
-     record={...record,observation};validateCellObservation(cell,observation);record.result="PASS";
+     record={...record,observation};validateCellObservation(cell,observation);
+     if(cell.mode==="tui"&&(version==="1.6.0"||version==="1.8.0")){
+      assert.equal(observation.welcomeBeforeNew,false,"El arranque ambiguo no debe mostrar una bienvenida de sesión nueva");
+      assert.equal(observation.welcomeObserved,true,"La bienvenida de una sesión nueva debe aparecer tras /new");
+     }
+     if(reference&&cell.mode==="tui"){
+      assert.equal(observation.themeAtStart,"ASEN-Nocturno","Pi debe cargar el tema ASEN por defecto en el anfitrión limpio");
+      if(reference==="1.8.0")assert.equal(observation.startupMarkObserved,true,"El arranque limpio debe dibujar la firma ASEN");
+     }
+     record.result="PASS";
     }catch(error){record.error=String(error);}
     writeFileSync(join(out,`${cell.id}.json`),JSON.stringify(record,null,2)+"\n");results.push(record);
     console.log(`${cell.id}: ${record.result}`);
+   }
+   if(reference==="1.8.0"){
+    // Validar el recorrido real contra el paquete y el Pi recién instalados
+    // por el lock exacto, no contra las dependencias de desarrollo.
+    for(const [name,slug,arg,input,mode] of [
+     ["nocturno-chat-panel-cambios","nocturno-chat-panel-changes",version],
+     ["nocturno-cambios-pagina","nocturno-changes-page"],
+     ["nocturno-profiles-session-settings","nocturno-profiles-session-settings",version],
+     ["nocturno-perfiles-editor","nocturno-profiles-session-settings",version,"keyboard-and-sgr-mouse","editor"],
+     ["nocturno-panel-raton","nocturno-panel-profiles","mouse","mouse"],
+     ["nocturno-panel-teclado","nocturno-panel-profiles","keyboard","keyboard"],
+     ["nocturno-barra-superior","nocturno-command-bar","fullscreen","fullscreen"],
+     ["nocturno-pie-en-panel","nocturno-footer-panel"],
+     ["nocturno-ajustes-pagina","nocturno-settings-page"],
+     ["nocturno-consultas-publicas","nocturno-command-queries"],
+     ["nocturno-historial-pagina","nocturno-history"],
+     ["nocturno-skills","nocturno-skills"]
+    ]){
+     const script=fileURLToPath(new URL("./"+slug+"-pty.mjs",import.meta.url));
+     const receiptPath=join(out,name+".json");
+     try{
+      const raw=execFileSync(process.execPath,[script,host,...(arg===undefined?[]:[arg]),...(mode===undefined?[]:[mode])],{
+       stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
+       env:{...process.env,ASEN_EXPECTED_SHA:candidate}
+      });
+      const receipt=JSON.parse(raw);
+      const verified=bindPackagedPtyReceipt(receipt,{candidate,version,platform:process.platform,input,slug,artifactSha256});
+      writeFileSync(receiptPath,JSON.stringify(verified,null,2)+"\n");
+     }catch(error){
+      writeFileSync(receiptPath,JSON.stringify({
+       result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)
+      },null,2)+"\n");
+      ptyFailures.push(name);
+      console.error("Fallo PTY:",name,String(error));
+     }
+    }
+    if(process.platform==="linux"){
+     const name="nocturno-instalacion-npm";
+     const receiptPath=join(out,name+".json");
+     try{
+      const script=fileURLToPath(new URL("./nocturno-npm-install-smoke.mjs",import.meta.url));
+      const raw=execFileSync(process.execPath,[script,artifact,peer],{
+       stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:100_000,
+      });
+      const receipt=JSON.parse(raw);
+      assert.equal(receipt.artifactSha256,artifactSha256);
+      assert.equal(receipt.pi,version);
+      assert.equal(receipt.platform,process.platform);
+      assert.equal(receipt.externalConnections,0);
+      assert.equal(receipt.agentStartsObserved,0);
+      for(const field of ["packageDiscovered","helpExecutedOverRpc","listBeforeAfter","remove",
+       "commandAbsentAfterRemove","settingsPreserved","projectUnchanged","networkGuardControlPassed"])
+       assert.equal(receipt[field],true,field);
+      writeFileSync(receiptPath,JSON.stringify({...receipt,result:"PASS",head:candidate},null,2)+"\n");
+     }catch(error){
+      writeFileSync(receiptPath,JSON.stringify({
+       result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)
+      },null,2)+"\n");
+      ptyFailures.push(name);
+      console.error("Fallo npm en Pi:",String(error));
+     }
+    }
+    const themePath=join(out,"nocturno-tema-reapertura.json");
+    try{
+     const script=fileURLToPath(new URL("./nocturno-theme-rebind-pty.mjs",import.meta.url));
+     const raw=execFileSync(process.execPath,[script,peer,join(host,"node_modules","asen")],{
+      stdio:["ignore","pipe","inherit"],encoding:"utf8",timeout:110_000,
+      env:{...process.env,ASEN_EXPECTED_SHA:candidate}
+     });
+     const scenarios=raw.trim().split(/\r?\n/u).map(line=>JSON.parse(line));
+     assert.deepEqual(scenarios.map(row=>row.scen),["implícito","Sistema explícito","--use-theme"]);
+     assert.equal(scenarios[0]?.reviewFullscreenAndFocusRestored,true);
+     assert.equal(scenarios[0]?.welcomeHeightReflows,true);
+     assert.equal(scenarios[0]?.planAndActivityFullscreen,true);
+     for(const scenario of scenarios){
+      assert.equal(scenario.head,candidate);
+      assert.equal(scenario.pi,version);
+      assert.equal(scenario.modelCalls,0);
+      assert.equal(scenario.result,"PASS");
+     }
+     writeFileSync(themePath,JSON.stringify({result:"PASS",head:candidate,pi:version,platform:process.platform,artifactSha256,scenarios},null,2)+"\n");
+    }catch(error){
+     writeFileSync(themePath,JSON.stringify({result:"FAIL",head:candidate,pi:version,platform:process.platform,artifactSha256,error:String(error)},null,2)+"\n");
+     ptyFailures.push("nocturno-tema-reapertura");
+     console.error("Fallo PTY: reapertura del tema",String(error));
+    }
    }
   }
  }finally{
   console.log("MATRIX_CLEANUP_STARTED");cleanupMatrixWorkspace(root);console.log("MATRIX_CLEANUP_COMPLETED");
  }
- assert.equal(results.length,versions.length*4);
- assert.ok(results.every(row=>row.result==="PASS"),"Some real-host cells failed; inspect receipts");
+ assertPiSupportResult(results,versions.length*4,ptyFailures);
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

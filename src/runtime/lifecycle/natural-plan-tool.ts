@@ -36,6 +36,7 @@ function assertExactRequest(value:unknown):asserts value is Record<(typeof planK
 function userSummary(value:unknown):string{
  if(!value||typeof value!=="object"||Array.isArray(value))return "ASEN could not prepare a readable plan.";
  const plan=value as {status?:unknown;route?:unknown;risk?:unknown;verification?:unknown;requiredAgentRoles?:unknown;executablePlan?:{tasks?:unknown};persistence?:{status?:unknown};execution?:{started?:unknown;authorized?:unknown};additionalPaths?:unknown};
+ if(plan.persistence?.status==="already-planned")return "Este mismo plan ya se guardó para esta petición y este candidato. No se crearon tareas ni se lanzó otro agente. Continúa con el plan existente sin volver a solicitarlo.";
  if(plan.status==="needs-scope-approval"){
   const paths=Array.isArray(plan.additionalPaths)?plan.additionalPaths.filter((p):p is string=>typeof p==="string"):[];
   return `El plan pide modificar archivos fuera del ámbito original: ${paths.join(", ")}. No he iniciado agentes ni autorizado escrituras. Es necesaria la aprobación expresa de esos archivos y un plan nuevo.`;

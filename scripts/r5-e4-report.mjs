@@ -75,9 +75,31 @@ export function reportR5Evidence(input){
   return {scenario:pair.scenario,repetition:pair.repetition,arms,blockers,
    status:blockers.length?"bloqueado":"coherente-segun-datos-declarados"};
  }
+ // Una mayoría no identifica qué fixture o entorno era el correcto.
+ function reportRepetitions(pairs,resilience){
+  const fingerprints=new Map();
+  for(const pair of pairs){
+   const [a,b]=pair.runs.map(run=>records.get(run.id));
+   if(!a||!b||EXACT.some(key=>a[key]!==b[key])||
+    ["model","effort","nodeVersion"].some(key=>["unknown","desconocido"].includes(a[key].toLowerCase())))continue;
+   const byField=fingerprints.get(pair.scenario)??new Map();
+   for(const key of EXACT){
+    const values=byField.get(key)??new Set();
+    values.add(a[key]);byField.set(key,values);
+   }
+   fingerprints.set(pair.scenario,byField);
+  }
+  return pairs.map(pair=>{
+   const result=reportPair(pair,resilience),byField=fingerprints.get(pair.scenario);
+   const drift=EXACT.filter(key=>(byField?.get(key)?.size??0)>1);
+   if(!drift.length)return result;
+   return {...result,status:"bloqueado",
+    blockers:[...result.blockers,...drift.map(key=>"repeticiones-no-comparables:"+key)]};
+  });
+ }
  const series=plan.r5.series.map(row=>({id:row.id,
-  nominal:row.nominalPairs.map(pair=>reportPair(pair,false)),
-  resilience:row.resiliencePairs.map(pair=>reportPair(pair,true))}));
+  nominal:reportRepetitions(row.nominalPairs,false),
+  resilience:reportRepetitions(row.resiliencePairs,true)}));
  return {schema:"asen.r5-offline-report/v1",candidateSha:plan.candidateSha,source:input.source,series,
   authenticityVerified:false,providerExecutedByReporter:false,acceptance:"not-accepted",authorizedToExecute:false,globalFull:false};
 }

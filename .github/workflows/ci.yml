@@ -451,6 +451,8 @@ jobs:
       - name: Enforce ASEN upstream isolation boundary
         shell: bash
         run: node scripts/audit-upstream-boundary.mjs
+      - name: Probar las guardas del ensayo NVIDIA sin red ni credenciales
+        run: python3 tests/nvidia-smoke-workflow.test.py
   pi-support-matrix:
     if: >-
       github.event_name == 'push' || github.event.action == 'labeled' || github.event.pull_request.draft == false

@@ -93,7 +93,7 @@ test("Auto cannot approve tools without independent verdict and rejects stale or
  const event:any={toolName:"read",toolCallId:"original",input:{path:"file.txt"}};
  const failClosed=createPrimaryToolPolicyHandler({getMode:()=> "auto"});
  assert.deepEqual(await failClosed(event,context),{
-  block:true,reason:"ASEN primary tool policy blocked Auto independent review is unavailable or denied",
+  block:true,reason:"ASEN primary tool policy blocked Auto: no hay un revisor independiente disponible. La acción sigue bloqueada.",
  });
  const allowed=createPrimaryToolPolicyHandler({getMode:()=> "auto",reviewAuto:async()=>true});
  assert.equal(await allowed(event,context),undefined);
@@ -262,4 +262,79 @@ test("A repeated session start cannot reapply an elevated default after explicit
  const other={...ctx,sessionManager:{getSessionId:()=>"session-two"}};
  assert.equal(session.initialize("yolo",other),true,"Fresh primary session may receive the saved default");
  assert.equal(session.mode(other),"yolo");
+});
+
+test("El menú de permisos enseña cuatro modos y sólo cambia la sesión tras confirmar",async t=>{
+ const cwd=mkdtempSync(join(tmpdir(),"asen-menu-permisos-lectura-"));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const commands=new Map<string,{handler:(args:string,ctx:unknown)=>unknown}>();
+ createAsenExtension({homeDir:()=>cwd,enableAgentRuntime:false,enableTodoRuntime:false,
+  enableMemoryRuntime:false,enableWorkspaceRuntime:false})({
+  registerCommand:(name:string,command:never)=>commands.set(name,command),on:()=>{},
+ } as any);
+ let session="s1",option=3,approve=false,switched=false,confirmations=0;
+ const ctx={cwd,mode:"tui",hasUI:true,sessionManager:{getSessionId:()=>session},
+  ui:{notify(){},select:async(title:string,labels:string[])=>{
+   assert.match(title,/Permisos de esta sesión · actual: NORMAL/u);
+   assert.equal(labels.length,4);assert.match(labels[1]!,/No disponible/u);return labels[option];
+  },confirm:async(title:string,description:string)=>{
+   assert.match(title,/sólo esta sesión/u);assert.match(description,/Writer.*rutas privadas/u);
+   confirmations++;if(switched)session="s2";return approve;
+  }}};
+ const run=(command:string,args:string)=>commands.get(command)!.handler(args,ctx) as Promise<any>;
+ assert.equal((await run("asen-mode","menu")).cancelled,true);
+ assert.equal((await run("asen-mode","status")).session,"normal");assert.equal(confirmations,1);
+ option=1;assert.equal((await run("asen-yolo","menu")).unavailable,true);assert.equal(confirmations,1);
+ option=2;approve=true;switched=true;
+ await assert.rejects(async()=>run("asen-yolo","menu"),/cambió|ya no pertenece|scope|sesión|session changed/i);
+ session="s1";switched=false;
+ assert.equal((await run("asen-mode","status")).session,"normal");
+ const result=await run("asen-yolo","menu");assert.equal(result.session,"yolo");assert.equal(result.savedDefault,"normal");
+});
+
+test("Auto explica el bloqueo sin abrir confirmaciones nuevas ni filtrar el motivo del revisor",async t=>{
+ const cwd=mkdtempSync(join(tmpdir(),"asen-auto-motivo-"));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const event:any={toolName:"bash",toolCallId:"protegido",input:{command:"rm -rf data de prueba"}};
+ let reviews=0,confirmations=0;
+ const ctx:any={cwd,mode:"tui",hasUI:true,ui:{confirm:async()=>{confirmations++;return true;}}};
+ const denied=createPrimaryToolPolicyHandler({getMode:()=> "auto",reviewAuto:async()=>{reviews++;return false;}});
+ const tui=await denied(event,ctx);
+ assert.equal(tui?.block,true);
+ assert.match(tui?.reason??"",/el revisor independiente no confirmó/u);
+ assert.match(tui?.reason??"",/sigue siendo obligatorio/u);
+ assert.doesNotMatch(tui?.reason??"",/rm -rf|data de prueba/u);
+ for(const other of [{...ctx,mode:"rpc"},{...ctx,mode:"tui",hasUI:false}]){
+  const result=await denied(event,other);
+  assert.equal(result?.block,true);
+  assert.doesNotMatch(result?.reason??"",/mensaje directo en Pi/u);
+ }
+ const broken=createPrimaryToolPolicyHandler({getMode:()=> "auto",reviewAuto:async()=>{throw Error("SENSITIVE-DO-NOT-LOG");}});
+ const error=await broken(event,ctx);
+ assert.equal(error?.block,true);
+ assert.match(error?.reason??"",/no se pudo verificar/u);
+ assert.doesNotMatch(error?.reason??"",/SENSITIVE|mensaje directo/u);
+ const before=reviews;
+ assert.match((await denied({...event,input:{command:"git reset --hard HEAD"}},ctx))?.reason??"",/destructive shell command/u);
+ assert.equal(reviews,before,"un bloqueo duro no llega a revisión");
+ assert.equal(confirmations,0);
+});
+
+test("Auto mantiene el mismo resultado de admisión con revisión favorable, abortada o caducada",async t=>{
+ const cwd=mkdtempSync(join(tmpdir(),"asen-auto-caducidad-"));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const input:any={toolName:"read",toolCallId:"read",input:{path:"archivo.txt"}};
+ writeFileSync(join(cwd,"archivo.txt"),"test");
+ const signal=new AbortController(),ctx:any={cwd,mode:"tui",hasUI:true,ui:{},signal:signal.signal};
+ const ok=createPrimaryToolPolicyHandler({getMode:()=> "auto",reviewAuto:async()=>true});
+ assert.equal(await ok(input,ctx),undefined);
+ const cancelled=createPrimaryToolPolicyHandler({getMode:()=> "auto",reviewAuto:async()=>{signal.abort();return true;}});
+ assert.match((await cancelled(input,ctx))?.reason??"",/la acción se canceló/u);
+ assert.equal((await ok(input,ctx))?.block,true);
+ let epoch=0;
+ const current=createPrimaryToolPolicyHandler({getMode:()=> "auto",modeEpoch:()=>epoch,reviewAuto:async()=>{epoch++;return true;}});
+ const stale=await current(input,{...ctx,signal:undefined});
+ assert.equal(stale?.block,true);
+ assert.match(stale?.reason??"",/cambió mientras se revisaba/u);
+ const circular:any={};circular.value=circular;
+ const malformed=await ok({type:"tool_call",toolName:"custom",toolCallId:"custom",input:circular},{...ctx,signal:undefined});
+ assert.equal(malformed?.block,true);
+ assert.match(malformed?.reason??"",/no se pudo fijar la acción exacta/u);
 });

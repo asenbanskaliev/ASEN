@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {lstat,readdir,readFile,realpath,stat} from "node:fs/promises";
 import path from "node:path";
+import {parseFrontmatter} from "@earendil-works/pi-coding-agent";
 import {parseSkillIndexMetadata} from "./document.js";
 
 export type SkillScope="project"|"user"|"global";
@@ -14,7 +15,7 @@ export type SkillSkipDiagnostic=
  |(SkipBase&{reason:"excluded-name";name:string|null})
  |(SkipBase&{reason:"duplicate-name";name:string;winnerPath:string;rejectedPath:string})
  |(SkipBase&{reason:"path-outside-source";canonicalPath:string});
-export interface SkillScanResult {entries:SkillRegistryEntry[];skipped:SkillSkipDiagnostic[];fingerprint:string}
+export interface SkillScanResult {entries:SkillRegistryEntry[];skipped:SkillSkipDiagnostic[];fingerprint:string;manualOnlyPaths?:readonly string[]}
 export interface SkillDiscoveryOptions {
  realpath?:(value:string)=>Promise<string>;
  readFile?:(value:string)=>Promise<Buffer>;
@@ -90,7 +91,7 @@ export async function discoverSkills(sources:readonly SkillSource[],options:Skil
  const counts=new Map<string,number>();for(const source of sources)counts.set(source.id,(counts.get(source.id)??0)+1);
  const duplicateIds=[...counts].filter(([,count])=>count>1).map(([id])=>id).sort(compareText);
  if(duplicateIds.length)throw new Error(`Duplicate skill source ids: ${duplicateIds.join(", ")}`);
- const hash=createHash("sha256"),skipped:SkillSkipDiagnostic[]=[],entries:SkillRegistryEntry[]=[],winners=new Map<string,SkillRegistryEntry>();
+ const hash=createHash("sha256"),skipped:SkillSkipDiagnostic[]=[],entries:SkillRegistryEntry[]=[],winners=new Map<string,SkillRegistryEntry>(),manualOnlyPaths:string[]=[];
  const io:SkillDiscoveryIO={realpath:options.realpath??(value=>realpath(value)),readFile:options.readFile??(value=>readFile(value))};
  const ordered=sources.map((source,index)=>({source,index})).sort((a,b)=>scopeRank[a.source.scope]-scopeRank[b.source.scope]||a.index-b.index);
  const sourceOrder=new Map(ordered.map(({source},index)=>[source.id,index]));
@@ -103,10 +104,15 @@ export async function discoverSkills(sources:readonly SkillSource[],options:Skil
   frame(hash,"root",portable(root));
   for(const candidate of await candidatesFor(source,root,skipped,(label,value)=>frame(hash,label,value),io)){
    frame(hash,"candidate-path",portable(candidate.canonicalPath));frame(hash,"candidate-bytes",candidate.bytes);
-   const metadata=parseSkillIndexMetadata(candidate.bytes.toString("utf8"));
+   const document=candidate.bytes.toString("utf8"),metadata=parseSkillIndexMetadata(document);
    if(!metadata){skipped.push({reason:"invalid-frontmatter",sourceId:source.id,path:candidate.canonicalPath});continue;}
    if(excluded(candidate,metadata.name)){skipped.push({reason:"excluded-name",sourceId:source.id,path:candidate.canonicalPath,name:metadata.name});continue;}
    if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(metadata.name)){skipped.push({reason:"invalid-frontmatter",sourceId:source.id,path:candidate.canonicalPath});continue;}
+   // Reutilizar la sintaxis de Pi; una ausencia o dato inválido no prueba el modo.
+   if(document.slice(0,8192).includes("disable-model-invocation"))try{
+    if(parseFrontmatter(document).frontmatter["disable-model-invocation"]===true)
+     manualOnlyPaths.push(candidate.canonicalPath);
+   }catch{/* La ficha sigue mostrando la observación como desconocida. */}
    const winner=winners.get(metadata.name);
    if(winner){skipped.push({reason:"duplicate-name",sourceId:source.id,path:candidate.canonicalPath,name:metadata.name,winnerPath:winner.path,rejectedPath:candidate.canonicalPath});continue;}
    const entry={name:metadata.name,description:metadata.description,scope:source.scope,path:candidate.canonicalPath,sourceId:source.id};
@@ -115,7 +121,7 @@ export async function discoverSkills(sources:readonly SkillSource[],options:Skil
  }
  skipped.sort((a,b)=>(sourceOrder.get(a.sourceId)??-1)-(sourceOrder.get(b.sourceId)??-1)||compareText(portable(a.path),portable(b.path))||compareText(a.reason,b.reason)||compareText(JSON.stringify(a),JSON.stringify(b)));
  for(const diagnostic of skipped)frame(hash,"diagnostic",JSON.stringify(diagnostic));
- return {entries,skipped,fingerprint:hash.digest("hex")};
+ return {entries,skipped,fingerprint:hash.digest("hex"),manualOnlyPaths};
 }
 
 export function resolveRegistryPaths(scan:SkillScanResult,names:readonly string[]):string[] {

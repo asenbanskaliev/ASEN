@@ -10,14 +10,15 @@ metadata:
 Use as the candidate-bound quality gate after implementation or on an explicit verification request.
 ## Hard Rules
 - Verification is read-only.
-- Execute relevant tests/builds; static inspection alone does not prove behavior.
-- Infer the smallest relevant local deterministic checks from repository scripts, tests, and project instructions; run them without asking the user to choose commands or nominate test files.
+- Static inspection alone does not prove behavior.
+- Only direct local verification with an already authorized runner may execute missing deterministic checks. Choose the smallest relevant deterministic checks from repository scripts, tests, and project instructions without asking the user to choose commands.
 - Keep local verification separate from hosted CI and provider-backed tests. Do not start CI, consume external model/provider quota, publish, deploy, or cause external writes as part of verification. If a needed check has external cost or side effects, report it as pending instead of silently running it.
 - Every required scenario maps to real passing evidence or remains non-compliant.
-- When fresh, exact-candidate test output is already supplied by the caller, evaluate that execution evidence without rerunning tests or requesting tools. If required execution evidence is absent or stale, report non-compliant.
+- Outside the required TDD GREEN replay, evaluate fresh, exact-candidate test output supplied by the caller without rerunning tests or requesting tools.
+- A delegated verifier must not request or run tools. If required execution evidence is absent or stale, report non-compliant and identify what the coordinator must supply.
 - Evidence must match exact repository, candidate and revision.
-- Do not fix findings during verification.
-- When TDD evidence is required, validate reported test files/cases against the current candidate and rerun the claimed GREEN tests.
+- Do not fix findings or accept the candidate during verification; return candidate-bound evidence for the separate decision.
+- When TDD evidence is required, validate the claimed test files and cases against the exact candidate. In direct local verification, rerun the claimed GREEN tests with the already authorized runner. In delegated verification, require evidence of that distinct GREEN replay from the coordinator. If the replay cannot be verified, mark TDD verification incomplete.
 - Classify relevant tests by layer when that distinction affects confidence; unavailable higher layers are reported, not fabricated.
 ## Decision Gates
 | Situation | Action |
@@ -30,7 +31,7 @@ Use as the candidate-bound quality gate after implementation or on an explicit v
 1. Check task/spec completeness.
 2. Inspect structural compliance.
 3. If TDD applies, audit safety-net/RED/GREEN/triangulation evidence against real test files and current execution.
-4. Execute tests/build/type checks appropriate to the change.
+4. Apply the execution limits above; record exact-candidate evidence, locally observed checks where allowed, or what is missing.
 5. Build scenario-to-evidence compliance matrix and note test layer/coverage where available.
 6. Record findings and verdict without mutation.
 ## Output Contract

@@ -9,7 +9,7 @@ export interface BackgroundJobSnapshot{readonly id:string;readonly sessionId:str
 /** Deterministic, plain-text status for narrow terminals and screen readers. */
 export function formatBackgroundJobStatus(job:BackgroundJobSnapshot,width=80):string{
  if(!Number.isSafeInteger(width)||width<20||width>500)throw new Error("Terminal width is invalid");
- const states:Record<BackgroundJobState,string>={queued:"Queued",running:"Running",interrupted:"Interrupted",completed:"Completed",failed:"Failed",stopped:"Stopped",timed_out:"Timed out",flooded:"Output limit exceeded"};
+ const states:Record<BackgroundJobState,string>={queued:"Queued",running:"Running",interrupted:"Interrupted",completed:"Completed",failed:"Failed",stopped:"Stop requested",timed_out:"Timed out",flooded:"Output limit exceeded"};
  const state=states[job.state];
  const outcome=job.persistenceError?"Result not persisted":job.state==="completed"&&job.exitCode===0?"Succeeded":state;
  const message=`Job ${job.id}: ${outcome}${job.exitCode===null?"":`; exit code ${job.exitCode}`}`.replace(/[\x00-\x1f\x7f-\x9f]/gu," ");
@@ -45,6 +45,11 @@ export interface BackgroundExecutionOptions{readonly onData:(chunk:Buffer)=>void
 export type BackgroundJobExecutor=(command:string,cwd:string,options:BackgroundExecutionOptions)=>Promise<{readonly exitCode:number|null}>;
 export type BackgroundJobListener=(event:BackgroundJobEvent)=>void;
 interface Mutable{readonly options:Required<Pick<BackgroundJobOptions,"sessionId"|"command"|"mode">>&{projectId:string;maxTailLines:number;maxLineChars:number;maxEventsPerMinute:number;timeoutMs:number;args?:readonly string[];cwd?:string};readonly retryIdentity?:AuthorizedRetryIdentity;state:BackgroundJobState;createdAt:string;updatedAt:string;exitCode:number|null;tail:string[];eventCount:number;windowStart:number;windowEvents:number;listeners:Set<BackgroundJobListener>;timer?:ReturnType<typeof setTimeout>;child?:ChildProcessWithoutNullStreams;abort?:AbortController;done?:Promise<BackgroundJobSnapshot>;disposeRequested?:boolean;settled?:boolean;persistenceError?:string;deliveryState?:"pending"|"enqueued";deliveryError?:string;}
+// Un estado terminal puede ser sólo la decisión de dejar de esperar. El
+// ejecutor conserva su cupo hasta que termina la observación de su ejecución.
+const executionPending=(job:Mutable):boolean=>!job.settled&&
+ (job.done!==undefined||job.abort!==undefined||job.child!==undefined);
+export type BackgroundExecutorSettlement="pending"|"settled"|"unobserved";
 const limit=(value:unknown,fallback:number,min:number,max:number):number=>Number.isSafeInteger(value)&&Number(value)>=min&&Number(value)<=max?Number(value):fallback;
 export class BackgroundJobRegistry{
  readonly #jobs=new Map<string,Mutable>();
@@ -59,7 +64,7 @@ export class BackgroundJobRegistry{
  }
  private startInternal(options:BackgroundProcessOptions,identity?:AuthorizedRetryIdentity):BackgroundJobSnapshot{
   if(!options||typeof options.sessionId!=="string"||!options.sessionId||typeof options.command!=="string"||!options.command)throw new Error("Background job identity is invalid");
-  const active=[...this.#jobs.values()].filter(job=>job.state==="running");
+  const active=[...this.#jobs.values()].filter(job=>job.state==="running"||executionPending(job));
   if(active.length>=BackgroundJobRegistry.maxRunningJobs||active.filter(job=>job.options.sessionId===options.sessionId).length>=BackgroundJobRegistry.maxRunningJobsPerSession)throw new Error("ASEN background job concurrency limit reached");
   const projectId=options.projectId??process.cwd();if(typeof projectId!=="string"||!projectId||projectId.length>4096)throw new Error("Background job project is invalid");
   if(identity&&(!/^[a-f0-9-]{36}$/iu.test(identity.jobId)||!identity.authorizationId||!/^[0-9a-f]{64}$/u.test(identity.operationDigest)||!identity.originalJobId||!/^[0-9a-f]{40,64}$/u.test(identity.expectedHead)||!identity.allowedPaths.length||Date.parse(identity.authorizationExpiresAt)<=Date.now()))throw new Error("Authorized retry identity is invalid or expired");
@@ -87,7 +92,7 @@ export class BackgroundJobRegistry{
    try{child=spawnContained(options.command,options.args??[],{cwd:options.cwd,env:options.env,stdio:["ignore","pipe","pipe"],windowsHide:true,detached:process.platform!=="win32"}) as ChildProcessWithoutNullStreams;}
    catch{this.finish(job.id,"failed",null);done=Promise.resolve(this.snapshot(job.id));this.observeDone(job.id,mutable,done);return {job,done};}
    mutable.child=child;child.stdout.on("data",consume);child.stderr.on("data",consume);
-   done=new Promise<BackgroundJobSnapshot>(resolve=>{child.once("error",()=>{if(!this.#jobs.has(job.id))return;this.finish(job.id,"failed",null);resolve(this.snapshot(job.id));});child.once("close",code=>{if(!this.#jobs.has(job.id))return;const current=this.snapshot(job.id);if(current.state==="running")this.finish(job.id,code===0?"completed":"failed",code);resolve(this.snapshot(job.id));});});
+   done=new Promise<BackgroundJobSnapshot>(resolve=>{child.once("error",()=>{if(!this.#jobs.has(job.id))return;this.finish(job.id,"failed",null);});child.once("close",code=>{if(!this.#jobs.has(job.id))return;const current=this.snapshot(job.id);if(current.state==="running")this.finish(job.id,code===0?"completed":"failed",code);resolve(this.snapshot(job.id));});});
   }
   this.observeDone(job.id,mutable,done);
   return {job,done};
@@ -138,6 +143,12 @@ export class BackgroundJobRegistry{
   return Object.freeze(snapshot);
  }
  snapshot(id:string):BackgroundJobSnapshot{const job=this.require(id),identity=job.retryIdentity;return Object.freeze({id,sessionId:job.options.sessionId,projectId:job.options.projectId,command:job.options.command,...(job.options.args?{args:job.options.args}:{}),...(job.options.cwd?{cwd:job.options.cwd}:{}),mode:job.options.mode,state:job.state,createdAt:job.createdAt,updatedAt:job.updatedAt,exitCode:job.exitCode,eventCount:job.eventCount,tail:Object.freeze([...job.tail]),...(identity?{authorizationId:identity.authorizationId,operationDigest:identity.operationDigest,originalJobId:identity.originalJobId,expectedHead:identity.expectedHead,allowedPaths:identity.allowedPaths,authorizationExpiresAt:identity.authorizationExpiresAt}:{}),...(job.persistenceError?{persistenceError:job.persistenceError}:{}),...(job.deliveryState?{deliveryState:job.deliveryState}:{}),...(job.deliveryError?{deliveryError:job.deliveryError}:{})});}
+ /** Estado efímero y acotado a la misma sesión/proyecto. No demuestra el cierre de descendientes. */
+ executorSettlementScoped(id:string,sessionId:string,projectId:string):BackgroundExecutorSettlement{
+  const job=this.#jobs.get(id);
+  if(!job||job.options.sessionId!==sessionId||job.options.projectId!==projectId)return "unobserved";
+  return job.settled?"settled":executionPending(job)?"pending":"unobserved";
+ }
  list(sessionId:string,projectId?:string):readonly BackgroundJobSnapshot[]{const active=[...this.#jobs.keys()].map(id=>this.snapshot(id)).filter(job=>job.sessionId===sessionId&&(projectId===undefined||job.projectId===projectId)),known=new Set(active.map(job=>job.id)),recovered=this.journal?.load(sessionId,projectId).filter(job=>!known.has(job.id))??[];return Object.freeze([...active,...recovered].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)));}
  async disposeSession(sessionId:string):Promise<void>{const owned=[...this.#jobs].filter(([,job])=>job.options.sessionId===sessionId);for(const [id,job] of owned){job.disposeRequested=true;if(job.state==="running")this.finish(id,"stopped",null);if(!job.done)this.#jobs.delete(id);}
   const pending=owned.map(([,job])=>job.done).filter((done):done is Promise<BackgroundJobSnapshot>=>done!==undefined);if(!pending.length)return;
@@ -145,9 +156,13 @@ export class BackgroundJobRegistry{
   for(const [id,job] of owned)if((!job.done||job.settled)&&this.#jobs.get(id)===job)this.#jobs.delete(id);
  }
  private require(id:string):Mutable{const job=this.#jobs.get(id);if(!job)throw new Error("Unknown background job");return job;}
- private observeDone(id:string,job:Mutable,done:Promise<BackgroundJobSnapshot>):void{job.done=done;void done.then(()=>{job.settled=true;if(job.disposeRequested&&this.#jobs.get(id)===job)this.#jobs.delete(id);},()=>{job.settled=true;if(job.disposeRequested&&this.#jobs.get(id)===job)this.#jobs.delete(id);});}
+ private observeDone(id:string,job:Mutable,done:Promise<BackgroundJobSnapshot>):void{
+  job.done=done;
+  const settled=()=>{job.settled=true;if(job.disposeRequested&&this.#jobs.get(id)===job)this.#jobs.delete(id);this.prune();};
+  void done.then(settled,settled);
+ }
  private prune():void{
-  const terminal=[...this.#jobs].filter(([,job])=>job.state!=="running").sort((a,b)=>a[1].updatedAt.localeCompare(b[1].updatedAt));
+  const terminal=[...this.#jobs].filter(([,job])=>job.state!=="running"&&!executionPending(job)).sort((a,b)=>a[1].updatedAt.localeCompare(b[1].updatedAt));
   const remove=new Set<string>();
   const bySession=new Map<string,string[]>();for(const [id,job] of terminal){const rows=bySession.get(job.options.sessionId)??[];rows.push(id);bySession.set(job.options.sessionId,rows);}
   for(const rows of bySession.values())for(const id of rows.slice(0,Math.max(0,rows.length-BackgroundJobRegistry.maxRetainedJobsPerSession)))remove.add(id);

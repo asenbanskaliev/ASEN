@@ -33,8 +33,11 @@ export async function readAsenLanguage(home: string): Promise<AsenLanguage> {
   }
 }
 
-export async function writeAsenLanguage(home: string, language: AsenLanguage): Promise<void> {
+export async function writeAsenLanguage(home: string, language: AsenLanguage, guard:()=>void=()=>{}): Promise<void> {
   const normalized = language === "es" ? "es" : "en";
+  guard();
   await mkdir(join(home, ".asen"), { recursive: true });
+  guard();
   await writeFile(languageConfigPath(home), JSON.stringify({ lang: normalized }, null, 2), "utf8");
+  guard();
 }

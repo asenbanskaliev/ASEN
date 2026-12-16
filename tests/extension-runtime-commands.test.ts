@@ -162,6 +162,46 @@ test("Pi history selection notifications stay generic for every non-success stat
  assert.ok(notices.flat().every(message=>message.length<128));assert.doesNotMatch(notices.join("\n"),new RegExp(`${id}|private preview marker|raw selector failure marker|malformed private raw marker`));
 });
 
+test("Historial comprueba ámbito y preserva el borrador para comando y atajo",async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),"asen-history-editor-scope-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const commands=new Map<string,{handler:(...args:any[])=>any}>(),events=new Map<string,(...args:any[])=>any>(),notices:string[]=[];
+ let shortcut:((ctx:any)=>Promise<void>)|undefined;
+ const pi={registerCommand:(name:string,command:any)=>commands.set(name,command),on:(name:string,handler:any)=>events.set(name,handler),
+  registerShortcut:(_key:string,options:any)=>{if(options.description==="Open ASEN history selection")shortcut=options.handler;},
+  registerFlag(){},getFlag(){return false;}};
+ createAsenExtension({homeDir:()=>root,packageRoot:root,historyShortcutKey:"ctrl+h"})(pi);
+ assert.ok(shortcut);
+ const history=commands.get("asen-history")!,marker="Texto benigno del proyecto";
+ let sessionId="session-one",draft="",insertions=0,mode:"normal"|"context"|"draft"|"failure"|"unknown"="normal";
+ const context:any={cwd:root,hasUI:true,ui:{
+  notify:(message:string)=>notices.push(message),confirm:async()=>true,
+  select:async(_title:string,options:string[])=>{
+   if(mode==="context")sessionId="session-two";
+   if(mode==="draft")draft="Borrador ya escrito";
+   return options[0];
+  },
+  getEditorText:()=>draft,
+  pasteToEditor:(text:string)=>{if(mode==="failure")throw new Error("detalle privado no publicable");insertions++;draft+=text;},
+ },sessionManager:{getSessionId:()=>sessionId}};
+ await history.handler("enable",context);await events.get("input")!({text:marker,source:"interactive"},context);
+ const file=path.join(root,".asen","history.json"),before=await readFile(file,"utf8");
+ const cases=[
+  ["normal",marker,"History entry restored to editor.",1],
+  ["context","","ASEN history selection failed.",0],
+  ["draft","Borrador ya escrito","History entry not restored: the editor already has a draft.",0],
+  ["failure","","ASEN history selection failed.",0],
+  ["unknown","","History entry could not be restored to the editor.",0],
+ ] as const;
+ for(const run of [()=>history.handler("select",context),()=>shortcut!(context)])for(const [scenario,expected,notice,count] of cases){
+  sessionId="session-one";draft="";insertions=0;notices.length=0;mode=scenario;
+  context.ui.getEditorText=scenario==="unknown"?undefined:()=>draft;
+  await run();assert.equal(draft,expected,scenario);assert.equal(insertions,count,scenario);
+  assert.deepEqual(notices,[notice],scenario);
+  assert.doesNotMatch(notices[0]!,/Texto benigno|detalle privado/u);
+ }
+ assert.equal(await readFile(file,"utf8"),before);
+});
+
 test("successful worker dispatch reconstructs the persisted public plan against its own disposable candidate",async t=>{
  const root=await mkdtemp(path.join(tmpdir(),"asen-worker-reroute-")),home=path.join(root,"home"),projectPath=path.join(root,"candidate");t.after(()=>rm(root,{recursive:true,force:true}));await Promise.all([mkdir(home,{recursive:true}),mkdir(projectPath,{recursive:true})]);const project=await realpath(projectPath);
  const git=(...args:string[])=>execFileSync("git",args,{cwd:project,encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:10_000}).trim();
@@ -333,7 +373,9 @@ test("M2 public Pi native work panel uses custom overlay without launching agent
  assert.match(seen[0]!.join("\n"),/TODOS/u);
  assert.match(seen[1]![0]??"",/JOBS/u);
  assert.equal(closes,1);
- assert.deepEqual(options,[{overlay:true,overlayOptions:{width:"100%",maxHeight:"90%"}}]);
+ // La hoja nace arriba y deja siete filas para el editor y el estado de Pi.
+ assert.deepEqual(options,[{overlay:true,overlayOptions:{anchor:"top-left",width:"100%",margin:{bottom:7}}}]);
+ assert.ok(seen.every(frame=>frame.length<=13));
  assert.ok(notices.every(text=>!text.includes("Permission granted")));
 });
 
@@ -357,8 +399,9 @@ test("M3 G2: CHANGES Enter closes panel and opens the existing scoped Git picker
  };
  const answer=await h.commands.get("asen-panel")!.handler("",context);
  assert.equal(picks,1,"Enter routes through existing scoped Git selector");
- assert.match(String(answer),/Changes viewer closed/u);
- assert.ok(messages.some(message=>message.includes("changed-file.txt")),JSON.stringify(messages));
+ assert.match(String(answer),/Read-only diff against HEAD/u);
+ assert.equal(messages.length,1,"El cierre no debe sustituir el diff por otro aviso");
+ assert.match(messages[0]??"",/changed-file.txt/u);
 });
 
 test("native panel command forwards injected navigation bindings and rejects project drift",async t=>{

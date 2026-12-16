@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createT11RailObserver,isCurrentT11TodoWidgetRead,unavailableT11RailSnapshot} from "../src/runtime/ui/t11-rail-observer.js";
+import {combineT11LocalWithChild,createT11RailObserver,isCurrentT11TodoWidgetRead,unavailableT11RailSnapshot} from "../src/runtime/ui/t11-rail-observer.js";
 import {renderAsenPanel,renderAsenPanelSection,renderAsenWorkRow} from "../src/runtime/ui/ide-panel.js";
 import type {AsenPanelSnapshot} from "../src/runtime/ui/ide-panel.js";
 const data:AsenPanelSnapshot={todos:[],agents:[],jobs:[]};
@@ -128,4 +128,13 @@ test("T11: el widget no admite éxito ni fallo de lectura previos a una publicac
   "Una generación anterior de widget no puede publicar");
  for(const invalid of [NaN,Infinity,-1])
   assert.equal(isCurrentT11TodoWidgetRead(6,6,invalid,invalid),false);
+});
+
+
+test("el refresco conserva si la lista local se observó vacía sin inferir hijos",()=>{
+ const local={todos:[],agents:[],jobs:[],todosObserved:true};
+ const next=combineT11LocalWithChild(local,undefined,false);
+ assert.equal(next.todosObserved,true);
+ assert.equal(next.agentFlowUnavailable,true);
+ assert.equal(combineT11LocalWithChild({...local,todosObserved:false},undefined,false).todosObserved,false);
 });

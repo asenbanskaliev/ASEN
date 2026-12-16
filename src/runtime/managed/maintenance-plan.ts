@@ -53,3 +53,22 @@ export function createSetupMaintenancePlan(input: Readonly<SetupMaintenancePlanI
     steps,
   });
 }
+
+// La vista de terminal sólo proyecta datos; la salida JSON contractual se conserva.
+export function maintenancePathText(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "�");
+}
+
+export function renderSetupMaintenancePlan(plan: SetupMaintenancePlan): string {
+  return [
+    "Vista previa de instalación · sin cambios", "",
+    "1. Preparar una versión firmada y comprobar su origen.",
+    "2. Verificar los archivos y que la versión responde antes de activarla.",
+    "3. Activar sólo en una operación de instalación separada.", "",
+    "Programa: " + maintenancePathText(path.join(plan.prefix, "install")),
+    "Carpeta de datos elegida: " + maintenancePathText(plan.home), "",
+    "La vista previa no instala ni descarga nada. Para instalar, necesitas",
+    "una carpeta firmada y una clave pública comprobada por separado:",
+    "  asen managed install --bundle <carpeta absoluta> --trust-anchor <clave pública absoluta> --yes",
+  ].join("\n") + "\n";
+}

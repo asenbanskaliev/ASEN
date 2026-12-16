@@ -1,20 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {PRIMARY,OFFLINE_ALTERNATIVE,PROVIDER,startR4Loopback} from "../scripts/r4-loopback-provider.mjs";
 
-const writePath="r4-model-fallback.txt",content="ASEN-R4-FIXTURE";
-async function request(server, model, {resultId, key, withTool=true}={}) {
+const writePath="r4-model-fallback.txt",content="ASEN-R4-NVIDIA-FIXTURE";
+const witness=id=>({id,starts:1,successfulEnds:1,changedPaths:[writePath],
+  observedSha256:createHash("sha256").update(content).digest("hex")});
+async function request(server, model, {resultId, resultIds=resultId?[resultId]:[], key, withTool=true}={}) {
   const local=server.models.providers[PROVIDER];
   return fetch(local.baseUrl+"/chat/completions",{method:"POST",
     headers:{"content-type":"application/json",authorization:"Bearer "+(key??local.apiKey)},
     body:JSON.stringify({model,stream:true,tools:withTool?[{function:{name:"write"}}]:[],
-      messages:[{role:"user",content:"fixture"},...(resultId?[{role:"tool",tool_call_id:resultId}]:[])]})});
+      messages:[{role:"user",content:"fixture"},...resultIds.map(tool_call_id=>({role:"tool",tool_call_id}))]})});
 }
 test("R4 loopback emite 429 y una sola escritura exacta tras la selección alternativa",async t=>{
   let switched=false;
-  const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched});
+  const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched,observeExactWrite:id=>witness(id)});
   t.after(()=>server.close());
   assert.deepEqual(server.models.providers[PROVIDER].models.map(m=>PROVIDER+"/"+m.id),[PRIMARY,OFFLINE_ALTERNATIVE]);
   const failure=await request(server,"primary");
@@ -29,6 +32,9 @@ test("R4 loopback emite 429 y una sola escritura exacta tras la selección alter
   const final=await request(server,"alternative",{resultId:tool.id});
   assert.equal(final.status,200);assert.match(await final.text(),/data: \[DONE\]/u);
   assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:2,writeOffered:1,finalResponses:1,rejected:0});
+  assert.equal(server.exchangeReceipt().phase,"complete");
+  assert.equal(server.exchangeReceipt().reservedRequests,2);
+  assert.equal(server.exchangeReceipt().realProviderRequests,0);
   assert.equal((await request(server,"alternative")).status,403);
   assert.equal(server.receipt().writeOffered,1);
 });
@@ -47,6 +53,97 @@ test("R4 rechaza peticiones no autorizadas sin ofrecer una escritura",async t=>{
       if(!sample.before)assert.equal((await request(server,"primary")).status,429);
       const rejected=await request(server,sample.model,{key:sample.key,withTool:sample.withTool});
       assert.equal(rejected.status,403);assert.equal(server.receipt().writeOffered,0);
+    }finally{await server.close();}
+  }
+});
+
+test("R4 no ofrece otra escritura cuando se duplican peticiones antes de cerrar el turno",async t=>{
+  const server=await startR4Loopback({offline:true,writePath,content,
+    primarySelected:()=>true,alternativeSelected:()=>true});
+  t.after(()=>server.close());
+  assert.equal((await request(server,"primary")).status,429);
+
+  const replies=await Promise.all([request(server,"alternative"),request(server,"alternative")]);
+  assert.deepEqual(replies.map(response=>response.status).sort((a,b)=>a-b),[200,403]);
+  const bodies=await Promise.all(replies.map(response=>response.text()));
+  const calls=bodies.flatMap(body=>body.split("\n")
+    .filter(line=>line.startsWith("data: {"))
+    .flatMap(line=>JSON.parse(line.slice(6)).choices.flatMap(choice=>choice.delta.tool_calls??[])));
+  assert.equal(calls.length,1);
+  const [call]=calls;
+  assert.equal(call.function.name,"write");
+  assert.deepEqual(JSON.parse(call.function.arguments),{path:writePath,content});
+
+  // Tras el duplicado ni siquiera una continuación válida debe reabrir el turno.
+  const final=await request(server,"alternative",{resultId:call.id});
+  assert.equal(final.status,400);
+  assert.doesNotMatch(await final.text(),/data:/u);
+  assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:1,writeOffered:1,finalResponses:0,rejected:2});
+});
+
+test("R4 no emite el cierre ante un resultado ajeno o más de un resultado",async()=>{
+  for(const sample of [id=>["ajeno"],id=>[id,id],id=>[id,"ajeno"]]){
+    const server=await startR4Loopback({offline:true,writePath,content,
+      primarySelected:()=>true,alternativeSelected:()=>true});
+    try{
+      assert.equal((await request(server,"primary")).status,429);
+      const offer=await request(server,"alternative");
+      assert.equal(offer.status,200);
+      const event=(await offer.text()).split("\n").find(line=>line.startsWith("data: {"));
+      const [tool]=JSON.parse(event.slice(6)).choices[0].delta.tool_calls;
+      const rejected=await request(server,"alternative",{resultIds:sample(tool.id)});
+      assert.equal(rejected.status,403);
+      assert.equal(server.receipt().finalResponses,0);
+      assert.equal(server.receipt().writeOffered,1);
+      const replay=await request(server,"alternative",{resultId:tool.id});
+      assert.equal(replay.status,400);
+      assert.equal(server.receipt().finalResponses,0);
+    }finally{await server.close();}
+  }
+});
+
+test("El cuerpo de Pi no basta: sin comprobante de anfitrión no hay cierre ni reintento",async t=>{
+  const server=await startR4Loopback({offline:true,writePath,content,
+    primarySelected:()=>true,alternativeSelected:()=>true,observeExactWrite:()=>false});
+  t.after(()=>server.close());
+  assert.equal((await request(server,"primary")).status,429);
+  assert.equal((await request(server,"alternative")).status,200);
+  assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
+  assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,400);
+  assert.equal(server.receipt().finalResponses,0);
+});
+
+test("Una continuación duplicada invalida el cierre mientras espera el comprobante",async t=>{
+  let start,finish,checks=0;
+  const started=new Promise(resolve=>{start=resolve;});
+  const proof=new Promise(resolve=>{finish=resolve;});
+  const server=await startR4Loopback({offline:true,writePath,content,
+    primarySelected:()=>true,alternativeSelected:()=>true,
+    observeExactWrite:()=>{checks++;start();return proof;}});
+  t.after(()=>server.close());
+  assert.equal((await request(server,"primary")).status,429);
+  assert.equal((await request(server,"alternative")).status,200);
+  const first=request(server,"alternative",{resultId:server.writeCallId});
+  await started;
+  try{
+    assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
+  }finally{finish(witness(server.writeCallId));}
+  assert.equal((await first).status,403);
+  assert.equal(checks,1);
+  assert.equal(server.receipt().finalResponses,0);
+});
+
+test("El cierre no se reserva si la prueba observada indica otro ID, otra ruta o bytes distintos",async()=>{
+  for(const mutate of [proof=>({...proof,id:"otra_llamada"}),proof=>({...proof,changedPaths:["otro.txt"]}),
+    proof=>({...proof,observedSha256:"0".repeat(64)})]){
+    const server=await startR4Loopback({offline:true,writePath,content,
+      primarySelected:()=>true,alternativeSelected:()=>true,observeExactWrite:id=>mutate(witness(id))});
+    try{
+      assert.equal((await request(server,"primary")).status,429);
+      assert.equal((await request(server,"alternative")).status,200);
+      assert.equal((await request(server,"alternative",{resultId:server.writeCallId})).status,403);
+      assert.equal(server.exchangeReceipt().reservedRequests,1);
+      assert.equal(server.exchangeReceipt().phase,"blocked");
     }finally{await server.close();}
   }
 });

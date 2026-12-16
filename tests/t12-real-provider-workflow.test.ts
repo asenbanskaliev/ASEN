@@ -84,7 +84,7 @@ test("T12 five-call live lane spends the budget on Explorer, Planner, two blind 
   "Each dispatched reviewer must perform only its assigned judgment");
  assert.match(adversarialReview,/tools are unavailable/u,
   "Complete frozen evidence must not trigger a tool request");
- assert.match(verificationSkill,/already supplied by the caller/u,
+ assert.match(verificationSkill,/^[-] Outside the required TDD GREEN replay, evaluate fresh, exact-candidate test output supplied by the caller without rerunning tests or requesting tools\./mu,
   "The verifier must consume fresh supplied execution evidence without requesting tools");
  assert.match(verificationSkill,/report non-compliant/u,
   "Missing execution evidence must remain a failure");

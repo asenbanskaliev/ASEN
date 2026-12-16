@@ -20,6 +20,7 @@ Activate only for genuine defect intent or explicit bug work requiring reproduct
 | Situation | Action |
 | --- | --- |
 | Reproduction fails | Stop/narrow with evidence |
+| Reproduction passes but writer admission is missing | Report the cause and stop before correction |
 | Multiple symptoms share one cause | One root correction |
 | Fix adds parallel state/flag/mechanism | Reconsider a simpler root correction |
 | Candidate changes after validation | Revalidate |
@@ -27,7 +28,7 @@ Activate only for genuine defect intent or explicit bug work requiring reproduct
 1. Reproduce and capture negative control.
 2. Map causal mechanism and affected flows.
 3. Define rollback/work unit and behavior-first test.
-4. Implement smallest root correction.
+4. Only the admitted writer implements the smallest root correction, within the authorized surfaces.
 5. Freeze candidate and validate original journey independently.
 ## Output Contract
 Return reproduction, causal invariant, affected flows, correction, tests, rollback, exact candidate and unresolved authority. Distinguish deterministic tests and fixture execution from live Pi behavior. Keep status PARTIAL until required model-backed probes are observed; loading this Skill alone proves no behavioral equivalence.

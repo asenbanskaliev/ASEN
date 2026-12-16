@@ -365,9 +365,13 @@ test("bare production profile access selects session/default/inherit without ref
  assert.equal(shown.fallback,"unsupported");assert.equal(shown.cooldown,"unsupported");
 });
 
+const simplePersonaLabel="Sencillo · Lo esencial sin jerga";
+
 test("bare persona selects styles; show/headless and old explicit commands bypass menus",async t=>{
- const f=await fixture(t);f.queue.push("simple");await f.run("asen-persona");
- assert.equal(f.screens.length,1,"bare persona must open a selector");
+ const f=await fixture(t);f.queue.push(simplePersonaLabel);await f.run("asen-persona");
+ assert.deepEqual(f.screens,[{title:"Estilo de respuesta",choices:[
+  "Profesional · Claro y respetuoso","Neutro · Directo y breve",simplePersonaLabel,"Volver sin cambios",
+ ]}]);
  assert.deepEqual(await f.run("asen-persona","show"),{style:"simple",source:"global",available:true});
  await assert.rejects(access(path.join(f.project,".asen","persona.json")));
  assert.equal((await f.run("asen-persona","neutral")).style,"neutral");
@@ -391,6 +395,7 @@ for(const empty of [false,true])test(`Esc/Back are nonmutating; empty=${empty}`,
  f.queue.push("Use this session","Back","Back");await f.run("asen-profiles");
  assert.equal(f.screens.length,3);if(empty){assert.deepEqual(f.screens[1]!.choices,["Back"]);assert.match(f.screens[1]!.title,/No saved profiles/);}
  f.queue.push(undefined);await f.run("asen-profiles");f.queue.push(undefined);await f.run("asen-persona");
+ f.queue.push("Volver sin cambios");assert.deepEqual(await f.run("asen-persona"),{cancelled:true});
  assert.equal(await readFile(f.file,"utf8"),before);
  await assert.rejects(access(path.join(f.home,".asen","persona.json")));
 });
@@ -402,7 +407,7 @@ for(const command of ["asen-profiles","asen-persona"])for(const drift of ["forge
    if(drift==="abort")abort.abort();if(drift==="session")f.setId("other");if(drift==="project")f.ctx.cwd=f.home;
    if(drift==="manager")f.ctx.sessionManager={getSessionId:()=>"session-a"};if(drift==="shutdown")await f.emit("session_shutdown");
    if(drift==="forged")return "forged";
-   return command==="asen-persona"?"simple":"Make default";
+   return command==="asen-persona"?simplePersonaLabel:"Make default";
   };
   await assert.rejects(f.run(command),/unknown|changed|cancelled/i);assert.equal(f.notices.length,count);
   assert.equal(await readFile(f.file,"utf8"),before);await assert.rejects(access(path.join(f.home,".asen","persona.json")));
@@ -441,7 +446,7 @@ for(const drift of ["session","project","abort","shutdown"])test(`production per
   }
   return expired&&drift==="session"?"other":"session-a";
  };
- f.queue.push("simple");await assert.rejects(f.run("asen-persona"),/cancelled|changed/i);await shutdown;
+ f.queue.push(simplePersonaLabel);await assert.rejects(f.run("asen-persona"),/cancelled|changed/i);await shutdown;
  assert.equal(expired,true);assert.equal(requireStyle(global),"simple");assert.equal(requireStyle(project),"professional");assert.equal(f.notices.length,count);
 });
 
@@ -503,4 +508,53 @@ test("legacy persona persistence keeps absent override absent and rejects malfor
  const linked=path.join(f.home,"linked");await symlink(path.dirname(global),linked,"junction");
  await assert.rejects(selectPersonaStyle(path.join(linked,"persona.json"),path.join(f.home,"absent","persona.json"),"simple"),/real directory/);
  assert.equal(await readFile(global,"utf8"),before);
+});
+
+test("Perfiles enlaza ajustes visuales sin cambiar el perfil de sesión ni el guardado",async t=>{
+ const f=await fixture(t),layout=path.join(f.home,".asen","t11-layout.json");
+ const saved=await readFile(f.file,"utf8");
+ f.queue.push("Use this session","Profile: B");await f.run("asen-profiles");
+ const current=(await f.run("asen-profiles","show")).sessionProfile;
+ assert.equal(current.active,"B");
+
+ f.queue.push("Visual settings","Panel density",undefined);await f.run("asen-profiles");
+ await assert.rejects(access(layout));
+ f.queue.push("Visual settings","Panel density","compact");await f.run("asen-profiles");
+ assert.deepEqual(JSON.parse(await readFile(layout,"utf8")),{schema:1,position:"auto",density:"compact"});
+ assert.equal(await readFile(f.file,"utf8"),saved);
+ assert.deepEqual((await f.run("asen-profiles","show")).sessionProfile,current);
+});
+
+test("Perfiles no guarda ajustes si cambia la sesión dentro del selector visual",async t=>{
+ const f=await fixture(t),layout=path.join(f.home,".asen","t11-layout.json");
+ const select=f.ctx.ui.select;
+ f.ctx.ui.select=async(title:string,choices:string[])=>{
+  const result=await select(title,choices);
+  if(title==="ASEN density")f.setId("other-session");
+  return result;
+ };
+ f.queue.push("Visual settings","Panel density","compact");
+ await assert.rejects(f.run("asen-profiles"),/changed/i);
+ await assert.rejects(access(layout));
+});
+
+test("Perfiles rechaza un enlace de proyecto redirigido con el mismo cwd textual",async t=>{
+ const f=await fixture(t),link=path.join(f.home,"active-project"),other=path.join(f.home,"other-project");
+ await mkdir(path.join(other,".asen"),{recursive:true});
+ await symlink(f.project,link,"junction");
+ f.ctx.cwd=link;
+ const notices=f.notices.length,saved=await readFile(f.file,"utf8"),select=f.ctx.ui.select;
+ f.ctx.ui.select=async(title:string,choices:string[])=>{
+  const result=await select(title,choices);
+  if(result==="Save profile"){
+   await rm(link);await symlink(other,link,"junction");
+  }
+  return result;
+ };
+ f.queue.push(...createChoices("Project","Stale",false));
+ await assert.rejects(f.run("asen-profiles"),/changed/i);
+ await assert.rejects(access(path.join(f.project,".asen","profiles.json")));
+ await assert.rejects(access(path.join(other,".asen","profiles.json")));
+ assert.equal(await readFile(f.file,"utf8"),saved);
+ assert.equal(f.notices.length,notices);
 });
