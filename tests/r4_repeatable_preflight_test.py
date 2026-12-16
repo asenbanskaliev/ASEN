@@ -59,6 +59,21 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
+    def test_real_runs_do_not_hide_simulated_evidence(self):
+        simulation = self.runs[2]
+        real_ids = range(4, 14)
+        self.runs.extend({**simulation, "id": run_id} for run_id in real_ids)
+        real_jobs = copy.deepcopy(self.jobs)
+        real_jobs["jobs"][0]["steps"][-2]["conclusion"] = "skipped"
+        real_jobs["jobs"][0]["steps"][-1]["conclusion"] = "success"
+        fetch_original = self.fetch
+        real_paths = {f"/actions/runs/{run_id}/jobs?per_page=100" for run_id in real_ids}
+        self.fetch = lambda path: real_jobs if path in real_paths else fetch_original(path)
+        self.verify()
+        self.runs.remove(simulation)
+        with self.assertRaises(ValueError):
+            self.verify()
+
     def test_reject_ci_after_label(self):
         self.runs[0]["updated_at"] = "2026-12-16T13:30:00Z"
         with self.assertRaises(ValueError):

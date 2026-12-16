@@ -69,9 +69,34 @@ test("el transporte sólo usa destino fijo, sin redirección y con credencial co
  assert.equal((await send(buildR4NvidiaFirstRequest())).status,200);
  assert.equal(count,1);
 });
-test("el transporte rechaza un cuerpo demasiado grande",async()=>{
- const send=createR4RepeatableHttps("ficticia",async()=>new Response(new Uint8Array(65_537),{status:200}));
- await assert.rejects(send(buildR4NvidiaFirstRequest()));
+test("conservar el HTTP recibido cuando falla el cuerpo, sin reiterar",async()=>{
+ const cases=[
+  [200,()=>new Response(new Uint8Array(65_537),{status:200})],
+  [200,()=>new Response(null,{status:200})],
+  [200,()=>new Response(new ReadableStream({pull(controller){controller.error(Error("lectura ficticia"));}}),{status:200})],
+  [429,()=>new Response(new ReadableStream({cancel(){throw Error("cancelación ficticia");}}),{status:429})]
+ ];
+ for(const [status,response] of cases){
+  let count=0;
+  const send=createR4RepeatableHttps("ficticia",async()=>{count++;return response();});
+  const {broker}=fixture(send);
+  assert.equal((await broker.request(first)).status,502);
+  assert.equal((await broker.request(first)).status,502);
+  assert.equal(count,1);
+  assert.deepEqual(broker.summary().observations,[{phase:"proposal",http:status,validated:false,totalTokens:null}]);
+ }
+});
+test("conservar ambos HTTP si falla el cuerpo de la continuación",async()=>{
+ let count=0;
+ const send=createR4RepeatableHttps("ficticia",async()=>new Response(++count===1?answer(true).body:null,
+  {headers:{"Content-Type":"application/json"}}));
+ const {broker}=fixture(send);
+ assert.equal((await broker.request(first)).status,200);
+ assert.equal((await broker.request(final)).status,502);
+ assert.equal((await broker.request(final)).status,502);
+ assert.equal(count,2);
+ assert.deepEqual(broker.summary().observations,[{phase:"proposal",http:200,validated:true,totalTokens:13},
+  {phase:"final",http:200,validated:false,totalTokens:null}]);
 });
 
 import {summarizeRepeatable} from "../scripts/r4-repeatable-live-summary.mjs";
