@@ -62,8 +62,12 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/." "$dir/repo/"
           cp -a "$RUNNER_TEMP/r6-host/." "$dir/host/"
           artifact="$(sha256sum "$RUNNER_TEMP/r6-host/asen-candidate.tgz" | cut -d' ' -f1)"
-          sudo -n chown -R 65534:65534 "$dir"
-          sudo -n chmod 700 "$dir" "$dir/home" "$dir/tmp"
+          sudo -n chown root:root "$dir"
+          sudo -n chown -R root:root "$dir/repo" "$dir/host"
+          sudo -n chmod -R go-w "$dir/repo" "$dir/host"
+          sudo -n chmod 755 "$dir"
+          sudo -n chown -R 65534:65534 "$dir/work" "$dir/home" "$dir/tmp"
+          sudo -n chmod 700 "$dir/work" "$dir/home" "$dir/tmp"
           sudo -n "$(command -v node)" scripts/r6-linux-isolated-host.mjs --simulated "$dir" "$ASEN_EXPECTED_SHA" "$artifact"
       - name: Conservar recibos sin datos de sesión ni credenciales
         if: always()
