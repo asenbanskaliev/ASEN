@@ -65,7 +65,9 @@ def validate(sha, pr_id, run_id, fetch=get):
                   r["created_at"] < run["created_at"] and r["updated_at"] < run["created_at"]]
     require(laboratory)
     observed = False
-    for previous in sorted(laboratory, key=lambda r: r["id"], reverse=True)[:10]:
+    # Una prueba real autorizada no sustituye ni oculta la evidencia simulada
+    # anterior. Buscar todo el inventario acotado, empezando por la más antigua.
+    for previous in sorted(laboratory, key=lambda r: r["id"]):
         jobs = fetch("/actions/runs/" + str(previous["id"]) + "/jobs?per_page=100")
         require(len(jobs["jobs"]) == jobs["total_count"])
         if any(job["name"] == "ensayo" and job["conclusion"] == "success" and
