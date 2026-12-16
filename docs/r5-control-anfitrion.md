@@ -23,3 +23,9 @@ La ejecución real sigue pendiente de enlazar el adaptador aislado con la extens
 ```bash
 node --test tests/r5-e4-ledger.test.mjs
 ```
+
+## Primera conexión nativa sin modelos externos
+
+El banco de investigación usa los cuatro archivos reales de un proyecto desechable y el ejecutor RPC histórico P16 como patrón. Carga la extensión ASEN empaquetada con Pi 1.2.0 instalado desde el cierre de dependencias fijado. El transporte únicamente devuelve dos respuestas preparadas por el servidor loopback (cuatro lecturas nativas y el diagnóstico). Las comprobaciones de disco, eventos nativos y respuesta son independientes del texto preparado; el corredor conserva un intento y un resultado por variante con publicación create-only, y rehúsa reutilizar el directorio de evidencia. No afirma durabilidad frente a pérdida eléctrica.
+
+La variante solicitada se fija por proceso y se conserva `variantEffective:null` hasta añadir una observación fiable de la selección real de la guía. No se acreditan modelos, tiempo comparativo del proveedor, coste, ni equivalencia Gentle. El banco nativo sólo ejecuta el escenario de investigación y no se incorpora al informe E4. Se requiere completar el resto del lanzador y demostrar el régimen económico para cambiar el transporte local por uno real.
