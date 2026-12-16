@@ -192,3 +192,33 @@ test("admite objetos Git SHA-256 sin aceptar formatos de objetos mezclados",asyn
  await assert.rejects(f.verify(f.issue({...body(),scope:mixed}),{purpose:WRITER,scope:mixed}),/Ámbito inválido/u);
  assert.equal(f.calls(),1);
 });
+
+test("admite el ámbito Fix íntegro de 65 y 100 rutas; rechaza 101 sin consumir el nonce",async()=>{
+ const paths=Array.from({length:101},(_,index)=>"fixture/f"+String(index).padStart(3,"0")+".ts");
+ for(const count of [65,100]){
+  const f=fixture(),wideScope={...scope,writePaths:paths.slice(0,count)};
+  const raw=f.issue({...body(),scope:wideScope});
+  let reads=0;
+  const verify=createLiveFixConsentVerifier({publicKey:f.keys.publicKey,clock:()=>TIME,
+   journal:{claimFreshNonce:async claim=>{assert.equal(reads,1);f.claimed.add(claim.nonce);return true;}}},
+   async()=>{reads++;return {todoRevision:7,scope:wideScope};});
+  const receipt=await verify(raw,WRITER);
+  assert.equal(receipt.writerAuthority,false);
+  assert.equal(receipt.dispatch,false);
+  assert.equal(reads,2);
+  assert.equal(f.claimed.size,1);
+ }
+ const f=fixture(),overscope={...scope,writePaths:paths};
+ await assert.rejects(f.verify(f.issue({...body(),scope:overscope}),{purpose:WRITER,scope:overscope}),/Ámbito inválido/u);
+ assert.equal(f.calls(),0);
+});
+test("el ámbito amplio sigue ligado a cada ruta y a la cota de 16 KiB",async()=>{
+ const paths=Array.from({length:65},(_,index)=>"fixture/f"+String(index).padStart(3,"0")+".ts");
+ const f=fixture(),wideScope={...scope,writePaths:paths};
+ await assert.rejects(f.verify(f.issue({...body(),scope:wideScope}),{purpose:WRITER,scope:{...wideScope,writePaths:paths.slice(0,-1)}}),/ámbito/u);
+ const longScope={...scope,writePaths:paths.map(path=>path+"/"+ "a".repeat(300)+".ts")};
+ const oversized=f.issue({...body(),scope:longScope});
+ assert.ok(Buffer.byteLength(oversized,"utf8")>16_384);
+ await assert.rejects(f.verify(oversized,{purpose:WRITER,scope:longScope}),/Tamaño/u);
+ assert.equal(f.calls(),0);
+});
