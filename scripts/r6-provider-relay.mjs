@@ -104,12 +104,18 @@ export function createNvidiaTransport({secret,verifiedNoSurcharge,fetcher=fetch}
   const response=await fetcher("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",
    redirect:"error",cache:"no-store",headers:{"Content-Type":"application/json",Accept:"application/json",Authorization:"Bearer "+secret},
    body:JSON.stringify(body),signal:AbortSignal.timeout(30_000)});
-  if(response.status!==200){await response.body?.cancel();return {status:response.status};}
-  if(!response.body||!/^application\/json(?:;|$)/iu.test(response.headers.get("content-type")??""))throw Error("Respuesta no válida");
-  const reader=response.body.getReader(),chunks=[];let size=0;
+  const status=response.status;
+  if(status!==200){void response.body?.cancel().catch(()=>{});return {status,body:null};}
+  if(!response.body||!/^application\/json(?:;|$)/iu.test(response.headers.get("content-type")??"")){
+   void response.body?.cancel().catch(()=>{});return {status,body:null};
+  }
+  let reader;
   try{
-   for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_RESPONSE)throw Error("Respuesta demasiado grande");chunks.push(value);}
-   return {status:response.status,body:JSON.parse(Buffer.concat(chunks,size).toString("utf8"))};
-  }finally{void reader.cancel().catch(()=>{});}
+   reader=response.body.getReader();const chunks=[];let size=0;
+   for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_RESPONSE)return {status,body:null};chunks.push(value);}
+   return {status,body:JSON.parse(Buffer.concat(chunks,size).toString("utf8"))};
+  }catch{return {status,body:null};}
+  finally{void reader?.cancel().catch(()=>{});}
+
  };
 }

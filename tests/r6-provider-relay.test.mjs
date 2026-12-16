@@ -64,7 +64,8 @@ test("NVIDIA exige condición explícita, usa destino fijo y no reintenta",async
 });
 test("El transporte rechaza respuesta excesiva sin recuperar ni registrar contenido",async()=>{
  const transport=createNvidiaTransport({secret:"falso",verifiedNoSurcharge:true,fetcher:async()=>new Response(" ".repeat(MAX_RESPONSE+1),{headers:{"content-type":"application/json"}})});
- await assert.rejects(transport(upstreamBody()),/demasiado grande/);
+ assert.deepEqual(await transport(upstreamBody()),{status:200,body:null});
+ await assert.rejects(transport(upstreamBody()),/fuera/);
 });
 test("Una celda exige resultado observable, origen, modelo, una petición, cierre y árbol intacto",()=>{
  const record={candidateSha:"a".repeat(40),platform:"linux",mode:"rpc",piVersion:"1.8.0",observation:{
@@ -96,5 +97,21 @@ test("Matriz simulada admite exactamente 12 celdas del mismo SHA, nunca proveedo
   rows=>rows[2].results[0].realProviderRequests=1,rows=>rows[2].results[0].artifactSha256="d".repeat(64),
   rows=>rows[1].results[0].observation.toolStarts=1]){
   const copy=structuredClone(receipts);mutate(copy);assert.equal(summarizeMatrix(candidateSha,copy).status,"INCOMPLETE");
+ }
+});
+
+test("HTTP observado se conserva con JSON, tipo o lectura inválidos, pero no se admite respuesta",async()=>{
+ for(const create of [
+  ()=>new Response("{incompleto",{headers:{"content-type":"application/json"}}),
+  ()=>new Response("texto",{headers:{"content-type":"text/plain"}}),
+  ()=>new Response(new ReadableStream({start(c){c.error(Error("fallo"));}}),{headers:{"content-type":"application/json"}})
+ ]){
+  const transport=createNvidiaTransport({secret:"falso",verifiedNoSurcharge:true,fetcher:async()=>create()});
+  const gate=createSingleRequestGate(transport);
+  assert.equal(await gate.request(valid()),null);
+  assert.equal(gate.receipt().http,200);
+  assert.equal(gate.receipt().attempts,1);
+  assert.equal(gate.receipt().phase,"blocked");
+  assert.equal(gate.receipt().totalTokens,null);
  }
 });

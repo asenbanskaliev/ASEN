@@ -58,3 +58,20 @@ test("El agente sin privilegios no puede desviar ni repetir la solicitud del anf
  assert.equal(fresh.receipt().responseSha256,sha256(EXPECTED));assert.equal(await fresh.request(upstreamBody()),null);
  assert.equal(sends,1);assert.equal(fresh.receipt().phase,"blocked");
 });
+
+test("Comprobador independiente rechaza modificación, rutas adicionales y enlaces",async t=>{
+ if(process.platform==="win32")return; // El aislador se acredita únicamente en Linux.
+ const {checkFixture}=await import("../scripts/r6-linux-isolated-disk.mjs");
+ const {mkdtempSync,mkdirSync,writeFileSync,unlinkSync,symlinkSync,rmSync,realpathSync}=await import("node:fs");
+ const {tmpdir}=await import("node:os");const {join}=await import("node:path");const {execFileSync}=await import("node:child_process");
+ const base=realpathSync(mkdtempSync(join(tmpdir(),"asen-r6-disk-test-")));t.after(()=>rmSync(base,{recursive:true,force:true}));
+ const work=join(base,"rpc","work");mkdirSync(work,{recursive:true});
+ const git=(...args)=>execFileSync("git",args,{cwd:work,stdio:"ignore"});
+ git("init","-q");const file=join(work,"fixture.txt");writeFileSync(file,"R6 lectura\n");
+ git("add","fixture.txt");git("-c","user.name=R6","-c","user.email=r6@example.invalid","commit","-qm","fixture");
+ assert.ok(checkFixture(base,"rpc"));
+ writeFileSync(file,"otro");assert.equal(checkFixture(base,"rpc"),false);
+ writeFileSync(file,"R6 lectura\n");writeFileSync(join(work,"otro"),"dato");assert.equal(checkFixture(base,"rpc"),false);
+ unlinkSync(join(work,"otro"));unlinkSync(file);writeFileSync(join(base,"target"),"R6 lectura\n");symlinkSync(join(base,"target"),file);
+ assert.equal(checkFixture(base,"rpc"),false);
+});
