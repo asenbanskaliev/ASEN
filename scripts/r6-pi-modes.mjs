@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawn,execFileSync} from "node:child_process";
-import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from "node:fs";
+import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,writeSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
@@ -207,6 +207,24 @@ async function main(){
  }
  assert.equal(results.length,4);assert.ok(results.every(row=>row.result==="PASS"));
 }
+// El resultado de las celdas no acredita el cierre del proceso anfitrión.
+export function armWindowsHostDrain({platform=process.platform,deadlineMs=10_000}={}){
+ if(platform!=="win32")return;
+ // Si sólo queda esta alarma, Node termina normalmente. Si quedan recursos
+ // activos, conservamos los recibos y hacemos fallar el trabajo, nunca PASS.
+ const watchdog=setTimeout(()=>{
+  const resources=Object.create(null);
+  for(const kind of process.getActiveResourcesInfo()){
+   const name=/^[A-Za-z0-9_]{1,48}$/u.test(kind)?kind:"unknown";
+   resources[name]=(resources[name]??0)+1;
+  }
+  writeSync(2,JSON.stringify({kind:"r6-host-drain-timeout",deadlineMs,resources})+"\n");
+  process.exit(1);
+ },deadlineMs);
+ watchdog.unref();
+}
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- main().catch(()=>{console.error("R6: ensayo incompleto o bloqueado; consultar recibos.");process.exitCode=1;});
+ main().catch(()=>{console.error("R6: ensayo incompleto o bloqueado; consultar recibos.");process.exitCode=1;}).finally(()=>{
+  if(process.argv[2]==="--simulated")armWindowsHostDrain();
+ });
 }
