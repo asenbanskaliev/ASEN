@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {spawn,execFileSync} from "node:child_process";
+import {spawn,spawnSync,execFileSync} from "node:child_process";
 import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,writeSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {setTimeout as delay} from "node:timers/promises";
@@ -191,6 +191,42 @@ function reportWindowsHostResources(stage,mode=null){
  writeSync(2,JSON.stringify({kind:"r6-host-resources",stage,mode,resources:hostResources()})+"\n");
 }
 
+// Sólo diagnóstico: no se cambia el backend de la celda TUI.
+const WINDOWS_EXIT_PROBE = `import { spawn } from "node:child_process";
+import { writeSync } from "node:fs";
+const variant=process.argv[1];
+const token="r6-probe-ok";
+const args=["-e",'setTimeout(()=>console.log("r6-probe-ok"),750)'];
+const report=(exitCode,outputSeen)=>writeSync(1,JSON.stringify({exitCode,outputSeen})+"\\n");
+let output="";
+const observe=data=>{output=(output+data).slice(-4096);};
+if(variant==="pipe"){
+ const child=spawn(process.execPath,args,{stdio:["ignore","pipe","ignore"]});
+ child.stdout.on("data",observe);
+ child.once("close",code=>report(code,output.includes(token)));
+}else{
+ const pty=await import("node-pty");
+ const child=pty.spawn(process.execPath,args,{cols:100,rows:30,name:"xterm-256color",
+  ...(variant==="dll"?{useConpty:true,useConptyDll:true}:{})});
+ child.onData(observe);
+ child.onExit(({exitCode})=>report(exitCode,output.includes(token)));
+}
+`;
+
+function runWindowsExitProbes(){
+ for(const variant of ["pipe","default","dll"]){
+  const child=spawnSync(process.execPath,["--input-type=module","-e",WINDOWS_EXIT_PROBE,variant],{
+   env:createPiVerifierEnvironment(process.env),encoding:"utf8",timeout:8_000,maxBuffer:16_384,windowsHide:true,
+  });
+  let observation=null;
+  try{observation=JSON.parse(child.stdout);}catch{}
+  const result={kind:"r6-windows-exit-probe",variant,fixtureExitCode:Number.isInteger(observation?.exitCode)?observation.exitCode:null,
+   outputObserved:observation?.outputSeen===true,hostExitCode:child.status,timedOut:child.error?.code==="ETIMEDOUT",
+   launchFailed:!!child.error&&child.error.code!=="ETIMEDOUT"};
+  writeSync(2,JSON.stringify(result)+"\n");
+ }
+}
+
 async function main(){
  assert.ok(noCredential(),"Este carril no admite credenciales NVIDIA");
  verifyCandidate();
@@ -211,7 +247,10 @@ async function main(){
   // Aísla la única celda que abre ConPTY: primero se observan los tres
   // modos sin terminal y después TUI. El contrato de los recibos no cambia.
   const order=windows?[...MODES.filter(mode=>mode!=="tui"),"tui"]:MODES;
-  if(windows)reportWindowsHostResources("baseline");
+  if(windows){
+   runWindowsExitProbes();
+   reportWindowsHostResources("baseline");
+  }
   for(const mode of order){
    if(failed)break;
    const cell=await runCell({mode,host,base,tarballSha});results.push(cell);
