@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import {spawn,execFileSync} from "node:child_process";
 import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,writeSync} from "node:fs";
 import {tmpdir} from "node:os";
+import {setTimeout as delay} from "node:timers/promises";
 import {join,resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {createPiVerifierEnvironment} from "./gsp06-pi-free-environment.mjs";
@@ -177,6 +178,19 @@ export async function runCell({mode,host,base,tarballSha,hostTransport}){
  return record;
 }
 
+function hostResources(){
+ const resources=Object.create(null);
+ for(const kind of process.getActiveResourcesInfo()){
+  const name=/^[A-Za-z0-9_]{1,48}$/u.test(kind)?kind:"unknown";
+  resources[name]=(resources[name]??0)+1;
+ }
+ return resources;
+}
+
+function reportWindowsHostResources(stage,mode=null){
+ writeSync(2,JSON.stringify({kind:"r6-host-resources",stage,mode,resources:hostResources()})+"\n");
+}
+
 async function main(){
  assert.ok(noCredential(),"Este carril no admite credenciales NVIDIA");
  verifyCandidate();
@@ -193,12 +207,24 @@ async function main(){
  const results=[];
  let failed=false;
  try{
-  for(const mode of MODES){
+  const windows=process.platform==="win32";
+  // Aísla la única celda que abre ConPTY: primero se observan los tres
+  // modos sin terminal y después TUI. El contrato de los recibos no cambia.
+  const order=windows?[...MODES.filter(mode=>mode!=="tui"),"tui"]:MODES;
+  if(windows)reportWindowsHostResources("baseline");
+  for(const mode of order){
    if(failed)break;
    const cell=await runCell({mode,host,base,tarballSha});results.push(cell);
    console.log(JSON.stringify(cell));
    failed=cell.result!=="PASS";
+   if(windows){
+    // runCell ya cerró el relé. Deja drenar los cierres diferidos antes
+    // de observar recursos; la alarma final sigue exigiendo salida natural.
+    await delay(1_500);
+    reportWindowsHostResources("after-cell",mode);
+   }
   }
+  results.sort((a,b)=>MODES.indexOf(a.mode)-MODES.indexOf(b.mode));
   verifyCandidate();
  }finally{
   writeFileSync(out,JSON.stringify({schema:"asen.r6-pi-platform/v1",candidateSha:candidate(),platform:process.platform,piVersion:PI_VERSION,
@@ -213,12 +239,7 @@ export function armWindowsHostDrain({platform=process.platform,deadlineMs=10_000
  // Si sólo queda esta alarma, Node termina normalmente. Si quedan recursos
  // activos, conservamos los recibos y hacemos fallar el trabajo, nunca PASS.
  const watchdog=setTimeout(()=>{
-  const resources=Object.create(null);
-  for(const kind of process.getActiveResourcesInfo()){
-   const name=/^[A-Za-z0-9_]{1,48}$/u.test(kind)?kind:"unknown";
-   resources[name]=(resources[name]??0)+1;
-  }
-  writeSync(2,JSON.stringify({kind:"r6-host-drain-timeout",deadlineMs,resources})+"\n");
+  writeSync(2,JSON.stringify({kind:"r6-host-drain-timeout",deadlineMs,resources:hostResources()})+"\n");
   process.exit(1);
  },deadlineMs);
  watchdog.unref();
