@@ -76,3 +76,35 @@ test("R4 no llama al transporte si ya está cancelado",async()=>{
  assert.equal((await gateway.proposal()).reason,"aborted");
  assert.equal(gateway.report().attemptedTransportCalls,0);
 });
+
+test("R4 cancela la espera del transporte aunque ignore la señal y descarta la respuesta tardía",async()=>{
+ const abort=new AbortController();let release,cancelled=0;
+ const gateway=createR4BoundedTransport({signal:abort.signal,transport:()=>new Promise(resolve=>{release=resolve;})});
+ const pending=gateway.proposal();
+ abort.abort();
+ assert.equal((await pending).reason,"aborted");
+ release(new Response(new ReadableStream({cancel(){cancelled++;}}),{headers:{"Content-Type":"application/json"}}));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(cancelled,1);
+ assert.equal(gateway.report().attemptedTransportCalls,1);
+ assert.equal((await gateway.proposal()).ok,false);
+});
+
+test("R4 aplica los 30 segundos también al cuerpo bloqueado y cancela su lector",{timeout:5_000},async t=>{
+ const deadline=new AbortController();let entered,cancelled=0;
+ const reading=new Promise(resolve=>{entered=resolve;});
+ t.mock.method(AbortSignal,"timeout",ms=>{assert.equal(ms,30_000);return deadline.signal;});
+ // Sin precarga: pull sólo se ejecuta cuando el lector pide datos.
+ const body=new ReadableStream({
+  pull(){entered();return new Promise(()=>{});},cancel(){cancelled++;}
+ },{highWaterMark:0});
+ const gateway=createR4BoundedTransport({transport:async()=>new Response(body,{headers:{"Content-Type":"application/json"}})});
+ const pending=gateway.proposal();
+ await reading;
+ assert.equal(body.locked,true,"La lectura debe estar en curso antes de cancelar");
+ deadline.abort();
+ assert.equal((await pending).reason,"aborted");
+ assert.equal(cancelled,1);
+ assert.equal(gateway.report().attemptedTransportCalls,1);
+ assert.equal((await gateway.proposal()).ok,false);
+});
