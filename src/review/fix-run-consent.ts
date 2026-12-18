@@ -16,7 +16,9 @@ import {validatePortableReviewPaths} from "./review-tree-paths.js";
  */
 export const FIX_CONSENT_SCHEMA="asen.fix-consent/v1";
 const DOMAIN=FIX_CONSENT_SCHEMA+"\0",MAX_BYTES=16_384,MAX_WINDOW_MS=10*60_000;
-export const FIX_CONSENT_MAX_WRITE_PATHS=64;
+// Misma cota que la propuesta Fix persistida y su revalidación; el límite
+// independiente de 16 KiB y la ausencia de autoridad no cambian.
+export const FIX_CONSENT_MAX_WRITE_PATHS=100;
 const SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u,DIGEST=/^[a-f0-9]{64}$/u;
 const CONTROL=/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 const SCOPES=["repository","sessionId","taskId","proposalId","baseRevision","candidateRevision","candidateTree","planDigest","writePaths"] as const;

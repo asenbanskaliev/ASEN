@@ -1,0 +1,88 @@
+name: R4 ensayo repetible aislado
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+permissions:
+  contents: read
+concurrency:
+  group: asen-r4-repeatable
+  cancel-in-progress: false
+jobs:
+  ensayo:
+    if: >-
+      github.repository == 'asenbanskaliev/ASEN' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.head_ref == 'work/asen-r4-real-repetible-20261216' &&
+        github.base_ref == 'work/asen-r4-preflight-proteccion-20261215' &&
+        (github.event.action != 'labeled' ||
+         (github.actor == 'asenbanskaliev' && github.run_attempt == 1 &&
+          github.event.label.name == format('asen-r4-{0}', github.event.pull_request.head.sha)))) ||
+       (github.event.action != 'labeled' &&
+        ((github.head_ref == 'work/asen-r4-recibos-repeticion-20261216' &&
+          github.base_ref == 'work/asen-r4-real-repetible-20261216') ||
+         (github.head_ref == 'work/asen-candidato-integral-20261216' &&
+          github.base_ref == 'work/asen-r3-host-diario-20261209'))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ASEN_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      ASEN_PR: ${{ github.event.pull_request.number }}
+      ASEN_RUN: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Validar el SHA y los contratos sin secretos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ASEN_EXPECTED_SHA"
+          npm ci --no-audit --no-fund
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p r4_repeatable_preflight_test.py
+          node --test tests/r4-repeatable-broker.test.mjs tests/r4-nvidia-request.test.mjs tests/r4-nvidia-response.test.mjs tests/r4-nvidia-exchange.test.mjs tests/r4-nvidia-bounded-transport.test.mjs
+      - name: Preparar entorno desechable y Pi 1.8.0 sin credenciales
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d /tmp/asen-r4-repeatable.XXXXXXXX)"
+          printf 'ASEN_R4_SANDBOX=%s\n' "$dir" >> "$GITHUB_ENV"
+          mkdir "$dir/repo" "$dir/pi18" "$dir/tmp" "$dir/home"
+          cp -a "$GITHUB_WORKSPACE/." "$dir/repo/"
+          cp registry/parity/pi-matrix/pi-1.8.0.package-lock.json "$dir/pi18/package-lock.json"
+          node -e 'const fs=require("node:fs"),dir=process.argv[1];const lock=require(dir+"/package-lock.json");fs.writeFileSync(dir+"/package.json",JSON.stringify({...lock.packages[""],private:true,overrides:require("./package.json").overrides}));' "$dir/pi18"
+          npm ci --prefix "$dir/pi18" --ignore-scripts --no-audit --no-fund
+          sudo -n chown -R 65534:65534 "$dir"
+          sudo -n chmod 700 "$dir" "$dir/home" "$dir/tmp"
+      - name: Ensayo integral aislado sin modelo externo
+        if: github.event.action != 'labeled'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n "$(command -v node)" scripts/r4-repeatable-host.mjs --simulated "$ASEN_R4_SANDBOX" "$ASEN_EXPECTED_SHA" "$ASEN_RUN"
+      - name: Comprobar permiso explícito y puertas del SHA exacto
+        if: github.event.action == 'labeled' && github.head_ref == 'work/asen-r4-real-repetible-20261216'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/r4-repeatable-preflight.py
+      - name: Ejecutar NVIDIA real en el anfitrión aislado
+        if: github.event.action == 'labeled' && github.head_ref == 'work/asen-r4-real-repetible-20261216'
+        shell: bash
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set -euo pipefail
+          env -u NVIDIA_API_KEY python3 scripts/r4-repeatable-preflight.py
+          # La clave sólo llega al anfitrión privilegiado, nunca a Pi ni a sus procesos.
+          sudo -n --preserve-env=NVIDIA_API_KEY "$(command -v node)" scripts/r4-repeatable-host.mjs --real "$ASEN_R4_SANDBOX" "$ASEN_EXPECTED_SHA" "$ASEN_RUN"
+      - name: Eliminar únicamente el entorno desechable del ensayo
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${ASEN_R4_SANDBOX:-}" =~ ^/tmp/asen-r4-repeatable\.[A-Za-z0-9]+$ ]]; then
+            sudo -n rm -rf -- "$ASEN_R4_SANDBOX"
+          fi

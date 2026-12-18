@@ -42,7 +42,7 @@ import {existsSync,mkdirSync,mkdtempSync,lstatSync,readFileSync,realpathSync,rmS
 import {tmpdir} from "node:os";
 import {setTimeout as wait} from "node:timers/promises";
 import {dirname,isAbsolute,join,relative,resolve} from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath,pathToFileURL} from "node:url";
 import {Dispatcher} from "../src/agents/dispatcher.js";
 import {PiProcessRunner} from "../src/agents/pi-process-runner.js";
 import {EvidenceStore} from "../src/evidence/store.js";
@@ -59,7 +59,7 @@ import {normalizeT06PiChildSelection} from "../src/runtime/agents/t06-pi-receipt
 import {classifyAssistantError,shouldFallback} from "../src/runtime/lifecycle/model-fallback-policy.js";
 import {correlateNativeR4Write} from "./r4-native-write-evidence.mjs";
 import {R4_NVIDIA_CONTRACT as contract} from "./r4-nvidia-request.mjs";
-import {PRIMARY,OFFLINE_ALTERNATIVE,startR4Loopback} from "./r4-loopback-provider.mjs";
+import {PRIMARY,OFFLINE_ALTERNATIVE,startR4Loopback,startR4LoopbackWithHostTransport} from "./r4-loopback-provider.mjs";
 
 const DEFAULT_TIMEOUT_MS=240_000;
 const MAX_TIMEOUT_MS=1_800_000;
@@ -279,9 +279,22 @@ function createReport(options){
   };
 }
 
-async function main(){
+// El anfitrión puede aportar un transporte separado, nunca una clave de
+// NVIDIA. El CLI público permanece exclusivamente sintético.
+let hostFixtureActive=false;
+export async function runR4HostFixture(argv,hostTransport){
+  if(typeof hostTransport!=="function"||Object.keys(process.env).some(k=>k.toUpperCase()==="NVIDIA_API_KEY"))
+    throw Error("El arnés R4 no admite credenciales NVIDIA en su entorno");
+  // El arnés cambia temporalmente process.env: sólo una ejecución por proceso.
+  if(hostFixtureActive)throw Error("Ya hay una ejecución R4 activa en este proceso");
+  hostFixtureActive=true;
+  try{return await main(argv,hostTransport);}
+  finally{hostFixtureActive=false;}
+}
+
+async function main(argv,hostTransport){
   let options;
-  try{options=parseOptions(process.argv.slice(2));}
+  try{options=parseOptions(argv);}
   catch(error){
     process.stderr.write(`r4-model-fallback: ${sanitize(error.message)}\n`);
     process.exitCode=2;
@@ -290,6 +303,7 @@ async function main(){
   if(options.help){printHelp();return;}
 
   const report=createReport(options);
+  if(hostTransport){report.providerMode="host-transport-unverified";report.costUnknown=true;}
   const problems=report.problems;
   const stop=(code,detail)=>{
     problems.push({code,...(detail?{detail:sanitize(detail)}:{})});
@@ -427,7 +441,7 @@ async function main(){
         samePath:sameWorkspaceIdentityPath});
       return write;
     };
-    loopback=await startR4Loopback({offline:true,writePath:WRITE_PATH,content,
+    const bridgeOptions={offline:true,writePath:WRITE_PATH,content,
       primarySelected:()=>state.selectedPrimary,
       alternativeSelected:()=>state.switches.length===1&&state.switches[0].to===options.fallback&&
         state.consents.length===1&&state.consents[0].approved,
@@ -442,7 +456,8 @@ async function main(){
         // Sólo salen datos ya cotejados en el anfitrión; no se copia el resultado de Pi.
         return {id:state.nativeWrites[1].toolCallId,starts:state.writeStarts.length,
           successfulEnds:state.writeEnds-state.writeErrors,changedPaths:write.changedPaths,observedSha256:write.observedSha256};
-      }});
+      }};
+    loopback=hostTransport?await startR4LoopbackWithHostTransport(bridgeOptions,hostTransport):await startR4Loopback(bridgeOptions);
     const config=join(scratch.base,"agent");
     mkdirSync(config,{mode:0o700});
     writeFileSync(join(config,"models.json"),JSON.stringify(loopback.models),{mode:0o600,flag:"wx"});
@@ -646,10 +661,12 @@ async function main(){
     if(http.primary429!==1||http.rejected!==0)
       problems.push({code:"loopback-sequence",detail:`429: ${http.primary429}, rechazos: ${http.rejected}`});
     if(http.alternativeRequests!==2||http.writeOffered!==1||http.finalResponses!==1)
-      problems.push({code:"offline-alternative-sequence"});
+      problems.push({code:"alternative-sequence"});
     const exchange=loopback.exchangeReceipt();
-    if(exchange.phase!=="complete"||exchange.reservedRequests!==2||exchange.realProviderRequests!==0)
-      problems.push({code:"offline-provider-contract"});
+    if(exchange.phase!=="complete"||exchange.reservedRequests!==2||exchange.attemptedTransportCalls!==2||
+       (hostTransport?(exchange.schema!=="asen.r4.exchange-host-unverified/v1"||exchange.realProviderRequests!==null):
+        (exchange.schema!=="asen.r4.exchange-local/v1"||exchange.realProviderRequests!==0)))
+      problems.push({code:hostTransport?"host-provider-contract":"offline-provider-contract"});
     if(state.switches.length>1)
       problems.push({code:"multiple-model-switches",detail:`${state.switches.length} switches observed`});
     if(state.consents.length!==1||!state.consents[0].approved)
@@ -729,9 +746,10 @@ async function main(){
       mkdirSync(dirname(output),{recursive:true,mode:0o700});
       writeFileSync(output,text,{encoding:"utf8",mode:0o600});
     }
-    process.stdout.write(text);
-    process.exitCode=report.status==="FAIL"?1:0;
+    if(!hostTransport){process.stdout.write(text);process.exitCode=report.status==="FAIL"?1:0;}
+    return report;
   }
 }
 
-await main();
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
+  await main(process.argv.slice(2));

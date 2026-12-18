@@ -6,7 +6,15 @@ permissions:
   contents: read
 jobs:
   validar:
-    if: github.head_ref == 'work/asen-comparativas-e4-sin-modelos-20261209' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'work/asen-comparativas-e4-sin-modelos-20261209' ||
+       (github.event.pull_request.number == 203 &&
+        github.head_ref == 'work/asen-cierre-r6-pi18-20261212' &&
+        github.base_ref == 'work/asen-r3-host-diario-20261209') ||
+       (github.event.pull_request.number == 208 &&
+        github.head_ref == 'work/asen-candidato-integral-20261216' &&
+        github.base_ref == 'work/asen-r3-host-diario-20261209'))
     strategy:
       fail-fast: false
       matrix:
@@ -23,7 +31,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: Validar SHA exacto y ejecutar pruebas sin credenciales
+      - name: Validar SHA exacto
         run: |
           node -e "if(require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==process.env.ASEN_EXPECTED_SHA)process.exit(1)"
-          node --test tests/r5-r6-preflight.test.mjs
+      - name: Ejecutar pruebas sin credenciales
+        run: node --test tests/r5-r6-preflight.test.mjs tests/r5-e4-report.test.mjs

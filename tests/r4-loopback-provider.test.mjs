@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {PRIMARY,OFFLINE_ALTERNATIVE,PROVIDER,startR4Loopback} from "../scripts/r4-loopback-provider.mjs";
+import {PRIMARY,OFFLINE_ALTERNATIVE,PROVIDER,startR4Loopback,startR4LoopbackWithHostTransport} from "../scripts/r4-loopback-provider.mjs";
 
 const writePath="r4-model-fallback.txt",content="ASEN-R4-NVIDIA-FIXTURE";
 const witness=id=>({id,starts:1,successfulEnds:1,changedPaths:[writePath],
@@ -20,6 +20,7 @@ test("R4 loopback emite 429 y una sola escritura exacta tras la selección alter
   const server=await startR4Loopback({offline:true,writePath,content,primarySelected:()=>true,alternativeSelected:()=>switched,observeExactWrite:id=>witness(id)});
   t.after(()=>server.close());
   assert.deepEqual(server.models.providers[PROVIDER].models.map(m=>PROVIDER+"/"+m.id),[PRIMARY,OFFLINE_ALTERNATIVE]);
+  assert.equal(server.writeCallId,undefined);
   const failure=await request(server,"primary");
   assert.equal(failure.status,429);assert.match(await failure.text(),/429 rate limit/u);
   switched=true;
@@ -29,6 +30,7 @@ test("R4 loopback emite 429 y una sola escritura exacta tras la selección alter
   const [tool]=JSON.parse(event.slice(6)).choices[0].delta.tool_calls;
   assert.equal(tool.function.name,"write");
   assert.deepEqual(JSON.parse(tool.function.arguments),{path:writePath,content});
+  assert.equal(server.writeCallId,tool.id);
   const final=await request(server,"alternative",{resultId:tool.id});
   assert.equal(final.status,200);assert.match(await final.text(),/data: \[DONE\]/u);
   assert.deepEqual(server.receipt(),{primary429:1,alternativeRequests:2,writeOffered:1,finalResponses:1,rejected:0});
@@ -161,4 +163,75 @@ test("R4 CLI rechaza NVIDIA antes de validar el repositorio o leer credenciales"
   assert.equal(result.status,2);
   assert.equal(result.stdout,"");
   assert.match(result.stderr,/nvidia-live-disabled/u);
+});
+
+
+test("R4 conecta el puente con un transporte de anfitrión y conserva el ID externo sin atribuir consumo real",async t=>{
+ const externalId="external_model_call_42";
+ const model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+ const sent=[];
+ const server=await startR4LoopbackWithHostTransport({writePath,content,
+  primarySelected:()=>true,alternativeSelected:()=>true,observeExactWrite:id=>witness(id)},async(url,options)=>{
+  assert.equal(url,"https://integrate.api.nvidia.com/v1/chat/completions");
+  const body=JSON.parse(options.body);sent.push(body);
+  assert.equal(body.model,model);
+  assert.equal(body.max_tokens,128);
+  assert.equal(options.headers.Authorization,undefined);
+  assert.doesNotMatch(options.body,/fixture-no-real|Bearer|contenido_privado_de_Pi/u);
+  const message=sent.length===1?{role:"assistant",tool_calls:[{id:externalId,type:"function",
+    function:{name:"write",arguments:JSON.stringify({path:writePath,content})}}]}:{role:"assistant",content:"R4 terminado."};
+  return new Response(JSON.stringify({model,choices:[{index:0,finish_reason:sent.length===1?"tool_calls":"stop",message}]}),
+    {headers:{"Content-Type":"application/json"}});
+ });
+ t.after(()=>server.close());
+ assert.equal((await request(server,"primary")).status,429);
+ assert.equal(sent.length,0);
+ const offered=await request(server,"alternative");
+ assert.equal(offered.status,200);
+ assert.match(await offered.text(),new RegExp(externalId,"u"));
+ assert.equal(server.writeCallId,externalId);
+ assert.equal((await request(server,"alternative",{resultId:externalId})).status,200);
+ assert.equal(sent.length,2);
+ assert.equal(sent[1].messages.at(-1).tool_call_id,externalId);
+ const receipt=server.exchangeReceipt();
+ assert.equal(receipt.phase,"complete");
+ assert.equal(receipt.schema,"asen.r4.exchange-host-unverified/v1");
+ assert.equal(receipt.syntheticOnly,false);
+ assert.equal(receipt.realProviderRequests,null);
+ assert.equal(receipt.durableReservation,false);
+});
+
+test("R4 transporte de anfitrión rechaza el segundo envío si no hay comprobante exacto",async t=>{
+ let sent=0;
+ const model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",id="external_call_43";
+ const server=await startR4LoopbackWithHostTransport({writePath,content,primarySelected:()=>true,
+  alternativeSelected:()=>true,observeExactWrite:()=>null},async()=>{
+  sent++;return new Response(JSON.stringify({model,choices:[{index:0,finish_reason:"tool_calls",
+   message:{role:"assistant",tool_calls:[{id,type:"function",function:{name:"write",
+     arguments:JSON.stringify({path:writePath,content})}}]}}]}),{headers:{"Content-Type":"application/json"}});
+ });
+ t.after(()=>server.close());
+ assert.equal((await request(server,"primary")).status,429);
+ assert.equal((await request(server,"alternative")).status,200);
+ assert.equal((await request(server,"alternative",{resultId:id})).status,403);
+ assert.equal(sent,1);
+});
+
+test("R4 rechaza otra entrada activa y libera la exclusión cuando termina",()=>{
+ const entry=new URL("../scripts/r4-model-fallback.mjs",import.meta.url).href;
+ const env=Object.fromEntries(Object.entries(process.env)
+  .filter(([name])=>["path","home","userprofile","systemroot","windir","temp","tmp","tmpdir"].includes(name.toLowerCase())));
+ const program=`
+  import assert from "node:assert/strict";
+  import {runR4HostFixture} from ${JSON.stringify(entry)};
+  const transport=()=>{throw Error("No debe llamar al transporte");};
+  const first=runR4HostFixture(["--help"],transport);
+  await assert.rejects(runR4HostFixture(["--help"],transport),/Ya hay una ejecución R4 activa/u);
+  await first;
+  await runR4HostFixture(["--help"],transport);
+ `;
+ const result=spawnSync(process.execPath,["--import","tsx","--input-type=module","--eval",program],
+  {env,encoding:"utf8",timeout:20_000,windowsHide:true});
+ assert.ifError(result.error);
+ assert.equal(result.status,0,result.stderr);
 });

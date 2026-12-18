@@ -4,12 +4,19 @@ Estado: pruebas deterministas verificadas en la base indicada abajo; los ensayos
 
 ## Preflight reproducible, sin proveedor
 
+Antes de ejecutar el bloque, exporta `ASEN_EXPECTED_SHA` con el SHA completo de la rama de la PR que vas a validar y sitúate en ese commit. En GitHub Actions con `pull_request`, usa `github.event.pull_request.head.sha` para ambos; `GITHUB_SHA` puede identificar la fusión de prueba, no el candidato.
+
 ```bash
-node scripts/r5-r6-preflight.mjs "$GITHUB_SHA" > plan-r5-r6.json
-node --test tests/r5-r6-preflight.test.mjs
+if ! actual_sha=$(git rev-parse --verify HEAD) ||
+   [ "$actual_sha" != "${ASEN_EXPECTED_SHA:-}" ]; then
+  printf '%s\n' 'El checkout no coincide con ASEN_EXPECTED_SHA.' >&2
+  exit 1
+fi
+node scripts/r5-r6-preflight.mjs "$ASEN_EXPECTED_SHA" --pi-version 1.8.0 > plan-r5-r6.json &&
+  node --test tests/r5-r6-preflight.test.mjs
 ```
 
-El esquema `asen.r5-r6-preflight/v2` fija el SHA, la referencia comparativa 4.9.0, dos series R5 separadas con Pi 1.2.0 y la matriz R6 de aceptación con Pi 1.2.0. Pi 1.6.0 se enumera aparte como ampliación opcional, no programada. El documento resultante es un **plan**, no ejecuta ni acredita las sesiones. Incluye tiempos máximos propuestos de ocho minutos por sesión R5 y dos por celda R6; el futuro arnés debe imponer los topes antes de consumir y detener el carril afectado ante desviaciones del resultado esperado o pruebas incompatibles, conservando el resultado parcial. No enviar secretos al generador ni permitir que un presupuesto estimado active el proveedor.
+El esquema `asen.r5-r6-preflight/v2` fija el SHA, la referencia comparativa 4.9.0, dos series R5 separadas con Pi 1.2.0 y, con esa opción explícita, las 12 celdas requeridas de R6 con Pi 1.8.0. Pi 1.6.0 se enumera aparte como ampliación opcional, no programada. Si se omite `--pi-version`, R6 mantiene el valor histórico de Pi 1.2.0. El documento resultante es un **plan**, no ejecuta ni acredita las sesiones. Incluye tiempos máximos propuestos de ocho minutos por sesión R5 y dos por celda R6; el futuro arnés debe imponer los topes antes de consumir y detener el carril afectado ante desviaciones del resultado esperado o pruebas incompatibles, conservando el resultado parcial. No enviar secretos al generador ni permitir que un presupuesto estimado active el proveedor.
 
 Sin cotas, los máximos de solicitudes, tokens y coste son `null`. La opción `--limits-json` acepta exactamente ocho enteros: `r5RequestsPerRun`, `r6RequestsPerCell` (debe ser 1), `inputTokensPerRequest`, `outputTokensPerRequest`, `inputMicrosPerMillion`, `outputMicrosPerMillion`, `fixedMicrosPerRequest` y `fixedMicrosTotal`. Las tarifas usan **micros de USD** (un dólar = 1.000.000 micros); el cálculo suma ambos tipos de token y los cargos fijos y redondea hacia arriba a micros enteros. Si el proveedor factura por solicitud con otro redondeo o aplica mínimos, reflejar ese margen en la cota fija. Estas cifras son una estimación condicional, no facturación real ni verificación de tarifa. La salida siempre mantiene `authorizedToExecute:false`, incluso si la estimación es cero.
 
@@ -66,13 +73,13 @@ Base observada: `7f6e25af6ac97f0fa177476cddd475a3be4cf13c`, [CI 48252982429](htt
 | [Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48252982429/job/148127692288) | TUI/RPC/JSON/print PASS | TUI/RPC/JSON/print PASS | 4 pendientes | 4 opcionales, no programadas |
 | [macOS](https://github.com/asenbanskaliev/ASEN/actions/runs/48252982429/job/148127697985) | TUI/RPC/JSON/print PASS | TUI/RPC/JSON/print PASS | 4 pendientes | 4 opcionales, no programadas |
 
-El [plan operativo de E4](plan-final-opt-contexto-y-agentes-2026-11-20.md) exige una matriz **del anfitrión** en Pi 1.2.0. Este protocolo elige por separado Pi 1.2.0 para sus primeras 12 consultas **de proveedor**, siempre sobre el SHA exacto del candidato. El paquete del candidato usa Pi 1.6.0; el preflight enumera sus 12 consultas por separado, sin programarlas. La [puerta 18 implementada](../src/runtime/agents/flow-closure-evidence.ts) admite la matriz completa de una sola versión, 1.2.0, 1.6.0 o 1.8.0, y exige `modelCalls === 0`: sólo acredita el anfitrión, no las consultas de proveedor de este protocolo. Ejecutar una consulta benigna de sólo lectura por modo con el mismo modelo NVIDIA y un oráculo externo de salida. TUI debe confirmar entrada interactiva; RPC, una respuesta correlacionada; JSON, eventos estructurados y fin observable; print, salida final y código 0. En cada caso exigir recibo correlacionado con el modelo, no forzar cierre si se agota el tiempo, no pedir permisos extra y mantener el árbol intacto. Este ejercicio no acredita Writers autónomos. No mezclar celdas del anfitrión con las de proveedor ni repetir las ya acreditadas en el mismo SHA sólo para llenar la tabla.
+El [plan operativo de E4](plan-final-opt-contexto-y-agentes-2026-11-20.md) exige una matriz **del anfitrión** en Pi 1.2.0. La tabla anterior conserva la evidencia histórica de anfitrión y el alcance histórico del proveedor. Para el candidato actual, el comando de arriba planifica por separado las primeras 12 consultas **de proveedor** con Pi 1.8.0, siempre sobre el SHA exacto del candidato; las 12 consultas opcionales con Pi 1.6.0 no se programan. La [puerta 18 implementada](../src/runtime/agents/flow-closure-evidence.ts) admite la matriz completa de una sola versión, 1.2.0, 1.6.0 o 1.8.0, y exige `modelCalls === 0`: sólo acredita el anfitrión, no las consultas de proveedor de este protocolo. Ejecutar una consulta benigna de sólo lectura por modo con el mismo modelo NVIDIA y un oráculo externo de salida. TUI debe confirmar entrada interactiva; RPC, una respuesta correlacionada; JSON, eventos estructurados y fin observable; print, salida final y código 0. En cada caso exigir recibo correlacionado con el modelo, no forzar cierre si se agota el tiempo, no pedir permisos extra y mantener el árbol intacto. Este ejercicio no acredita Writers autónomos. No mezclar celdas del anfitrión con las de proveedor ni repetir las ya acreditadas en el mismo SHA sólo para llenar la tabla.
 
 ### Corte de verificación del PR #201
 
 En `e4afc7e2364947d4a80104e784af7875b10ff20d`, la [agregación de Pi 1.8.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958341/job/150231425356) acreditó 12/12 celdas del anfitrión sin proveedor: TUI, RPC, JSON y print en [Linux](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958341/job/150226780790), [Windows](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958341/job/150226780201) y [macOS](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958341/job/150226780879). La [agregación de Pi 1.6.0](https://github.com/asenbanskaliev/ASEN/actions/runs/48853958678/job/150232421070) acreditó otras 12/12 por separado, sin mezclar versiones.
 
-Ambas matrices quedaron **listas para auditoría independiente**, no aceptadas automáticamente. No acreditan respuestas de un proveedor, ejecución autónoma del hijo autenticado ni 16/17. Este corte no añade consultas ni cambia la versión o el presupuesto del protocolo de proveedor.
+Ambas matrices quedaron **listas para auditoría independiente**, no aceptadas automáticamente. No acreditan respuestas de un proveedor, ejecución autónoma del hijo autenticado ni 16/17. Esta evidencia histórica no añade consultas ni acredita la matriz de proveedor planificada arriba.
 
 ## Límite económico previo
 

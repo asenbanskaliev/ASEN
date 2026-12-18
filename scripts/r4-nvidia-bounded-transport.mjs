@@ -4,7 +4,18 @@ import {R4_NVIDIA_RESPONSE_MAX_BYTES as maxResponseBytes} from "./r4-nvidia-resp
 
 const rejected=reason=>Object.freeze({ok:false,reason});
 const maxRequestBytes=4096,deadlineMs=30_000;
-async function readEnvelope(response){
+// El transporte inyectado puede ignorar la señal; no esperar indefinidamente.
+function waitForAbort(promise,signal){
+ let onAbort;
+ const aborted=new Promise((_,reject)=>{
+  onAbort=()=>reject(signal.reason);
+  if(signal.aborted)onAbort();
+  else signal.addEventListener("abort",onAbort,{once:true});
+ });
+ return Promise.race([promise,aborted]).finally(()=>signal.removeEventListener("abort",onAbort));
+}
+const discardResponse=response=>{void response?.body?.cancel().catch(()=>{});};
+async function readEnvelope(response,signal){
  const status=response.status,contentType=response.headers.get("content-type");
  if(status!==200){void response.body?.cancel().catch(()=>{});return {status,contentType};}
  if(!response.body)throw Error();
@@ -12,7 +23,7 @@ async function readEnvelope(response){
  let length=0;
  try{
   for(;;){
-   const {done,value}=await reader.read();
+   const {done,value}=await waitForAbort(reader.read(),signal);
    if(done)break;
    length+=value.byteLength;
    if(length>maxResponseBytes)throw Error();
@@ -45,10 +56,15 @@ export function createR4BoundedTransport({transport,signal}={}){
    return stop("outbound-contract");
   attempted++;
   try{
-   const response=await transport(contract.endpoint,{method:"POST",redirect:"error",cache:"no-store",
-    headers:{"Content-Type":"application/json",Accept:"application/json"},body,signal:local});
-   if(local.aborted)return stop("aborted");
-   const envelope=await readEnvelope(response);
+   const pending=Promise.resolve(transport(contract.endpoint,{method:"POST",redirect:"error",cache:"no-store",
+    headers:{"Content-Type":"application/json",Accept:"application/json"},body,signal:local})).then(response=>{
+     // Si llega después de cancelar, descartar también su cuerpo.
+     if(local.aborted)discardResponse(response);
+     return response;
+    });
+   const response=await waitForAbort(pending,local);
+   if(local.aborted){discardResponse(response);return stop("aborted");}
+   const envelope=await readEnvelope(response,local);
    if(local.aborted)return stop("aborted");
    // El analizador no devuelve campos arbitrarios del proveedor.
    return accept(ticket,envelope);
