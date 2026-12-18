@@ -110,3 +110,14 @@ jobs:
           path: r6-summary.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Exigir cierre correcto de los tres anfitriones
+        if: always()
+        shell: bash
+        env:
+          R6_ANFITRIONES: ${{ needs.modos.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$R6_ANFITRIONES" != success ]]; then
+            echo "::error::Los recibos R6 no acreditan el cierre correcto de todos los anfitriones."
+            exit 1
+          fi
